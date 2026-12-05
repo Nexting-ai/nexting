@@ -218,33 +218,24 @@ test("Agent and maintainer guides use the same public sources", async () => {
 });
 
 test("public Quickstart explains the product before optional reference hardware", async () => {
-  const referenceControllerUrl = new URL(
-    "docs/reference-approval-controller.md",
-    root,
-  );
   const availabilityUrl = new URL("docs/availability.json", root);
-  assert.ok(existsSync(referenceControllerUrl));
   assert.ok(existsSync(availabilityUrl));
   const [
     overview,
     index,
     quickstart,
-    referenceController,
     availability,
     packageJson,
     security,
     troubleshooting,
-    firstApproval,
   ] = await Promise.all([
     read("README.md"),
     read("docs/README.md"),
     read("QUICKSTART.md"),
-    read("docs/reference-approval-controller.md"),
     read("docs/availability.json").then(JSON.parse),
     read("package.json").then(JSON.parse),
     read("SECURITY.md"),
     read("docs/troubleshooting.md"),
-    read("docs/first-approval.md"),
   ]);
   for (const source of [overview, index]) {
     assert.match(source, /QUICKSTART\.md/);
@@ -270,20 +261,8 @@ test("public Quickstart explains the product before optional reference hardware"
     quickstart,
     /Build your first Nexting device|two-button Nexting device|D0 to GND|D1 to GND/,
   );
-  for (const marker of [
-    "Build the reference approval controller",
-    "Developer Reference",
-    "approval/1",
-    "XIAO nRF52840",
-    "D0",
-    "D1",
-    "bootstrap-zephyr.sh",
-    "official Nexting App",
-  ]) {
-    assert.ok(
-      referenceController.includes(marker),
-      "reference controller missing marker: " + marker,
-    );
+  for (const source of [overview, index, quickstart, await read("docs/use-cases.md")]) {
+    assert.doesNotMatch(source, /reference-approval-controller|first-approval|two-button approval pad|wearable answer badge/i);
   }
   assert.equal(availability.sdkVersion, packageJson.version);
   assert.equal(availability.wireMajor, 1);
@@ -303,7 +282,6 @@ test("public Quickstart explains the product before optional reference hardware"
   ]) {
     assert.ok(security.includes(marker), "Security missing marker: " + marker);
   }
-  assert.doesNotMatch(firstApproval, /swift|NextingDeviceKit|Host SDK/i);
   assert.match(troubleshooting, /west: unknown command "build"/);
   assert.match(troubleshooting, /Bluetooth/);
   assert.match(troubleshooting, /Device Info/);

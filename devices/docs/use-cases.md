@@ -6,15 +6,7 @@ Each scenario lists the profiles it uses today and the evidence level it can rea
 
 ## Available profiles
 
-### 1. Two-button approval pad
-
-The first product: a small pad with an Allow button, a Deny button, and one Pending light. An agent asks for permission; the pad lights up; the user answers without picking up the phone.
-
-- Profiles: `approval/1`.
-- Hardware: any reference board, two buttons, one LED. The Zephyr reference firmware is exactly this product.
-- Evidence: Build verified from the pinned CI matrix today; Board verified after the real-iPhone checklist.
-
-### 2. Agent status light bar
+### Agent status light bar
 
 A strip or cluster of indicator lights (up to eight) that mirrors what the user's agents are doing: idle, thinking, working, complete, needs input, error. This is the dedicated-macropad experience — a glance replaces opening the app.
 
@@ -22,20 +14,13 @@ A strip or cluster of indicator lights (up to eight) that mirrors what the user'
 - Hardware: 1–8 LEDs, key backlights, or a tiny display. No buttons required.
 - Notes: status is volatile by design — it clears on disconnect, so the bar never lies about a stale agent. A malformed frame keeps the previous display instead of blanking or corrupting it.
 
-### 3. Desk status panel with screen
+### Desk status panel with screen
 
-A desktop panel (LCD or e-ink) that shows both dimensions: the current approval with its summary text, and per-agent status rows with short labels like "fix login bug".
+A desktop panel (LCD or e-ink) that shows per-agent status rows with short labels like "fix login bug".
 
-- Profiles: `approval/1` + `status/1`, including the optional 64-byte status `label`.
+- Profiles: `status/1`, including the optional 64-byte status `label`.
 - Hardware: any reference MCU family plus a display; the C99 core leaves rendering entirely to the integrator.
 - Notes: the Host sends minimum-necessary text. A panel never receives file contents, diffs, secrets, or session identifiers — summaries and labels only.
-
-### 4. Wearable answer badge
-
-A clip-on badge: one RGB LED for the current slot-0 agent state, one button that answers Allow, and a long-press for Deny. Approvals and agent state follow the user around the house while the agent runs on a workstation or in the cloud.
-
-- Profiles: `approval/1` + `status/1` with `statusSlots: 1`.
-- Hardware: smallest XIAO-class board, one LED, one button; battery-friendly because both profiles are idle-quiet — traffic only flows on state changes.
 
 ## Full control-surface scenarios
 

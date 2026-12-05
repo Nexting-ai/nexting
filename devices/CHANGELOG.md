@@ -4,6 +4,8 @@ This file records changes to public protocol behavior, shared vectors, SDK surfa
 
 ## Unreleased
 
+- Updated the SDK introduction around remote Agent sessions and retired the standalone approval controller walkthroughs.
+
 ## 0.4.0-experimental.1 — 2026-09-07
 
 Wire major 1 remains compatible. This release publishes the AhaKey X1

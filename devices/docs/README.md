@@ -22,10 +22,8 @@ proof. If a checkpoint fails, use [Troubleshooting](troubleshooting.md).
 ## Run a working example
 
 - [Public Quickstart](../QUICKSTART.md): understand, connect, and choose the supported first result.
-- [Reference approval controller](reference-approval-controller.md): wire, build, flash, and prove the XIAO Developer Reference.
 - [Public availability](availability.json): machine-readable SDK version and third-party App enrollment gate.
 - [Troubleshooting](troubleshooting.md): repair setup, toolchain, flash, BLE, and Device Info failures.
-- [First hardware approval](first-approval.md): build, flash, enroll, and answer one request.
 - Protocol and firmware tests can run without a board; the official Nexting App is the Host used for a real device.
 
 ## Implement or extend

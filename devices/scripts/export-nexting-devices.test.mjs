@@ -69,18 +69,11 @@ test("exports a deterministic devices subtree without touching unrelated public 
       ),
       /"fallback": "firmware-tests"/,
     );
-    assert.match(
-      await readFile(
-        join(
-          publicCheckout,
-          "devices",
-          "docs",
-          "reference-approval-controller.md",
-        ),
-        "utf8",
-      ),
-      /Developer Reference/,
-    );
+    for (const retired of ["reference-approval-controller.md", "first-approval.md"]) {
+      await assert.rejects(readFile(join(publicCheckout, "devices", "docs", retired)), {
+        code: "ENOENT",
+      });
+    }
     assert.match(
       await readFile(
         join(publicCheckout, ".github", "workflows", "nexting-devices-ci.yml"),
