@@ -8,20 +8,14 @@ Nexting App.
 
 **New here?**
 [Understand the connection and run your first interaction](QUICKSTART.md).
-Hardware developers can then
-[build the reference approval controller](docs/reference-approval-controller.md).
 App availability is machine-readable in
 [`docs/availability.json`](docs/availability.json).
 
 **Nearby device, agent anywhere.** The device talks to the official Nexting App over Bluetooth LE; the App reaches the user's agent wherever it runs — the computer across the room or across the internet. Every device built on this contract is a remote control surface for its owner's agents, not a desk-bound accessory.
 
-## The first product experience
+## Working with your Agent away from the computer
 
-1. An AI Agent asks for permission.
-2. The trusted Host sends an opaque request ID, a minimum summary, and a short TTL to an authorized nearby device.
-3. The device shows Pending and the user presses Allow or Deny.
-4. The Host verifies identity, expiry, duplicates, and phone/device races before it answers the Agent.
-5. Late, malformed, unauthorized, or repeated input never approves anything.
+Use a supported device and the Nexting App to dictate a follow-up to a running Agent. A device with a display can show the session status as the Agent works. The App maps the device input to the selected session.
 
 The device does not run the Agent session and does not receive Agent credentials, internal session identifiers, account data, or cloud routes.
 
@@ -30,9 +24,8 @@ The device does not run the Agent session and does not receive Agent credentials
 | You want to…                              | Start here                                                                                                                                                 |
 | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Understand and connect Nexting            | [Follow the public Quickstart](QUICKSTART.md)                                                                                                              |
-| Build the XIAO approval reference         | [Build the reference approval controller](docs/reference-approval-controller.md)                                                                           |
 | Get ideas for what to build               | [Browse the use cases](docs/use-cases.md)                                                                                                                  |
-| Build and flash a supported board         | [Run the first approval](docs/first-approval.md), then use the [reference-board track](docs/implementation-tracks.md#track-1-run-a-reference-board)        |
+| Build and flash a supported board         | Follow the [reference-board track](docs/implementation-tracks.md#track-1-run-a-reference-board)        |
 | Understand the device connection contract | [Browse every public interface](docs/interfaces.md)                                                                                                        |
 | Port a new MCU, RTOS, or chip family      | [Build the public foundation](docs/foundation-development.md), then use the [MCU port track](docs/implementation-tracks.md#track-3-port-a-new-mcu-or-rtos) |
 | Implement another protocol tool           | Use the [protocol-tooling track](docs/implementation-tracks.md#track-3-maintain-protocol-tooling)                                                          |
@@ -106,7 +99,6 @@ All four share one Zephyr application and the portable C99 core. All four are Bu
 ## Documentation
 
 - [Understand the device–App–Agent connection](QUICKSTART.md)
-- [Build the reference approval controller](docs/reference-approval-controller.md)
 - [Troubleshoot setup, build, BLE, and Device Info](docs/troubleshooting.md)
 - [Documentation by task](docs/README.md)
 - [Browse the use cases](docs/use-cases.md)

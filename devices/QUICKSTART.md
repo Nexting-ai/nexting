@@ -35,11 +35,6 @@ firmware.
 First-party product onboarding does not authorize third-party or DIY hardware.
 If you do not own a supported product, use the SDK path today.
 
-**Have a supported board?**
-[Build the reference approval controller now](docs/reference-approval-controller.md)
-and prove a real button without turning the general Quickstart into a board
-assembly guide.
-
 Public third-party developer-device enrollment is a separate release gate. The
 machine-readable status in [`docs/availability.json`](docs/availability.json)
 currently records iOS and Android enrollment as unavailable. Do not use an
@@ -90,7 +85,6 @@ product claim.
 
 ## Next steps
 
-- [Build the reference approval controller](docs/reference-approval-controller.md)
 - [Troubleshoot setup, BLE, and Device Info](docs/troubleshooting.md)
 - [Integrate the C99 Device SDK](sdk/c/README.md)
 - [Read every public interface](docs/interfaces.md)

@@ -1,6 +1,6 @@
 # Choose an implementation track
 
-Use the shortest track that matches what you are building. Every track implements the same `approval/1` product behavior; none creates a second protocol.
+Use the shortest track that matches what you are building. Each track uses the public wire protocol and the profiles declared by the device.
 
 ## Before you start
 
@@ -8,7 +8,7 @@ Read [the foundation blueprint](foundation-development.md) and [public interface
 
 ## Track 1: Run a reference board
 
-Choose this track when you want a working two-button developer reference before changing firmware.
+Choose this track to build and flash the reference firmware on a supported board.
 
 ### 1. Choose one exact target
 
