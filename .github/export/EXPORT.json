@@ -3,6 +3,10 @@
   "release": "public-source",
   "files": [
     {
+      "target": ".github/CODEOWNERS",
+      "sha256": "09a5a5481d03c283b16cba2149548f291255cbcd86c231b68aa216d9af993f56"
+    },
+    {
       "target": ".github/export/export-gate.mjs",
       "sha256": "4c885ed53cf88cf05fcd84021f862fca8bea7c2e3093fc655c078ce8c71a70d2"
     },
@@ -11,16 +15,20 @@
       "sha256": "b4cae86c49bf4fd9a4704b3de1506f409d47d2f16c208bbd6a82e12543eadaac"
     },
     {
-      "target": ".github/ISSUE_TEMPLATE/bug_report.md",
-      "sha256": "8e74e8b5ca7a521fdff84f58602050bf63922c9e3bd42332622912aeafca9c2a"
+      "target": ".github/ISSUE_TEMPLATE/bug_report.yml",
+      "sha256": "bc997722a8c5666dea5fddb15325adf323fabf5725b704fca6d7cde2e03d30a5"
     },
     {
-      "target": ".github/ISSUE_TEMPLATE/feature_request.md",
-      "sha256": "cdc1a943e46ec190303ecf573675c5959ff0170a6d6e1813dfd742754d91a581"
+      "target": ".github/ISSUE_TEMPLATE/config.yml",
+      "sha256": "e4b45182cf33779835f5c8676cb5943ae346fb1fbd335a5eb871671f1b28b4e5"
+    },
+    {
+      "target": ".github/ISSUE_TEMPLATE/feature_request.yml",
+      "sha256": "684264f4f21714a8dd9ef9a0171d62ca972c9b5838c396b54899bd93250fcdd3"
     },
     {
       "target": ".github/pull_request_template.md",
-      "sha256": "082c28876338203eb896326a0ce4c3e386ecd21277cd054b570ae43042c3639f"
+      "sha256": "7a10ae1fec37a0e3d8607b6d76a56121e386ab16fdb064273b5a20e2be4029cb"
     },
     {
       "target": ".github/workflows/ci-web.yml",
