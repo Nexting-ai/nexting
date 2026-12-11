@@ -1,0 +1,24 @@
+# Default fallback reviewers (last match wins)
+*                    @Nexting-ai/maintainers
+
+# Governance, CI, and export gate
+/.github/            @Nexting-ai/maintainers
+
+# Core runtime, MCP, bridges, relay, and connect layers
+/packages/mcp/       @Nexting-ai/maintainers @CN-Scars
+/packages/harness/   @Nexting-ai/maintainers @CN-Scars
+/packages/bridge/    @Nexting-ai/maintainers @CN-Scars
+/packages/relay/     @Nexting-ai/maintainers @CN-Scars
+/packages/push/      @Nexting-ai/maintainers @CN-Scars
+/packages/connect/   @Nexting-ai/maintainers @CN-Scars
+/deploy/             @Nexting-ai/maintainers @CN-Scars
+/spec/               @Nexting-ai/maintainers @CN-Scars
+
+# Client apps
+/apps/web/           @Nexting-ai/maintainers @Everydaaaaaaaaaaaaaaay
+/apps/ios/           @Nexting-ai/maintainers @GuDong2003
+/apps/android/       @Nexting-ai/maintainers @GuDong2003
+
+# Device SDK, hardware, and documentation
+/devices/            @Nexting-ai/maintainers
+/docs/               @Nexting-ai/maintainers @CN-Scars

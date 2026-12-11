@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions & General Discussions
+    url: https://github.com/Nexting-ai/nexting/discussions
+    about: Ask usage questions, share ideas, or discuss workflows in GitHub Discussions instead of opening an issue.
+  - name: Security Vulnerability Reporting
+    url: https://github.com/Nexting-ai/nexting/security/policy
+    about: Report security vulnerabilities privately following SECURITY.md. Do not file public issues for security bugs.

@@ -1,0 +1,71 @@
+name: Feature request
+description: Suggest an improvement or new capability for Nexting
+title: "feat(<scope>): <short description>"
+labels:
+  - enhancement
+body:
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - packages/harness
+        - packages/bridge/cc-bridge
+        - packages/bridge/desktop-bridge
+        - packages/relay
+        - packages/mcp
+        - packages/push
+        - packages/connect
+        - apps/web
+        - apps/ios
+        - apps/android
+        - devices (SDK / protocol / firmware)
+        - deploy
+        - docs
+    validations:
+      required: true
+
+  - type: dropdown
+    id: agent
+    attributes:
+      label: Related Agent CLI
+      options:
+        - Claude Code
+        - Codex
+        - Cursor
+        - Grok
+        - OpenCode
+        - Kimi Code
+        - Pi (pi-acp)
+        - All / Multiple
+        - None / Not applicable
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: Describe the workflow gap or problem you want to solve.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the desired behavior, CLI flags, protocol changes, or UX details.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Mention any workarounds or alternative designs you evaluated.
+
+  - type: textarea
+    id: oss_fit
+    attributes:
+      label: Standalone open-source fit
+      description: Nexting is MIT-licensed and standalone with zero commercial cloud or proprietary account dependencies. Note any new dependencies or security implications.

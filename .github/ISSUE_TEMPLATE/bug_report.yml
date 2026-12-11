@@ -1,0 +1,117 @@
+name: Bug report
+description: Report a reproducible bug in Nexting
+title: "fix(<scope>): <short description>"
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > **Security notice:** Do **not** include security vulnerabilities, pairing codes, owner bundles, grants, API tokens, private keys, or real conversation transcripts in a public issue. See [SECURITY.md](../../SECURITY.md) for private reporting guidance.
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      description: Which part of the repository is affected?
+      options:
+        - packages/harness
+        - packages/bridge/cc-bridge
+        - packages/bridge/desktop-bridge
+        - packages/relay
+        - packages/mcp
+        - packages/push
+        - packages/connect
+        - apps/web
+        - apps/ios
+        - apps/android
+        - devices (SDK / protocol / firmware)
+        - deploy
+        - docs
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System
+      options:
+        - macOS
+        - Linux
+        - Windows
+        - iOS
+        - Android
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: runtime_version
+    attributes:
+      label: OS, Node.js, and Python versions
+      description: Supported Node.js is ^22.13.0 || >=24.0.0.
+      placeholder: "e.g. macOS 15 arm64, Node v22.14.0, Python 3.12"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: agent
+    attributes:
+      label: Agent CLI
+      description: Which Agent CLI were you using when this occurred?
+      options:
+        - Claude Code
+        - Codex
+        - Cursor
+        - Grok
+        - OpenCode
+        - Kimi Code
+        - Pi (pi-acp)
+        - None / Not applicable
+    validations:
+      required: true
+
+  - type: input
+    id: environment_extra
+    attributes:
+      label: Commit SHA and relay mode
+      placeholder: "e.g. git rev-parse --short HEAD / self-hosted Docker Compose or local loopback"
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: Provide minimal steps to reproduce the issue.
+      placeholder: |
+        1. Run ...
+        2. Trigger ...
+        3. Observe ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected vs actual behavior
+      placeholder: |
+        Expected: ...
+        Actual: ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Sanitized logs or error output
+      description: Strip tokens, pairing URLs, local credentials, and private content before pasting.
+      render: shell
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Pre-submission checklist
+      options:
+        - label: I searched existing issues and Discussions to confirm this is not a duplicate
+          required: true
+        - label: I stripped all secrets, tokens, keys, and private conversation data from this report
+          required: true
