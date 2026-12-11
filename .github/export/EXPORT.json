@@ -3884,11 +3884,11 @@
     },
     {
       "target": "README.md",
-      "sha256": "5f1a215f884c57dcd1e3f31a7b4cb23bd1183449c31b8078cbba04b66e0a525a"
+      "sha256": "684f637e6e37621bba8a4f5e05de1059624ae13b78af13392188eafaa7a09e66"
     },
     {
       "target": "README.zh-CN.md",
-      "sha256": "0d1c9d71a7c60f5baf2d489bcac695372b5cfbb03ceca48fb9d9d2fe8cafcade"
+      "sha256": "a289dd07cd750c20455704aaeceeb271c901b06ff6e01a16af8fcb80748b1a0d"
     },
     {
       "target": "SECURITY.md",

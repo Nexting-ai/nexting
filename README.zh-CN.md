@@ -1,21 +1,37 @@
+<h1 align="center">
+  <a href="https://nexting.ai"><img src=".github/assets/nexting-logo.png" alt="Nexting" width="48" valign="middle" /></a> Nexting
+</h1>
+
 <p align="center">
-  <img src=".github/assets/nexting-logo.png" alt="Nexting" width="84">
+  <a href="https://github.com/Nexting-ai/nexting"><img src="https://img.shields.io/github/stars/Nexting-ai/nexting?style=flat&amp;label=%E2%98%85&amp;color=111111" alt="GitHub stars" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-111111?style=flat" alt="License: MIT" /></a>
+  <img src="https://img.shields.io/badge/Node.js-22%2B-111111?style=flat" alt="Node.js 22+" />
+  <img src="https://img.shields.io/badge/macOS%20%7C%20Linux-111111?style=flat" alt="macOS and Linux" />
+  <a href="https://nexting.ai"><img src="https://img.shields.io/badge/nexting.ai-E85D26?style=flat" alt="nexting.ai" /></a>
 </p>
 
-<h1 align="center">Nexting</h1>
-
 <p align="center">
-  <strong>让你正在用的 AI 编程 Agent 组队干活。</strong><br>
-  打通本机的 Claude Code、Codex、Cursor、Grok Build、Kimi Code、OpenCode —— 看清各家额度、分工派活、防改冲突、交叉 Review，出门还能在手机上盯进度和点审批。
+  <sub><strong>中文</strong> · <a href="README.md">English</a></sub>
 </p>
 
+<h2 align="center">不是静态编排，而是实时自动调度。</h2>
+
 <p align="center">
-  <a href="#两分钟上手">快速上手</a> ·
-  <a href="#它怎么防失控">防失控机制</a> ·
-  <a href="#离开电脑用手机盯进度">手机看板</a> ·
-  <a href="#支持的-agent-与平台">支持矩阵</a> ·
-  <a href="docs/README.md">文档</a> ·
-  <a href="README.md">English</a>
+  开源、本机运行，告别死板的节点流程图和人肉盯多窗口。<br>
+  用你自己的 Claude Code、Codex、Cursor 和 Grok 订阅 —— 按实时额度自动分工、锁范围防撞文件、换模型 Review，只在需要你拍板时推到手机。
+</p>
+
+<h3 align="center">
+  <a href="#两分钟上手"><ins>两分钟上手</ins></a> &nbsp;·&nbsp; <a href="https://nexting.ai"><ins>下载官方 App →</ins></a>
+</h3>
+
+<p align="center">
+  <sub>
+    <a href="#它怎么防失控">防失控机制</a> ·
+    <a href="#离开电脑用手机盯进度">手机看板</a> ·
+    <a href="#支持的-agent-与平台">支持矩阵</a> ·
+    <a href="docs/README.md">完整文档</a>
+  </sub>
 </p>
 
 <p align="center">
