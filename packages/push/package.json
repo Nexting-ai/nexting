@@ -1,0 +1,28 @@
+{
+  "name": "@nexting/agent-control-push",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Push gateway for Nexting Agent Control: a computer proves its identity key, registers its phones' APNs tokens and asks for done / needs-approval notifications",
+  "bin": {
+    "nexting-agent-push": "dist/main.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --import tsx --test test/*.test.ts"
+  },
+  "engines": {
+    "node": "^22.13.0 || >=24.0.0"
+  },
+  "dependencies": {
+    "pg": "^8.13.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/pg": "^8.11.10",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0"
+  },
+  "license": "MIT"
+}

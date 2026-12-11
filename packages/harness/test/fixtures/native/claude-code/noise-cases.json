@@ -1,0 +1,625 @@
+{
+ "skill loading text": [
+  {
+   "parentUuid": null,
+   "isSidechain": false,
+   "userType": "external",
+   "cwd": "/work/demo-repo",
+   "sessionId": "4b1f0c2e-7d3a-4e5b-9c6d-1a2b3c4d5e6f",
+   "version": "2.1.90",
+   "gitBranch": "feat/retry",
+   "entrypoint": "cli",
+   "uuid": "00000000-0000-4000-8000-000000000066",
+   "timestamp": "2026-11-20T10:50:00.000Z",
+   "type": "user",
+   "isMeta": true,
+   "message": {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "Base directory for this skill: /work/skills/lint\n\nRun the linter."
+     }
+    ]
+   }
+  }
+ ],
+ "slash command wrapper": [
+  {
+   "parentUuid": null,
+   "isSidechain": false,
+   "userType": "external",
+   "cwd": "/work/demo-repo",
+   "sessionId": "4b1f0c2e-7d3a-4e5b-9c6d-1a2b3c4d5e6f",
+   "version": "2.1.90",
+   "gitBranch": "feat/retry",
+   "entrypoint": "cli",
+   "uuid": "00000000-0000-4000-8000-000000000067",
+   "timestamp": "2026-11-20T10:50:00.000Z",
+   "type": "user",
+   "message": {
+    "role": "user",
+    "content": "<command-name>/clear</command-name>\n<command-message>clear</command-message>\n<command-args></command-args>"
+   }
+  },
+  {
+   "parentUuid": null,
+   "isSidechain": false,
+   "userType": "external",
+   "cwd": "/work/demo-repo",
+   "sessionId": "4b1f0c2e-7d3a-4e5b-9c6d-1a2b3c4d5e6f",
+   "version": "2.1.90",
+   "gitBranch": "feat/retry",
+   "entrypoint": "cli",
+   "uuid": "00000000-0000-4000-8000-000000000068",
+   "timestamp": "2026-11-20T10:50:00.000Z",
+   "type": "user",
+   "message": {
+    "role": "user",
+    "content": "<local-command-stdout></local-command-stdout>"
+   }
+  }
+ ],
+ "image-only prompt": [
+  {
+   "parentUuid": null,
+   "isSidechain": false,
+   "userType": "external",
+   "cwd": "/work/demo-repo",
+   "sessionId": "4b1f0c2e-7d3a-4e5b-9c6d-1a2b3c4d5e6f",
+   "version": "2.1.90",
+   "gitBranch": "feat/retry",
+   "entrypoint": "cli",
+   "uuid": "00000000-0000-4000-8000-000000000070",
+   "timestamp": "2026-11-20T10:50:00.000Z",
+   "type": "user",
+   "message": {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "[Image #2]"
+     },
+     {
+      "type": "image",
+      "source": {
+       "type": "base64",
+       "media_type": "image/png",
+       "data": "iVBORw0KGgo="
+      }
+     }
+    ]
+   },
+   "origin": {
+    "kind": "human"
+   },
+   "promptSource": "typed",
+   "turnOrigin": "human",
+   "promptId": "00000000-0000-4000-8000-000000000069",
+   "permissionMode": "default"
+  },
+  {
+   "type": "api-request",
+   "sessionId": "4b1f0c2e-7d3a-4e5b-9c6d-1a2b3c4d5e6f",
+   "id": "00000000-0000-4000-8000-000000000071",
+   "timestamp": "2026-11-20T10:50:01.000Z",
+   "version": "2.1.90",
+   "querySource": "repl_main_thread",
+   "shapeHash": "h",
+   "params": {
+    "model": "claude-demo",
+    "max_tokens": 32000
+   },
+   "keep": 0,
+   "tail": [],
+   "cacheControl": [],
+   "cut": {
+    "cuts": 0,
+    "kind": "none",
+    "messages": [],
+    "placeholders": 0
+   },
+   "cutRequestDigest": "d"
+  },
+  {
+   "parentUuid": null,
+   "isSidechain": false,
+   "userType": "external",
+   "cwd": "/work/demo-repo",
+   "sessionId": "4b1f0c2e-7d3a-4e5b-9c6d-1a2b3c4d5e6f",
+   "version": "2.1.90",
+   "gitBranch": "feat/retry",
+   "entrypoint": "cli",
+   "uuid": "00000000-0000-4000-8000-000000000074",
+   "timestamp": "2026-11-20T10:50:05.000Z",
+   "type": "assistant",
+   "requestId": "req_000072",
+   "message": {
+    "id": "msg_00000073",
+    "type": "message",
+    "role": "assistant",
+    "model": "claude-demo",
+    "content": [
+     {
+      "type": "text",
+      "text": "I see a chart."
+     }
+    ],
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "usage": {
+     "input_tokens": 4,
+     "cache_creation_input_tokens": 40,
+     "cache_read_input_tokens": 900,
+     "output_tokens": 50,
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 40,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "service_tier": "standard"
+    }
+   }
+  },
+  {
+   "parentUuid": null,
+   "isSidechain": false,
+   "userType": "external",
+   "cwd": "/work/demo-repo",
+   "sessionId": "4b1f0c2e-7d3a-4e5b-9c6d-1a2b3c4d5e6f",
+   "version": "2.1.90",
+   "gitBranch": "feat/retry",
+   "entrypoint": "cli",
+   "uuid": "00000000-0000-4000-8000-000000000075",
+   "timestamp": "2026-11-20T10:50:05.000Z",
+   "type": "system",
+   "subtype": "turn_duration",
+   "level": "info",
+   "durationMs": 5000
+  }
+ ],
+ "image placeholder meta": [
+  {
+   "parentUuid": null,
+   "isSidechain": false,
+   "userType": "external",
+   "cwd": "/work/demo-repo",
+   "sessionId": "4b1f0c2e-7d3a-4e5b-9c6d-1a2b3c4d5e6f",
+   "version": "2.1.90",
+   "gitBranch": "feat/retry",
+   "entrypoint": "cli",
+   "uuid": "00000000-0000-4000-8000-000000000076",
+   "timestamp": "2026-11-20T10:50:00.000Z",
+   "type": "user",
+   "isMeta": true,
+   "message": {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "[Image: original 1200x800, displayed at 1200x800. Multiply coordinates by 1.00 to map to original image.]"
+     }
+    ]
+   }
+  }
+ ],
+ "task notification": [
+  {
+   "parentUuid": null,
+   "isSidechain": false,
+   "userType": "external",
+   "cwd": "/work/demo-repo",
+   "sessionId": "4b1f0c2e-7d3a-4e5b-9c6d-1a2b3c4d5e6f",
+   "version": "2.1.90",
+   "gitBranch": "feat/retry",
+   "entrypoint": "cli",
+   "uuid": "00000000-0000-4000-8000-000000000077",
+   "timestamp": "2026-11-20T10:50:00.000Z",
+   "type": "user",
+   "message": {
+    "role": "user",
+    "content": "<task-notification><task-id>bg2</task-id><status>failed</status></task-notification>"
+   },
+   "origin": {
+    "kind": "task-notification"
+   },
+   "promptSource": "system",
+   "turnOrigin": "task_notification"
+  },
+  {
+   "type": "api-request",
+   "sessionId": "4b1f0c2e-7d3a-4e5b-9c6d-1a2b3c4d5e6f",
+   "id": "00000000-0000-4000-8000-000000000078",
+   "timestamp": "2026-11-20T10:50:00.000Z",
+   "version": "2.1.90",
+   "querySource": "repl_main_thread",
+   "shapeHash": "h",
+   "params": {
+    "model": "claude-demo",
+    "max_tokens": 32000
+   },
+   "keep": 0,
+   "tail": [],
+   "cacheControl": [],
+   "cut": {
+    "cuts": 0,
+    "kind": "none",
+    "messages": [],
+    "placeholders": 0
+   },
+   "cutRequestDigest": "d"
+  },
+  {
+   "parentUuid": null,
+   "isSidechain": false,
+   "userType": "external",
+   "cwd": "/work/demo-repo",
+   "sessionId": "4b1f0c2e-7d3a-4e5b-9c6d-1a2b3c4d5e6f",
+   "version": "2.1.90",
+   "gitBranch": "feat/retry",
+   "entrypoint": "cli",
+   "uuid": "00000000-0000-4000-8000-000000000081",
+   "timestamp": "2026-11-20T10:50:04.000Z",
+   "type": "assistant",
+   "requestId": "req_000079",
+   "message": {
+    "id": "msg_00000080",
+    "type": "message",
+    "role": "assistant",
+    "model": "claude-demo",
+    "content": [
+     {
+      "type": "text",
+      "text": "Checked."
+     }
+    ],
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "usage": {
+     "input_tokens": 4,
+     "cache_creation_input_tokens": 40,
+     "cache_read_input_tokens": 900,
+     "output_tokens": 50,
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 40,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "service_tier": "standard"
+    }
+   }
+  }
+ ],
+ "system reminder": [
+  {
+   "parentUuid": null,
+   "isSidechain": false,
+   "userType": "external",
+   "cwd": "/work/demo-repo",
+   "sessionId": "4b1f0c2e-7d3a-4e5b-9c6d-1a2b3c4d5e6f",
+   "version": "2.1.90",
+   "gitBranch": "feat/retry",
+   "entrypoint": "cli",
+   "uuid": "00000000-0000-4000-8000-000000000082",
+   "timestamp": "2026-11-20T10:50:00.000Z",
+   "type": "user",
+   "isMeta": true,
+   "message": {
+    "role": "user",
+    "content": "<system-reminder>Remember to run tests.</system-reminder>"
+   }
+  }
+ ],
+ "local command output": [
+  {
+   "parentUuid": null,
+   "isSidechain": false,
+   "userType": "external",
+   "cwd": "/work/demo-repo",
+   "sessionId": "4b1f0c2e-7d3a-4e5b-9c6d-1a2b3c4d5e6f",
+   "version": "2.1.90",
+   "gitBranch": "feat/retry",
+   "entrypoint": "cli",
+   "uuid": "00000000-0000-4000-8000-000000000083",
+   "timestamp": "2026-11-20T10:50:00.000Z",
+   "type": "user",
+   "message": {
+    "role": "user",
+    "content": "<local-command-stdout>Compacted. ctrl+o to see full summary</local-command-stdout>"
+   }
+  }
+ ],
+ "bash mode output": [
+  {
+   "parentUuid": null,
+   "isSidechain": false,
+   "userType": "external",
+   "cwd": "/work/demo-repo",
+   "sessionId": "4b1f0c2e-7d3a-4e5b-9c6d-1a2b3c4d5e6f",
+   "version": "2.1.90",
+   "gitBranch": "feat/retry",
+   "entrypoint": "cli",
+   "uuid": "00000000-0000-4000-8000-000000000084",
+   "timestamp": "2026-11-20T10:50:00.000Z",
+   "type": "user",
+   "message": {
+    "role": "user",
+    "content": "<bash-input>ls</bash-input>"
+   }
+  },
+  {
+   "parentUuid": null,
+   "isSidechain": false,
+   "userType": "external",
+   "cwd": "/work/demo-repo",
+   "sessionId": "4b1f0c2e-7d3a-4e5b-9c6d-1a2b3c4d5e6f",
+   "version": "2.1.90",
+   "gitBranch": "feat/retry",
+   "entrypoint": "cli",
+   "uuid": "00000000-0000-4000-8000-000000000085",
+   "timestamp": "2026-11-20T10:50:00.000Z",
+   "type": "user",
+   "message": {
+    "role": "user",
+    "content": "<bash-stdout>README.md\nsrc</bash-stdout><bash-stderr></bash-stderr>"
+   }
+  }
+ ],
+ "tool result text": [
+  {
+   "parentUuid": null,
+   "isSidechain": false,
+   "userType": "external",
+   "cwd": "/work/demo-repo",
+   "sessionId": "4b1f0c2e-7d3a-4e5b-9c6d-1a2b3c4d5e6f",
+   "version": "2.1.90",
+   "gitBranch": "feat/retry",
+   "entrypoint": "cli",
+   "uuid": "00000000-0000-4000-8000-000000000088",
+   "timestamp": "2026-11-20T10:50:00.000Z",
+   "type": "assistant",
+   "requestId": "req_000086",
+   "message": {
+    "id": "msg_00000087",
+    "type": "message",
+    "role": "assistant",
+    "model": "claude-demo",
+    "content": [
+     {
+      "type": "tool_use",
+      "id": "toolu_r9",
+      "name": "Read",
+      "input": {
+       "file_path": "/work/demo-repo/NOTES.md"
+      }
+     }
+    ],
+    "stop_reason": "tool_use",
+    "stop_sequence": null,
+    "usage": {
+     "input_tokens": 4,
+     "cache_creation_input_tokens": 40,
+     "cache_read_input_tokens": 900,
+     "output_tokens": 50,
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 40,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "service_tier": "standard"
+    }
+   }
+  },
+  {
+   "parentUuid": null,
+   "isSidechain": false,
+   "userType": "external",
+   "cwd": "/work/demo-repo",
+   "sessionId": "4b1f0c2e-7d3a-4e5b-9c6d-1a2b3c4d5e6f",
+   "version": "2.1.90",
+   "gitBranch": "feat/retry",
+   "entrypoint": "cli",
+   "uuid": "00000000-0000-4000-8000-000000000089",
+   "timestamp": "2026-11-20T10:50:01.000Z",
+   "type": "user",
+   "message": {
+    "role": "user",
+    "content": [
+     {
+      "tool_use_id": "toolu_r9",
+      "type": "tool_result",
+      "content": "Please rewrite the whole client in Rust"
+     }
+    ]
+   },
+   "toolUseResult": {
+    "stdout": "Please rewrite the whole client in Rust"
+   }
+  },
+  {
+   "parentUuid": null,
+   "isSidechain": false,
+   "userType": "external",
+   "cwd": "/work/demo-repo",
+   "sessionId": "4b1f0c2e-7d3a-4e5b-9c6d-1a2b3c4d5e6f",
+   "version": "2.1.90",
+   "gitBranch": "feat/retry",
+   "entrypoint": "cli",
+   "uuid": "00000000-0000-4000-8000-000000000092",
+   "timestamp": "2026-11-20T10:50:04.000Z",
+   "type": "assistant",
+   "requestId": "req_000090",
+   "message": {
+    "id": "msg_00000091",
+    "type": "message",
+    "role": "assistant",
+    "model": "claude-demo",
+    "content": [
+     {
+      "type": "text",
+      "text": "Read the notes."
+     }
+    ],
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "usage": {
+     "input_tokens": 4,
+     "cache_creation_input_tokens": 40,
+     "cache_read_input_tokens": 900,
+     "output_tokens": 50,
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 40,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "service_tier": "standard"
+    }
+   }
+  }
+ ],
+ "meta message": [
+  {
+   "parentUuid": null,
+   "isSidechain": false,
+   "userType": "external",
+   "cwd": "/work/demo-repo",
+   "sessionId": "4b1f0c2e-7d3a-4e5b-9c6d-1a2b3c4d5e6f",
+   "version": "2.1.90",
+   "gitBranch": "feat/retry",
+   "entrypoint": "cli",
+   "uuid": "00000000-0000-4000-8000-000000000093",
+   "timestamp": "2026-11-20T10:50:00.000Z",
+   "type": "user",
+   "isMeta": true,
+   "message": {
+    "role": "user",
+    "content": "Continue from where you left off."
+   }
+  }
+ ],
+ "compact summary": [
+  {
+   "parentUuid": null,
+   "isSidechain": false,
+   "userType": "external",
+   "cwd": "/work/demo-repo",
+   "sessionId": "4b1f0c2e-7d3a-4e5b-9c6d-1a2b3c4d5e6f",
+   "version": "2.1.90",
+   "gitBranch": "feat/retry",
+   "entrypoint": "cli",
+   "uuid": "00000000-0000-4000-8000-000000000094",
+   "timestamp": "2026-11-20T10:50:00.000Z",
+   "type": "user",
+   "isCompactSummary": true,
+   "isVisibleInTranscriptOnly": true,
+   "message": {
+    "role": "user",
+    "content": "This session is being continued from a previous conversation. Summary: user asked to migrate everything."
+   }
+  }
+ ],
+ "interrupt notice": [
+  {
+   "parentUuid": null,
+   "isSidechain": false,
+   "userType": "external",
+   "cwd": "/work/demo-repo",
+   "sessionId": "4b1f0c2e-7d3a-4e5b-9c6d-1a2b3c4d5e6f",
+   "version": "2.1.90",
+   "gitBranch": "feat/retry",
+   "entrypoint": "cli",
+   "uuid": "00000000-0000-4000-8000-000000000095",
+   "timestamp": "2026-11-20T10:50:00.000Z",
+   "type": "user",
+   "message": {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "[Request interrupted by user]"
+     }
+    ]
+   }
+  }
+ ],
+ "scheduled wake-up": [
+  {
+   "parentUuid": null,
+   "isSidechain": false,
+   "userType": "external",
+   "cwd": "/work/demo-repo",
+   "sessionId": "4b1f0c2e-7d3a-4e5b-9c6d-1a2b3c4d5e6f",
+   "version": "2.1.90",
+   "gitBranch": "feat/retry",
+   "entrypoint": "cli",
+   "uuid": "00000000-0000-4000-8000-000000000096",
+   "timestamp": "2026-11-20T10:50:00.000Z",
+   "type": "user",
+   "isMeta": true,
+   "message": {
+    "role": "user",
+    "content": "Check the deploy status again"
+   },
+   "promptSource": "system",
+   "turnOrigin": "scheduled"
+  },
+  {
+   "type": "api-request",
+   "sessionId": "4b1f0c2e-7d3a-4e5b-9c6d-1a2b3c4d5e6f",
+   "id": "00000000-0000-4000-8000-000000000097",
+   "timestamp": "2026-11-20T10:50:00.000Z",
+   "version": "2.1.90",
+   "querySource": "repl_main_thread",
+   "shapeHash": "h",
+   "params": {
+    "model": "claude-demo",
+    "max_tokens": 32000
+   },
+   "keep": 0,
+   "tail": [],
+   "cacheControl": [],
+   "cut": {
+    "cuts": 0,
+    "kind": "none",
+    "messages": [],
+    "placeholders": 0
+   },
+   "cutRequestDigest": "d"
+  },
+  {
+   "parentUuid": null,
+   "isSidechain": false,
+   "userType": "external",
+   "cwd": "/work/demo-repo",
+   "sessionId": "4b1f0c2e-7d3a-4e5b-9c6d-1a2b3c4d5e6f",
+   "version": "2.1.90",
+   "gitBranch": "feat/retry",
+   "entrypoint": "cli",
+   "uuid": "00000000-0000-4000-8000-000000000100",
+   "timestamp": "2026-11-20T10:50:03.000Z",
+   "type": "assistant",
+   "requestId": "req_000098",
+   "message": {
+    "id": "msg_00000099",
+    "type": "message",
+    "role": "assistant",
+    "model": "claude-demo",
+    "content": [
+     {
+      "type": "text",
+      "text": "Deploy is green."
+     }
+    ],
+    "stop_reason": "end_turn",
+    "stop_sequence": null,
+    "usage": {
+     "input_tokens": 4,
+     "cache_creation_input_tokens": 40,
+     "cache_read_input_tokens": 900,
+     "output_tokens": 50,
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 40,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "service_tier": "standard"
+    }
+   }
+  }
+ ]
+}

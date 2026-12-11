@@ -1,0 +1,69 @@
+# Generic self-deployment of the hosted (multi-computer) relay: relay,
+# Postgres and an HTTPS front end. Run from the repository root:
+#   RELAY_DOMAIN=relay.example.com POSTGRES_PASSWORD=... \
+#     docker compose -f deploy/hosted/compose.yaml up -d --build
+# Admission limits are overridden with NAC_LIMIT_* variables (see
+# docs/getting-started/connect-phone.md). Nothing here names a real deployment.
+name: nexting-agent-control-hosted
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: agent_control
+      POSTGRES_USER: agent_control
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agent_control -d agent_control"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+  relay:
+    build:
+      context: ../..
+      dockerfile: deploy/Dockerfile
+    environment:
+      DATABASE_URL: postgresql://agent_control:${POSTGRES_PASSWORD}@postgres:5432/agent_control
+    command: ["node", "packages/relay/dist/cli.js", "serve", "--hosted", "--url", "https://${RELAY_DOMAIN:?Set RELAY_DOMAIN to the relay hostname}",
+      "--host", "0.0.0.0", "--port", "7799", "--web-dir", "apps/web/dist",
+      "--client-ip-header", "x-forwarded-for", "--trusted-proxy", "172.30.0.10"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      internal: {}
+      edge:
+        ipv4_address: 172.30.0.20
+    init: true
+    restart: unless-stopped
+  https:
+    image: caddy:2-alpine
+    environment:
+      RELAY_DOMAIN: ${RELAY_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - tls-data:/data
+      - tls-config:/config
+    ports:
+      - "80:80"
+      - "443:443"
+    networks:
+      edge:
+        ipv4_address: 172.30.0.10
+    depends_on:
+      - relay
+    restart: unless-stopped
+networks:
+  internal:
+    internal: true
+  edge:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+volumes:
+  postgres-data:
+  tls-data:
+  tls-config:

@@ -1,0 +1,63 @@
+name: CI Web
+
+# Metered account: the browser suite installs Chromium and takes several
+# minutes, so it runs only when the web client or a package it is tested
+# against changes, on ready PRs or on demand.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - "apps/web/**"
+      - "packages/relay/**"
+      - "packages/bridge/**"
+      - "packages/harness/**"
+      - "packages/push/**"
+      - "deploy/**"
+      - "package.json"
+      - ".github/workflows/ci-web.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-web-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    name: Web build and browser tests
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            packages/harness/package-lock.json
+            packages/bridge/cc-bridge/package-lock.json
+            packages/bridge/desktop-bridge/package-lock.json
+            packages/relay/package-lock.json
+            packages/push/package-lock.json
+            apps/web/package-lock.json
+
+      - name: Install dependencies for all packages
+        run: npm run deps
+
+      - name: Build packages
+        run: npm run build
+
+      - name: Typecheck web
+        run: npm --prefix apps/web run typecheck
+
+      - name: Install Playwright Chromium
+        run: npx --prefix apps/web playwright install --with-deps chromium
+
+      - name: Run web test suite
+        run: npm --prefix apps/web test

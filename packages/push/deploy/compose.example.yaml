@@ -1,0 +1,40 @@
+# Example push gateway with Postgres behind your HTTPS proxy. Use this file
+# in place so the build context resolves to the checkout root. Pass settings
+# with --env-file and keep that file and the APNs key outside the checkout.
+# See packages/push/README.md.
+name: nexting-agent-push
+services:
+  push:
+    build:
+      context: ../../..
+      dockerfile: packages/push/deploy/Dockerfile
+    environment:
+      NEXTING_PUSH_PUBLIC_URL: https://${PUSH_DOMAIN:?Set PUSH_DOMAIN to the gateway hostname}
+      NEXTING_PUSH_DATABASE_URL: postgres://push:${PUSH_DB_PASSWORD:?Set PUSH_DB_PASSWORD}@db:5432/push
+      NEXTING_PUSH_APNS_KEY_FILE: /run/secrets/apns_key
+      NEXTING_PUSH_APNS_KEY_ID: ${APNS_KEY_ID:?Set APNS_KEY_ID}
+      NEXTING_PUSH_APNS_TEAM_ID: ${APPLE_TEAM_ID:?Set APPLE_TEAM_ID}
+      # Per-IP limits use this header only when it comes from the proxy
+      # address(es) listed here; otherwise the peer address is used.
+      NEXTING_PUSH_CLIENT_IP_HEADER: x-forwarded-for
+      NEXTING_PUSH_TRUSTED_PROXIES: ${PUSH_PROXY_IPS:-}
+    secrets:
+      - apns_key
+    depends_on:
+      - db
+    init: true
+    restart: unless-stopped
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: push
+      POSTGRES_PASSWORD: ${PUSH_DB_PASSWORD:?Set PUSH_DB_PASSWORD}
+      POSTGRES_DB: push
+    volumes:
+      - push-db:/var/lib/postgresql/data
+    restart: unless-stopped
+secrets:
+  apns_key:
+    file: ${APNS_KEY_PATH:?Set APNS_KEY_PATH to your AuthKey_XXXXXXXXXX.p8 outside the checkout}
+volumes:
+  push-db:

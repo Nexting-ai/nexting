@@ -1,0 +1,126 @@
+# Dependency Inventory
+
+Resolved versions and declared licenses audited from the checked-in manifests and lockfiles across every package in this repository (`packages/harness/`, `packages/bridge/cc-bridge/`, `packages/bridge/desktop-bridge/`, `packages/relay/`, `packages/push/`, `apps/web/`, `apps/ios/`, and `apps/android/`). Installer and build tools have separate license terms. Each package retains its upstream copyright notices.
+
+## Package Summary
+
+| Package | Path | Direct runtime dependencies | Direct optional runtime dependencies | Direct devDependencies |
+| --- | --- | --- | --- | --- |
+| `@nexting/agent-harness` | `packages/harness/` | None (Node.js built-ins only) | None | `@types/node`, `tsx`, `typescript`, `vitest` |
+| `@nexting/agent-control-bridge` | `packages/bridge/cc-bridge/` | `@agentclientprotocol/sdk`, `chokidar`, `fzstd`, `https-proxy-agent`, `jsonc-parser`, `smol-toml`, `undici`, `ws`, `yaml` | `node-pty` | `@types/node`, `@types/ws`, `tsx`, `typescript`, `vitest` |
+| `@nexting/agent-control-guardian` | `packages/bridge/desktop-bridge/` | None (Node.js built-ins only) | None | `@types/node`, `tsx`, `typescript`, `vitest` |
+| `@nexting/agent-control-service` | `packages/relay/` | `pg`, `qrcode-terminal`, `ws` | None | `@types/node`, `@types/pg`, `@types/ws`, `tsx`, `typescript` |
+| `@nexting/agent-control-push` | `packages/push/` | `pg` | None | `@types/node`, `@types/pg`, `tsx`, `typescript` |
+| `@nexting/agent-control-web` | `apps/web/` | None (zero third-party runtime packages in browser bundle) | None | `@types/node`, `@types/ws`, `esbuild`, `playwright`, `tsx`, `typescript`, `ws` |
+| `AgentControlLite` (iOS) | `apps/ios/project.yml` | `Highlightr`, `SwiftMath` (SwiftPM); Lucide symbol assets (`THIRD-PARTY-LUCIDE.txt`) | None | Xcode / XcodeGen (external build tools) |
+| `org.agentcontrol.mobile` (Android, experimental) | `apps/android/build.gradle.kts` | `androidx.browser:browser`, `com.journeyapps:zxing-android-embedded` | None | `com.android.application` Gradle plugin |
+
+## JavaScript Direct Runtime Dependencies
+
+Declared in each subpackage `package.json` (`dependencies` and `optionalDependencies`) and resolved in its checked-in `package-lock.json`:
+
+| Package | Declared range | Resolved version | Scope | Declared license | Consumer |
+| --- | --- | --- | --- | --- | --- |
+| `@agentclientprotocol/sdk` | `1.3.0` | `1.3.0` | Runtime | Apache-2.0 | `packages/bridge/cc-bridge` |
+| `chokidar` | `^3.6.0` | `3.6.0` | Runtime | MIT | `packages/bridge/cc-bridge` |
+| `fzstd` | `0.1.1` | `0.1.1` | Runtime | MIT | `packages/bridge/cc-bridge` |
+| `https-proxy-agent` | `^7.0.6` | `7.0.6` | Runtime | MIT | `packages/bridge/cc-bridge` |
+| `jsonc-parser` | `3.3.1` | `3.3.1` | Runtime | MIT | `packages/bridge/cc-bridge` |
+| `node-pty` | `^1.1.0` | `1.1.0` | Optional runtime | MIT | `packages/bridge/cc-bridge` |
+| `pg` | `8.23.1` / `^8.13.1` | `8.23.1` | Runtime | MIT | `relay`, `push` |
+| `qrcode-terminal` | `0.12.0` | `0.12.0` | Runtime | Apache-2.0 (upstream `package.json` `licenses` field and LICENSE; bundles QRCode for JavaScript, Copyright (c) 2009 Kazuhiko Arase, MIT) | `relay` |
+| `smol-toml` | `1.9.1` | `1.9.1` | Runtime | BSD-3-Clause | `packages/bridge/cc-bridge` |
+| `undici` | `^7.30.5` | `7.30.5` | Runtime | MIT | `packages/bridge/cc-bridge` |
+| `ws` | `^8.22.0` | `8.22.0` | Runtime | MIT | `packages/bridge/cc-bridge` |
+| `ws` | `^8.22.0` | `8.23.0` | Runtime | MIT | `relay` |
+| `yaml` | `2.9.1` | `2.9.1` | Runtime | ISC | `packages/bridge/cc-bridge` |
+
+`packages/harness/`, `packages/bridge/desktop-bridge/`, and `apps/web/` have **zero** runtime dependencies.
+
+## Resolved JavaScript Runtime Lockfile Inventory (Direct + Transitive)
+
+All non-dev packages resolved across `packages/bridge/cc-bridge/package-lock.json`, `packages/relay/package-lock.json`, and `packages/push/package-lock.json`:
+
+| Package | Version | Declared license | Consumer |
+| --- | --- | --- | --- |
+| `@agentclientprotocol/sdk` | `1.3.0` | Apache-2.0 | `packages/bridge/cc-bridge` |
+| `agent-base` | `7.1.4` | MIT | `packages/bridge/cc-bridge` |
+| `anymatch` | `3.1.3` | ISC | `packages/bridge/cc-bridge` |
+| `binary-extensions` | `2.3.0` | MIT | `packages/bridge/cc-bridge` |
+| `braces` | `3.0.3` | MIT | `packages/bridge/cc-bridge` |
+| `chokidar` | `3.6.0` | MIT | `packages/bridge/cc-bridge` |
+| `debug` | `4.4.3` | MIT | `packages/bridge/cc-bridge` |
+| `fill-range` | `7.1.1` | MIT | `packages/bridge/cc-bridge` |
+| `fsevents` | `2.3.3` | MIT (optional, macOS only) | `packages/bridge/cc-bridge` |
+| `fzstd` | `0.1.1` | MIT | `packages/bridge/cc-bridge` |
+| `glob-parent` | `5.1.2` | ISC | `packages/bridge/cc-bridge` |
+| `https-proxy-agent` | `7.0.6` | MIT | `packages/bridge/cc-bridge` |
+| `is-binary-path` | `2.1.0` | MIT | `packages/bridge/cc-bridge` |
+| `is-extglob` | `2.1.1` | MIT | `packages/bridge/cc-bridge` |
+| `is-glob` | `4.0.3` | MIT | `packages/bridge/cc-bridge` |
+| `is-number` | `7.0.0` | MIT | `packages/bridge/cc-bridge` |
+| `jsonc-parser` | `3.3.1` | MIT | `packages/bridge/cc-bridge` |
+| `ms` | `2.1.3` | MIT | `packages/bridge/cc-bridge` |
+| `node-addon-api` | `7.1.1` | MIT (optional) | `packages/bridge/cc-bridge` |
+| `node-pty` | `1.1.0` | MIT (optional) | `packages/bridge/cc-bridge` |
+| `normalize-path` | `3.0.0` | MIT | `packages/bridge/cc-bridge` |
+| `pg` | `8.23.1` | MIT | `relay`, `push` |
+| `pg-cloudflare` | `1.4.1` | MIT (optional) | `relay`, `push` |
+| `pg-connection-string` | `2.14.1` | MIT | `relay`, `push` |
+| `pg-int8` | `1.0.1` | ISC | `relay`, `push` |
+| `pg-pool` | `3.14.0` | MIT | `relay`, `push` |
+| `pg-protocol` | `1.16.1` | MIT | `relay`, `push` |
+| `pg-types` | `2.2.0` | MIT | `relay`, `push` |
+| `pgpass` | `1.0.5` | MIT | `relay`, `push` |
+| `picomatch` | `2.3.2` | MIT | `packages/bridge/cc-bridge` |
+| `postgres-array` | `2.0.0` | MIT | `relay`, `push` |
+| `postgres-bytea` | `1.0.1` | MIT | `relay`, `push` |
+| `postgres-date` | `1.0.7` | MIT | `relay`, `push` |
+| `postgres-interval` | `1.2.0` | MIT | `relay`, `push` |
+| `qrcode-terminal` | `0.12.0` | Apache-2.0 (upstream `package.json` `licenses` field and LICENSE; bundles QRCode for JavaScript, Copyright (c) 2009 Kazuhiko Arase, MIT) | `relay` |
+| `readdirp` | `3.6.0` | MIT | `packages/bridge/cc-bridge` |
+| `smol-toml` | `1.9.1` | BSD-3-Clause | `packages/bridge/cc-bridge` |
+| `split2` | `4.2.0` | ISC | `relay`, `push` |
+| `to-regex-range` | `5.0.1` | MIT | `packages/bridge/cc-bridge` |
+| `undici` | `7.30.5` | MIT | `packages/bridge/cc-bridge` |
+| `ws` | `8.22.0` | MIT | `packages/bridge/cc-bridge` |
+| `ws` | `8.23.0` | MIT | `relay` |
+| `xtend` | `4.0.2` | MIT | `relay`, `push` |
+| `yaml` | `2.9.1` | ISC | `packages/bridge/cc-bridge` |
+| `zod` | `4.6.7` | MIT | `packages/bridge/cc-bridge` |
+
+## JavaScript Direct Build and Test Dependencies (`devDependencies`)
+
+Used only during local compilation, typechecking, bundling, and automated testing (never shipped as runtime dependencies):
+
+| Package | Resolved versions | Declared license | Consumers |
+| --- | --- | --- | --- |
+| `@types/node` | `22.19.19`, `22.20.5`, `22.20.7`, `26.1.2` | MIT | `harness`, `packages/bridge/cc-bridge`, `packages/bridge/desktop-bridge`, `relay`, `push`, `web` |
+| `@types/pg` | `8.23.1` | MIT | `relay`, `push` |
+| `@types/ws` | `8.18.1`, `8.18.2` | MIT | `packages/bridge/cc-bridge`, `relay`, `web` |
+| `esbuild` | `0.28.2` | MIT | `web` (bundles browser and native session script) |
+| `playwright` | `1.65.1` | Apache-2.0 | `web` (browser test harness) |
+| `tsx` | `4.22.4`, `4.23.1`, `4.23.15` | MIT | `harness`, `packages/bridge/cc-bridge`, `packages/bridge/desktop-bridge`, `relay`, `push`, `web` |
+| `typescript` | `5.9.3`, `7.0.2` | Apache-2.0 | `harness`, `packages/bridge/cc-bridge`, `packages/bridge/desktop-bridge`, `relay`, `push`, `web` |
+| `vitest` | `4.1.12` | MIT | `harness`, `packages/bridge/cc-bridge`, `packages/bridge/desktop-bridge` |
+| `ws` | `8.23.0` | MIT | `web` (test harness only) |
+
+## iOS Swift Packages and Bundled Assets
+
+Declared in `apps/ios/project.yml` and resolved by Xcode. Used only by the Claude Code paper (`apps/ios/CCDisplay`), the Codex paper (`apps/ios/CodexDisplay`), whose cells the ACP agent paper (`apps/ios/AcpDisplay`) reuses, and the Cursor paper (`apps/ios/CursorDisplay`).
+
+| Package / Asset | Version | Declared license | Bundled third-party content | Consumer |
+| --- | --- | --- | --- | --- |
+| Highlightr (`raspu/Highlightr`) | `2.3.0` | MIT | `highlight.js`, BSD-3-Clause | `CCMarkdownNSRenderer`, `CodexPaperMarkdownRenderer`, and `CursorMarkdownNSRenderer` code highlighting |
+| SwiftMath (`mgriebling/SwiftMath`) | `1.7.3` | MIT | Math fonts under their own licenses in `mathFonts.bundle` (iosMath MathChat MIT notice plus each font's license file) | `MathRenderer` LaTeX blocks |
+| Lucide icons (`Lucide-*.symbolset`) | Vendored assets | ISC (with Feather MIT derivations) | Full notice in [`THIRD-PARTY-LUCIDE.txt`](THIRD-PARTY-LUCIDE.txt), bundled in the iOS app | `apps/ios/Lite` UI iconography |
+
+## Android Dependencies (Experimental)
+
+Declared in `apps/android/build.gradle.kts` and resolved by Gradle.
+
+| Package / Plugin | Version | Scope | Declared license | Use |
+| --- | --- | --- | --- | --- |
+| `androidx.browser:browser` | `1.8.0` | Runtime | Apache-2.0 | Opens the session page in a Custom Tab |
+| `com.journeyapps:zxing-android-embedded` | `4.3.0` | Runtime | Apache-2.0 | Pairing-code scanner; depends on `com.google.zxing:core` (Apache-2.0) |
+| `com.android.application` | `9.2.0` | Build plugin | Apache-2.0 | Android Gradle build plugin |

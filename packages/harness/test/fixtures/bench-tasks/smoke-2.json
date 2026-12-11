@@ -1,0 +1,46 @@
+{
+  "name": "smoke-2-chain",
+  "replica": {
+    "repoDir": "../../../../..",
+    "baseRef": "ea94168",
+    "sharedLinks": ["packages/harness/node_modules"]
+  },
+  "tasks": [
+    {
+      "id": "T05",
+      "category": "fresh_new",
+      "prompt": "In packages/harness/src/budget.ts, add and export `DEFAULT_BUDGET_WARNING_RATIO = 0.8` and `budgetWarningMessage(input: { usedTokens: number; maxTokens: number; warningRatio?: number }): string | null` (re-exported via packages/harness/src/index.ts). Return `null` if `usedTokens <= 0`, `maxTokens <= 0`, `usedTokens >= maxTokens`, or `usedTokens / maxTokens < (warningRatio ?? DEFAULT_BUDGET_WARNING_RATIO)`. Otherwise return a concise Chinese warning string containing the en-US formatted `usedTokens`, `maxTokens`, and remaining tokens (`maxTokens - usedTokens`). Keep all existing tests in harness passing.",
+      "workspaceDir": "/bench/chain-a",
+      "targetFiles": ["packages/harness/src/budget.ts"],
+      "replica": { "group": "chain-a" },
+      "maxTokens": 120000,
+      "expectedOutputTokens": 800,
+      "expectedDispatch": { "action": "open_new", "status": "dispatched" },
+      "verify": {
+        "type": "command",
+        "command": "node",
+        "args": ["./node_modules/vitest/vitest.mjs", "run", "test/__bench_verify__/t05.verify.test.ts"],
+        "cwd": "harness",
+        "copyFiles": [{ "from": "verifiers/t05.verify.ts", "to": "harness/test/__bench_verify__/t05.verify.test.ts" }]
+      }
+    },
+    {
+      "id": "T06",
+      "category": "continuation",
+      "prompt": "Continuing our budget warning work in packages/harness/src/budget.ts: add `warningMessage: string | null` to `TaskLedgerView`, compute it in `TaskBudgetController.projectTask` via `budgetWarningMessage({ usedTokens: totalTokens, maxTokens: b.maxTokens })` (returning `null` when halted or below 80%), and add a public `warningMessage(taskId: string): string | null` method on `TaskBudgetController`. Keep all existing tests in harness passing.",
+      "workspaceDir": "/bench/chain-a",
+      "targetFiles": ["packages/harness/src/budget.ts"],
+      "replica": { "group": "chain-a" },
+      "maxTokens": 120000,
+      "expectedOutputTokens": 800,
+      "expectedDispatch": { "action": "resume_hot", "resumeFromTaskId": "T05", "status": "dispatched" },
+      "verify": {
+        "type": "command",
+        "command": "node",
+        "args": ["./node_modules/vitest/vitest.mjs", "run", "test/__bench_verify__/t06.verify.test.ts"],
+        "cwd": "harness",
+        "copyFiles": [{ "from": "verifiers/t06.verify.ts", "to": "harness/test/__bench_verify__/t06.verify.test.ts" }]
+      }
+    }
+  ]
+}

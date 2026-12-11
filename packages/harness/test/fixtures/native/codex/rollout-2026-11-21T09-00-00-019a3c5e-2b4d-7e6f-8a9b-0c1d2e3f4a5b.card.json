@@ -1,0 +1,21 @@
+{
+  "sessionId": "019a3c5e-2b4d-7e6f-8a9b-0c1d2e3f4a5b",
+  "engine": "codex",
+  "computerId": "demo-mac",
+  "workspaceDir": "/work/demo-api",
+  "gitContext": { "repoRoot": "/work/demo-api", "branch": "feat/rate-limit" },
+  "lastHumanMessage": "Also cover the signup route",
+  "touchedFiles": [
+    "/work/demo-api/src/middleware/rate-limit.ts",
+    "/work/demo-api/src/routes/login.ts",
+    "/work/demo-api/test/fixtures/limits.json",
+    "/work/demo-api/test/login.snap",
+    "/work/demo-api/test/login.old.snap"
+  ],
+  "linkedPullRequests": ["https://github.com/demo-org/demo-api/pull/7"],
+  "turnCount": 2,
+  "contextTokens": 14200,
+  "lastActivityAt": "2026-11-21T09:05:04.000Z",
+  "lifecycle": "idle_open",
+  "cacheState": "hot"
+}

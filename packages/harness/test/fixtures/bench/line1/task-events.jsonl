@@ -1,0 +1,12 @@
+{"type":"task.status","taskId":"task-a","status":"running","at":1010}
+{"type":"execution.receipt","taskId":"task-a","dispatchId":"d-a1","sessionId":"s-cc-1","engine":"cc","computerId":"mac-1","outcome":"success","at":1500}
+{"type":"task.status","taskId":"task-a","status":"completed","at":1510}
+{"type":"task.report","taskId":"task-a","reportId":"rp-a","at":1510}
+{"type":"task.status","taskId":"task-b","status":"running","at":1210}
+{"type":"execution.receipt","taskId":"task-b","dispatchId":"d-b2","sessionId":"s-cu-new","engine":"cursor","computerId":"mac-2","outcome":"success","at":1600}
+{"type":"task.status","taskId":"task-b","status":"completed","at":1610}
+{"type":"task.report","taskId":"task-b","reportId":"rp-b","at":1610}
+{"type":"task.report","taskId":"task-b","reportId":"rp-b","at":1610}
+{"type":"execution.receipt","taskId":"task-c","dispatchId":"d-c1","sessionId":"s-cc-2","engine":"cc","computerId":"mac-1","outcome":"cancelled","at":1700}
+{"type":"task.status","taskId":"task-c","status":"budget_exceeded","at":1700}
+{"type":"task.report","taskId":"task-b","reportId":"rp-b-again","at":1620}

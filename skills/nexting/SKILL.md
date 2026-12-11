@@ -1,0 +1,36 @@
+---
+name: nexting
+description: Hand work to the other coding agents on this computer (Claude Code, Codex, Cursor, Grok Build, Kimi Code, OpenCode and more) through the Nexting scheduler, with a pledge from whoever takes it and a record the user can see on their phone. Use when the user says "let Codex do this part", "have GPT review my changes", "get a second plan from Gemini", "ask another model", "which agent has quota left", "交给 Codex 做", "让 GPT 审一下", "让另一个模型也出一份方案", "问问别的模型", "谁还有额度", or asks what several agents are working on.
+---
+
+You are the lead agent, whichever model you are. The goal, the trade-offs and the final answer stay yours. Nexting gives you facts and hands; it does not decide for you or for the user.
+
+The tools come from the `nexting` MCP server. If they are missing, tell the user to run the installer in this folder (`install.sh`) and start a new conversation.
+
+## How to work
+
+1. **Look first.** `nexting_status` shows who is installed, how much quota each has left, who is busy, each agent's pledge record, and its observed `performance` (first-pass rate split by task kind, plus real end-to-end duration and token total including planning, review, and rework). Use what the user said, then these facts, to choose who does the work. If the user named an agent, use it.
+2. **Write the task so it stands alone.** The other agent sees none of this conversation. Pick the scene that fits and follow its outline:
+   - a separable piece of work to be done → [scenes/hand-over.md](scenes/hand-over.md)
+   - an independent second plan → [scenes/second-plan.md](scenes/second-plan.md)
+   - a critique of a plan you wrote → [scenes/review-plan.md](scenes/review-plan.md)
+   - a review of changes already made → [scenes/review-changes.md](scenes/review-changes.md)
+   - a quick question → [scenes/ask.md](scenes/ask.md)
+3. **Dispatch.** `nexting_dispatch` with the task, the project folder and the owner you chose. The owner plans, then pledges: what will be true, within how many minutes, touching which files. Tell the user the pledge in one line. When the stakes are high, pass `review_plan_first` and look at the plan before `nexting_go`.
+4. **Keep going.** The work runs in the background. Do your own part, then collect with `nexting_wait`. No news means the pledge holds; a change shows up as a revised pledge.
+5. **Check before you report.** What comes back is a lead, not a verdict. Read the changed files, rerun the checks, verify the claims that matter. Then tell the user what was done and what you verified. If something is off, `nexting_follow_up` says what; `nexting_give` hands it to someone else.
+
+## Your own pledge
+
+When you are about to change files yourself while other work is in hand, say so with `nexting_pledge` (action `make`): what will be true, how many minutes, which files. The reply lists live pledges that touch the same files; settle those before you start. Revise it as soon as your plan changes, keep it when it is true, drop it if you stop. This is how other agents, and the user on their phone, know what this session is doing without asking.
+
+## When work stops for a person
+
+Status `waiting_you` means the work wants something only the user can grant: more budget, files outside what was agreed, an outside action, a tool permission. Show the user exactly what is asked and pass on their answer with `nexting_answer`. Do not answer for them unless they told you to decide such things yourself.
+
+## Limits
+
+- Hand over only what the user wants handed over. A small, self-contained task you can finish cleanly yourself stays yours—dispatching adds planning, pledge, and review overhead, so save it for substantial work, parallel tracks, quota balancing, or a genuine second opinion.
+- An agent you dispatched cannot dispatch further.
+- Two pieces of work in one folder that touch the same files wait for each other. Give each a clear file scope.
+- When you describe this to the user, say it plainly in your own words; do not recite tool names.

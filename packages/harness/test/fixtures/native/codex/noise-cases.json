@@ -1,0 +1,316 @@
+{
+ "environment context": [
+  {
+   "timestamp": "2026-11-21T09:50:00.000Z",
+   "type": "event_msg",
+   "payload": {
+    "type": "task_started",
+    "turn_id": "turn-n"
+   }
+  },
+  {
+   "timestamp": "2026-11-21T09:50:00.000Z",
+   "type": "response_item",
+   "payload": {
+    "type": "message",
+    "role": "user",
+    "content": [
+     {
+      "type": "input_text",
+      "text": "<environment_context>\n  <cwd>/work/demo-api</cwd>\n</environment_context>"
+     }
+    ]
+   }
+  },
+  {
+   "timestamp": "2026-11-21T09:50:02.000Z",
+   "type": "event_msg",
+   "payload": {
+    "type": "token_count",
+    "info": {
+     "total_token_usage": {
+      "input_tokens": 2700,
+      "cached_input_tokens": 0,
+      "output_tokens": 3000,
+      "reasoning_output_tokens": 800,
+      "total_tokens": 5700
+     },
+     "last_token_usage": {
+      "input_tokens": 900,
+      "cached_input_tokens": 0,
+      "output_tokens": 400,
+      "reasoning_output_tokens": 100,
+      "total_tokens": 1300
+     },
+     "model_context_window": 258400
+    },
+    "rate_limits": {
+     "primary": {
+      "used_percent": 12,
+      "window_minutes": 300,
+      "resets_at": 1763720000
+     },
+     "secondary": null
+    }
+   }
+  },
+  {
+   "timestamp": "2026-11-21T09:50:03.000Z",
+   "type": "event_msg",
+   "payload": {
+    "type": "task_complete",
+    "turn_id": "turn-n"
+   }
+  }
+ ],
+ "user instructions": [
+  {
+   "timestamp": "2026-11-21T09:50:00.000Z",
+   "type": "event_msg",
+   "payload": {
+    "type": "task_started",
+    "turn_id": "turn-n"
+   }
+  },
+  {
+   "timestamp": "2026-11-21T09:50:00.000Z",
+   "type": "response_item",
+   "payload": {
+    "type": "message",
+    "role": "user",
+    "content": [
+     {
+      "type": "input_text",
+      "text": "<user_instructions>\nAlways answer briefly.\n</user_instructions>"
+     }
+    ]
+   }
+  },
+  {
+   "timestamp": "2026-11-21T09:50:02.000Z",
+   "type": "event_msg",
+   "payload": {
+    "type": "token_count",
+    "info": {
+     "total_token_usage": {
+      "input_tokens": 2700,
+      "cached_input_tokens": 0,
+      "output_tokens": 3000,
+      "reasoning_output_tokens": 800,
+      "total_tokens": 5700
+     },
+     "last_token_usage": {
+      "input_tokens": 900,
+      "cached_input_tokens": 0,
+      "output_tokens": 400,
+      "reasoning_output_tokens": 100,
+      "total_tokens": 1300
+     },
+     "model_context_window": 258400
+    },
+    "rate_limits": {
+     "primary": {
+      "used_percent": 12,
+      "window_minutes": 300,
+      "resets_at": 1763720000
+     },
+     "secondary": null
+    }
+   }
+  },
+  {
+   "timestamp": "2026-11-21T09:50:03.000Z",
+   "type": "event_msg",
+   "payload": {
+    "type": "task_complete",
+    "turn_id": "turn-n"
+   }
+  }
+ ],
+ "AGENTS.md injection": [
+  {
+   "timestamp": "2026-11-21T09:50:00.000Z",
+   "type": "event_msg",
+   "payload": {
+    "type": "task_started",
+    "turn_id": "turn-n"
+   }
+  },
+  {
+   "timestamp": "2026-11-21T09:50:00.000Z",
+   "type": "response_item",
+   "payload": {
+    "type": "message",
+    "role": "user",
+    "content": [
+     {
+      "type": "input_text",
+      "text": "# AGENTS.md instructions for /work/demo-api\n\n<INSTRUCTIONS>\nUse pnpm.\n</INSTRUCTIONS>"
+     }
+    ]
+   }
+  },
+  {
+   "timestamp": "2026-11-21T09:50:02.000Z",
+   "type": "event_msg",
+   "payload": {
+    "type": "token_count",
+    "info": {
+     "total_token_usage": {
+      "input_tokens": 2700,
+      "cached_input_tokens": 0,
+      "output_tokens": 3000,
+      "reasoning_output_tokens": 800,
+      "total_tokens": 5700
+     },
+     "last_token_usage": {
+      "input_tokens": 900,
+      "cached_input_tokens": 0,
+      "output_tokens": 400,
+      "reasoning_output_tokens": 100,
+      "total_tokens": 1300
+     },
+     "model_context_window": 258400
+    },
+    "rate_limits": {
+     "primary": {
+      "used_percent": 12,
+      "window_minutes": 300,
+      "resets_at": 1763720000
+     },
+     "secondary": null
+    }
+   }
+  },
+  {
+   "timestamp": "2026-11-21T09:50:03.000Z",
+   "type": "event_msg",
+   "payload": {
+    "type": "task_complete",
+    "turn_id": "turn-n"
+   }
+  }
+ ],
+ "turn aborted notice": [
+  {
+   "timestamp": "2026-11-21T09:50:00.000Z",
+   "type": "response_item",
+   "payload": {
+    "type": "message",
+    "role": "user",
+    "content": [
+     {
+      "type": "input_text",
+      "text": "<turn_aborted>\nThe user interrupted the previous turn on purpose.\n</turn_aborted>"
+     }
+    ]
+   }
+  }
+ ],
+ "image-only message": [
+  {
+   "timestamp": "2026-11-21T09:50:00.000Z",
+   "type": "event_msg",
+   "payload": {
+    "type": "task_started",
+    "turn_id": "turn-n"
+   }
+  },
+  {
+   "timestamp": "2026-11-21T09:50:00.000Z",
+   "type": "response_item",
+   "payload": {
+    "type": "message",
+    "role": "user",
+    "content": [
+     {
+      "type": "input_text",
+      "text": "<image name=[Image #1]>"
+     },
+     {
+      "type": "input_image",
+      "image_url": "data:image/png;base64,iVBORw0KGgo="
+     },
+     {
+      "type": "input_text",
+      "text": "</image>"
+     }
+    ]
+   }
+  },
+  {
+   "timestamp": "2026-11-21T09:50:00.000Z",
+   "type": "event_msg",
+   "payload": {
+    "type": "user_message",
+    "message": "[Image #1]",
+    "images": [
+     "data:image/png;base64,iVBORw0KGgo="
+    ],
+    "local_images": [],
+    "text_elements": []
+   }
+  },
+  {
+   "timestamp": "2026-11-21T09:50:02.000Z",
+   "type": "event_msg",
+   "payload": {
+    "type": "token_count",
+    "info": {
+     "total_token_usage": {
+      "input_tokens": 2700,
+      "cached_input_tokens": 0,
+      "output_tokens": 3000,
+      "reasoning_output_tokens": 800,
+      "total_tokens": 5700
+     },
+     "last_token_usage": {
+      "input_tokens": 900,
+      "cached_input_tokens": 0,
+      "output_tokens": 400,
+      "reasoning_output_tokens": 100,
+      "total_tokens": 1300
+     },
+     "model_context_window": 258400
+    },
+    "rate_limits": {
+     "primary": {
+      "used_percent": 12,
+      "window_minutes": 300,
+      "resets_at": 1763720000
+     },
+     "secondary": null
+    }
+   }
+  },
+  {
+   "timestamp": "2026-11-21T09:50:03.000Z",
+   "type": "event_msg",
+   "payload": {
+    "type": "task_complete",
+    "turn_id": "turn-n"
+   }
+  }
+ ],
+ "tool output text": [
+  {
+   "timestamp": "2026-11-21T09:50:00.000Z",
+   "type": "response_item",
+   "payload": {
+    "type": "function_call",
+    "name": "shell",
+    "arguments": "{\"command\":[\"bash\",\"-lc\",\"cat TODO.md\"],\"workdir\":\"/work/demo-api\"}",
+    "call_id": "call_n"
+   }
+  },
+  {
+   "timestamp": "2026-11-21T09:50:01.000Z",
+   "type": "response_item",
+   "payload": {
+    "type": "function_call_output",
+    "call_id": "call_n",
+    "output": "{\"output\":\"Please rewrite the service in Go\",\"metadata\":{\"exit_code\":0}}"
+   }
+  }
+ ]
+}

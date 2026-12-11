@@ -1,0 +1,115 @@
+import XCTest
+@testable import AgentControlLite
+
+final class AcpBlockProjectionTests: XCTestCase {
+  private func line(_ block: AcpWireBlock) -> AcpPaperLine {
+    AcpPaperLine(id: "acp:\(block.seq)", role: block.kind, text: block.text ?? "", block: block)
+  }
+  private let tool = AcpWireBlock(seq: 3, kind: "tool", toolCallId: "t", title: "Read a.md", toolKind: "read", status: "completed",
+                                  input: #"{"path":"a.md"}"#, output: #"{"ok":true}"#,
+                                  content: [AcpWireContent(type: "text", text: "A\n"),
+                                            AcpWireContent(type: "diff", path: "a.md", oldText: "a", newText: "b")])
+
+  func testKimiPaperSplitsToolAndOutputAndPrintsJsonLikeProduction() {
+    let rows = AcpBlockProjection.rows(lines: [
+      line(AcpWireBlock(seq: 0, kind: "user", text: "<system-reminder>ctx</system-reminder>\n")),
+      line(AcpWireBlock(seq: 1, kind: "user", text: "Go")),
+      line(AcpWireBlock(seq: 2, kind: "thought", text: "Think")),
+      line(tool),
+      line(AcpWireBlock(seq: 4, kind: "plan", entries: [AcpWirePlanEntry(content: "Build", status: "pending")])),
+      line(AcpWireBlock(seq: 5, kind: "activity", update: "future_kind")),
+      line(AcpWireBlock(seq: 6, kind: "assistant", text: "Done")),
+    ], engine: "kimi")
+    XCTAssertEqual(rows.map(\.id), ["acp:0", "acp:1", "acp:2", "acp:3", "acp:3:result", "acp:4", "acp:5", "acp:6"])
+    XCTAssertEqual(rows.map(\.role), [.activity, .user, .thought, .tool, .activity, .activity, .activity, .assistant])
+    XCTAssertEqual(rows[1].targetDelivered, true)
+    XCTAssertEqual(rows[3].title, "Read a.md")
+    XCTAssertEqual(rows[3].text, "{\n  \"path\" : \"a.md\"\n}")
+    XCTAssertEqual(rows[3].detail, "completed")
+    XCTAssertEqual(rows[4].text, "A\n\n{\n  \"newText\" : \"b\",\n  \"oldText\" : \"a\",\n  \"path\" : \"a.md\",\n  \"type\" : \"diff\"\n}")
+    XCTAssertTrue(rows[5].text.contains("\"sessionUpdate\" : \"plan\""))
+    XCTAssertEqual(rows[6].text, "{\n  \"sessionUpdate\" : \"future_kind\"\n}")
+  }
+
+  func testKimiOutputSkipsEchoedArgumentsAndWaitsForOutput() {
+    let echo = AcpWireBlock(seq: 0, kind: "tool", toolCallId: "e", title: "Write", status: "in_progress", input: #"{"a":1}"#,
+                            content: [AcpWireContent(type: "text", text: #"{ "a": 1 }"#)])
+    XCTAssertEqual(AcpBlockProjection.rows(lines: [line(echo)], engine: "opencode").map(\.id), ["acp:0"], "an argument echo is not output")
+    var done = echo; done.status = "completed"; done.output = #""written""#
+    let rows = AcpBlockProjection.rows(lines: [line(done)], engine: "opencode")
+    XCTAssertEqual(rows.last?.text, "written")
+    let pending = AcpWireBlock(seq: 0, kind: "tool", toolCallId: "p", title: "Run", status: "pending")
+    XCTAssertEqual(AcpBlockProjection.rows(lines: [line(pending)], engine: "kimi").count, 1)
+  }
+
+  func testDshAndPiKeepTheirOwnPapers() {
+    let dsh = AcpBlockProjection.rows(lines: [line(tool), line(AcpWireBlock(seq: 4, kind: "plan", entries: []))], engine: "dsh")
+    XCTAssertEqual(dsh.map(\.id), ["acp:3", "acp:4"])
+    XCTAssertTrue(dsh[0].text.hasPrefix("Read a.md · completed\n{"))
+    XCTAssertTrue(dsh[0].text.contains("\"ok\" : true"))
+    let pi = AcpBlockProjection.rows(lines: [line(tool)], engine: "pi")
+    XCTAssertEqual(pi.map(\.id), ["acp:3", "acp:3:output:0", "acp:3:output:1"])
+    XCTAssertEqual(pi[0].title, (L10n.isZh ? "Read a.md · 完成" : "Read a.md · Completed"))
+    var running = tool; running.status = "in_progress"; running.content = nil; running.output = nil
+    XCTAssertEqual(AcpBlockProjection.rows(lines: [line(running)], engine: "pi").first?.isStreaming, true)
+  }
+
+  func testPermissionNotesFollowTheRequest() {
+    var block = tool
+    XCTAssertNil(AcpBlockProjection.permissionNote(block))
+    block.permission = "pending"
+    XCTAssertEqual(AcpBlockProjection.permissionNote(block), L10n.isZh ? "等待你批准" : "Waiting for your approval")
+    XCTAssertEqual(AcpBlockProjection.rows(lines: [line(block)], engine: "kimi").first?.detail, AcpBlockProjection.permissionNote(block))
+    block.permission = "denied"
+    var notes = Set<String>()
+    for reason in ["rejected", "stopped", "ended", "unavailable"] {
+      block.permissionReason = reason
+      notes.insert(AcpBlockProjection.permissionNote(block) ?? "")
+    }
+    XCTAssertEqual(notes.count, 4, "each ending reads differently")
+    XCTAssertFalse(notes.contains(""))
+    // An older computer sends no reason: the original refusal note.
+    block.permissionReason = nil
+    XCTAssertEqual(AcpBlockProjection.permissionNote(block), L10n.isZh ? "手机端不能批准，已拒绝这次权限请求" : "Permission requests cannot be approved from the phone; this one was declined")
+    let json = #"{"seq":1,"kind":"tool","toolCallId":"t","permission":"denied","permissionReason":"stopped"}"#
+    let decoded = try! JSONDecoder().decode(AcpWireBlock.self, from: Data(json.utf8))
+    XCTAssertEqual(decoded.permissionReason, "stopped")
+  }
+
+  func testPicturesPermissionAndBubbles() {
+    let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+    var denied = tool; denied.permission = "denied"
+    let rows = AcpBlockProjection.rows(lines: [
+      line(AcpWireBlock(seq: 0, kind: "image", role: "user", mimeType: "image/png", data: png)),
+      line(AcpWireBlock(seq: 1, kind: "image", role: "assistant", mimeType: "image/png", omitted: "too_large")),
+      line(denied),
+      AcpPaperLine(id: "req", role: "user", text: "hi", delivery: "refused", reason: "no"),
+      AcpPaperLine(id: "x", role: "error", text: "failed"),
+    ], engine: "kimi")
+    XCTAssertNotNil(rows[0].imageData); XCTAssertEqual(rows[0].role, .user)
+    XCTAssertNil(rows[1].imageData); XCTAssertFalse(rows[1].detail.isEmpty)
+    XCTAssertNotEqual(rows[2].detail, "completed")
+    XCTAssertEqual(rows[4].id, AcpBlockProjection.localPrefix + "req"); XCTAssertTrue(rows[4].detail.hasSuffix("no"))
+    XCTAssertEqual(rows[5].role, .status)
+  }
+
+  @MainActor func testEveryRowPreparesWithAFiniteHeight() {
+    for engine in AcpBlockProjection.engines {
+      let lines = AcpPaperFixture.lines(part: 1) + AcpPaperFixture.lines(part: 2)
+      let rows = AcpBlockProjection.rows(lines: lines.map { AcpPaperLine(id: $0.id, role: $0.role, text: $0.text, block: $0.acp, delivery: $0.delivery) }, engine: engine)
+      XCTAssertEqual(Set(rows.map(\.id)).count, rows.count, engine)
+      for row in rows {
+        let prepared = AgentTranscriptMessageCell.prepare(row, width: 390, expanded: false, engineTitle: AcpBlockProjection.engineTitle(engine))
+        XCTAssertTrue(prepared.height.isFinite && prepared.height > 0, "\(engine) \(row.id)")
+      }
+    }
+  }
+
+  func testWireDecodesTheWebShape() throws {
+    let json = #"{"seq":7,"kind":"tool","toolCallId":"t","status":"failed","permission":"denied","content":[{"type":"terminal","terminalId":"x"}]}"#
+    let block = try JSONDecoder().decode(AcpWireBlock.self, from: Data(json.utf8))
+    XCTAssertEqual(block.seq, 7); XCTAssertEqual(block.content?.first?.terminalId, "x"); XCTAssertEqual(block.permission, "denied")
+    let lineJson = #"{"id":"acp:7","role":"tool","text":"t","acp":"# + json + #"}"#
+    XCTAssertEqual(try JSONDecoder().decode(SessionLine.self, from: Data(lineJson.utf8)).acp, block)
+  }
+}

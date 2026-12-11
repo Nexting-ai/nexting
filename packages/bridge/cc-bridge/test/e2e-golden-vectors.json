@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "sessionId": "vec-session",
+  "seq": 1,
+  "field": "text",
+  "aad": "vec-session|1|text",
+  "cekHex": "0707070707070707070707070707070707070707070707070707070707070707",
+  "plaintextUtf8": "跨语言对拍 cross-language vector",
+  "envelope": "e2e:v1:PObLllD0+F1BWPXHaVNUuqGuygis7Fb67zx3KfqOUlNtpMe4YVeQISw26eGn0A0e9LZ7/DdkYLLxZv9K592kwZM=",
+  "tamperedEnvelope": "e2e:v1:PObLllD0+F1BWPXHaVNUuqGuygis7Fb67zx3KfqOUlNtpMe4YVeQISw26eGn0A0e9LZ7/DdkYLLxZv9K592kwZI="
+}

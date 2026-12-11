@@ -1,0 +1,766 @@
+{
+  "schemaVersion": 1,
+  "suite": "nexting-agent-control-e2ee-approval-vectors-v1",
+  "description": "Deterministic cross-language golden test vectors for X25519/AES-256-GCM envelopes, key wrapping, sequence recovery, interactive/hosted approvals, operation/request deduplication, and revocation rejection.",
+  "cryptoSpec": {
+    "cipher": "AES-256-GCM",
+    "nonceBytes": 12,
+    "tagBytes": 16,
+    "cekBytes": 32,
+    "curve": "X25519",
+    "spkiDerBytes": 44,
+    "pkcs8DerBytes": 48,
+    "wrapRawBytes": 104,
+    "hkdfHash": "SHA-256",
+    "cekWrapInfo": "pinclaw-e2e-cek-wrap",
+    "envelopePrefix": "e2e:v1:",
+    "wrapPrefix": "wrap:v1:",
+    "frameProofPlaintext": "nexting-e2e-frame-proof:v2",
+    "sequenceRecoveryProtocol": "selfhost-sequence-v1",
+    "sequenceConfirmPlaintext": "selfhost-sequence-confirm:v1",
+    "phoneApprovalInfo": "nexting-agent-control phone approval v1",
+    "phoneBootstrapInfo": "nexting-agent-control phone bootstrap v1",
+    "pairingIdInfo": "nexting-agent-control pairing id v1",
+    "bridgeInboundReservationBlock": 1024,
+    "maxSequenceFloor": 9007199254739967
+  },
+  "identities": {
+    "bridge": {
+      "deviceId": "bridge-vec-1",
+      "rawPrivHex": "c7c261d03a29fab8a0b77fe0f000062aad21c6bd769f5ec8d615f6f6fa7b989e",
+      "pkcs8DerB64": "MC4CAQAwBQYDK2VuBCIEIMfCYdA6Kfq4oLd/4PAABiqtIca9dp9eyNYV9vb6e5ie",
+      "rawPubHex": "2d8297dabbe6d73ab7001dda30a34e5255087acf8a5bfb1d649994d58070e059",
+      "spkiDerB64": "MCowBQYDK2VuAyEALYKX2rvm1zq3AB3aMKNOUlUIes+KW/sdZJmU1YBw4Fk="
+    },
+    "approvedPhone": {
+      "deviceId": "phone-approved-1",
+      "rawPrivHex": "4071aa0eca2160da28970ce63dd031cb7e0e5fdafe7b0c58959d3e57e225d73c",
+      "pkcs8DerB64": "MC4CAQAwBQYDK2VuBCIEIEBxqg7KIWDaKJcM5j3QMct+Dl/a/nsMWJWdPlfiJdc8",
+      "rawPubHex": "e7c166963ccd0d0540d5b9db7d8326562c2b8dfcce8d98e7f3687020233ea222",
+      "spkiDerB64": "MCowBQYDK2VuAyEA58FmljzNDQVA1bnbfYMmViwrjfzOjZjn82hwICM+oiI="
+    },
+    "revokedPhone": {
+      "deviceId": "phone-revoked-1",
+      "rawPrivHex": "a1716f3503f59ff5498aec39a531863201e0c1faff56d2d6cf2cf3e32ee8f2fc",
+      "pkcs8DerB64": "MC4CAQAwBQYDK2VuBCIEIKFxbzUD9Z/1SYrsOaUxhjIB4MH6/1bS1s8s8+Mu6PL8",
+      "rawPubHex": "d425e4f09624fe3ba783fcb36e3ad9ecf6845e62021cfee6cc18da0802443413",
+      "spkiDerB64": "MCowBQYDK2VuAyEA1CXk8JYk/jung/yzbjrZ7PaEXmICHP7mzBjaCAJENBM="
+    },
+    "ephemeralSessionWrap": {
+      "rawPrivHex": "02ea66b830066061aa5f83db19c1cdccc0ed2edf5426a17076c6af540bd155e5",
+      "pkcs8DerB64": "MC4CAQAwBQYDK2VuBCIEIALqZrgwBmBhql+D2xnBzczA7S7fVCahcHbGr1QL0VXl",
+      "rawPubHex": "74aa9a2d6959d2a99312ae8a7bb9f57d7fe30d74bc2b893fc58fed3191db9f63",
+      "spkiDerB64": "MCowBQYDK2VuAyEAdKqaLWlZ0qmTEq6Ke7n1fX/jDXS8K4k/xY/tMZHbn2M="
+    },
+    "ephemeralRevokeWrap": {
+      "rawPrivHex": "e6b02348621e79a3c6955c13f388bf1b35d319889e73ff2c0306eaf8fc1b6468",
+      "pkcs8DerB64": "MC4CAQAwBQYDK2VuBCIEIOawI0hiHnmjxpVcE/OIvxs10xmInnP/LAMG6vj8G2Ro",
+      "rawPubHex": "904bda3204b88bf46d2e94106d65d43d3b9e400b464e5b2b94d708388985c101",
+      "spkiDerB64": "MCowBQYDK2VuAyEAkEvaMgS4i/RtLpQQbWXUPTueQAtGTlsrlNcIOImFwQE="
+    },
+    "ephemeralSeqBegin": {
+      "rawPrivHex": "2e41ebd344653790f7d2a6788057ad4c367d1ac4f22d7362d8bf4cc66dcc667a",
+      "pkcs8DerB64": "MC4CAQAwBQYDK2VuBCIEIC5B69NEZTeQ99KmeIBXrUw2fRrE8i1zYti/TMZtzGZ6",
+      "rawPubHex": "8f804c1596be2a4e9f31e6a09bb3940e8277377d91b491d27f7d9afa119db726",
+      "spkiDerB64": "MCowBQYDK2VuAyEAj4BMFZa+Kk6fMeagm7OUDoJ3N32RtJHSf32a+hGdtyY="
+    },
+    "ephemeralSeqPeer": {
+      "rawPrivHex": "983f4c02fd6d557169a5f259c5265b201c9bbd4853622e770ef90c6c74b4f677",
+      "pkcs8DerB64": "MC4CAQAwBQYDK2VuBCIEIJg/TAL9bVVxaaXyWcUmWyAcm71IU2Iudw75DGx0tPZ3",
+      "rawPubHex": "708bd8d2c7a59579b43f36558a6e45f801cd5fcbf79fc737d249fb4ec611de22",
+      "spkiDerB64": "MCowBQYDK2VuAyEAcIvY0sellXm0PzZVim5F+AHNX8v3n8c30kn7TsYR3iI="
+    },
+    "expectedSafetyNumber": "UCSMP-LRC4Q"
+  },
+  "envelopeV1": {
+    "text": {
+      "cekHex": "33c2c11169ffd539769017a93fbe942ec71a4c629f257f83c71d7e13af762b53",
+      "nonceHex": "9214b9817773bcb318530290",
+      "aad": "vec-sess-1|1|text",
+      "plaintextUtf8": "协议向量 / slash & emoji 🔐",
+      "sealed": "e2e:v1:khS5gXdzvLMYUwKQFSR4WEqSXDzGLYmQhVUxYWQ55cEYPSmdW4fWJcqfS1GD2q5qrRcxR5hOUmpHXFo99A==",
+      "tamperedTagSealed": "e2e:v1:khS5gXdzvLMYUwKQFSR4WEqSXDzGLYmQhVUxYWQ55cEYPSmdW4fWJcqfS1GD2q5qrRcxR5hOUmpHXFo99Q==",
+      "wrongAad": "vec-sess-1|2|text",
+      "nonCanonicalBase64Sealed": "e2e:v1:khS5gXdzvLMYUwKQFSR4WEqSXDzGLYmQhVUxYWQ55cEYPSmdW4fWJcqfS1GD2q5qrRcxR5hOUmpHXFo99B=="
+    },
+    "binaryMedia": {
+      "sessionId": "vec-sess-media-1",
+      "aad": "vec-sess-media-1|0|media",
+      "cekHex": "33c2c11169ffd539769017a93fbe942ec71a4c629f257f83c71d7e13af762b53",
+      "nonceHex": "1db1a02731357c30b729cb3b",
+      "plaintextHex": "89504e470d0a1a0a00ff4299",
+      "sealedHex": "1db1a02731357c30b729cb3bef4967244ca02edbc4c1c6b9116c71cab9f12909048dc00902627803",
+      "tamperedHex": "1db1a02731357c30b729cb3bef4967244ca02edbc4c1c6b9116c71cab9f12909048dc00902627883",
+      "wrongAad": "vec-sess-media-other|0|media"
+    }
+  },
+  "keyWrapV1": {
+    "sessionId": "vec-sess-wrap-1",
+    "cekHex": "5b235be82ed7e42cdf45e744141808b5ee41138edba9ff479e26c2fd8f05af55",
+    "recipientDeviceId": "phone-approved-1",
+    "ephemeralSpkiB64": "MCowBQYDK2VuAyEAdKqaLWlZ0qmTEq6Ke7n1fX/jDXS8K4k/xY/tMZHbn2M=",
+    "nonceHex": "d6ceb53fd3cd05b4f8595a30",
+    "sharedHex": "78441002d12b0a6061158bcc37379b9b7067b2179ab78c46f7e6adc6d69fa30c",
+    "wrapKeyHex": "6b4c1406fb741401d06a78aa3aacab8cc3b58defcd2770f4472621a63c29b80f",
+    "wrappedCek": "wrap:v1:MCowBQYDK2VuAyEAdKqaLWlZ0qmTEq6Ke7n1fX/jDXS8K4k/xY/tMZHbn2PWzrU/080FtPhZWjDDXxwofX/aVciqERU6ECRSwPGN3tOlaGYy7fs3FjZOOWjXechH5RHE6tRn8XXEpQQ=",
+    "rawLength": 104,
+    "invalidCases": {
+      "wrongRecipientDeviceId": "phone-revoked-1",
+      "wrongSessionId": "vec-sess-wrap-wrong",
+      "truncatedWrapped": "wrap:v1:IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIi",
+      "shortPayloadWrapped": "wrap:v1:MCowBQYDK2VuAyEAdKqaLWlZ0qmTEq6Ke7n1fX/jDXS8K4k/xY/tMZHbn2N9Cf+uhDT2T8p4J5qY8mg3BilsPsqA1usnW9xfMFnctMsvz5n1gwYgcZvqXA==",
+      "shortPayloadRawLength": 88,
+      "nonCanonicalBase64Wrapped": "wrap:v1:MCowBQYDK2VuAyEAdKqaLWlZ0qmTEq6Ke7n1fX/jDXS8K4k/xY/tMZHbn2PWzrU/080FtPhZWjDDXxwofX/aVciqERU6ECRSwPGN3tOlaGYy7fs3FjZOOWjXechH5RHE6tRn8XXEpQR="
+    }
+  },
+  "protectedFramesV2": {
+    "bridgeEpoch": "11111111-2222-4333-8444-555555555555",
+    "controlSessionId": "__grok_control__",
+    "controlCekHex": "7092cad0a47c1dbc2fb256ce121f2d3832bfce2cf53882e3f5c7cfe5a8a7329b",
+    "ccSessionId": "cc-sess-vec-1",
+    "ccCekHex": "085694359bfb5a645ca4360e6c5f355b0aa83a06a355825576e7f92f44a97718",
+    "selfhostGrokRequest": {
+      "innerPayload": {
+        "type": "gb_control_response",
+        "sessionId": "agy-sess-vec-1",
+        "promptId": "acp-vec-001",
+        "allow": true,
+        "payload": {
+          "optionId": "opt-allow-once"
+        }
+      },
+      "expectedDecrypted": {
+        "type": "gb_control_response",
+        "sessionId": "agy-sess-vec-1",
+        "promptId": "acp-vec-001",
+        "allow": true,
+        "payload": {
+          "optionId": "opt-allow-once"
+        },
+        "e2eSenderDeviceId": "phone-approved-1"
+      },
+      "manifest": "{\"e2eAadVersion\":2,\"e2eBridgeEpoch\":\"11111111-2222-4333-8444-555555555555\",\"e2eFrameId\":\"22222222-3333-4444-8555-666666666661\",\"e2eKeyRevision\":1,\"e2ePeerRevision\":1,\"e2eSenderDeviceId\":\"phone-approved-1\",\"e2eSequence\":1,\"payload\":{\"$nextingE2EProtected\":{\"encoding\":\"json\",\"path\":[\"payload\"]}},\"requestId\":\"req-vec-grok-001\",\"sessionId\":\"__grok_control__\",\"type\":\"selfhost_grok_request\"}",
+      "payloadAad": "[\"nexting-e2e-aad\",2,\"22222222-3333-4444-8555-666666666661\",\"phone-approved-1\",1,\"__grok_control__\",1,1,\"selfhost_grok_request\",null,[\"payload\"],[[\"requestId\",\"req-vec-grok-001\"]],\"{\\\"e2eAadVersion\\\":2,\\\"e2eBridgeEpoch\\\":\\\"11111111-2222-4333-8444-555555555555\\\",\\\"e2eFrameId\\\":\\\"22222222-3333-4444-8555-666666666661\\\",\\\"e2eKeyRevision\\\":1,\\\"e2ePeerRevision\\\":1,\\\"e2eSenderDeviceId\\\":\\\"phone-approved-1\\\",\\\"e2eSequence\\\":1,\\\"payload\\\":{\\\"$nextingE2EProtected\\\":{\\\"encoding\\\":\\\"json\\\",\\\"path\\\":[\\\"payload\\\"]}},\\\"requestId\\\":\\\"req-vec-grok-001\\\",\\\"sessionId\\\":\\\"__grok_control__\\\",\\\"type\\\":\\\"selfhost_grok_request\\\"}\"]",
+      "frameProofAad": "[\"nexting-e2e-frame-proof\",2,\"__grok_control__\",1,\"{\\\"e2eAadVersion\\\":2,\\\"e2eBridgeEpoch\\\":\\\"11111111-2222-4333-8444-555555555555\\\",\\\"e2eFrameId\\\":\\\"22222222-3333-4444-8555-666666666661\\\",\\\"e2eKeyRevision\\\":1,\\\"e2ePeerRevision\\\":1,\\\"e2eSenderDeviceId\\\":\\\"phone-approved-1\\\",\\\"e2eSequence\\\":1,\\\"payload\\\":{\\\"$nextingE2EProtected\\\":{\\\"encoding\\\":\\\"json\\\",\\\"path\\\":[\\\"payload\\\"]}},\\\"requestId\\\":\\\"req-vec-grok-001\\\",\\\"sessionId\\\":\\\"__grok_control__\\\",\\\"type\\\":\\\"selfhost_grok_request\\\"}\"]",
+      "wireFrame": {
+        "type": "selfhost_grok_request",
+        "sessionId": "__grok_control__",
+        "requestId": "req-vec-grok-001",
+        "payload": "e2e:v1:4KnNlJi3iYQcsyuwuDiA5pPfcIbphAuU+HrgtcFTE906MUqCG1+P0sqBux0JYSEANH94F98dcwgj+2xTrkBq8wTqvuZE21mIz5tVh7CBDE/UxsNtvKf/40WIafGKKTpcbod7B32t6NCRScuF3pC/qNHG147AZJ5fEt3ILRo2pfgKuJ5w5dFPMJnF0bdgRkwkf8/WPGFcm/Z9KJAsryVANoES84FP",
+        "e2ePeerRevision": 1,
+        "e2eKeyRevision": 1,
+        "e2eAadVersion": 2,
+        "e2eFrameId": "22222222-3333-4444-8555-666666666661",
+        "e2eSenderDeviceId": "phone-approved-1",
+        "e2eSequence": 1,
+        "e2eBridgeEpoch": "11111111-2222-4333-8444-555555555555",
+        "e2eFrameProof": "e2e:v1:0LCPcEJeGkAVlIm7kPGVnM3fXDyRJyZnnfofvVlRJzQJSPPkquUhPNgv/Rk8/00AcWq1DNH7"
+      },
+      "spoofedInnerWireFrame": {
+        "type": "selfhost_grok_request",
+        "sessionId": "__grok_control__",
+        "requestId": "req-vec-grok-spoof-002",
+        "payload": "e2e:v1:ZxfZO+/fr7QIy0Dtpn3Hd899cO9NNP4U52Gy9yFSHVjnFzZCI5rOFGY2idLEcaRysgV3F8OO+FEhdxjD0vrXZ+iKq3l6Jq6g79CqDZ4IZCLahyMoZA9BxnLDE6LEOeyb9+UWJMhB64XIVcYzo57AJC4QY+JE4ISOK/v/hm9BGYVR5ABNVpUrz/PQ9FvwvCoailooPHiTPjv3/eLHaHO3NX01KqT7WCubupcymjgUTSMmH34ReuHog4arFVRhUTP/OSLt8IqahbmarwifLjs=",
+        "e2ePeerRevision": 1,
+        "e2eKeyRevision": 1,
+        "e2eAadVersion": 2,
+        "e2eFrameId": "22222222-3333-4444-8555-666666666662",
+        "e2eSenderDeviceId": "phone-approved-1",
+        "e2eSequence": 2,
+        "e2eBridgeEpoch": "11111111-2222-4333-8444-555555555555",
+        "e2eFrameProof": "e2e:v1:f3QYOI80+wuIvpNApWTR3MGibFYZJyxZY6SspSBeNw9DclMr6gWx6aHjWb9NHofqyF6URgot"
+      },
+      "spoofedExpectedDecrypted": {
+        "type": "gb_control_response",
+        "sessionId": "agy-sess-vec-1",
+        "promptId": "acp-vec-001",
+        "allow": true,
+        "payload": {
+          "optionId": "opt-allow-once"
+        },
+        "e2eSenderDeviceId": "phone-approved-1"
+      },
+      "tamperMutations": {
+        "alteredRequestId": "req-vec-grok-tampered",
+        "alteredBridgeEpoch": "99999999-9999-4999-8999-999999999999",
+        "alteredPeerRevision": 2
+      }
+    },
+    "selfhostGrokEvent": {
+      "innerPayload": {
+        "type": "gb_control_request",
+        "sessionId": "agy-sess-vec-1",
+        "promptId": "acp-vec-001",
+        "title": "Run unit tests",
+        "payload": {
+          "sessionId": "agy-sess-vec-1",
+          "options": [
+            {
+              "optionId": "opt-allow-once",
+              "name": "Allow once",
+              "kind": "allow_once"
+            },
+            {
+              "optionId": "opt-reject-once",
+              "name": "Reject once",
+              "kind": "reject_once"
+            }
+          ],
+          "toolCall": {
+            "toolCallId": "tc-vec-1",
+            "title": "Run unit tests",
+            "kind": "execute",
+            "rawInput": {
+              "command": "npm test"
+            }
+          }
+        }
+      },
+      "manifest": "{\"e2eAadVersion\":2,\"e2eBridgeEpoch\":\"11111111-2222-4333-8444-555555555555\",\"e2eFrameId\":\"22222222-3333-4444-8555-666666666663\",\"e2eKeyRevision\":1,\"e2ePeerRevision\":1,\"e2eSenderDeviceId\":\"bridge-vec-1\",\"e2eSequence\":1,\"payload\":{\"$nextingE2EProtected\":{\"encoding\":\"json\",\"path\":[\"payload\"]}},\"requestId\":\"evt-vec-grok-001\",\"sessionId\":\"__grok_control__\",\"type\":\"selfhost_grok_event\"}",
+      "payloadAad": "[\"nexting-e2e-aad\",2,\"22222222-3333-4444-8555-666666666663\",\"bridge-vec-1\",1,\"__grok_control__\",1,1,\"selfhost_grok_event\",null,[\"payload\"],[[\"requestId\",\"evt-vec-grok-001\"]],\"{\\\"e2eAadVersion\\\":2,\\\"e2eBridgeEpoch\\\":\\\"11111111-2222-4333-8444-555555555555\\\",\\\"e2eFrameId\\\":\\\"22222222-3333-4444-8555-666666666663\\\",\\\"e2eKeyRevision\\\":1,\\\"e2ePeerRevision\\\":1,\\\"e2eSenderDeviceId\\\":\\\"bridge-vec-1\\\",\\\"e2eSequence\\\":1,\\\"payload\\\":{\\\"$nextingE2EProtected\\\":{\\\"encoding\\\":\\\"json\\\",\\\"path\\\":[\\\"payload\\\"]}},\\\"requestId\\\":\\\"evt-vec-grok-001\\\",\\\"sessionId\\\":\\\"__grok_control__\\\",\\\"type\\\":\\\"selfhost_grok_event\\\"}\"]",
+      "frameProofAad": "[\"nexting-e2e-frame-proof\",2,\"__grok_control__\",1,\"{\\\"e2eAadVersion\\\":2,\\\"e2eBridgeEpoch\\\":\\\"11111111-2222-4333-8444-555555555555\\\",\\\"e2eFrameId\\\":\\\"22222222-3333-4444-8555-666666666663\\\",\\\"e2eKeyRevision\\\":1,\\\"e2ePeerRevision\\\":1,\\\"e2eSenderDeviceId\\\":\\\"bridge-vec-1\\\",\\\"e2eSequence\\\":1,\\\"payload\\\":{\\\"$nextingE2EProtected\\\":{\\\"encoding\\\":\\\"json\\\",\\\"path\\\":[\\\"payload\\\"]}},\\\"requestId\\\":\\\"evt-vec-grok-001\\\",\\\"sessionId\\\":\\\"__grok_control__\\\",\\\"type\\\":\\\"selfhost_grok_event\\\"}\"]",
+      "wireFrame": {
+        "type": "selfhost_grok_event",
+        "sessionId": "__grok_control__",
+        "requestId": "evt-vec-grok-001",
+        "payload": "e2e:v1:W27qvKK1z1lVrE78LpoUUffKhXEir13s0UtbSRmiLxweT+whUO7CXa61HngSYULpJhsowQgDbAW4hmeDzgIGd5d19oO83+OURXZu9crrBX/4Kj2caq4tCTC8q9L8tDnkoKMDYNSxLSkfFGDUsPpsy1cekkpzBYtLuN+akz44Y1Gje01D4gMQUQkyal/PvTAChdCeObZkIDFwR3/QM7g2b3fglj/fOXv9cuH60QFxPouJg8jA7dVx/qIVOL+YIJm+GCO8Q9QUvZopI0gcj2dQT6M/ESOxsMQf4tXzj+kYc6DWJVCOdAl0FEQkHW9/Qxb+5ysvgRmXGx/mE+ngWPLX2VKUI7EjiPlydg8yJe1Ciu7VWHmTfpLm1dIzJVhzlWAtTubHYyh10yJ5v3NjRC/MfUrLlIGXMLzl+ieYw9FpJLfXPLK+IGJevdLhgIEk55nc2KV0i3nPv5p8I8TUlKnDj6KOLl2pUld3gmPO2Zlhslg/ntciSjqSbW0REq+rDzD31eWzLRQEjwTVUjoGDB7bMghqsr/QU2ppE3AWu9wB8/EuwsP3yjW4R8BlLFKYy4WSYYbj7Ywk8W/48jQuww==",
+        "e2ePeerRevision": 1,
+        "e2eKeyRevision": 1,
+        "e2eAadVersion": 2,
+        "e2eFrameId": "22222222-3333-4444-8555-666666666663",
+        "e2eSenderDeviceId": "bridge-vec-1",
+        "e2eSequence": 1,
+        "e2eBridgeEpoch": "11111111-2222-4333-8444-555555555555",
+        "e2eFrameProof": "e2e:v1:ERGMjsgqR8uArOu19kOoNu86sly5IVKdx0S4v+fIa3iX1qBRk7YXRP2gRDFGj0SuktFeHnFi"
+      }
+    },
+    "ccControlRequest": {
+      "toolName": "Bash",
+      "input": {
+        "command": "git status",
+        "description": "Inspect working tree"
+      },
+      "manifest": "{\"controlRequestId\":\"ctrl-vec-1\",\"e2eAadVersion\":2,\"e2eBridgeEpoch\":\"11111111-2222-4333-8444-555555555555\",\"e2eFrameId\":\"22222222-3333-4444-8555-666666666664\",\"e2eKeyRevision\":1,\"e2ePeerRevision\":1,\"e2eSenderDeviceId\":\"bridge-vec-1\",\"e2eSequence\":2,\"input\":{\"$nextingE2EProtected\":{\"encoding\":\"json\",\"path\":[\"input\"]}},\"sessionId\":\"cc-sess-vec-1\",\"toolName\":{\"$nextingE2EProtected\":{\"encoding\":\"text\",\"path\":[\"toolName\"]}},\"type\":\"cc_control_request\"}",
+      "toolNameAad": "[\"nexting-e2e-aad\",2,\"22222222-3333-4444-8555-666666666664\",\"bridge-vec-1\",2,\"cc-sess-vec-1\",1,1,\"cc_control_request\",null,[\"toolName\"],[[\"controlRequestId\",\"ctrl-vec-1\"]],\"{\\\"controlRequestId\\\":\\\"ctrl-vec-1\\\",\\\"e2eAadVersion\\\":2,\\\"e2eBridgeEpoch\\\":\\\"11111111-2222-4333-8444-555555555555\\\",\\\"e2eFrameId\\\":\\\"22222222-3333-4444-8555-666666666664\\\",\\\"e2eKeyRevision\\\":1,\\\"e2ePeerRevision\\\":1,\\\"e2eSenderDeviceId\\\":\\\"bridge-vec-1\\\",\\\"e2eSequence\\\":2,\\\"input\\\":{\\\"$nextingE2EProtected\\\":{\\\"encoding\\\":\\\"json\\\",\\\"path\\\":[\\\"input\\\"]}},\\\"sessionId\\\":\\\"cc-sess-vec-1\\\",\\\"toolName\\\":{\\\"$nextingE2EProtected\\\":{\\\"encoding\\\":\\\"text\\\",\\\"path\\\":[\\\"toolName\\\"]}},\\\"type\\\":\\\"cc_control_request\\\"}\"]",
+      "inputAad": "[\"nexting-e2e-aad\",2,\"22222222-3333-4444-8555-666666666664\",\"bridge-vec-1\",2,\"cc-sess-vec-1\",1,1,\"cc_control_request\",null,[\"input\"],[[\"controlRequestId\",\"ctrl-vec-1\"]],\"{\\\"controlRequestId\\\":\\\"ctrl-vec-1\\\",\\\"e2eAadVersion\\\":2,\\\"e2eBridgeEpoch\\\":\\\"11111111-2222-4333-8444-555555555555\\\",\\\"e2eFrameId\\\":\\\"22222222-3333-4444-8555-666666666664\\\",\\\"e2eKeyRevision\\\":1,\\\"e2ePeerRevision\\\":1,\\\"e2eSenderDeviceId\\\":\\\"bridge-vec-1\\\",\\\"e2eSequence\\\":2,\\\"input\\\":{\\\"$nextingE2EProtected\\\":{\\\"encoding\\\":\\\"json\\\",\\\"path\\\":[\\\"input\\\"]}},\\\"sessionId\\\":\\\"cc-sess-vec-1\\\",\\\"toolName\\\":{\\\"$nextingE2EProtected\\\":{\\\"encoding\\\":\\\"text\\\",\\\"path\\\":[\\\"toolName\\\"]}},\\\"type\\\":\\\"cc_control_request\\\"}\"]",
+      "frameProofAad": "[\"nexting-e2e-frame-proof\",2,\"cc-sess-vec-1\",1,\"{\\\"controlRequestId\\\":\\\"ctrl-vec-1\\\",\\\"e2eAadVersion\\\":2,\\\"e2eBridgeEpoch\\\":\\\"11111111-2222-4333-8444-555555555555\\\",\\\"e2eFrameId\\\":\\\"22222222-3333-4444-8555-666666666664\\\",\\\"e2eKeyRevision\\\":1,\\\"e2ePeerRevision\\\":1,\\\"e2eSenderDeviceId\\\":\\\"bridge-vec-1\\\",\\\"e2eSequence\\\":2,\\\"input\\\":{\\\"$nextingE2EProtected\\\":{\\\"encoding\\\":\\\"json\\\",\\\"path\\\":[\\\"input\\\"]}},\\\"sessionId\\\":\\\"cc-sess-vec-1\\\",\\\"toolName\\\":{\\\"$nextingE2EProtected\\\":{\\\"encoding\\\":\\\"text\\\",\\\"path\\\":[\\\"toolName\\\"]}},\\\"type\\\":\\\"cc_control_request\\\"}\"]",
+      "wireFrame": {
+        "type": "cc_control_request",
+        "sessionId": "cc-sess-vec-1",
+        "controlRequestId": "ctrl-vec-1",
+        "toolName": "e2e:v1:gITo1q4eN4M2EyB+UCHAgTLzp4OvSDMCZ4xmumdhc70=",
+        "input": "e2e:v1:koJGEbl91+RSsKyoWNSfGjOZbG+PRyrQJJwwnoQ3QuLDWMHFeIF7OITpp8VhvhrJG38BtT30OtgIh7Xs7rW6nM/VDDu5eNAZLegK7iE+5S8YgfdYNROsRV4=",
+        "e2ePeerRevision": 1,
+        "e2eKeyRevision": 1,
+        "e2eAadVersion": 2,
+        "e2eFrameId": "22222222-3333-4444-8555-666666666664",
+        "e2eSenderDeviceId": "bridge-vec-1",
+        "e2eSequence": 2,
+        "e2eBridgeEpoch": "11111111-2222-4333-8444-555555555555",
+        "e2eFrameProof": "e2e:v1:pA5hlGpBOGDR4fvma1Vl8Mr5yPwgNgO6gTCwrnEX0tUG+g3p414nQE4xO6vtowfGZsVtur3p"
+      }
+    },
+    "ccAnswer": {
+      "updatedInput": {
+        "command": "git status",
+        "description": "Inspect working tree"
+      },
+      "manifest": "{\"controlRequestId\":\"ctrl-vec-1\",\"e2eAadVersion\":2,\"e2eBridgeEpoch\":\"11111111-2222-4333-8444-555555555555\",\"e2eFrameId\":\"22222222-3333-4444-8555-666666666665\",\"e2eKeyRevision\":1,\"e2ePeerRevision\":1,\"e2eSenderDeviceId\":\"phone-approved-1\",\"e2eSequence\":1,\"responseId\":\"resp-vec-1\",\"sessionId\":\"cc-sess-vec-1\",\"type\":\"cc_answer\",\"updatedInput\":{\"$nextingE2EProtected\":{\"encoding\":\"json\",\"path\":[\"updatedInput\"]}}}",
+      "updatedInputAad": "[\"nexting-e2e-aad\",2,\"22222222-3333-4444-8555-666666666665\",\"phone-approved-1\",1,\"cc-sess-vec-1\",1,1,\"cc_answer\",null,[\"updatedInput\"],[[\"controlRequestId\",\"ctrl-vec-1\"]],\"{\\\"controlRequestId\\\":\\\"ctrl-vec-1\\\",\\\"e2eAadVersion\\\":2,\\\"e2eBridgeEpoch\\\":\\\"11111111-2222-4333-8444-555555555555\\\",\\\"e2eFrameId\\\":\\\"22222222-3333-4444-8555-666666666665\\\",\\\"e2eKeyRevision\\\":1,\\\"e2ePeerRevision\\\":1,\\\"e2eSenderDeviceId\\\":\\\"phone-approved-1\\\",\\\"e2eSequence\\\":1,\\\"responseId\\\":\\\"resp-vec-1\\\",\\\"sessionId\\\":\\\"cc-sess-vec-1\\\",\\\"type\\\":\\\"cc_answer\\\",\\\"updatedInput\\\":{\\\"$nextingE2EProtected\\\":{\\\"encoding\\\":\\\"json\\\",\\\"path\\\":[\\\"updatedInput\\\"]}}}\"]",
+      "frameProofAad": "[\"nexting-e2e-frame-proof\",2,\"cc-sess-vec-1\",1,\"{\\\"controlRequestId\\\":\\\"ctrl-vec-1\\\",\\\"e2eAadVersion\\\":2,\\\"e2eBridgeEpoch\\\":\\\"11111111-2222-4333-8444-555555555555\\\",\\\"e2eFrameId\\\":\\\"22222222-3333-4444-8555-666666666665\\\",\\\"e2eKeyRevision\\\":1,\\\"e2ePeerRevision\\\":1,\\\"e2eSenderDeviceId\\\":\\\"phone-approved-1\\\",\\\"e2eSequence\\\":1,\\\"responseId\\\":\\\"resp-vec-1\\\",\\\"sessionId\\\":\\\"cc-sess-vec-1\\\",\\\"type\\\":\\\"cc_answer\\\",\\\"updatedInput\\\":{\\\"$nextingE2EProtected\\\":{\\\"encoding\\\":\\\"json\\\",\\\"path\\\":[\\\"updatedInput\\\"]}}}\"]",
+      "wireFrame": {
+        "type": "cc_answer",
+        "sessionId": "cc-sess-vec-1",
+        "controlRequestId": "ctrl-vec-1",
+        "responseId": "resp-vec-1",
+        "updatedInput": "e2e:v1:84drMQI/aJxml1Bqq9FD2UMnMe3bOhkp5kU1v7M+We4XPAD2HCxQGlQVJ9l65b6M9WtUq4A8C1yN/3I+j313U2a3PJESGeg4X1HJNIKD9BWxdKwpGo8QolA=",
+        "e2ePeerRevision": 1,
+        "e2eKeyRevision": 1,
+        "e2eAadVersion": 2,
+        "e2eFrameId": "22222222-3333-4444-8555-666666666665",
+        "e2eSenderDeviceId": "phone-approved-1",
+        "e2eSequence": 1,
+        "e2eBridgeEpoch": "11111111-2222-4333-8444-555555555555",
+        "e2eFrameProof": "e2e:v1:WXHXjuFAcpaG0diXBT/+8jahUmG3nLNefUYgvcQ+Zj/tlk/w138kWRmyDs8oaF06JaamsD0Q"
+      }
+    }
+  },
+  "hostedPairingV1": {
+    "pairingMaterialB64Url": "1F3dGXGkSONhNNaug07igcCm-pP02VFGeYKh_M6k8n8",
+    "computerId": "hY8qZgmFZE_9wcLM",
+    "engine": "antigravity",
+    "approvedDeviceId": "phone-approved-1",
+    "approvedPublicKey": "MCowBQYDK2VuAyEA58FmljzNDQVA1bnbfYMmViwrjfzOjZjn82hwICM+oiI=",
+    "revokedDeviceId": "phone-revoked-1",
+    "revokedPublicKey": "MCowBQYDK2VuAyEA1CXk8JYk/jung/yzbjrZ7PaEXmICHP7mzBjaCAJENBM=",
+    "expectedPairingId": "zqO1FRdkMA3BHCq8FNXlcX",
+    "expectedApprovalMessage": "[\"nac-phone-approval-v1\",\"hY8qZgmFZE_9wcLM\",\"phone-approved-1\",\"antigravity\",\"MCowBQYDK2VuAyEA58FmljzNDQVA1bnbfYMmViwrjfzOjZjn82hwICM+oiI=\"]",
+    "expectedApprovalMac": "4Vvyct7ufl3ELoN2THsxdlW9ONoLKKwHm54h5fTTqa0",
+    "bootstrapKeyB64Url": "UnRPu8ZVtLp7fPIkqmf3H-8PhDqbXWK4mYODAkQ82OY",
+    "bootstrapSessionId": "new:intent-vec-1",
+    "bootstrapKeyEpoch": 1,
+    "bootstrapWrappedCek": "wrap:v1:MCowBQYDK2VuAyEAT0oDbEKmS17OOeGTwWVveT2hgO+jqWc4JZKjGTCRyyf9/7UatQTP+RvvM84a6+w4uWSCQrCgP4NgnlCir287kJsEX102PyLab5jV58oMhxhlrGvatFSXWz3XCUM=",
+    "expectedBootstrapMessage": "[\"nac-phone-bootstrap-v1\",\"hY8qZgmFZE_9wcLM\",\"antigravity\",\"phone-approved-1\",\"new:intent-vec-1\",1,\"wrap:v1:MCowBQYDK2VuAyEAT0oDbEKmS17OOeGTwWVveT2hgO+jqWc4JZKjGTCRyyf9/7UatQTP+RvvM84a6+w4uWSCQrCgP4NgnlCir287kJsEX102PyLab5jV58oMhxhlrGvatFSXWz3XCUM=\"]",
+    "expectedBootstrapMac": "lQ8Rp1FlV5WRE-0daDfTPOkiK6Flsa-4UAln3NXInRQ",
+    "wrongPairingMaterialB64Url": "e1SogufwqSpcHBYpBRO5YjzId7YlOQbXxOurVDRISdQ"
+  },
+  "sequenceRecoveryV1": {
+    "scope": {
+      "accountScope": "selfhost:vec-owner",
+      "engine": "antigravity",
+      "bridgeId": "bridge-vec-1",
+      "sourceDeviceId": "bridge-vec-1",
+      "senderDeviceId": "phone-approved-1",
+      "bridgeEpoch": "11111111-2222-4333-8444-555555555555",
+      "peerRevision": 1,
+      "requestId": "seq-req-vec-001"
+    },
+    "expectedScopeKey": "[\"selfhost-sequence-v1\",\"selfhost:vec-owner\",\"antigravity\",\"bridge-vec-1\",\"bridge-vec-1\",\"phone-approved-1\",\"11111111-2222-4333-8444-555555555555\",1,\"seq-req-vec-001\"]",
+    "stageAads": {
+      "beginWrap": "begin-wrap:[\"selfhost-sequence-v1\",\"selfhost:vec-owner\",\"antigravity\",\"bridge-vec-1\",\"bridge-vec-1\",\"phone-approved-1\",\"11111111-2222-4333-8444-555555555555\",1,\"seq-req-vec-001\"]",
+      "peerWrap": "peer-wrap:[\"selfhost-sequence-v1\",\"selfhost:vec-owner\",\"antigravity\",\"bridge-vec-1\",\"bridge-vec-1\",\"phone-approved-1\",\"11111111-2222-4333-8444-555555555555\",1,\"seq-req-vec-001\"]",
+      "challenge": "challenge:[\"selfhost-sequence-v1\",\"selfhost:vec-owner\",\"antigravity\",\"bridge-vec-1\",\"bridge-vec-1\",\"phone-approved-1\",\"11111111-2222-4333-8444-555555555555\",1,\"seq-req-vec-001\"]",
+      "confirm": "confirm:[\"selfhost-sequence-v1\",\"selfhost:vec-owner\",\"antigravity\",\"bridge-vec-1\",\"bridge-vec-1\",\"phone-approved-1\",\"11111111-2222-4333-8444-555555555555\",1,\"seq-req-vec-001\"]",
+      "floor": "floor:[\"selfhost-sequence-v1\",\"selfhost:vec-owner\",\"antigravity\",\"bridge-vec-1\",\"bridge-vec-1\",\"phone-approved-1\",\"11111111-2222-4333-8444-555555555555\",1,\"seq-req-vec-001\"]"
+    },
+    "clientEphemeralHex": "71b95da356f5ddd96d3e42b43889fdc36b1fd7bd2c8982ee9831cdf67f1a4108",
+    "peerEphemeralHex": "6a99e68b7d5cf717030c50f69e4b3024907927bcfe47da042a1c68adb6badfe2",
+    "minimumNextSequence": 1025,
+    "frames": {
+      "begin": {
+        "accountScope": "selfhost:vec-owner",
+        "engine": "antigravity",
+        "bridgeId": "bridge-vec-1",
+        "sourceDeviceId": "bridge-vec-1",
+        "senderDeviceId": "phone-approved-1",
+        "bridgeEpoch": "11111111-2222-4333-8444-555555555555",
+        "peerRevision": 1,
+        "requestId": "seq-req-vec-001",
+        "type": "selfhost_sequence_begin",
+        "version": 1,
+        "payload": "wrap:v1:MCowBQYDK2VuAyEAj4BMFZa+Kk6fMeagm7OUDoJ3N32RtJHSf32a+hGdtyYZ6xq7nwvZ5S2AHAHj3gEfeKLm6a8epKGFosEpG18MOeuvEwZKtTCsXQdSb5S/Fkahv9pSSDoZaYAic1A="
+      },
+      "challenge": {
+        "accountScope": "selfhost:vec-owner",
+        "engine": "antigravity",
+        "bridgeId": "bridge-vec-1",
+        "sourceDeviceId": "bridge-vec-1",
+        "senderDeviceId": "phone-approved-1",
+        "bridgeEpoch": "11111111-2222-4333-8444-555555555555",
+        "peerRevision": 1,
+        "requestId": "seq-req-vec-001",
+        "type": "selfhost_sequence_challenge",
+        "version": 1,
+        "payload": "e2e:v1:sZKGUA52Dm6HIgjvgwdGtut4AV8MpQjYQCZmPCC/vpjxfLPEyBA3K0HjGq60O55fM44xlwhOflW3pBxDQ0/ZN6gTUrKHs/moT4jBp9KrJsJTQ6yOtQnshMZpsJJHS5MRGjOXIMAGLEfP/7frDhudJNkXG+4uG9ljW3SriDY1LpiH2A+J6hOnUQ+PW5SE6/RoXDKo+e7W0iAFyml9hIdSZquWNitKUQh60mEozzorRHo="
+      },
+      "confirm": {
+        "accountScope": "selfhost:vec-owner",
+        "engine": "antigravity",
+        "bridgeId": "bridge-vec-1",
+        "sourceDeviceId": "bridge-vec-1",
+        "senderDeviceId": "phone-approved-1",
+        "bridgeEpoch": "11111111-2222-4333-8444-555555555555",
+        "peerRevision": 1,
+        "requestId": "seq-req-vec-001",
+        "type": "selfhost_sequence_confirm",
+        "version": 1,
+        "payload": "e2e:v1:msJLi71dNC2w3OasjvfYNVofK2nFFxypo0yu0YVUwzNvZgMlD2amj8dty6mKUt+1bRaU+hovazs="
+      },
+      "floor": {
+        "accountScope": "selfhost:vec-owner",
+        "engine": "antigravity",
+        "bridgeId": "bridge-vec-1",
+        "sourceDeviceId": "bridge-vec-1",
+        "senderDeviceId": "phone-approved-1",
+        "bridgeEpoch": "11111111-2222-4333-8444-555555555555",
+        "peerRevision": 1,
+        "requestId": "seq-req-vec-001",
+        "type": "selfhost_sequence_floor",
+        "version": 1,
+        "payload": "e2e:v1:0W0kH0/q1U9NWF2AfVNOtjmAFLNtGScHHzXZn6nhQDucs/RCTWXmw8SKBEaRwMD+zXPOXMdX8eU="
+      },
+      "extraFieldFloor": {
+        "accountScope": "selfhost:vec-owner",
+        "engine": "antigravity",
+        "bridgeId": "bridge-vec-1",
+        "sourceDeviceId": "bridge-vec-1",
+        "senderDeviceId": "phone-approved-1",
+        "bridgeEpoch": "11111111-2222-4333-8444-555555555555",
+        "peerRevision": 1,
+        "requestId": "seq-req-vec-001",
+        "type": "selfhost_sequence_floor",
+        "version": 1,
+        "payload": "e2e:v1:7U+rs7Kl4E9lxOWmQBNycZhRUL8ByeTFqjB3aRpRRJVuZG9S/WFTwKWa3iV+dd4J+h6p6V2btVHLNqgs3wclV+gs"
+      }
+    },
+    "restartReservationScenario": {
+      "initialAcceptedSequences": [
+        1,
+        8
+      ],
+      "expectedFloorAfterRestart": 1025,
+      "rejectedAfterRestart": [
+        1,
+        8,
+        9,
+        1024
+      ],
+      "acceptedAfterRestart": 1025
+    },
+    "invalidFloors": [
+      0,
+      -1,
+      1.5,
+      9007199254739968
+    ]
+  },
+  "approvalsAndDedupV1": {
+    "nativeApprovalCases": [
+      {
+        "name": "antigravity-acp-permission",
+        "engine": "antigravity",
+        "row": {
+          "sessionId": "agy-sess-vec-1",
+          "sourceDeviceId": "bridge-vec-1",
+          "cwd": "/workspace/vec",
+          "title": "ACP Vec",
+          "status": "running"
+        },
+        "frame": {
+          "type": "gb_control_request",
+          "sessionId": "agy-sess-vec-1",
+          "promptId": "acp-vec-001",
+          "title": "Run unit tests",
+          "payload": {
+            "sessionId": "agy-sess-vec-1",
+            "options": [
+              {
+                "optionId": "opt-allow-once",
+                "name": "Allow once",
+                "kind": "allow_once"
+              },
+              {
+                "optionId": "opt-reject-once",
+                "name": "Reject once",
+                "kind": "reject_once"
+              }
+            ],
+            "toolCall": {
+              "toolCallId": "tc-vec-1",
+              "title": "Run unit tests",
+              "kind": "execute",
+              "rawInput": {
+                "command": "npm test"
+              }
+            }
+          }
+        },
+        "expectedId": "acp-vec-001",
+        "expectedTitle": "Run unit tests",
+        "expectedActionLabels": [
+          "仅允许这一次",
+          "拒绝"
+        ],
+        "expectedResponses": [
+          {
+            "type": "gb_control_response",
+            "sessionId": "agy-sess-vec-1",
+            "promptId": "acp-vec-001",
+            "allow": true,
+            "payload": {
+              "optionId": "opt-allow-once"
+            }
+          },
+          {
+            "type": "gb_control_response",
+            "sessionId": "agy-sess-vec-1",
+            "promptId": "acp-vec-001",
+            "allow": false,
+            "payload": {
+              "optionId": "opt-reject-once"
+            }
+          }
+        ]
+      },
+      {
+        "name": "antigravity-acp-details-unavailable",
+        "engine": "antigravity",
+        "row": {
+          "sessionId": "agy-sess-vec-1",
+          "sourceDeviceId": "bridge-vec-1",
+          "cwd": "/workspace/vec",
+          "title": "ACP Vec",
+          "status": "running"
+        },
+        "frame": {
+          "type": "gb_control_request",
+          "sessionId": "agy-sess-vec-1",
+          "promptId": "acp-vec-wait",
+          "title": "Pending detail",
+          "detailsUnavailable": true,
+          "payload": {
+            "sessionId": "agy-sess-vec-1",
+            "options": [
+              {
+                "optionId": "opt-allow-once",
+                "name": "Allow once",
+                "kind": "allow_once"
+              },
+              {
+                "optionId": "opt-reject-once",
+                "name": "Reject once",
+                "kind": "reject_once"
+              }
+            ]
+          }
+        },
+        "expectedId": "acp-vec-wait",
+        "expectedHint": "正在读取请求详情…",
+        "expectedActionLabels": [
+          "拒绝"
+        ],
+        "expectedResponses": [
+          {
+            "type": "gb_control_response",
+            "sessionId": "agy-sess-vec-1",
+            "promptId": "acp-vec-wait",
+            "allow": false
+          }
+        ]
+      },
+      {
+        "name": "codex-command-approval",
+        "engine": "codex",
+        "row": {
+          "sessionId": "codex-sess-vec-1",
+          "sourceDeviceId": "bridge-vec-1",
+          "cwd": "/workspace/vec",
+          "title": "Codex Vec",
+          "status": "running"
+        },
+        "frame": {
+          "type": "cc_control_request",
+          "sessionId": "codex-sess-vec-1",
+          "controlRequestId": "codex-ctrl-1",
+          "toolName": "commandExecution",
+          "input": {
+            "codexControl": {
+              "version": 1,
+              "method": "item/commandExecution/requestApproval",
+              "requestId": "codex-rpc-1",
+              "params": {
+                "command": "npm test",
+                "cwd": "/workspace/vec",
+                "availableDecisions": [
+                  "accept",
+                  "acceptForSession",
+                  "decline"
+                ]
+              }
+            }
+          }
+        },
+        "expectedId": "codex-ctrl-1",
+        "expectedActionLabels": [
+          "仅允许这一次",
+          "本次会话允许",
+          "拒绝"
+        ],
+        "expectedResponseTypes": [
+          "cc_answer",
+          "cc_answer",
+          "cc_deny"
+        ]
+      },
+      {
+        "name": "cc-terminal-prompt",
+        "engine": "cc",
+        "row": {
+          "sessionId": "cc-sess-vec-1",
+          "sourceDeviceId": "bridge-vec-1",
+          "cwd": "/workspace/vec",
+          "title": "CC Vec",
+          "status": "running"
+        },
+        "frame": {
+          "type": "cc_term_prompt",
+          "sessionId": "cc-sess-vec-1",
+          "termId": "term-vec-1",
+          "promptId": "term-prompt-1",
+          "title": "Confirm shell",
+          "detail": "Run build check",
+          "options": [
+            {
+              "index": 1,
+              "label": "Allow once"
+            },
+            {
+              "index": 2,
+              "label": "Deny"
+            }
+          ]
+        },
+        "expectedId": "term-prompt-1",
+        "expectedActionLabels": [
+          "Allow once",
+          "Deny"
+        ],
+        "expectedResponses": [
+          {
+            "type": "cc_term_prompt_answer",
+            "sessionId": "cc-sess-vec-1",
+            "termId": "term-vec-1",
+            "promptId": "term-prompt-1",
+            "optionIndex": 1
+          },
+          {
+            "type": "cc_term_prompt_answer",
+            "sessionId": "cc-sess-vec-1",
+            "termId": "term-vec-1",
+            "promptId": "term-prompt-1",
+            "optionIndex": 2
+          }
+        ]
+      },
+      {
+        "name": "cursor-permission-approval",
+        "engine": "cursor",
+        "row": {
+          "sessionId": "cur-sess-vec-1",
+          "sourceDeviceId": "bridge-vec-1",
+          "cwd": "/workspace/vec",
+          "title": "Cursor Vec",
+          "status": "running",
+          "capabilityRevision": "rev-7"
+        },
+        "frame": {
+          "type": "cursor_event",
+          "kind": "permission",
+          "sessionId": "cur-sess-vec-1",
+          "requestId": "cur-req-1",
+          "capabilityRevision": "rev-7",
+          "payload": {
+            "kind": "permission",
+            "requestId": "cur-req-1",
+            "payload": {
+              "title": "Allow file write",
+              "options": [
+                {
+                  "id": "allow",
+                  "label": "Allow"
+                },
+                {
+                  "id": "deny",
+                  "label": "Deny"
+                }
+              ]
+            }
+          }
+        },
+        "expectedId": "cur-req-1",
+        "expectedActionLabels": [
+          "Allow",
+          "Deny",
+          "取消请求"
+        ],
+        "expectedResponseTypes": [
+          "cursor_control_response",
+          "cursor_control_response",
+          "cursor_control_response"
+        ]
+      }
+    ],
+    "acpPermissionSettlement": {
+      "sessionId": "agy-sess-vec-1",
+      "toolCall": {
+        "toolCallId": "tc-settle-1",
+        "title": "Write config",
+        "kind": "edit",
+        "rawInput": {
+          "path": "/workspace/vec/a.txt"
+        }
+      },
+      "options": [
+        {
+          "optionId": "opt-allow-once",
+          "name": "Allow once",
+          "kind": "allow_once"
+        },
+        {
+          "optionId": "opt-allow-always",
+          "name": "Allow always",
+          "kind": "allow_always"
+        },
+        {
+          "optionId": "opt-reject-once",
+          "name": "Reject once",
+          "kind": "reject_once"
+        },
+        {
+          "optionId": "opt-reject-always",
+          "name": "Reject always",
+          "kind": "reject_always"
+        }
+      ],
+      "mismatchedAllowPayload": {
+        "allow": true,
+        "payload": {
+          "optionId": "opt-reject-once"
+        }
+      },
+      "missingOptionAllowPayload": {
+        "allow": true
+      },
+      "validAllowPayload": {
+        "allow": true,
+        "payload": {
+          "optionId": "opt-allow-once"
+        }
+      },
+      "defaultDenyPayload": {
+        "allow": false
+      },
+      "stalePromptId": "acp-nonexistent-999"
+    },
+    "duplicateIdentifiers": {
+      "relayEngine": "antigravity",
+      "bridgeId": "bridge-vec-1",
+      "operationId": "op-vec-dedup-001",
+      "requestId": "req-vec-dedup-001",
+      "intentId": "intent-vec-dedup-001",
+      "e2eFrameId": "33333333-4444-4555-8666-777777777771",
+      "expectedRelayDuplicateStatus": 409,
+      "expectedRelayDuplicateError": "outcome_unknown",
+      "acpPromptSessionId": "agy-sess-dedup-1",
+      "acpPromptSenderA": "phone-approved-1",
+      "acpPromptSenderB": "phone-approved-2",
+      "acpPromptRequestId": "acp-prompt-dedup-001",
+      "acpFailedRequestId": "acp-prompt-failed-002"
+    }
+  },
+  "revocationRejectionV1": {
+    "controlSessionId": "__grok_control__",
+    "initialPeerRevision": 1,
+    "revokedPeerRevision": 2,
+    "initialKeyRevision": 1,
+    "rotatedKeyRevision": 2,
+    "rotatedCekHex": "540d468e6b8b6fed76cb91e30a03c9b989eb4f6b07b9938b652b4d0dc8a9975a",
+    "rotatedWrappedForApproved": "wrap:v1:MCowBQYDK2VuAyEAkEvaMgS4i/RtLpQQbWXUPTueQAtGTlsrlNcIOImFwQH1hj7k+SDmyHFfY+2onYhPuFt1KC5FcjH7QNOD1VYqHPUpTtkJdCW4CdjjKlWKooN3J+1vQBMelJEhX5I=",
+    "stalePeerRevisionWireFrame": {
+      "type": "selfhost_grok_request",
+      "sessionId": "__grok_control__",
+      "requestId": "req-vec-stale-rev",
+      "payload": "e2e:v1:VBuxzzq+ahMqbtzuxE2P5eCIflhUCLAyV30kY3kTgPZR0lxK7r0vIRScUAz6SSl5OHV/5AyJZQX4x0CLJ1cn2KxvLiXGoxwTxjvRKhh5yBvSDgVefQjsrwEeKNoPMPRD8Jf7r07knvteGO3gCK7D/l6KPlaMxhPSC3uW",
+      "e2ePeerRevision": 1,
+      "e2eKeyRevision": 1,
+      "e2eAadVersion": 2,
+      "e2eFrameId": "22222222-3333-4444-8555-666666666669",
+      "e2eSenderDeviceId": "phone-revoked-1",
+      "e2eSequence": 1,
+      "e2eBridgeEpoch": "11111111-2222-4333-8444-555555555555",
+      "e2eFrameProof": "e2e:v1:C6mpSr/fRuF4dkEql1w8aiCd3sa0Pq1gaYI3fisV5TKc3cNMdXS0vCNb7YEij1x4e3+wSSD/"
+    },
+    "revokedDeviceId": "phone-revoked-1",
+    "approvedDeviceId": "phone-approved-1"
+  }
+}

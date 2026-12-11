@@ -1,0 +1,5 @@
+/* Push gateway alert text (packages/push/src/contract.ts apnsPayload). The title is the computer name. */
+"PUSH_DONE" = "Finished";
+"PUSH_DONE_TITLED" = "“%@” finished";
+"PUSH_NEEDS_APPROVAL" = "Needs your approval";
+"PUSH_NEEDS_APPROVAL_TITLED" = "“%@” needs your approval";

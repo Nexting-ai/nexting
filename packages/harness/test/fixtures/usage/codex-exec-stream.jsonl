@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"00000000-0000-4000-8000-0000000c0d01"}
+{"type":"turn.started"}
+{"type":"item.started","item":{"id":"item_0","type":"command_execution","command":"cat README.md","status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"README describes a demo."}}
+{"type":"turn.completed","usage":{"input_tokens":4300,"cached_input_tokens":3200,"output_tokens":200}}

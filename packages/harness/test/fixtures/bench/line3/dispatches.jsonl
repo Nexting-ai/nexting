@@ -1,0 +1,5 @@
+{"dispatchId":"d-a1","taskId":"task-a","createdAt":1000,"engine":"cc","selectedSessionId":"s-cc-1","computerId":"mac-1","status":"queued","action":"resume_hot","admission":"enqueue"}
+{"dispatchId":"d-a1","taskId":"task-a","createdAt":1000,"engine":"cc","selectedSessionId":"s-cc-1","computerId":"mac-1","status":"dispatched","action":"resume_hot","admission":"dispatch_now"}
+{"dispatchId":"d-b1","taskId":"task-b","createdAt":1100,"engine":"codex","selectedSessionId":"s-cx-1","computerId":"mac-1","status":"target_unavailable"}
+{"dispatchId":"d-b2","taskId":"task-b","createdAt":1200,"engine":"cursor","selectedSessionId":null,"computerId":"mac-2","status":"dispatched","redispatchOf":"d-b1"}
+{"dispatchId":"d-c1","taskId":"task-c","createdAt":1300,"engine":"cc","selectedSessionId":"s-cc-2","computerId":"mac-1","status":"dispatched"}

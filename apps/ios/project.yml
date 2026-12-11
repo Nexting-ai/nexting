@@ -1,0 +1,83 @@
+name: AgentControlLite
+packages:
+  # Code highlighting and math in the Claude Code and Codex papers (apps/ios/CCDisplay, apps/ios/CodexDisplay),
+  # also drawn by the ACP agent paper (apps/ios/AcpDisplay), which reuses their cells.
+  Highlightr:
+    url: https://github.com/raspu/Highlightr
+    exactVersion: 2.3.0
+  SwiftMath:
+    url: https://github.com/mgriebling/SwiftMath
+    exactVersion: 1.7.3
+targets:
+  AgentControlLite:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - Shared
+      - CCDisplay
+      - CodexDisplay
+      - AcpDisplay
+      - GrokDisplay
+      - CursorDisplay
+      - Lite
+      # Third-party icon license shipped inside the app bundle.
+      - path: ../../THIRD-PARTY-LUCIDE.txt
+        buildPhase: resources
+    dependencies:
+      - package: Highlightr
+      - package: SwiftMath
+    postBuildScripts:
+      - name: Bundle signed native session protocol
+        script: |
+          set -eu
+          WEB="$SRCROOT/../web"
+          [ -f "$WEB/build-native.mjs" ] || WEB="$SRCROOT/../../web"
+          cd "$WEB"
+          node build-native.mjs "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/SessionProtocol.js"
+        basedOnDependencyAnalysis: false
+    settings:
+      base:
+        TARGETED_DEVICE_FAMILY: "1"
+        PRODUCT_BUNDLE_IDENTIFIER: ai.nexting.opensource.sessions
+        INFOPLIST_KEY_CFBundleDisplayName: "Nexting 开源版"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: Config/Lite-Info.plist
+        # Public name of the hosted open-source relay this build accepts.
+        # Empty: only self-hosted relays (and never a Nexting production host).
+        NAC_HOSTED_HOST: ""
+        # Parent name of computer addresses from the connect service; one label
+        # below it is accepted. Empty: none.
+        NAC_TUNNEL_ZONE: ""
+        INFOPLIST_KEY_NSCameraUsageDescription: Scan the pairing code shown on your computer.
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) NATIVE_SELFHOST"
+        SWIFT_VERSION: "5.0"
+        SWIFT_OBJC_BRIDGING_HEADER: CCDisplay/CCDisplay-Bridging-Header.h
+        # Push Notifications capability. The app code is always built in; the
+        # entitlement (aps-environment) belongs to the signing identity and is
+        # supplied by the signing pipeline, e.g.
+        #   xcodebuild ... NEXTING_PUSH_ENTITLEMENTS=/private/path/AgentControlLite.entitlements
+        # No entitlements file or provisioning profile is committed. Without
+        # one (simulator, unsigned or self-built), the app uses local
+        # notifications only. See docs/getting-started/connect-phone.md.
+        CODE_SIGN_ENTITLEMENTS: "$(NEXTING_PUSH_ENTITLEMENTS)"
+  AgentControlLiteTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources: [Tests]
+    dependencies:
+      - target: AgentControlLite
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: ai.nexting.opensource.sessions.tests
+schemes:
+  AgentControlLite:
+    build:
+      targets:
+        AgentControlLite: all
+    test:
+      targets: [AgentControlLiteTests]

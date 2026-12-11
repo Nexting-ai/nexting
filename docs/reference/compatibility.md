@@ -1,0 +1,40 @@
+# Compatibility Matrix
+
+Nexting distinguishes strictly between **verified** behavior (backed by recorded automated or live-engine runs) and **not yet verified** behavior. Synthetic tests never count as live-engine or physical-phone qualification.
+
+## 1. Scheduler, MCP & Skill
+
+| Capability / Platform | Status | Recorded evidence | Remaining qualification |
+| --- | --- | --- | --- |
+| Scheduler core (`packages/harness`) | **Verified** | Full unit & boundary suite: planning, pledges, file-scope & read-only empty-scope verification, quota windows, per-kind first-pass & end-to-end cost facts, independent review, crash recovery, token ledger, 5 red lines | — |
+| MCP server & Skill (`packages/mcp`, `skills/nexting`) | **Verified (macOS, Codex + Grok)** | All 10 tools verified against real scheduler runtime with stand-in agents; real macOS end-to-end run: Claude Code dispatched to Codex (pledge 5 min / 2 files, code + tests) → Grok Build read-only review passed → Claude verified (211 s, ~145k tokens, 0 breaches) | Other owner/reviewer engine pairs in live runs; Linux & Windows live CLI runs |
+| Standalone host isolation | **Verified** | Verified standalone host keeps its ledger and network egress config separate from an installed official Nexting desktop app | — |
+
+## 2. Connect Bootstrap, Relay & Mobile Clients
+
+| Capability / Platform | Status | Recorded evidence | Remaining qualification |
+| --- | --- | --- | --- |
+| Connect bootstrap (`packages/connect`) | **Verified (edge + real tunnel)** | Automated Worker + edge filter + launcher tests (14/14); real Cloudflare Tunnel end-to-end smoke test over `cloudflared --protocol http2`: stable hostname, phone pairing, computer restart reconnect without re-scanning, anti-phishing HTML block & cookie strip | Physical iPhone cellular switch & live push wake-up over Connect |
+| E2EE Relay & protocol vectors (`packages/relay`, `apps/web/native`) | **Verified** | Cross-language E2EE envelope, key wrap, sequence recovery, approval fencing, deduplication, and revocation tests across bridge, relay, web, and iOS | — |
+| iOS open-source client (`apps/ios`) | **Verified (Simulator)** | Builds via XcodeGen (`AgentControlLite`), unit tests passing, Simulator E2EE pairing, live chat, reconnect across relay restart, and revocation handling verified | Physical iPhone camera QR scan, Wi-Fi ↔ cellular switch, revocation, and duplicate-send check on one release candidate |
+| Android open-source client (`apps/android`) | **Experimental** | Tunnel-zone URL policy rules verified; Gradle source included | Full physical-device qualification |
+| Web client (`apps/web`) | **Verified** | Real Chromium browser suite covering E2EE sessions, history paging, approval fencing, Cursor journal quarantine, and reconnect recovery | — |
+| Lock-screen APNs push (`packages/push`) | **Verified (integration)** | Automated registration, wake-up notification metadata contract, and revocation cleanup tests | Physical iPhone lock-screen delivery with operator APNs `.p8` key |
+
+## 3. Agent Engine Matrix (Bridge & Phone Sessions)
+
+All native engines run under the user's own local CLI installation and login.
+
+| Engine | Discovery & CLI Check | Verified session & E2EE evidence | Not yet verified |
+| --- | --- | --- | --- |
+| **Claude Code** (`cc`) | Verified | Existing-thread continuation, reconnect sequence recovery, single-delivery dedupe across relay & bridge; real macOS MCP lead dispatch | Physical iPhone cellular switch across all actions |
+| **Codex** (`codex`) | Verified | Real E2EE relay + bridge `thread/resume`, forced WebSocket drop & sequence recovery, duplicate requestId dedupe, iOS Simulator full pairing/restart/revocation walkthrough; real macOS MCP worker dispatch + harness benchmarks | Physical iPhone cellular switch & revocation |
+| **Cursor** (`cursor`) | Verified | Native CLI `--resume` multi-turn continuation, iOS Simulator reconnect continuation, encrypted local operation journal & Chromium replay-quarantine tests | Physical iPhone approval, stop & cellular switch |
+| **Grok Build** (`grok`) | Verified | iOS Simulator & macOS session reconnect continuation, bridge requestId dedupe; real macOS MCP read-only reviewer | Physical iPhone full walkthrough & cellular switch |
+| **OpenCode** (`opencode`) | Verified | Real ACP E2EE session creation, multi-turn continuation, requestId dedupe, iOS Simulator live sync with desktop edits | Physical iPhone & cellular switch |
+| **Kimi Code** (`kimi`) | Verified | Real ACP `initialize` & `session/list` enumeration; iOS Simulator & browser live send/reopen | Physical iPhone & cellular switch |
+| **Pi** (`pi` + `pi-acp`) | Verified | Real physical iPhone self-hosted QR pairing, send/receive, and continuous session run | Cellular switch & push wake-up |
+| **Antigravity** (`antigravity`) | Verified | Real ACP `initialize` & `session/list` enumeration | Message send, history, follow-up & cellular switch |
+| **Hermes** (`hermes`) | Verified (probe) | Native directory detection & read-only probe | End-to-end send/reply & cellular switch |
+| **OpenClaw** (`openclaw`) | Verified (probe) | Native directory detection & read-only probe | End-to-end send/reply & cellular switch |
+| **DeepSeek Harness** (`dsh`) | Verified (probe) | Native directory detection & session creation probe | Model login, history replay, follow-up & cellular switch |

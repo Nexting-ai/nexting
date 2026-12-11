@@ -1,0 +1,156 @@
+name: Publish Harness
+
+on:
+  push:
+    tags:
+      - "harness-v*"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Run export gate, build, tests, and npm pack --dry-run without publishing to npm"
+        required: false
+        default: true
+        type: boolean
+      dist_tag:
+        description: "npm dist-tag for live publication (for example: next or latest)"
+        required: false
+        default: "next"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-harness-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Verify and publish @nexting/agent-harness
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          registry-url: "https://registry.npmjs.org"
+          cache: npm
+          cache-dependency-path: packages/harness/package-lock.json
+
+      - name: Run export receipt and gate checks
+        run: |
+          python3 scripts/regen-export.py --check --gate
+          npm run export:gate
+
+      - name: Install, build, and test harness
+        run: |
+          npm --prefix packages/harness ci
+          npm --prefix packages/harness run build
+          npm --prefix packages/harness test
+
+      - name: Verify package tarball with npm pack --dry-run
+        working-directory: packages/harness
+        run: |
+          npm pack --dry-run
+          npm pack --dry-run --json | node -e '
+            const fs = require("node:fs");
+            const raw = JSON.parse(fs.readFileSync(0, "utf8"));
+            const entries = Array.isArray(raw) ? raw : Object.values(raw);
+            if (entries.length !== 1 || !Array.isArray(entries[0]?.files)) {
+              throw new Error("Expected exactly one pack entry from npm pack --dry-run --json");
+            }
+            const pack = entries[0];
+            if (pack.name !== "@nexting/agent-harness") {
+              throw new Error(`Unexpected package name in tarball: ${pack.name}`);
+            }
+            const files = new Set(pack.files.map(entry => entry.path));
+            for (const required of ["package.json", "README.md", "dist/index.js", "dist/cli.js"]) {
+              if (!files.has(required)) {
+                throw new Error(`Missing required file in harness tarball: ${required}`);
+              }
+            }
+            for (const file of files) {
+              if (/(?:^|\/)\.env(?:\.|$)|\.(?:pem|key|p8|p12)$/i.test(file)) {
+                throw new Error(`Forbidden sensitive file in harness tarball: ${file}`);
+              }
+            }
+            console.log(`Verified ${pack.name} pack dry-run (${files.size} files).`);
+          '
+
+      - name: Resolve publish mode and dist-tag
+        id: mode
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+          INPUT_DIST_TAG: ${{ inputs.dist_tag }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$INPUT_DRY_RUN" != "false" ]; then
+            echo "dry_run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "dry_run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          if [ "$EVENT_NAME" = "push" ]; then
+            tag_version="${REF_NAME#harness-v}"
+            if [[ "$tag_version" == *-* ]]; then
+              dist_tag="next"
+            else
+              dist_tag="latest"
+            fi
+          else
+            dist_tag="${INPUT_DIST_TAG:-next}"
+          fi
+
+          if ! [[ "$dist_tag" =~ ^[A-Za-z0-9._-]+$ ]]; then
+            echo "Invalid npm dist-tag: $dist_tag" >&2
+            exit 1
+          fi
+          echo "dist_tag=$dist_tag" >> "$GITHUB_OUTPUT"
+
+      - name: Validate release manifest before live publish
+        if: steps.mode.outputs.dry_run == 'false'
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const manifest = JSON.parse(fs.readFileSync("packages/harness/package.json", "utf8"));
+            if (manifest.private === true) {
+              throw new Error("packages/harness/package.json is marked private: true; prepare a release commit before publishing.");
+            }
+            if (!manifest.version || manifest.version === "0.0.0") {
+              throw new Error(`packages/harness/package.json version must be a real SemVer release, got: ${manifest.version}`);
+            }
+            if (process.env.EVENT_NAME === "push") {
+              const expected = process.env.REF_NAME.replace(/^harness-v/, "");
+              if (manifest.version !== expected) {
+                throw new Error(`Tag version (${expected}) does not match packages/harness/package.json version (${manifest.version}).`);
+              }
+            }
+          '
+
+      - name: Publish @nexting/agent-harness to npm with provenance
+        if: steps.mode.outputs.dry_run == 'false'
+        working-directory: packages/harness
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -z "${NODE_AUTH_TOKEN:-}" ]; then
+            echo "NPM_TOKEN secret is required for live npm publication." >&2
+            exit 1
+          fi
+          npm publish --provenance --access public --tag "${{ steps.mode.outputs.dist_tag }}"
+
+      - name: Dry-run summary
+        if: steps.mode.outputs.dry_run == 'true'
+        run: |
+          echo "Dry-run complete: export gate, harness build/test, and npm pack --dry-run passed; npm publish skipped."

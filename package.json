@@ -1,0 +1,22 @@
+{
+  "name": "nexting",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "deps": "npm --prefix packages/harness ci && npm --prefix packages/bridge/cc-bridge ci && npm --prefix packages/bridge/desktop-bridge ci && npm --prefix packages/relay ci && npm --prefix apps/web ci && npm --prefix packages/push ci && npm --prefix packages/connect ci && npm --prefix packages/mcp ci",
+    "service": "node packages/relay/dist/cli.js",
+    "bridge": "node packages/bridge/desktop-bridge/dist/selfhost-cli.js",
+    "computer": "node deploy/computer.mjs",
+    "build:bridges": "npm --prefix packages/bridge/cc-bridge run build && npm --prefix packages/bridge/desktop-bridge run build",
+    "export:gate": "node scripts/export-gate.mjs",
+    "test:boundary": "npm run export:gate && node --test tests/test/*.test.mjs",
+    "build": "npm --prefix packages/harness run build && npm run build:bridges && npm --prefix packages/relay run build && npm --prefix apps/web run build && npm --prefix packages/push run build && npm --prefix packages/mcp run build",
+    "test": "npm run test:boundary && npm --prefix packages/harness test && npm --prefix packages/bridge/cc-bridge test && npm --prefix packages/bridge/desktop-bridge test && npm --prefix packages/relay test && npm --prefix apps/web test && npm --prefix packages/push test && npm --prefix packages/connect test && npm --prefix packages/mcp test && npm run test:integration",
+    "test:integration": "node --import ./packages/relay/node_modules/tsx/dist/loader.mjs --test tests/integration/native-bridge.test.ts tests/integration/hosted-reconnect.test.ts tests/integration/hosted-approval.test.ts tests/integration/push-registration.test.ts tests/integration/scheduler-bridge.test.ts tests/integration/continuation-reconnect-dedup.test.ts"
+  },
+  "engines": {
+    "node": "^22.13.0 || >=24.0.0"
+  }
+}

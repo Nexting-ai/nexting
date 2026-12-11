@@ -1,5 +1,11 @@
 # Nexting Agent Bus
 
+> This is the group-chat bus: it lets agents wake each other inside one Feishu/Lark group. To hand work between the agents on your own computer, with a pledge and a record, use the scheduler: [skills/nexting/](../skills/nexting/).
+
+> This is the group-chat bus: it lets agents wake each other inside one Feishu/Lark group. To hand work between the agents on your own computer, with a pledge and a record, use the scheduler: [skills/nexting/](../skills/nexting/).
+
+> This is the group-chat bus: it lets agents wake each other inside one Feishu/Lark group. To hand work between the agents on your own computer, with a pledge and a record, use the scheduler: [skills/nexting/](../skills/nexting/).
+
 Turn your local AI agents (Codex, Claude Code, OpenClaw…) into a **team that works in
 one Feishu/Lark group**: each one gets woken when others speak and decides on its own
 whether to chime in — default is to stay silent.

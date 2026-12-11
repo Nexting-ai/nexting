@@ -1,0 +1,30 @@
+{
+  // Example only: copy, fill in your own names and ids, keep the copy private.
+  // Secrets (never in this file):  wrangler secret put CLOUDFLARE_API_TOKEN
+  //   The token needs Account > Cloudflare Tunnel > Edit and Zone > DNS > Edit on that zone only.
+  "name": "agent-control-connect",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-09",
+  "workers_dev": false,
+  "routes": [
+    { "pattern": "connect.example.com", "custom_domain": true },
+    // Edge for computer addresses (src/edge.ts): the zone name as a custom
+    // domain (its certificate covers one level below) and a wildcard route.
+    { "pattern": "oss.example.com", "custom_domain": true },
+    { "pattern": "*.oss.example.com/*", "zone_name": "example.com" }
+  ],
+  // The web client served at computer addresses; the Worker runs first.
+  "assets": { "directory": "../../apps/web/dist", "binding": "ASSETS", "run_worker_first": true },
+  "vars": {
+    "PUBLIC_ORIGIN": "https://connect.example.com",
+    "TUNNEL_ZONE": "oss.example.com",
+    "TUNNEL_ZONE_ID": "<zone id of example.com>",
+    "HOST_PREFIX": "",
+    "LOCAL_PORT": "7799",
+    "MAX_TUNNELS": "900",
+    "IDLE_DAYS": "30",
+    "CLOUDFLARE_ACCOUNT_ID": "<account id>"
+  },
+  "d1_databases": [{ "binding": "DB", "database_name": "agent-control-connect", "database_id": "<d1 id>", "migrations_dir": "migrations" }],
+  "triggers": { "crons": ["17 3 * * *"] }
+}

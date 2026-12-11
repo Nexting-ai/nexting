@@ -1,0 +1,32 @@
+{
+  "name": "@nexting/mcp",
+  "version": "0.1.0",
+  "description": "MCP server that lets the agent you already use hand work to your other agents through the Nexting scheduler",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "engines": {
+    "node": "^22.13.0 || >=24.0.0"
+  },
+  "bin": {
+    "nexting-mcp": "dist/nexting-mcp.mjs"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json --noEmit && node build.mjs",
+    "test": "vitest run",
+    "package": "node package.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "esbuild": "0.28.2",
+    "typescript": "^5.6.0",
+    "vitest": "^4.1.12"
+  }
+}
