@@ -1,21 +1,37 @@
+<h1 align="center">
+  <a href="https://nexting.ai"><img src=".github/assets/nexting-logo.png" alt="Nexting" width="48" valign="middle" /></a> Nexting
+</h1>
+
 <p align="center">
-  <img src=".github/assets/nexting-logo.png" alt="Nexting" width="84">
+  <a href="https://github.com/Nexting-ai/nexting"><img src="https://img.shields.io/github/stars/Nexting-ai/nexting?style=flat&amp;label=%E2%98%85&amp;color=111111" alt="GitHub stars" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-111111?style=flat" alt="License: MIT" /></a>
+  <img src="https://img.shields.io/badge/Node.js-22%2B-111111?style=flat" alt="Node.js 22+" />
+  <img src="https://img.shields.io/badge/macOS%20%7C%20Linux-111111?style=flat" alt="macOS and Linux" />
+  <a href="https://nexting.ai"><img src="https://img.shields.io/badge/nexting.ai-E85D26?style=flat" alt="nexting.ai" /></a>
 </p>
 
-<h1 align="center">Nexting</h1>
-
 <p align="center">
-  <strong>Turn the coding agents on your machine into one coordinated team.</strong><br>
-  Connect Claude Code, Codex, Cursor, Grok Build, Kimi Code, and OpenCode — share quotas, delegate with clear file boundaries, cross-review diffs, and approve from your phone.
+  <sub><strong>English</strong> · <a href="README.zh-CN.md">中文</a></sub>
 </p>
 
+<h2 align="center">Not static workflows. Live agent scheduling.</h2>
+
 <p align="center">
-  <a href="#quickstart">Quickstart</a> ·
-  <a href="#how-it-stays-under-control">Guardrails</a> ·
-  <a href="#watch-and-approve-from-your-phone">Phone board</a> ·
-  <a href="#supported-agents-and-platforms">Compatibility</a> ·
-  <a href="docs/README.md">Docs</a> ·
-  <a href="README.zh-CN.md">中文</a>
+  Open source. Skip the node graphs and stop babysitting five terminals.<br>
+  Bring your own Claude Code, Codex, Cursor, and Grok — route by live quota, guard file scope, cross-review diffs, and ping your phone only when you're needed.
+</p>
+
+<h3 align="center">
+  <a href="#quickstart"><ins>Quickstart</ins></a> &nbsp;·&nbsp; <a href="https://nexting.ai"><ins>Nexting App →</ins></a>
+</h3>
+
+<p align="center">
+  <sub>
+    <a href="#how-it-stays-under-control">Guardrails</a> ·
+    <a href="#watch-and-approve-from-your-phone">Phone board</a> ·
+    <a href="#supported-agents-and-platforms">Compatibility</a> ·
+    <a href="docs/README.md">Docs</a>
+  </sub>
 </p>
 
 <p align="center">
