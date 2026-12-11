@@ -10,7 +10,7 @@
     "bridge": "node packages/bridge/desktop-bridge/dist/selfhost-cli.js",
     "computer": "node deploy/computer.mjs",
     "build:bridges": "npm --prefix packages/bridge/cc-bridge run build && npm --prefix packages/bridge/desktop-bridge run build",
-    "export:gate": "node scripts/export-gate.mjs",
+    "export:gate": "node .github/export/export-gate.mjs",
     "test:boundary": "npm run export:gate && node --test tests/test/*.test.mjs",
     "build": "npm --prefix packages/harness run build && npm run build:bridges && npm --prefix packages/relay run build && npm --prefix apps/web run build && npm --prefix packages/push run build && npm --prefix packages/mcp run build",
     "test": "npm run test:boundary && npm --prefix packages/harness test && npm --prefix packages/bridge/cc-bridge test && npm --prefix packages/bridge/desktop-bridge test && npm --prefix packages/relay test && npm --prefix apps/web test && npm --prefix packages/push test && npm --prefix packages/connect test && npm --prefix packages/mcp test && npm run test:integration",

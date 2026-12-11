@@ -12,7 +12,7 @@ Resolved versions and declared licenses audited from the checked-in manifests an
 | `@nexting/agent-control-service` | `packages/relay/` | `pg`, `qrcode-terminal`, `ws` | None | `@types/node`, `@types/pg`, `@types/ws`, `tsx`, `typescript` |
 | `@nexting/agent-control-push` | `packages/push/` | `pg` | None | `@types/node`, `@types/pg`, `tsx`, `typescript` |
 | `@nexting/agent-control-web` | `apps/web/` | None (zero third-party runtime packages in browser bundle) | None | `@types/node`, `@types/ws`, `esbuild`, `playwright`, `tsx`, `typescript`, `ws` |
-| `AgentControlLite` (iOS) | `apps/ios/project.yml` | `Highlightr`, `SwiftMath` (SwiftPM); Lucide symbol assets (`THIRD-PARTY-LUCIDE.txt`) | None | Xcode / XcodeGen (external build tools) |
+| `AgentControlLite` (iOS) | `apps/ios/project.yml` | `Highlightr`, `SwiftMath` (SwiftPM); Lucide symbol assets (`docs/licenses/THIRD-PARTY-LUCIDE.txt`) | None | Xcode / XcodeGen (external build tools) |
 | `org.agentcontrol.mobile` (Android, experimental) | `apps/android/build.gradle.kts` | `androidx.browser:browser`, `com.journeyapps:zxing-android-embedded` | None | `com.android.application` Gradle plugin |
 
 ## JavaScript Direct Runtime Dependencies

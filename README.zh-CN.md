@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="public/nexting-logo.png" alt="Nexting" width="84">
+  <img src=".github/assets/nexting-logo.png" alt="Nexting" width="84">
 </p>
 
 <h1 align="center">Nexting</h1>
@@ -19,13 +19,13 @@
 </p>
 
 <p align="center">
-  <img src="public/remote-control-agent-dark.png" alt="Nexting — 电脑端多 Agent 调度、手机随身控制与可穿戴入口" width="100%">
+  <img src=".github/assets/remote-control-agent-dark.png" alt="Nexting — 电脑端多 Agent 调度、手机随身控制与可穿戴入口" width="100%">
 </p>
 
 <details>
 <summary>查看 45 秒真实未剪辑的 Claude Code 终端录屏</summary>
 <p align="center">
-  <img src="public/demo/hand-over.gif" alt="真实终端录屏：Claude Code 派任务给 Codex，先看计划范围，再拿回跨模型审查后的结果" width="100%">
+  <img src=".github/assets/demo/hand-over.gif" alt="真实终端录屏：Claude Code 派任务给 Codex，先看计划范围，再拿回跨模型审查后的结果" width="100%">
 </p>
 <p align="center"><sub>在真实项目中录制（仅对中间等待过程做 14× 加速）：Codex 先报 2 个文件的修改范围并实现功能与单测，Grok 只读审查通过，Claude 最终复核 7/7 测试全部通过。</sub></p>
 </details>

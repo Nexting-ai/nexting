@@ -1,8 +1,8 @@
 # Release & Export Hygiene (Maintainer SOP)
 
-This document is for repository maintainers managing `EXPORT.json`, running the automated boundary gate, and exporting clean snapshots from private development branches. End users do not need anything on this page.
+This document is for repository maintainers managing `.github/export/EXPORT.json`, running the automated boundary gate, and exporting clean snapshots from private development branches. End users do not need anything on this page.
 
-## 1. Automated Export Gate (`scripts/export-gate.mjs`)
+## 1. Automated Export Gate (`.github/export/export-gate.mjs`)
 
 The zero-dependency hygiene gate runs automatically at the start of `npm test` (`npm run export:gate`) and enforces three red lines:
 
@@ -16,17 +16,17 @@ The zero-dependency hygiene gate runs automatically at the start of `npm test` (
 
 ```sh
 git add -A
-python3 scripts/regen-export.py                     # updates EXPORT.json (release: public-source)
-python3 scripts/regen-export.py --check --gate      # verifies parity + runs export-gate
+python3 .github/export/regen-export.py                     # updates .github/export/EXPORT.json (release: public-source)
+python3 .github/export/regen-export.py --check --gate      # verifies parity + runs export-gate
 npm run export:gate                                 # standalone gate check
 ```
 
 Useful audit flags:
 
 ```sh
-python3 scripts/regen-export.py --rev HEAD
-node scripts/export-gate.mjs --check-history <revRange>
-node scripts/export-gate.mjs --export-dir /path/to/clean-public-snapshot --json
+python3 .github/export/regen-export.py --rev HEAD
+node .github/export/export-gate.mjs --check-history <revRange>
+node .github/export/export-gate.mjs --export-dir /path/to/clean-public-snapshot --json
 ```
 
 The `release` field defaults to `public-source`; boundary tests reject any value containing `private`.
@@ -36,7 +36,7 @@ The `release` field defaults to `public-source`; boundary tests reject any value
 Before publishing a clean PR from the upstream open-source line to the public repository:
 
 1. Rotate and revoke any historical credentials externally and verify invalidation.
-2. Confirm `python3 scripts/regen-export.py --check --gate` and `npm test` pass with zero warnings or skipped boundary checks.
-3. Audit the target commit range with `node scripts/export-gate.mjs --check-history <revRange>`.
+2. Confirm `python3 .github/export/regen-export.py --check --gate` and `npm test` pass with zero warnings or skipped boundary checks.
+3. Audit the target commit range with `node .github/export/export-gate.mjs --check-history <revRange>`.
 4. Verify all claims in `README.md`, `README.zh-CN.md`, and [docs/reference/compatibility.md](../reference/compatibility.md) match actual recorded test runs.
-5. Preserve existing paths (`devices/`, `hardware-opensource/`, `plugin/`, `agent-bus/`) so existing downstream links and install scripts do not break.
+5. Preserve existing paths (`devices/`, `hardware-opensource/`, `plugin/`) so existing downstream links and install scripts do not break.

@@ -22,7 +22,7 @@ targets:
       - CursorDisplay
       - Lite
       # Third-party icon license shipped inside the app bundle.
-      - path: ../../THIRD-PARTY-LUCIDE.txt
+      - path: ../../docs/licenses/THIRD-PARTY-LUCIDE.txt
         buildPhase: resources
     dependencies:
       - package: Highlightr

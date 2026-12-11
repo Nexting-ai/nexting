@@ -88,13 +88,13 @@ Host `packages/relay/` on any VPS with Docker Compose v2 and open ports 80/443:
 
 1. **Start the relay on your VPS** (replace `AGENT_DOMAIN` with your own hostname):
    ```sh
-   AGENT_DOMAIN=relay.example.com docker compose up -d --build
+   AGENT_DOMAIN=relay.example.com docker compose -f deploy/compose.yaml up -d --build
    ```
    For a multi-computer hosted relay backed by Postgres, use the template in [deploy/hosted/](../../deploy/hosted/) (`serve --hosted`).
 
 2. **Export a computer-only bridge config** and copy it privately (`chmod 600`) to your Agent computer:
    ```sh
-   docker compose exec relay node packages/relay/dist/cli.js bridge-config \
+   docker compose -f deploy/compose.yaml exec relay node packages/relay/dist/cli.js bridge-config \
      --owner-bundle /data/admin/owner.json --engines cc,codex --output /data/transfer/bridge.json
    ```
 
@@ -106,7 +106,7 @@ Host `packages/relay/` on any VPS with Docker Compose v2 and open ports 80/443:
 
 4. **Pair your phone or browser:**
    ```sh
-   docker compose exec relay node packages/relay/dist/cli.js invite \
+   docker compose -f deploy/compose.yaml exec relay node packages/relay/dist/cli.js invite \
      --owner-bundle /data/admin/owner.json --engines cc,codex --label phone
    ```
 

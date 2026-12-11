@@ -8,7 +8,7 @@ Issues and pull requests are welcome in English or Chinese.
 | --- | --- | --- |
 | `skills/`, `packages/`, `apps/`, `spec/`, `bench/`, `deploy/`, `docs/`, `tests/`, `scripts/` | Scheduler core, MCP & Skill, bridge, Connect bootstrap, relay, push, and self-built clients | `npm test` at the root |
 | `devices/` | Open device SDK and wire protocol | `npm run check` in `devices/` |
-| `hardware-opensource/`, `plugin/`, `agent-bus/` | DIY voice PIN, OpenClaw plugin, and earlier group-chat bus | Reviewed by hand |
+| `hardware-opensource/`, `plugin/` | DIY voice PIN and OpenClaw plugin | Reviewed by hand |
 
 ## Run checks locally
 
@@ -30,9 +30,9 @@ No default test calls a live model or the network. Tests that drive real install
 - no internal ticket numbers, private repository paths, or dated incident notes in source or docs (write the technical reason, not internal history);
 - no commercial service endpoints inside open-source code;
 - no symlinks or git submodules;
-- exact parity with `EXPORT.json`.
+- exact parity with `.github/export/EXPORT.json`.
 
-For maintainers updating `EXPORT.json` or auditing Git history before a public export, see [docs/maintainers/release-and-export.md](docs/maintainers/release-and-export.md).
+For maintainers updating `.github/export/EXPORT.json` or auditing Git history before a public export, see [docs/maintainers/release-and-export.md](docs/maintainers/release-and-export.md).
 
 ## Pull request guidelines
 

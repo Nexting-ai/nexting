@@ -61,7 +61,7 @@ tailscale serve status
 在任意装有 Docker Compose v2 且开放 80/443 端口的 VPS 上运行：
 
 ```sh
-AGENT_DOMAIN=relay.example.com docker compose up -d --build
+AGENT_DOMAIN=relay.example.com docker compose -f deploy/compose.yaml up -d --build
 ```
 
 接着在服务器上导出仅含引擎凭证的 `bridge.json`（以 `0600` 权限传回你的电脑）、在电脑运行 `npm run bridge`，再在服务器运行 `invite` 生成 5 分钟一次性二维码即可。详细运维、备份与撤销设备步骤见 [运维与恢复参考](../reference/operations.md)。

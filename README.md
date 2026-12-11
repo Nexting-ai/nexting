@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="public/nexting-logo.png" alt="Nexting" width="84">
+  <img src=".github/assets/nexting-logo.png" alt="Nexting" width="84">
 </p>
 
 <h1 align="center">Nexting</h1>
@@ -19,13 +19,13 @@
 </p>
 
 <p align="center">
-  <img src="public/remote-control-agent-dark.png" alt="Nexting — Multi-agent scheduling on your computer, phone control, and wearable input" width="100%">
+  <img src=".github/assets/remote-control-agent-dark.png" alt="Nexting — Multi-agent scheduling on your computer, phone control, and wearable input" width="100%">
 </p>
 
 <details>
 <summary>Watch the raw 45-second unedited Claude Code terminal recording</summary>
 <p align="center">
-  <img src="public/demo/hand-over.gif" alt="Unedited terminal recording in Claude Code: hand work to Codex, inspect its pledge, and get back a cross-model reviewed result" width="100%">
+  <img src=".github/assets/demo/hand-over.gif" alt="Unedited terminal recording in Claude Code: hand work to Codex, inspect its pledge, and get back a cross-model reviewed result" width="100%">
 </p>
 <p align="center"><sub>Recorded on a real project (4-minute wait sped up 14×): Codex states a 2-file scope, implements the feature and tests, Grok Build reviews read-only, and Claude verifies all 7/7 tests pass.</sub></p>
 </details>
