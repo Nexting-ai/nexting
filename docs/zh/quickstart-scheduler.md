@@ -1,0 +1,67 @@
+# 两分钟调度上手指南
+
+不用注册 Nexting 账号，不用准备服务器。两分钟把调度能力装进你正在用的 Claude Code、Codex 或其他 MCP 客户端，让它查看本机所有 Agent 的额度与实测表现、派活并拿到承诺、找另一家独立审查。
+
+## 准备条件
+
+- **系统**：macOS 或 Linux（Windows 尚未完成端到端验收）。
+- **Node.js**：`22.13+`（22 LTS 系列）或 `24+`。
+- **编程 Agent**：电脑上至少装好并登录了两个受支持的 CLI（例如 `claude`、`codex`、`cursor-agent`、`grok`、`kimi`、`opencode`）。
+
+## 1. 一键安装 MCP 服务和 Skill
+
+```sh
+git clone https://github.com/Nexting-ai/nexting.git
+sh nexting/skills/nexting/install.sh
+```
+
+脚本会自动完成三件事：
+1. 构建免依赖的 MCP 单文件包（`nexting-mcp.mjs`、`nexting-scheduler-host.mjs`、`nexting-scheduler-core.mjs`）。
+2. 自动检测已安装的 Claude Code / Codex，登记 `nexting` stdio MCP 服务。
+3. 将 `nexting` Skill（`SKILL.md` 及 5 套协作场景模板）安装到用户 Skill 目录。
+
+需要彻底卸载时运行：
+
+```sh
+sh nexting/skills/nexting/install.sh --uninstall
+```
+
+### 其他支持 MCP 的工具
+
+把下面命令登记为 stdio MCP 服务即可：
+
+```sh
+node ~/.nexting/mcp/nexting-mcp.mjs
+```
+
+更多环境变量（`NEXTING_MCP_AGENT`、`NEXTING_MCP_APPROVALS`、`NEXTING_SCHEDULER_HOME`）见 [packages/mcp/README.md](../../packages/mcp/README.md)。
+
+## 2. 派出第一件带承诺的活
+
+安装完成后，在你的主力 Agent 里**新开一段对话**（旧对话不会重新加载 MCP 配置），直接用自然语言说：
+
+1. **查看团队、额度与历史实测表现**：
+   > 「看看我电脑上装了哪些 Agent，各自还剩多少额度，写代码类任务的一次做对率和平均总花费怎么样？」
+2. **把一块独立的活交给另一个 Agent**：
+   > 「在这个仓库里加一个 `slugify` 函数和单元测试。交给 Codex 做，先把它的承诺给我看，做完再让另一个 Agent 审查。」
+3. **要一份独立审查或第二方案**：
+   > 「让另一个模型只读审一下我还没提交的改动，指出遗漏的边界情况。」
+
+派活之后会发生什么：
+- 负责人在改任何文件前先立下**承诺**（要让什么成真、多少分钟、动哪些文件、依赖什么）；
+- 本机调度器作为公证人记录时间戳、盯期限并核对真实文件改动；
+- 另一家 Agent 只读审查，最后交回你的主力 Agent 复核并向你汇报。
+
+## 3. 真实环境常见排坑
+
+| 遇到的问题 | 原因 | 解决办法 |
+| --- | --- | --- |
+| **Codex 或 Claude 被调度器拒绝启动（报代理/出口错误）** | 你电脑上同时开着多个走不同代理出口的会话，调度器无法判断应该继承哪一条代理；按安全设计会直接拒绝，而不是猜错出口导致风控或泄漏。 | 运行 `npm run computer -- check` 查看具体出口诊断码，在目标项目目录显式指定该引擎的网络出口，或单独配置引擎出口策略。 |
+| **Codex 在新目录第一次启动很慢** | Codex 在全新项目目录首次运行需要建立会话索引（实测可能需要 30–60 秒）。 | 调度器默认允许最长 180 秒的冷启动等待，同一目录后续运行会快很多。 |
+| **先在终端用 MCP 派活，之后再配对手机能看到吗？** | 独立 MCP 调度进程与配对电脑桥默认共用同一份本机账本（`~/.nexting-harness/scheduler`）。启动配对电脑桥时，如果独立 MCP 宿主正处于空闲状态，会自动平滑移交控制权，之前的任务记录与看板会自动出现在手机上。 | 如果独立 MCP 宿主里正有未结束的在办任务，等当前任务结束后再启动电脑桥即可无感接管同一份账本。 |
+| **装完后主力 Agent 说找不到 `nexting_*` 工具** | 已打开的旧会话不会热重载 MCP 列表。 | 重开一段新对话即可。 |
+
+## 下一步
+
+- 了解承诺协议与「什么时候不该派活」：[工作原理（English）](../concepts/how-it-works.md)
+- 想在手机上随时看承诺和审批：[手机连接指南](connect-phone.md)

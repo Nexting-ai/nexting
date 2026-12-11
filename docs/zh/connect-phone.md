@@ -1,0 +1,77 @@
+# 连接手机（或浏览器）随时看看板
+
+配对自编译的 iOS / Android 客户端或浏览器后，出门也能实时查看每个 Agent 的承诺进度、继续本机对话、点按审批弹窗。所有对话内容在手机和电脑之间**端到端加密**，完整会话历史始终留在你的电脑上。
+
+## 三种连接方案怎么选
+
+| 方案 | 需要自己的服务器吗？ | 电脑重启后需要重扫吗？ | 支持的客户端 | 适合谁 |
+| --- | --- | --- | --- | --- |
+| **方案 1：Connect 免服务器拉起（推荐）** | 不需要 VPS（只需轻量 Cloudflare Worker 拉起） | **不需要**（固定网址） | iOS、Android、Web | 绝大多数不想维护服务器的开发者，重启/切网自动重连 |
+| **方案 2：Tailscale 私有 HTTPS** | 不需要公网服务器 | **不需要**（仅限私有 tailnet） | Web + 自编译 iOS | 已经在用 Tailscale、希望零公网暴露的开发者 |
+| **方案 3：自有服务器 Docker Compose** | 需要自有 VPS 与域名 | **不需要** | iOS、Android、Web | 希望完全自主掌控中转、存储与自建推送的团队或个人 |
+
+开始任意方案前，先在你的电脑上构建一次仓库（需要 Node.js 22.13+ 或 24+）：
+
+```sh
+npm run deps && npm run build
+npm run computer -- check   # 只读检查电脑上已发现的原生 Agent CLI
+```
+
+---
+
+## 方案 1：免服务器——Connect 拉起（`packages/connect/`）
+
+在这种架构下，**中转仍然跑在你自己电脑上**，轻量的 Cloudflare Worker（`packages/connect/`）只负责「拉起」：
+
+1. 电脑用自己的 X25519 身份公钥完成一次性签名挑战；
+2. 拉起服务为这台电脑分配**一个固定 HTTPS 网址**（例如 `k3f9x2.oss.example.com`）和一条只指向本机 `http://localhost:7799` 的 Cloudflare Tunnel；
+3. 对话数据通过端到端加密经隧道直达电脑，**拉起服务从不经手聊天内容**；入口边缘层会自动去掉 Cookie 并拦截电脑返回的网页/脚本，防止钓鱼风险。
+
+### 启动电脑端
+
+先在本机安装 `cloudflared`（macOS 上运行 `brew install cloudflared`），然后运行：
+
+```sh
+npm run computer -- --self-host --connect-origin https://connect.example.com --engines cc,codex
+```
+
+- 启动后会打印一次性配对二维码（5 分钟有效）；
+- 电脑重启或手机在 Wi-Fi 与蜂窝网络之间切换时，网址不变、自动重连，无需重新扫码；
+- 如果你想用自己的 Cloudflare 账号和域名自建这套拉起服务，详见 [packages/connect/README.md](../../packages/connect/README.md)。
+
+---
+
+## 方案 2：Tailscale 私有 HTTPS（零公网暴露）
+
+使用 `tailscale serve`（仅限你的私有 tailnet，**不要用** `tailscale funnel`）把本机 `127.0.0.1:7799` 发布为私有 HTTPS 网址：
+
+```sh
+tailscale serve --bg http://127.0.0.1:7799
+tailscale serve status
+```
+
+拿到 `https://<你的主机>.<你的tailnet>.ts.net` 后，按 [英文完整步骤](../getting-started/connect-phone.md#option-2-private-tailscale-https-no-public-endpoints) 启动中转、电脑桥并生成 5 分钟配对二维码。
+
+> 注意：不要把 `npm run computer -- --self-host --no-tunnel` 和 `tailscale serve` 混用，否则中转会因为 `Host` 头不匹配返回 `403 host_denied`。
+
+---
+
+## 方案 3：自有服务器（Docker Compose）
+
+在任意装有 Docker Compose v2 且开放 80/443 端口的 VPS 上运行：
+
+```sh
+AGENT_DOMAIN=relay.example.com docker compose up -d --build
+```
+
+接着在服务器上导出仅含引擎凭证的 `bridge.json`（以 `0600` 权限传回你的电脑）、在电脑运行 `npm run bridge`，再在服务器运行 `invite` 生成 5 分钟一次性二维码即可。详细运维、备份与撤销设备步骤见 [运维与恢复参考](../reference/operations.md)。
+
+---
+
+## 自编译手机客户端
+
+开源版手机端使用你自己的开发者证书编译签名，包名、钥匙串与本地存储和正式商业版 Nexting 完全隔离，不需要注册账号。
+
+- **iOS（`apps/ios/`）**：先构建 `apps/web`（`npm --prefix apps/web ci && npm --prefix apps/web run build`），在 `apps/ios/` 运行 `xcodegen generate`，在 Xcode 里配置你的开发者团队与包名。使用方案 1（Connect 拉起）时设置 `NAC_TUNNEL_ZONE` 为对应隧道域（如 `oss.example.com`）；使用方案 2/3 时留空或设置 `NAC_HOSTED_HOST`。
+- **Android（`apps/android/`）**：实验性 Gradle 源码；使用 Connect 拉起时在 `build.gradle.kts` 设置 `TUNNEL_ZONE`。
+- **锁屏推送（可选）**：苹果要求 APNs `.p8` 密钥与签名 App 的开发者团队一致。自建多电脑中转并需要锁屏唤醒时，可按 [packages/push/README.md](../../packages/push/README.md) 部署推送网关（仅传路由元数据，不含对话正文）。

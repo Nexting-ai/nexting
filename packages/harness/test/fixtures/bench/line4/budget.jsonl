@@ -1,0 +1,14 @@
+{"seq":1,"at":1000,"type":"budget.configured","taskId":"task-a","maxTokens":10000}
+{"seq":2,"at":1100,"type":"budget.configured","taskId":"task-b","maxTokens":8000}
+{"seq":3,"at":1300,"type":"budget.configured","taskId":"task-c","maxTokens":3000}
+{"seq":4,"at":1400,"type":"work.created","id":"w1","text":"non-budget ledger event is ignored","workdir":"/work"}
+{"seq":5,"at":1450,"type":"budget.receipt","receiptId":"ra-1","taskId":"task-a","category":"execution","tokens":4000}
+{"seq":6,"at":1460,"type":"budget.receipt","receiptId":"ra-2","taskId":"task-a","category":"scheduler","tokens":1000}
+{"seq":7,"at":1470,"type":"budget.receipt","receiptId":"ra-1","taskId":"task-a","category":"execution","tokens":4000}
+{"seq":8,"at":1590,"type":"budget.receipt","receiptId":"rb-1","taskId":"task-b","category":"execution","tokens":6000}
+{"seq":9,"at":1650,"type":"budget.receipt","receiptId":"rc-1","taskId":"task-c","category":"execution","tokens":2000}
+{"seq":10,"at":1690,"type":"budget.receipt","receiptId":"rc-2","taskId":"task-c","category":"execution","tokens":1500}
+{"seq":11,"at":1690,"type":"budget.halted","taskId":"task-c","reason":"budget_exceeded"}
+{"seq":12,"at":1695,"type":"budget.receipt","receiptId":"rc-3","taskId":"task-c","category":"verification","tokens":400}
+{"seq":13,"at":1700,"type":"budget.configured","taskId":"task-f","maxTokens":1000}
+{"seq":14,"at":1710,"type":"budget.receipt","receiptId":"rf-1","taskId":"task-f","category":"execution","tokens":1800}

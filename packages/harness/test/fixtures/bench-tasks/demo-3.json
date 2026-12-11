@@ -1,0 +1,29 @@
+{
+  "name": "demo-3",
+  "tasks": [
+    {
+      "id": "demo-readme",
+      "prompt": "Create README.md in this folder with a one-line description: a tiny notes app.",
+      "workspaceDir": "/work/demo-notes",
+      "targetFiles": ["README.md"],
+      "maxTokens": 20000,
+      "expectedOutputTokens": 300
+    },
+    {
+      "id": "demo-add-fn",
+      "prompt": "Add notes.js exporting addNote(list, text) that returns a new array with the note appended.",
+      "workspaceDir": "/work/demo-notes",
+      "targetFiles": ["notes.js"],
+      "maxTokens": 20000,
+      "expectedOutputTokens": 400
+    },
+    {
+      "id": "demo-readme-usage",
+      "prompt": "Update README.md with a usage example for addNote from notes.js.",
+      "workspaceDir": "/work/demo-notes",
+      "targetFiles": ["README.md", "notes.js"],
+      "maxTokens": 20000,
+      "expectedOutputTokens": 300
+    }
+  ]
+}

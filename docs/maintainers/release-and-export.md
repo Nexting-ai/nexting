@@ -1,0 +1,42 @@
+# Release & Export Hygiene (Maintainer SOP)
+
+This document is for repository maintainers managing `EXPORT.json`, running the automated boundary gate, and exporting clean snapshots from private development branches. End users do not need anything on this page.
+
+## 1. Automated Export Gate (`scripts/export-gate.mjs`)
+
+The zero-dependency hygiene gate runs automatically at the start of `npm test` (`npm run export:gate`) and enforces three red lines:
+
+1. **Secrets & private keys:** Scans text files, UTF-16 text, and printable binary runs for PEM/OpenSSH private keys, provider credential prefixes, and high-entropy inline secret assignments. Rejects symlinks and Git submodules.
+2. **Commercial boundaries & manifest parity:** Blocks commercial service endpoints outside front-page links, private repository paths, internal ticket numbers, dated incident notes, and private provenance tokens. Verifies exact two-way SHA-256 parity between the working tree and `EXPORT.json`.
+3. **Git history audit (pre-publish):** Running `--check-history <revRange>` inspects raw commit objects (`git cat-file commit` + `git ls-tree -r`) to confirm author/committer/trailer email domains match the allowed list (default `users.noreply.github.com`, rejecting personal email domains) and that no secret or private path existed even in deleted historical trees.
+
+## 2. Regenerating `EXPORT.json`
+
+`EXPORT.json` lists every in-scope file path and its SHA-256 digest. It proves exact exported bytes; it does not replace human code review. After adding, removing, or modifying tracked files:
+
+```sh
+git add -A
+python3 scripts/regen-export.py                     # updates EXPORT.json (release: public-source)
+python3 scripts/regen-export.py --check --gate      # verifies parity + runs export-gate
+npm run export:gate                                 # standalone gate check
+```
+
+Useful audit flags:
+
+```sh
+python3 scripts/regen-export.py --rev HEAD
+node scripts/export-gate.mjs --check-history <revRange>
+node scripts/export-gate.mjs --export-dir /path/to/clean-public-snapshot --json
+```
+
+The `release` field defaults to `public-source`; boundary tests reject any value containing `private`.
+
+## 3. Pre-Publication Checklist
+
+Before publishing a clean PR from the upstream open-source line to the public repository:
+
+1. Rotate and revoke any historical credentials externally and verify invalidation.
+2. Confirm `python3 scripts/regen-export.py --check --gate` and `npm test` pass with zero warnings or skipped boundary checks.
+3. Audit the target commit range with `node scripts/export-gate.mjs --check-history <revRange>`.
+4. Verify all claims in `README.md`, `README.zh-CN.md`, and [docs/reference/compatibility.md](../reference/compatibility.md) match actual recorded test runs.
+5. Preserve existing paths (`devices/`, `hardware-opensource/`, `plugin/`, `agent-bus/`) so existing downstream links and install scripts do not break.

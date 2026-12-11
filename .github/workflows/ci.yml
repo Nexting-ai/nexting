@@ -1,0 +1,148 @@
+name: CI
+
+# Metered account: run on ready PRs and on demand only.
+# Merged main is the PR's tested merge result, so no push-to-main rerun.
+# The export receipt hashes every file and the boundary tests scan sources and
+# docs, so this workflow lists every exported area. The browser suite is the
+# slow part and lives in ci-web.yml with a narrower path list.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - "packages/harness/**"
+      - "packages/bridge/**"
+      - "packages/mcp/**"
+      - "skills/**"
+      - "spec/**"
+      - "packages/relay/**"
+      - "packages/push/**"
+      - "packages/connect/**"
+      - "apps/web/**"
+      - "apps/ios/**"
+      - "apps/android/**"
+      - "deploy/**"
+      - "docs/**"
+      - "bench/**"
+      - "scripts/**"
+      - "tests/**"
+      - "*.md"
+      - "*.txt"
+      - "LICENSE"
+      - "EXPORT.json"
+      - "package.json"
+      - "compose.yaml"
+      - ".gitignore"
+      - ".dockerignore"
+      - ".github/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  export-gate:
+    name: Export receipt and gate
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Verify EXPORT.json parity and export gate
+        run: |
+          python3 scripts/regen-export.py --check --gate
+          npm run export:gate
+
+  harness:
+    name: Harness standalone build and test
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: packages/harness/package-lock.json
+
+      - name: Install, build, and test harness
+        run: |
+          npm --prefix packages/harness ci
+          npm --prefix packages/harness run build
+          npm --prefix packages/harness test
+
+  build-and-test:
+    name: Packages, boundary, and integration
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            packages/harness/package-lock.json
+            packages/bridge/cc-bridge/package-lock.json
+            packages/bridge/desktop-bridge/package-lock.json
+            packages/relay/package-lock.json
+            packages/push/package-lock.json
+            packages/connect/package-lock.json
+            apps/web/package-lock.json
+
+      - name: Install dependencies for all packages
+        run: npm run deps
+
+      - name: Build all packages
+        run: npm run build
+
+      - name: Typecheck relay, push, and web
+        run: |
+          npm --prefix packages/relay run typecheck
+          npm --prefix packages/push run typecheck
+          npm --prefix apps/web run typecheck
+
+      - name: Run standalone boundary and export-gate tests
+        run: npm run test:boundary
+
+      - name: Run harness tests
+        run: npm --prefix packages/harness test
+
+      - name: Run packages/bridge/cc-bridge tests
+        run: npm --prefix packages/bridge/cc-bridge test
+
+      - name: Run packages/bridge/desktop-bridge tests
+        run: npm --prefix packages/bridge/desktop-bridge test
+
+      - name: Run relay tests
+        run: npm --prefix packages/relay test
+
+      - name: Run push tests
+        run: npm --prefix packages/push test
+
+      - name: Run connect tests
+        run: npm --prefix packages/connect test
+
+      - name: MCP server tests
+        run: npm --prefix packages/mcp test
+
+      - name: Run integration tests
+        run: npm run test:integration

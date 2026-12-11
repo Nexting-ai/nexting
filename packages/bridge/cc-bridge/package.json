@@ -1,0 +1,43 @@
+{
+  "name": "@nexting/agent-control-bridge",
+  "version": "0.16.13",
+  "description": "Computer bridge for Nexting Agent Control: connects your own installed Agent CLIs to your relay",
+  "type": "module",
+  "engines": {
+    "node": "^22.13.0 || >=24.0.0"
+  },
+  "bin": {
+    "nexting-agent-bridge": "dist/selfhost-cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "npm --prefix ../../harness run build && tsc -p tsconfig.json && node -e \"const fs=require('node:fs');fs.rmSync('dist/vendor-harness',{recursive:true,force:true});fs.cpSync('../../harness/dist','dist/vendor-harness',{recursive:true});fs.writeFileSync('dist/scheduler/index.js','export * from \\\"../vendor-harness/index.js\\\";\\n');\"",
+    "test": "vitest run",
+    "start": "node dist/selfhost-cli.js"
+  },
+  "dependencies": {
+    "@agentclientprotocol/sdk": "1.3.0",
+    "chokidar": "^3.6.0",
+    "fzstd": "0.1.1",
+    "https-proxy-agent": "^7.0.6",
+    "jsonc-parser": "3.3.1",
+    "smol-toml": "1.9.1",
+    "undici": "^7.30.5",
+    "ws": "^8.22.0",
+    "yaml": "2.9.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/ws": "^8.5.12",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0",
+    "vitest": "^4.1.12"
+  },
+  "optionalDependencies": {
+    "node-pty": "^1.1.0"
+  },
+  "private": true,
+  "license": "MIT"
+}

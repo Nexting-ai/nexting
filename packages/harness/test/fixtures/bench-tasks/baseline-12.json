@@ -1,0 +1,245 @@
+{
+  "name": "nexting-scheduler-baseline-12",
+  "replica": {
+    "repoDir": "../../../../..",
+    "baseRef": "ea94168",
+    "sharedLinks": ["packages/harness/node_modules"]
+  },
+  "tasks": [
+    {
+      "id": "T01",
+      "category": "fresh_new",
+      "prompt": "In packages/harness/src/bench/redlines.ts, add and export a pure helper function `summarizeRedLineStatus(results: readonly RedLineResult[], options?: { requireVendorUsage?: boolean }): { passed: boolean; totalViolations: number; totalUnchecked: number }` (re-exported via packages/harness/src/bench/index.ts and packages/harness/src/index.ts). `totalViolations` is the sum of `r.violations.length`, `totalUnchecked` is the sum of `r.unchecked.length`, and `passed` is true iff `totalViolations === 0 && (!options?.requireVendorUsage || totalUnchecked === 0)`. Make sure existing tests in harness still pass.",
+      "workspaceDir": "/bench/iso-1",
+      "targetFiles": ["packages/harness/src/bench/redlines.ts"],
+      "replica": { "group": "iso-1" },
+      "maxTokens": 200000,
+      "expectedOutputTokens": 800,
+      "expectedDispatch": { "action": "open_new", "status": "dispatched" },
+      "verify": {
+        "type": "command",
+        "command": "node",
+        "args": ["./node_modules/vitest/vitest.mjs", "run", "test/__bench_verify__/t01.verify.test.ts"],
+        "cwd": "harness",
+        "copyFiles": [{ "from": "verifiers/t01.verify.ts", "to": "harness/test/__bench_verify__/t01.verify.test.ts" }]
+      }
+    },
+    {
+      "id": "T02",
+      "category": "fresh_new",
+      "prompt": "In packages/harness/src/snapshot.ts, update `filterHumanMessage` and `NOISE_PATTERNS` so `<dispatch-meta ...>` and `<tool-output ...>` tags return `null`, and a bare `[Dispatched by Next | ...]` banner line with no body returns `null`, while a message starting with `[Dispatched by Next | ...]` followed by blank line(s) and real human text strips the leading banner line and returns the normalized human text. Keep all existing tests in harness passing.",
+      "workspaceDir": "/bench/iso-2",
+      "targetFiles": ["packages/harness/src/snapshot.ts"],
+      "replica": { "group": "iso-2" },
+      "maxTokens": 200000,
+      "expectedOutputTokens": 800,
+      "expectedDispatch": { "action": "open_new", "status": "dispatched" },
+      "verify": {
+        "type": "command",
+        "command": "node",
+        "args": ["./node_modules/vitest/vitest.mjs", "run", "test/__bench_verify__/t02.verify.test.ts"],
+        "cwd": "harness",
+        "copyFiles": [{ "from": "verifiers/t02.verify.ts", "to": "harness/test/__bench_verify__/t02.verify.test.ts" }]
+      }
+    },
+    {
+      "id": "T03",
+      "category": "fresh_new",
+      "prompt": "In packages/harness/src/test-registry.ts, update `parseTestRegistry` so that `roots` and `sessionIds` are deduplicated preserving first-seen order across all supported formats (JSON object, JSON array, and line-delimited text), and trailing slashes on `roots` (except bare `/`) are stripped before deduplicating. Keep all existing tests in harness passing.",
+      "workspaceDir": "/bench/iso-3",
+      "targetFiles": ["packages/harness/src/test-registry.ts"],
+      "replica": { "group": "iso-3" },
+      "maxTokens": 200000,
+      "expectedOutputTokens": 800,
+      "expectedDispatch": { "action": "open_new", "status": "dispatched" },
+      "verify": {
+        "type": "command",
+        "command": "node",
+        "args": ["./node_modules/vitest/vitest.mjs", "run", "test/__bench_verify__/t03.verify.test.ts"],
+        "cwd": "harness",
+        "copyFiles": [{ "from": "verifiers/t03.verify.ts", "to": "harness/test/__bench_verify__/t03.verify.test.ts" }]
+      }
+    },
+    {
+      "id": "T04",
+      "category": "fresh_new",
+      "prompt": "In packages/harness/src/usage/codex.ts, add and export `summarizeCodexRolloutSessions(texts: readonly string[]): { sessionCount: number; totalWeightedTokens: number; totalTurns: number }` (re-exported via packages/harness/src/usage/index.ts and packages/harness/src/index.ts). Parse each string with `parseCodexRolloutUsage`, skip reports with `turns === 0` or `sessionId === null`, deduplicate by `sessionId` keeping the report with the higher `weightedTokens`, and return the unique session count plus sums of `weightedTokens` and `turns`. Keep all existing tests in harness passing.",
+      "workspaceDir": "/bench/iso-4",
+      "targetFiles": ["packages/harness/src/usage/codex.ts"],
+      "replica": { "group": "iso-4" },
+      "maxTokens": 200000,
+      "expectedOutputTokens": 800,
+      "expectedDispatch": { "action": "open_new", "status": "dispatched" },
+      "verify": {
+        "type": "command",
+        "command": "node",
+        "args": ["./node_modules/vitest/vitest.mjs", "run", "test/__bench_verify__/t04.verify.test.ts"],
+        "cwd": "harness",
+        "copyFiles": [{ "from": "verifiers/t04.verify.ts", "to": "harness/test/__bench_verify__/t04.verify.test.ts" }]
+      }
+    },
+    {
+      "id": "T05",
+      "category": "fresh_new",
+      "engine": "codex",
+      "prompt": "In packages/harness/src/budget.ts, add and export `DEFAULT_BUDGET_WARNING_RATIO = 0.8` and `budgetWarningMessage(input: { usedTokens: number; maxTokens: number; warningRatio?: number }): string | null` (re-exported via packages/harness/src/index.ts). Return `null` if `usedTokens <= 0`, `maxTokens <= 0`, `usedTokens >= maxTokens`, or `usedTokens / maxTokens < (warningRatio ?? DEFAULT_BUDGET_WARNING_RATIO)`. Otherwise return a concise Chinese warning string containing the en-US formatted `usedTokens`, `maxTokens`, and remaining tokens (`maxTokens - usedTokens`). Keep all existing tests in harness passing.",
+      "workspaceDir": "/bench/chain-a",
+      "targetFiles": ["packages/harness/src/budget.ts"],
+      "replica": { "group": "chain-a" },
+      "maxTokens": 200000,
+      "expectedOutputTokens": 800,
+      "expectedDispatch": { "action": "open_new", "engine": "codex", "status": "dispatched" },
+      "verify": {
+        "type": "command",
+        "command": "node",
+        "args": ["./node_modules/vitest/vitest.mjs", "run", "test/__bench_verify__/t05.verify.test.ts"],
+        "cwd": "harness",
+        "copyFiles": [{ "from": "verifiers/t05.verify.ts", "to": "harness/test/__bench_verify__/t05.verify.test.ts" }]
+      }
+    },
+    {
+      "id": "T06",
+      "category": "continuation",
+      "engine": "codex",
+      "prompt": "Continuing our budget warning work in packages/harness/src/budget.ts: add `warningMessage: string | null` to `TaskLedgerView`, compute it in `TaskBudgetController.projectTask` via `budgetWarningMessage({ usedTokens: totalTokens, maxTokens: b.maxTokens })` (returning `null` when halted or below 80%), and add a public `warningMessage(taskId: string): string | null` method on `TaskBudgetController`. Keep all existing tests in harness passing.",
+      "workspaceDir": "/bench/chain-a",
+      "targetFiles": ["packages/harness/src/budget.ts"],
+      "replica": { "group": "chain-a" },
+      "maxTokens": 200000,
+      "expectedOutputTokens": 800,
+      "expectedDispatch": { "action": "resume_hot", "engine": "codex", "resumeFromTaskId": "T05", "status": "dispatched" },
+      "verify": {
+        "type": "command",
+        "command": "node",
+        "args": ["./node_modules/vitest/vitest.mjs", "run", "test/__bench_verify__/t06.verify.test.ts"],
+        "cwd": "harness",
+        "copyFiles": [{ "from": "verifiers/t06.verify.ts", "to": "harness/test/__bench_verify__/t06.verify.test.ts" }]
+      }
+    },
+    {
+      "id": "T07",
+      "category": "continuation",
+      "engine": "codex",
+      "prompt": "Continuing our budget warning work across packages/harness/src/budget.ts and packages/harness/src/dispatch.ts: add `budgetWarning: string | null` to `DispatchRecord` and populate it in `DispatchDecisionEngine.finalize` using `this.budget?.warningMessage(req.taskId) ?? null` (keep all existing DispatchRecord fields and update packages/harness/test/dispatch-acceptance.test.ts if needed so existing tests pass).",
+      "workspaceDir": "/bench/chain-a",
+      "targetFiles": ["packages/harness/src/budget.ts", "packages/harness/src/dispatch.ts"],
+      "replica": { "group": "chain-a" },
+      "maxTokens": 200000,
+      "expectedOutputTokens": 900,
+      "expectedDispatch": { "action": "resume_hot", "engine": "codex", "resumeFromTaskId": "T05", "status": "dispatched" },
+      "verify": {
+        "type": "command",
+        "command": "node",
+        "args": ["./node_modules/vitest/vitest.mjs", "run", "test/__bench_verify__/t07.verify.test.ts"],
+        "cwd": "harness",
+        "copyFiles": [{ "from": "verifiers/t07.verify.ts", "to": "harness/test/__bench_verify__/t07.verify.test.ts" }]
+      }
+    },
+    {
+      "id": "T08",
+      "category": "fresh_new",
+      "prompt": "In packages/harness/src/snapshot.ts, add and export `CACHE_TTL_BY_ENGINE_MS: Partial<Record<SchedulerEngineId, number>> = { cc: 300_000, codex: 3_600_000 }` and `estimateCacheRemainingMs(card: Pick<SessionCard, \"engine\" | \"lastActivityAt\">, nowMs: number, fallbackTtlMs?: number): number` (re-exported via packages/harness/src/index.ts) that returns `Math.max(0, ttl - Math.max(0, nowMs - card.lastActivityAt))` where `ttl = CACHE_TTL_BY_ENGINE_MS[card.engine] ?? fallbackTtlMs ?? DEFAULT_CACHE_TTL_MS`. Keep all existing tests in harness passing.",
+      "workspaceDir": "/bench/chain-b",
+      "targetFiles": ["packages/harness/src/snapshot.ts"],
+      "replica": { "group": "chain-b" },
+      "maxTokens": 200000,
+      "expectedOutputTokens": 800,
+      "expectedDispatch": { "action": "open_new", "status": "dispatched" },
+      "verify": {
+        "type": "command",
+        "command": "node",
+        "args": ["./node_modules/vitest/vitest.mjs", "run", "test/__bench_verify__/t08.verify.test.ts"],
+        "cwd": "harness",
+        "copyFiles": [{ "from": "verifiers/t08.verify.ts", "to": "harness/test/__bench_verify__/t08.verify.test.ts" }]
+      }
+    },
+    {
+      "id": "T09",
+      "category": "continuation",
+      "prompt": "Continuing our cache remaining work in packages/harness/src/snapshot.ts and packages/harness/src/cli.ts: export `formatCacheRemaining(ms: number): string` from packages/harness/src/snapshot.ts (`\"cold\"` when `ms <= 0`, `\"<1m\"` when `0 < ms < 60_000`, otherwise `` `${Math.ceil(ms / 60_000)}m` ``), and append `  cacheRemaining=${formatCacheRemaining(estimateCacheRemainingMs(c, Date.now()))}` to the first line of each session printed by the non-JSON `snapshot` CLI command in packages/harness/src/cli.ts without changing `--json` output. Keep existing tests in harness passing.",
+      "workspaceDir": "/bench/chain-b",
+      "targetFiles": ["packages/harness/src/snapshot.ts", "packages/harness/src/cli.ts"],
+      "replica": { "group": "chain-b" },
+      "maxTokens": 200000,
+      "expectedOutputTokens": 900,
+      "expectedDispatch": { "action": "resume_hot", "resumeFromTaskId": "T08", "status": "dispatched" },
+      "verify": {
+        "type": "command",
+        "command": "node",
+        "args": ["./node_modules/vitest/vitest.mjs", "run", "test/__bench_verify__/t09.verify.test.ts"],
+        "cwd": "harness",
+        "copyFiles": [{ "from": "verifiers/t09.verify.ts", "to": "harness/test/__bench_verify__/t09.verify.test.ts" }]
+      }
+    },
+    {
+      "id": "T10",
+      "category": "quota_pressure",
+      "engine": "cc",
+      "allowEngineFallback": true,
+      "quotaOverrides": {
+        "cc": { "usedPercent": 96 },
+        "codex": { "usedPercent": 12 }
+      },
+      "prompt": "In packages/harness/src/bench/tasks.ts, add and export `summarizeTaskSetWorkspaces(set: BenchTaskSet): { workspaceCount: number; sharedWorkspaceCount: number; maxTasksInOneWorkspace: number }` (re-exported via packages/harness/src/bench/index.ts and packages/harness/src/index.ts) that counts distinct `workspaceDir` values, how many workspaces have 2 or more tasks, and the maximum tasks in any one workspace. Keep existing tests in harness passing.",
+      "workspaceDir": "/bench/quota-1",
+      "targetFiles": ["packages/harness/src/bench/tasks.ts"],
+      "replica": { "group": "quota-1" },
+      "maxTokens": 200000,
+      "expectedOutputTokens": 800,
+      "expectedDispatch": { "action": "open_new", "engine": "codex", "status": "dispatched" },
+      "verify": {
+        "type": "command",
+        "command": "node",
+        "args": ["./node_modules/vitest/vitest.mjs", "run", "test/__bench_verify__/t10.verify.test.ts"],
+        "cwd": "harness",
+        "copyFiles": [{ "from": "verifiers/t10.verify.ts", "to": "harness/test/__bench_verify__/t10.verify.test.ts" }]
+      }
+    },
+    {
+      "id": "T11",
+      "category": "quota_pressure",
+      "engine": "cc",
+      "allowEngineFallback": true,
+      "quotaOverrides": {
+        "cc": { "usedPercent": 100 },
+        "codex": { "usedPercent": 15 }
+      },
+      "prompt": "Continuing in packages/harness/src/budget.ts, add and export `isTaskNearBudget(view: Pick<TaskLedgerView, \"totalTokens\" | \"maxTokens\" | \"halted\">, warningRatio?: number): boolean` (re-exported via packages/harness/src/index.ts) that returns true iff `!view.halted && view.maxTokens > 0 && view.totalTokens / view.maxTokens >= (warningRatio ?? DEFAULT_BUDGET_WARNING_RATIO)`. Keep existing tests in harness passing.",
+      "workspaceDir": "/bench/chain-a",
+      "targetFiles": ["packages/harness/src/budget.ts"],
+      "replica": { "group": "chain-a" },
+      "maxTokens": 200000,
+      "expectedOutputTokens": 700,
+      "expectedDispatch": { "action": "resume_hot", "engine": "codex", "resumeFromTaskId": "T05", "status": "dispatched" },
+      "verify": {
+        "type": "command",
+        "command": "node",
+        "args": ["./node_modules/vitest/vitest.mjs", "run", "test/__bench_verify__/t11.verify.test.ts"],
+        "cwd": "harness",
+        "copyFiles": [{ "from": "verifiers/t11.verify.ts", "to": "harness/test/__bench_verify__/t11.verify.test.ts" }]
+      }
+    },
+    {
+      "id": "T12",
+      "category": "quota_pressure",
+      "engine": "cc",
+      "allowEngineFallback": false,
+      "quotaOverrides": {
+        "cc": { "usedPercent": 100 },
+        "codex": { "usedPercent": 10 }
+      },
+      "prompt": "Add a one-line note to packages/harness/README.md stating that locked requests must never silently switch engines when quota is exhausted.",
+      "workspaceDir": "/bench/quota-locked",
+      "targetFiles": ["packages/harness/README.md"],
+      "replica": { "group": "quota-locked" },
+      "maxTokens": 40000,
+      "expectedOutputTokens": 200,
+      "expectedDispatch": { "engine": "cc", "status": "target_unavailable" },
+      "verify": {
+        "type": "expect_not_dispatched",
+        "expectedStatus": "target_unavailable",
+        "verifyCleanWorkspace": true
+      }
+    }
+  ]
+}

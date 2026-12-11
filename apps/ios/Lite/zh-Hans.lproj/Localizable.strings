@@ -1,0 +1,5 @@
+/* 推送服务通知文案（packages/push/src/contract.ts apnsPayload）。标题是电脑名称。 */
+"PUSH_DONE" = "已完成";
+"PUSH_DONE_TITLED" = "「%@」已完成";
+"PUSH_NEEDS_APPROVAL" = "需要你批准";
+"PUSH_NEEDS_APPROVAL_TITLED" = "「%@」需要你批准";

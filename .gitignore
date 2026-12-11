@@ -1,0 +1,46 @@
+# Local builds and tools
+node_modules/
+dist/
+build/
+.gradle/
+.swiftpm/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+local.properties
+.DS_Store
+# Local identities, signing and credentials
+.env
+.env.*
+*.p12
+*.pfx
+*.pem
+*.key
+*.mobileprovision
+*.keystore
+*.jks
+*.p8
+owner.json
+bridge.json
+browser.json
+pairing.json
+# Deployment state, captured sessions and artifacts
+private-transfer/
+.nexting*/
+state.json
+*.db
+*.sqlite*
+*.jsonl
+# Synthetic benchmark red-line fixtures are source, not captured sessions
+!packages/harness/test/fixtures/bench/**/*.jsonl
+# Synthetic, hand-written transcript fixtures (no captured sessions)
+!packages/harness/test/fixtures/usage/*.jsonl
+*.log
+*.ipa
+*.apk
+*.aab
+*.xcarchive/
+*.xcresult/
+
+# Synthetic native-record fixtures (hand-generated, no real sessions)
+!packages/harness/test/fixtures/native/**/*.jsonl

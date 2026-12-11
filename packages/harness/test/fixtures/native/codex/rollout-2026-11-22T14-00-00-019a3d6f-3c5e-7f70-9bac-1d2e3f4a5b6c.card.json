@@ -1,0 +1,20 @@
+{
+  "sessionId": "019a3d6f-3c5e-7f70-9bac-1d2e3f4a5b6c",
+  "engine": "codex",
+  "computerId": "demo-mac",
+  "workspaceDir": "/work/demo-web",
+  "gitContext": { "repoRoot": "/work/demo-web", "branch": "fix/sticky-header" },
+  "lastHumanMessage": "Make the header sticky on scroll",
+  "touchedFiles": [
+    "/work/demo-web/src/Header.css",
+    "/work/demo-web/src/OldHeader.css",
+    "/work/demo-web/src/legacy/OldHeader.css",
+    "/work/demo-web/test-output.log"
+  ],
+  "linkedPullRequests": ["https://github.com/demo-org/demo-web/pull/31"],
+  "turnCount": 1,
+  "contextTokens": 42000,
+  "lastActivityAt": "2026-11-22T14:15:06.000Z",
+  "lifecycle": "idle_open",
+  "cacheState": "hot"
+}

@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "source": "clients/cc-bridge e2eFrameManifestV2 (JSON.stringify strings); verified by scripts/check-e2e-v2-interop.mjs",
+  "cases": [
+    {
+      "name": "create-turn-slash",
+      "fields": [
+        "cwd",
+        "content",
+        "approvalMode",
+        "effort",
+        "model",
+        "serviceTier"
+      ],
+      "frame": {
+        "type": "cc_create_turn",
+        "provisionalSessionId": "new:intent/1",
+        "intentId": "intent/1",
+        "cwd": "e2e:v1:cwd",
+        "content": "e2e:v1:content",
+        "approvalMode": "e2e:v1:approval",
+        "effort": "e2e:v1:effort",
+        "model": "e2e:v1:model",
+        "serviceTier": "e2e:v1:tier",
+        "deviceId": "computer/ab/cd</script>  \u0001\u001f\b\f\n\r\t雪😀\"\\",
+        "preferredMachineId": "machine-1",
+        "e2eBootstrapVersion": 1,
+        "keyEpoch": 1,
+        "wrappedCek": "wrap:v1:AB/cd+ef/gh==",
+        "e2eKeyRevision": 1,
+        "e2ePeerRevision": 9,
+        "e2eAadVersion": 2,
+        "e2eFrameId": "create-frame",
+        "e2eSenderDeviceId": "phone/1",
+        "e2eSequence": 123459,
+        "e2eBridgeEpoch": "bridge/epoch-1"
+      },
+      "manifest": "{\"approvalMode\":{\"$nextingE2EProtected\":{\"encoding\":\"text\",\"path\":[\"approvalMode\"]}},\"content\":{\"$nextingE2EProtected\":{\"encoding\":\"text\",\"path\":[\"content\"]}},\"cwd\":{\"$nextingE2EProtected\":{\"encoding\":\"text\",\"path\":[\"cwd\"]}},\"deviceId\":\"computer/ab/cd</script>  \\u0001\\u001f\\b\\f\\n\\r\\t雪😀\\\"\\\\\",\"e2eAadVersion\":2,\"e2eBootstrapVersion\":1,\"e2eBridgeEpoch\":\"bridge/epoch-1\",\"e2eFrameId\":\"create-frame\",\"e2eKeyRevision\":1,\"e2ePeerRevision\":9,\"e2eSenderDeviceId\":\"phone/1\",\"e2eSequence\":123459,\"effort\":{\"$nextingE2EProtected\":{\"encoding\":\"text\",\"path\":[\"effort\"]}},\"intentId\":\"intent/1\",\"keyEpoch\":1,\"model\":{\"$nextingE2EProtected\":{\"encoding\":\"text\",\"path\":[\"model\"]}},\"preferredMachineId\":\"machine-1\",\"provisionalSessionId\":\"new:intent/1\",\"serviceTier\":{\"$nextingE2EProtected\":{\"encoding\":\"text\",\"path\":[\"serviceTier\"]}},\"type\":\"cc_create_turn\",\"wrappedCek\":\"wrap:v1:AB/cd+ef/gh==\"}"
+    },
+    {
+      "name": "attach-slash",
+      "fields": [
+        "cwd",
+        "approvalMode",
+        "effort",
+        "model",
+        "serviceTier"
+      ],
+      "frame": {
+        "type": "cc_attach",
+        "sessionId": "session/1",
+        "cwd": "e2e:v1:cwd",
+        "model": "e2e:v1:model",
+        "serviceTier": "e2e:v1:tier",
+        "e2eKeyRevision": 3,
+        "e2ePeerRevision": 9,
+        "e2eAadVersion": 2,
+        "e2eFrameId": "attach/frame",
+        "e2eSenderDeviceId": "phone-1",
+        "e2eSequence": 123460,
+        "e2eBridgeEpoch": "bridge-epoch-1"
+      },
+      "manifest": "{\"cwd\":{\"$nextingE2EProtected\":{\"encoding\":\"text\",\"path\":[\"cwd\"]}},\"e2eAadVersion\":2,\"e2eBridgeEpoch\":\"bridge-epoch-1\",\"e2eFrameId\":\"attach/frame\",\"e2eKeyRevision\":3,\"e2ePeerRevision\":9,\"e2eSenderDeviceId\":\"phone-1\",\"e2eSequence\":123460,\"model\":{\"$nextingE2EProtected\":{\"encoding\":\"text\",\"path\":[\"model\"]}},\"serviceTier\":{\"$nextingE2EProtected\":{\"encoding\":\"text\",\"path\":[\"serviceTier\"]}},\"sessionId\":\"session/1\",\"type\":\"cc_attach\"}"
+    }
+  ]
+}

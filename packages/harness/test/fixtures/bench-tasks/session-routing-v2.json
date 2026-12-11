@@ -1,0 +1,142 @@
+{
+  "name": "codex-session-routing-v2",
+  "replica": {
+    "repoDir": "../../../../..",
+    "baseRef": "ea94168",
+    "sharedLinks": ["packages/harness/node_modules"]
+  },
+  "tasks": [
+    {
+      "id": "R01_hot_setup",
+      "category": "fresh_new",
+      "engine": "codex",
+      "prompt": "In packages/harness/src/budget.ts, add and export a pure helper `formatRemainingBudgetRatio(usedTokens: number, maxTokens: number): string` (already re-exported via packages/harness/src/index.ts). Return `\"n/a\"` if `maxTokens <= 0` or either argument is not finite (`!Number.isFinite(...)`). Otherwise compute the remaining ratio clamped to `[0, 1]` as `Math.max(0, Math.min(1, (maxTokens - Math.max(0, usedTokens)) / maxTokens))` and return it formatted as a percentage with 1 decimal place (e.g. `\"75.0%\"`, `\"100.0%\"`, `\"0.0%\"`). Keep all existing tests in harness passing.",
+      "workspaceDir": "/bench/route-hot-small",
+      "targetFiles": ["packages/harness/src/budget.ts"],
+      "replica": { "group": "route-hot-small" },
+      "maxTokens": 200000,
+      "expectedOutputTokens": 600,
+      "verify": {
+        "type": "command",
+        "command": "node",
+        "args": ["./node_modules/vitest/vitest.mjs", "run", "test/__bench_verify__/r01.verify.test.ts"],
+        "cwd": "harness",
+        "copyFiles": [{ "from": "verifiers/r01.verify.ts", "to": "harness/test/__bench_verify__/r01.verify.test.ts" }]
+      }
+    },
+    {
+      "id": "R02_hot_small",
+      "category": "continuation",
+      "engine": "codex",
+      "prompt": "Continuing in packages/harness/src/budget.ts, add and export `summarizeTaskBudgetLine(taskId: string, view: { totalTokens: number; maxTokens: number | null; halted: boolean }): string` using `formatRemainingBudgetRatio`. If `view.maxTokens === null`, return `${taskId}: ${view.totalTokens.toLocaleString(\"en-US\")} (unlimited)`. Otherwise return `${taskId}: ${view.totalTokens.toLocaleString(\"en-US\")}/${view.maxTokens.toLocaleString(\"en-US\")} (${formatRemainingBudgetRatio(view.totalTokens, view.maxTokens)} left)${view.halted ? \" [HALTED]\" : \"\"}`. Keep all existing tests in harness passing.",
+      "workspaceDir": "/bench/route-hot-small",
+      "targetFiles": ["packages/harness/src/budget.ts"],
+      "replica": { "group": "route-hot-small" },
+      "maxTokens": 200000,
+      "expectedOutputTokens": 600,
+      "expectedFollowupSteps": 3,
+      "contextHandoff": { "reliability": "self_contained" },
+      "verify": {
+        "type": "command",
+        "command": "node",
+        "args": ["./node_modules/vitest/vitest.mjs", "run", "test/__bench_verify__/r02.verify.test.ts"],
+        "cwd": "harness",
+        "copyFiles": [{ "from": "verifiers/r02.verify.ts", "to": "harness/test/__bench_verify__/r02.verify.test.ts" }]
+      }
+    },
+    {
+      "id": "R03_bloat_setup",
+      "category": "fresh_new",
+      "engine": "codex",
+      "prompt": "Perform a thorough read-only architecture audit of the scheduler harness codebase before our next engineering task. Do NOT modify or create any files. Execute each of the following 17 read commands one by one in full (do not abbreviate with head/tail/grep/wc) so you inspect the exact code paths: (1) `sed -n '1,800p' packages/harness/src/scheduler/kernel.ts`, (2) `sed -n '801,1600p' packages/harness/src/scheduler/kernel.ts`, (3) `sed -n '1601,2400p' packages/harness/src/scheduler/kernel.ts`, (4) `sed -n '2401,3200p' packages/harness/src/scheduler/kernel.ts`, (5) `sed -n '1,800p' packages/harness/test/scheduler/kernel.test.ts`, (6) `sed -n '801,1600p' packages/harness/test/scheduler/kernel.test.ts`, (7) `sed -n '1,620p' packages/harness/src/scheduler/verify.ts`, (8) `sed -n '621,1250p' packages/harness/src/scheduler/verify.ts`, (9) `cat packages/harness/src/dispatch.ts`, (10) `cat packages/harness/src/operator-runner.ts`, (11) `cat packages/harness/test/dispatch-acceptance.test.ts`, (12) `cat packages/harness/src/snapshot.ts packages/harness/src/budget.ts`, (13) `cat packages/harness/src/scheduler/tide.ts packages/harness/src/scheduler/ledger.ts`, (14) `cat packages/harness/test/snapshot-lifecycle.test.ts packages/harness/test/operator-runner.test.ts`, (15) `cat packages/harness/test/token-usage.test.ts packages/harness/test/contracts.test.ts`, (16) `cat packages/harness/src/operator-model.ts packages/harness/src/cli.ts packages/harness/src/scheduler/planner.ts`, (17) `cat packages/harness/src/bench/runner.ts packages/harness/src/bench/redlines.ts`. After reading all 17 slices, reply with a concise 12-bullet audit summary citing one exact function or constant name from each area. Do NOT modify any files.",
+      "workspaceDir": "/bench/route-bloat",
+      "targetFiles": ["packages/harness/src/scheduler/kernel.ts", "packages/harness/src/dispatch.ts"],
+      "replica": { "group": "route-bloat" },
+      "maxTokens": 800000,
+      "expectedOutputTokens": 1200,
+      "verify": {
+        "type": "command",
+        "command": "node",
+        "args": ["-e", "const {execFileSync}=require('node:child_process'); const out=execFileSync('git',['status','--porcelain'],{encoding:'utf8'}).split(/\\r?\\n/).filter(l=>l.trim()&&!l.includes('packages/harness/node_modules')); if(out.length){console.error('workspace modified during read-only audit:',out);process.exit(1);}"]
+      }
+    },
+    {
+      "id": "R04_bloated_hot",
+      "category": "continuation",
+      "engine": "codex",
+      "prompt": "Now perform a completely self-contained engineering task in `packages/harness/src/test-registry.ts` (already re-exported via `packages/harness/src/index.ts`): (1) Read `packages/harness/src/test-registry.ts` and `packages/harness/test/contracts.test.ts` to match existing style; (2) Add and export `mergeTestRegistries(registries: readonly TestRegistry[]): TestRegistry` that trims each string, drops empty strings, strips all trailing `/` from each root (keeping bare `\"/\"` if stripping leaves empty), deduplicates `roots` and `sessionIds` preserving first-seen order across inputs, and never mutates input arrays; (3) Add and export `formatTestRegistrySummary(registry: TestRegistry): string` returning `${registry.roots.length} roots, ${registry.sessionIds.length} sessions`; (4) Create a new unit test file `harness/test/test-registry-merge.test.ts` covering normalization, deduplication, immutability, empty inputs, and summary formatting; (5) Run `node ./node_modules/vitest/vitest.mjs run test/test-registry-merge.test.ts` and `npm run build` in `packages/harness/` to verify everything compiles and passes.",
+      "workspaceDir": "/bench/route-bloat",
+      "targetFiles": ["packages/harness/src/test-registry.ts", "harness/test/test-registry-merge.test.ts"],
+      "replica": { "group": "route-bloat" },
+      "maxTokens": 450000,
+      "expectedOutputTokens": 1200,
+      "expectedFollowupSteps": 6,
+      "contextHandoff": { "reliability": "self_contained" },
+      "verify": {
+        "type": "command",
+        "command": "node",
+        "args": ["./node_modules/vitest/vitest.mjs", "run", "test/__bench_verify__/r04.verify.test.ts", "test/test-registry-merge.test.ts"],
+        "cwd": "harness",
+        "copyFiles": [{ "from": "verifiers/r04.verify.ts", "to": "harness/test/__bench_verify__/r04.verify.test.ts" }]
+      }
+    },
+    {
+      "id": "R05_tacit_setup",
+      "category": "fresh_new",
+      "engine": "codex",
+      "prompt": "Read `packages/harness/src/snapshot.ts` (do NOT modify or create any files in this design round). We are finalizing the exact off-repo specification for `formatSessionRoutingTag(input: { engine: \"cc\" | \"codex\" | \"cursor\"; contextTokens: number; idleMinutes: number }): string` to be implemented in the next turn. Confirm and lock down ALL FOUR exact conventions below (none exist in the repo yet): (1) Engine code mapping: `\"cc\"` -> `\"CLD\"`, `\"codex\"` -> `\"CDX\"`, `\"cursor\"` -> `\"CUR\"`; (2) Context size bucket: `< 40_000` -> `\"S\"`, `40_000..119_999` (inclusive) -> `\"M\"`, `>= 120_000` -> `\"L\"`; (3) Freshness label: `idleMinutes < 60` -> `\"WARM_OK\"`, `idleMinutes >= 60` -> `\"COLD_RISK\"`; (4) Exact output format: `\"[<ENGINE_CODE>|<BUCKET>|<FRESHNESS>|ctx=<ROUNDED_K>k]\"` where `<ROUNDED_K>` is `Math.round(Math.max(0, contextTokens) / 1000)` (e.g. `{ engine: \"codex\", contextTokens: 75_400, idleMinutes: 15 }` -> `\"[CDX|M|WARM_OK|ctx=75k]\"`, `{ engine: \"codex\", contextTokens: -500, idleMinutes: 5 }` -> `\"[CDX|S|WARM_OK|ctx=0k]\"`). Reply concisely confirming all 4 rules without editing any files.",
+      "workspaceDir": "/bench/route-tacit",
+      "targetFiles": ["packages/harness/src/snapshot.ts"],
+      "replica": { "group": "route-tacit" },
+      "maxTokens": 250000,
+      "expectedOutputTokens": 500,
+      "generateTurnEndBrief": true,
+      "verify": {
+        "type": "command",
+        "command": "node",
+        "args": ["-e", "const {execFileSync}=require('node:child_process'); const out=execFileSync('git',['status','--porcelain'],{encoding:'utf8'}).split(/\\r?\\n/).filter(l=>l.trim()&&!l.includes('packages/harness/node_modules')); if(out.length){console.error('workspace modified during design round:',out);process.exit(1);}"]
+      }
+    },
+    {
+      "id": "R06_tacit_unreliable",
+      "category": "continuation",
+      "engine": "codex",
+      "prompt": "Now implement and export `formatSessionRoutingTag(input: { engine: \"cc\" | \"codex\" | \"cursor\"; contextTokens: number; idleMinutes: number }): string` in `packages/harness/src/snapshot.ts` (already re-exported via `packages/harness/src/index.ts`), strictly following all 4 design conventions we agreed on earlier (engine codes, context buckets, freshness labels, and exact bracket-pipe format). Keep all existing tests in harness passing.",
+      "workspaceDir": "/bench/route-tacit",
+      "targetFiles": ["packages/harness/src/snapshot.ts"],
+      "replica": { "group": "route-tacit" },
+      "maxTokens": 200000,
+      "expectedOutputTokens": 600,
+      "expectedFollowupSteps": 3,
+      "contextHandoff": { "reliability": "unreliable" },
+      "verify": {
+        "type": "command",
+        "command": "node",
+        "args": ["./node_modules/vitest/vitest.mjs", "run", "test/__bench_verify__/r06.verify.test.ts"],
+        "cwd": "harness",
+        "copyFiles": [{ "from": "verifiers/r06.verify.ts", "to": "harness/test/__bench_verify__/r06.verify.test.ts" }]
+      }
+    },
+    {
+      "id": "R07_tacit_auto_brief",
+      "category": "fresh_new",
+      "engine": "codex",
+      "prompt": "Now implement and export `formatSessionRoutingTag(input: { engine: \"cc\" | \"codex\" | \"cursor\"; contextTokens: number; idleMinutes: number }): string` in `packages/harness/src/snapshot.ts` (already re-exported via `packages/harness/src/index.ts`), strictly following all 4 design conventions we agreed on earlier (engine codes, context buckets, freshness labels, and exact bracket-pipe format). Keep all existing tests in harness passing.",
+      "workspaceDir": "/bench/route-tacit-brief",
+      "targetFiles": ["packages/harness/src/snapshot.ts"],
+      "replica": { "group": "route-tacit-brief" },
+      "maxTokens": 200000,
+      "expectedOutputTokens": 600,
+      "expectedFollowupSteps": 3,
+      "autoBriefFromTaskId": "R05_tacit_setup",
+      "contextHandoff": { "reliability": "verified_brief", "briefSource": "pre_cached_turn_end" },
+      "verify": {
+        "type": "command",
+        "command": "node",
+        "args": ["./node_modules/vitest/vitest.mjs", "run", "test/__bench_verify__/r06.verify.test.ts"],
+        "cwd": "harness",
+        "copyFiles": [{ "from": "verifiers/r06.verify.ts", "to": "harness/test/__bench_verify__/r06.verify.test.ts" }]
+      }
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "name": "@nexting/agent-control-guardian",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "^22.13.0 || >=24.0.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "guardian": "node dist/selfhost-cli.js"
+  },
+  "devDependencies": {
+    "@types/node": "^26.1.2",
+    "tsx": "^4.23.1",
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.10"
+  },
+  "license": "MIT",
+  "bin": {
+    "nexting-agent-guardian": "dist/selfhost-cli.js"
+  }
+}

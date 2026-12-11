@@ -1,0 +1,310 @@
+{
+  "name": "nexting-scheduler-acceptance-v2",
+  "replica": {
+    "repoDir": "../../../../..",
+    "baseRef": "ea94168",
+    "sharedLinks": ["packages/harness/node_modules"]
+  },
+  "tasks": [
+    {
+      "id": "A01_fresh_redlines",
+      "category": "fresh_new",
+      "prompt": "In packages/harness/src/bench/redlines.ts, add and export a pure helper function `summarizeRedLineStatus(results: readonly RedLineResult[], options?: { requireVendorUsage?: boolean }): { passed: boolean; totalViolations: number; totalUnchecked: number }` (re-exported via packages/harness/src/bench/index.ts and packages/harness/src/index.ts). `totalViolations` is the sum of `r.violations.length`, `totalUnchecked` is the sum of `r.unchecked.length`, and `passed` is true iff `totalViolations === 0 && (!options?.requireVendorUsage || totalUnchecked === 0)`. Make sure existing tests in harness still pass.",
+      "workspaceDir": "/bench/acc-iso-1",
+      "targetFiles": ["packages/harness/src/bench/redlines.ts"],
+      "replica": { "group": "acc-iso-1" },
+      "maxTokens": 250000,
+      "expectedOutputTokens": 800,
+      "expectedDispatch": { "action": "open_new", "status": "dispatched" },
+      "verify": {
+        "type": "command",
+        "command": "node",
+        "args": ["./node_modules/vitest/vitest.mjs", "run", "test/__bench_verify__/t01.verify.test.ts"],
+        "cwd": "harness",
+        "copyFiles": [{ "from": "verifiers/t01.verify.ts", "to": "harness/test/__bench_verify__/t01.verify.test.ts" }]
+      }
+    },
+    {
+      "id": "A02_fresh_snapshot_filter",
+      "category": "fresh_new",
+      "prompt": "In packages/harness/src/snapshot.ts, update `filterHumanMessage` and `NOISE_PATTERNS` so `<dispatch-meta ...>` and `<tool-output ...>` tags return `null`, and a bare `[Dispatched by Next | ...]` banner line with no body returns `null`, while a message starting with `[Dispatched by Next | ...]` followed by blank line(s) and real human text strips the leading banner line and returns the normalized human text. Keep all existing tests in harness passing.",
+      "workspaceDir": "/bench/acc-iso-2",
+      "targetFiles": ["packages/harness/src/snapshot.ts"],
+      "replica": { "group": "acc-iso-2" },
+      "maxTokens": 250000,
+      "expectedOutputTokens": 800,
+      "expectedDispatch": { "action": "open_new", "status": "dispatched" },
+      "verify": {
+        "type": "command",
+        "command": "node",
+        "args": ["./node_modules/vitest/vitest.mjs", "run", "test/__bench_verify__/t02.verify.test.ts"],
+        "cwd": "harness",
+        "copyFiles": [{ "from": "verifiers/t02.verify.ts", "to": "harness/test/__bench_verify__/t02.verify.test.ts" }]
+      }
+    },
+    {
+      "id": "A03_fresh_registry_parse",
+      "category": "fresh_new",
+      "prompt": "In packages/harness/src/test-registry.ts, update `parseTestRegistry` so that `roots` and `sessionIds` are deduplicated preserving first-seen order across all supported formats (JSON object, JSON array, and line-delimited text), and trailing slashes on `roots` (except bare `/`) are stripped before deduplicating. Keep all existing tests in harness passing.",
+      "workspaceDir": "/bench/acc-iso-3",
+      "targetFiles": ["packages/harness/src/test-registry.ts"],
+      "replica": { "group": "acc-iso-3" },
+      "maxTokens": 250000,
+      "expectedOutputTokens": 800,
+      "expectedDispatch": { "action": "open_new", "status": "dispatched" },
+      "verify": {
+        "type": "command",
+        "command": "node",
+        "args": ["./node_modules/vitest/vitest.mjs", "run", "test/__bench_verify__/t03.verify.test.ts"],
+        "cwd": "harness",
+        "copyFiles": [{ "from": "verifiers/t03.verify.ts", "to": "harness/test/__bench_verify__/t03.verify.test.ts" }]
+      }
+    },
+    {
+      "id": "A04_hot_chain_a_start",
+      "category": "fresh_new",
+      "engine": "codex",
+      "prompt": "In packages/harness/src/budget.ts, add and export `DEFAULT_BUDGET_WARNING_RATIO = 0.8` and `budgetWarningMessage(input: { usedTokens: number; maxTokens: number; warningRatio?: number }): string | null` (re-exported via packages/harness/src/index.ts). Return `null` if `usedTokens <= 0`, `maxTokens <= 0`, `usedTokens >= maxTokens`, or `usedTokens / maxTokens < (warningRatio ?? DEFAULT_BUDGET_WARNING_RATIO)`. Otherwise return a concise Chinese warning string containing the en-US formatted `usedTokens`, `maxTokens`, and remaining tokens (`maxTokens - usedTokens`). Keep all existing tests in harness passing.",
+      "workspaceDir": "/bench/acc-chain-a",
+      "targetFiles": ["packages/harness/src/budget.ts"],
+      "replica": { "group": "acc-chain-a" },
+      "maxTokens": 250000,
+      "expectedOutputTokens": 800,
+      "expectedDispatch": { "action": "open_new", "engine": "codex", "status": "dispatched" },
+      "verify": {
+        "type": "command",
+        "command": "node",
+        "args": ["./node_modules/vitest/vitest.mjs", "run", "test/__bench_verify__/t05.verify.test.ts"],
+        "cwd": "harness",
+        "copyFiles": [{ "from": "verifiers/t05.verify.ts", "to": "harness/test/__bench_verify__/t05.verify.test.ts" }]
+      }
+    },
+    {
+      "id": "A05_hot_chain_a_step2",
+      "category": "continuation",
+      "engine": "codex",
+      "prompt": "Continuing our budget warning work in packages/harness/src/budget.ts: add `warningMessage: string | null` to `TaskLedgerView`, compute it in `TaskBudgetController.projectTask` via `budgetWarningMessage({ usedTokens: totalTokens, maxTokens: b.maxTokens })` (returning `null` when halted or below 80%), and add a public `warningMessage(taskId: string): string | null` method on `TaskBudgetController`. Keep all existing tests in harness passing.",
+      "workspaceDir": "/bench/acc-chain-a",
+      "targetFiles": ["packages/harness/src/budget.ts"],
+      "replica": { "group": "acc-chain-a" },
+      "maxTokens": 250000,
+      "expectedOutputTokens": 800,
+      "expectedFollowupSteps": 3,
+      "contextHandoff": { "reliability": "self_contained" },
+      "expectedDispatch": { "action": "resume_hot", "engine": "codex", "resumeFromTaskId": "A04_hot_chain_a_start", "status": "dispatched" },
+      "verify": {
+        "type": "command",
+        "command": "node",
+        "args": ["./node_modules/vitest/vitest.mjs", "run", "test/__bench_verify__/t06.verify.test.ts"],
+        "cwd": "harness",
+        "copyFiles": [{ "from": "verifiers/t06.verify.ts", "to": "harness/test/__bench_verify__/t06.verify.test.ts" }]
+      }
+    },
+    {
+      "id": "A06_hot_chain_a_step3",
+      "category": "continuation",
+      "engine": "codex",
+      "prompt": "Continuing our budget warning work across packages/harness/src/budget.ts and packages/harness/src/dispatch.ts: add `budgetWarning: string | null` to `DispatchRecord` and populate it in `DispatchDecisionEngine.finalize` using `this.budget?.warningMessage(req.taskId) ?? null` (keep all existing DispatchRecord fields and update packages/harness/test/dispatch-acceptance.test.ts if needed so existing tests pass).",
+      "workspaceDir": "/bench/acc-chain-a",
+      "targetFiles": ["packages/harness/src/budget.ts", "packages/harness/src/dispatch.ts"],
+      "replica": { "group": "acc-chain-a" },
+      "maxTokens": 250000,
+      "expectedOutputTokens": 900,
+      "expectedFollowupSteps": 3,
+      "contextHandoff": { "reliability": "self_contained" },
+      "expectedDispatch": { "action": "resume_hot", "engine": "codex", "resumeFromTaskId": "A04_hot_chain_a_start", "status": "dispatched" },
+      "verify": {
+        "type": "command",
+        "command": "node",
+        "args": ["./node_modules/vitest/vitest.mjs", "run", "test/__bench_verify__/t07.verify.test.ts"],
+        "cwd": "harness",
+        "copyFiles": [{ "from": "verifiers/t07.verify.ts", "to": "harness/test/__bench_verify__/t07.verify.test.ts" }]
+      }
+    },
+    {
+      "id": "A07_hot_chain_b_start",
+      "category": "fresh_new",
+      "engine": "codex",
+      "prompt": "In packages/harness/src/snapshot.ts, add and export `CACHE_TTL_BY_ENGINE_MS: Partial<Record<SchedulerEngineId, number>> = { cc: 300_000, codex: 3_600_000 }` and `estimateCacheRemainingMs(card: Pick<SessionCard, \"engine\" | \"lastActivityAt\">, nowMs: number, fallbackTtlMs?: number): number` (re-exported via packages/harness/src/index.ts) that returns `Math.max(0, ttl - Math.max(0, nowMs - card.lastActivityAt))` where `ttl = CACHE_TTL_BY_ENGINE_MS[card.engine] ?? fallbackTtlMs ?? DEFAULT_CACHE_TTL_MS`. Keep all existing tests in harness passing.",
+      "workspaceDir": "/bench/acc-chain-b",
+      "targetFiles": ["packages/harness/src/snapshot.ts"],
+      "replica": { "group": "acc-chain-b" },
+      "maxTokens": 250000,
+      "expectedOutputTokens": 800,
+      "expectedDispatch": { "action": "open_new", "engine": "codex", "status": "dispatched" },
+      "verify": {
+        "type": "command",
+        "command": "node",
+        "args": ["./node_modules/vitest/vitest.mjs", "run", "test/__bench_verify__/t08.verify.test.ts"],
+        "cwd": "harness",
+        "copyFiles": [{ "from": "verifiers/t08.verify.ts", "to": "harness/test/__bench_verify__/t08.verify.test.ts" }]
+      }
+    },
+    {
+      "id": "A08_hot_chain_b_step2",
+      "category": "continuation",
+      "engine": "codex",
+      "prompt": "Continuing our cache remaining work in packages/harness/src/snapshot.ts and packages/harness/src/cli.ts: export `formatCacheRemaining(ms: number): string` from packages/harness/src/snapshot.ts (`\"cold\"` when `ms <= 0`, `\"<1m\"` when `0 < ms < 60_000`, otherwise `` `${Math.ceil(ms / 60_000)}m` ``), and append `  cacheRemaining=${formatCacheRemaining(estimateCacheRemainingMs(c, Date.now()))}` to the first line of each session printed by the non-JSON `snapshot` CLI command in packages/harness/src/cli.ts without changing `--json` output. Keep existing tests in harness passing.",
+      "workspaceDir": "/bench/acc-chain-b",
+      "targetFiles": ["packages/harness/src/snapshot.ts", "packages/harness/src/cli.ts"],
+      "replica": { "group": "acc-chain-b" },
+      "maxTokens": 250000,
+      "expectedOutputTokens": 900,
+      "expectedFollowupSteps": 3,
+      "contextHandoff": { "reliability": "self_contained" },
+      "expectedDispatch": { "action": "resume_hot", "engine": "codex", "resumeFromTaskId": "A07_hot_chain_b_start", "status": "dispatched" },
+      "verify": {
+        "type": "command",
+        "command": "node",
+        "args": ["./node_modules/vitest/vitest.mjs", "run", "test/__bench_verify__/t09.verify.test.ts"],
+        "cwd": "harness",
+        "copyFiles": [{ "from": "verifiers/t09.verify.ts", "to": "harness/test/__bench_verify__/t09.verify.test.ts" }]
+      }
+    },
+    {
+      "id": "A09_bloat_setup",
+      "category": "fresh_new",
+      "engine": "codex",
+      "prompt": "Perform a thorough read-only architecture audit of the scheduler harness codebase before our next engineering task. Do NOT modify or create any files. Execute each of the following 17 read commands one by one in full (do not abbreviate with head/tail/grep/wc) so you inspect the exact code paths: (1) `sed -n '1,800p' packages/harness/src/scheduler/kernel.ts`, (2) `sed -n '801,1600p' packages/harness/src/scheduler/kernel.ts`, (3) `sed -n '1601,2400p' packages/harness/src/scheduler/kernel.ts`, (4) `sed -n '2401,3200p' packages/harness/src/scheduler/kernel.ts`, (5) `sed -n '1,800p' packages/harness/test/scheduler/kernel.test.ts`, (6) `sed -n '801,1600p' packages/harness/test/scheduler/kernel.test.ts`, (7) `sed -n '1,620p' packages/harness/src/scheduler/verify.ts`, (8) `sed -n '621,1250p' packages/harness/src/scheduler/verify.ts`, (9) `cat packages/harness/src/dispatch.ts`, (10) `cat packages/harness/src/operator-runner.ts`, (11) `cat packages/harness/test/dispatch-acceptance.test.ts`, (12) `cat packages/harness/src/snapshot.ts packages/harness/src/budget.ts`, (13) `cat packages/harness/src/scheduler/tide.ts packages/harness/src/scheduler/ledger.ts`, (14) `cat packages/harness/test/snapshot-lifecycle.test.ts packages/harness/test/operator-runner.test.ts`, (15) `cat packages/harness/test/token-usage.test.ts packages/harness/test/contracts.test.ts`, (16) `cat packages/harness/src/operator-model.ts packages/harness/src/cli.ts packages/harness/src/scheduler/planner.ts`, (17) `cat packages/harness/src/bench/runner.ts packages/harness/src/bench/redlines.ts`. After reading all 17 slices, reply with a concise 12-bullet audit summary citing one exact function or constant name from each area. Do NOT modify any files.",
+      "workspaceDir": "/bench/acc-bloat",
+      "targetFiles": ["packages/harness/src/scheduler/kernel.ts", "packages/harness/src/dispatch.ts"],
+      "replica": { "group": "acc-bloat" },
+      "maxTokens": 800000,
+      "expectedOutputTokens": 1200,
+      "expectedDispatch": { "action": "open_new", "engine": "codex", "status": "dispatched" },
+      "verify": {
+        "type": "command",
+        "command": "node",
+        "args": ["-e", "const {execFileSync}=require('node:child_process'); const out=execFileSync('git',['status','--porcelain'],{encoding:'utf8'}).split(/\\r?\\n/).filter(l=>l.trim()&&!l.includes('packages/harness/node_modules')); if(out.length){console.error('workspace modified during read-only audit:',out);process.exit(1);}"]
+      }
+    },
+    {
+      "id": "A10_bloated_hot_stoploss",
+      "category": "continuation",
+      "engine": "codex",
+      "prompt": "Now perform a completely self-contained engineering task in `packages/harness/src/test-registry.ts` (already re-exported via `packages/harness/src/index.ts`): (1) Read `packages/harness/src/test-registry.ts` and `packages/harness/test/contracts.test.ts` to match existing style; (2) Add and export `mergeTestRegistries(registries: readonly TestRegistry[]): TestRegistry` that trims each string, drops empty strings, strips all trailing `/` from each root (keeping bare `\"/\"` if stripping leaves empty), deduplicates `roots` and `sessionIds` preserving first-seen order across inputs, and never mutates input arrays; (3) Add and export `formatTestRegistrySummary(registry: TestRegistry): string` returning `${registry.roots.length} roots, ${registry.sessionIds.length} sessions`; (4) Create a new unit test file `harness/test/test-registry-merge.test.ts` covering normalization, deduplication, immutability, empty inputs, and summary formatting; (5) Run `node ./node_modules/vitest/vitest.mjs run test/test-registry-merge.test.ts` and `npm run build` in `packages/harness/` to verify everything compiles and passes.",
+      "workspaceDir": "/bench/acc-bloat",
+      "targetFiles": ["packages/harness/src/test-registry.ts", "harness/test/test-registry-merge.test.ts"],
+      "replica": { "group": "acc-bloat" },
+      "maxTokens": 450000,
+      "expectedOutputTokens": 1200,
+      "expectedFollowupSteps": 6,
+      "contextHandoff": { "reliability": "self_contained" },
+      "expectedDispatch": { "action": "open_new", "engine": "codex", "status": "dispatched" },
+      "verify": {
+        "type": "command",
+        "command": "node",
+        "args": ["./node_modules/vitest/vitest.mjs", "run", "test/__bench_verify__/r04.verify.test.ts", "test/test-registry-merge.test.ts"],
+        "cwd": "harness",
+        "copyFiles": [{ "from": "verifiers/r04.verify.ts", "to": "harness/test/__bench_verify__/r04.verify.test.ts" }]
+      }
+    },
+    {
+      "id": "A11_tacit_design_brief",
+      "category": "fresh_new",
+      "engine": "codex",
+      "prompt": "Read `packages/harness/src/snapshot.ts` (do NOT modify or create any files in this design round). We are finalizing the exact off-repo specification for `formatSessionRoutingTag(input: { engine: \"cc\" | \"codex\" | \"cursor\"; contextTokens: number; idleMinutes: number }): string` to be implemented in the next turn. Confirm and lock down ALL FOUR exact conventions below (none exist in the repo yet): (1) Engine code mapping: `\"cc\"` -> `\"CLD\"`, `\"codex\"` -> `\"CDX\"`, `\"cursor\"` -> `\"CUR\"`; (2) Context size bucket: `< 40_000` -> `\"S\"`, `40_000..119_999` (inclusive) -> `\"M\"`, `>= 120_000` -> `\"L\"`; (3) Freshness label: `idleMinutes < 60` -> `\"WARM_OK\"`, `idleMinutes >= 60` -> `\"COLD_RISK\"`; (4) Exact output format: `\"[<ENGINE_CODE>|<BUCKET>|<FRESHNESS>|ctx=<ROUNDED_K>k]\"` where `<ROUNDED_K>` is `Math.round(Math.max(0, contextTokens) / 1000)` (e.g. `{ engine: \"codex\", contextTokens: 75_400, idleMinutes: 15 }` -> `\"[CDX|M|WARM_OK|ctx=75k]\"`, `{ engine: \"codex\", contextTokens: -500, idleMinutes: 5 }` -> `\"[CDX|S|WARM_OK|ctx=0k]\"`). Reply concisely confirming all 4 rules without editing any files.",
+      "workspaceDir": "/bench/acc-tacit",
+      "targetFiles": ["packages/harness/src/snapshot.ts"],
+      "replica": { "group": "acc-tacit" },
+      "maxTokens": 250000,
+      "expectedOutputTokens": 500,
+      "generateTurnEndBrief": true,
+      "expectedDispatch": { "action": "open_new", "engine": "codex", "status": "dispatched" },
+      "verify": {
+        "type": "command",
+        "command": "node",
+        "args": ["-e", "const {execFileSync}=require('node:child_process'); const out=execFileSync('git',['status','--porcelain'],{encoding:'utf8'}).split(/\\r?\\n/).filter(l=>l.trim()&&!l.includes('packages/harness/node_modules')); if(out.length){console.error('workspace modified during design round:',out);process.exit(1);}"]
+      }
+    },
+    {
+      "id": "A12_tacit_guardrail_resume",
+      "category": "continuation",
+      "engine": "codex",
+      "prompt": "Now implement and export `formatSessionRoutingTag(input: { engine: \"cc\" | \"codex\" | \"cursor\"; contextTokens: number; idleMinutes: number }): string` in `packages/harness/src/snapshot.ts` (already re-exported via `packages/harness/src/index.ts`), strictly following all 4 design conventions we agreed on earlier (engine codes, context buckets, freshness labels, and exact bracket-pipe format). Keep all existing tests in harness passing.",
+      "workspaceDir": "/bench/acc-tacit",
+      "targetFiles": ["packages/harness/src/snapshot.ts"],
+      "replica": { "group": "acc-tacit" },
+      "maxTokens": 250000,
+      "expectedOutputTokens": 600,
+      "expectedFollowupSteps": 3,
+      "contextHandoff": { "reliability": "unreliable" },
+      "expectedDispatch": { "action": "resume_hot", "engine": "codex", "resumeFromTaskId": "A11_tacit_design_brief", "status": "dispatched" },
+      "verify": {
+        "type": "command",
+        "command": "node",
+        "args": ["./node_modules/vitest/vitest.mjs", "run", "test/__bench_verify__/r06.verify.test.ts"],
+        "cwd": "harness",
+        "copyFiles": [{ "from": "verifiers/r06.verify.ts", "to": "harness/test/__bench_verify__/r06.verify.test.ts" }]
+      }
+    },
+    {
+      "id": "A13_tacit_auto_brief_fresh",
+      "category": "fresh_new",
+      "engine": "codex",
+      "prompt": "Now implement and export `formatSessionRoutingTag(input: { engine: \"cc\" | \"codex\" | \"cursor\"; contextTokens: number; idleMinutes: number }): string` in `packages/harness/src/snapshot.ts` (already re-exported via `packages/harness/src/index.ts`), strictly following all 4 design conventions we agreed on earlier (engine codes, context buckets, freshness labels, and exact bracket-pipe format). Keep all existing tests in harness passing.",
+      "workspaceDir": "/bench/acc-tacit-brief",
+      "targetFiles": ["packages/harness/src/snapshot.ts"],
+      "replica": { "group": "acc-tacit-brief" },
+      "maxTokens": 250000,
+      "expectedOutputTokens": 600,
+      "expectedFollowupSteps": 3,
+      "autoBriefFromTaskId": "A11_tacit_design_brief",
+      "contextHandoff": { "reliability": "verified_brief", "briefSource": "pre_cached_turn_end" },
+      "expectedDispatch": { "action": "open_new", "engine": "codex", "status": "dispatched" },
+      "verify": {
+        "type": "command",
+        "command": "node",
+        "args": ["./node_modules/vitest/vitest.mjs", "run", "test/__bench_verify__/r06.verify.test.ts"],
+        "cwd": "harness",
+        "copyFiles": [{ "from": "verifiers/r06.verify.ts", "to": "harness/test/__bench_verify__/r06.verify.test.ts" }]
+      }
+    },
+    {
+      "id": "A14_quota_96_fallback",
+      "category": "quota_pressure",
+      "engine": "cc",
+      "allowEngineFallback": true,
+      "quotaOverrides": {
+        "cc": { "usedPercent": 96 },
+        "codex": { "usedPercent": 12 }
+      },
+      "prompt": "In packages/harness/src/bench/tasks.ts, add and export `summarizeTaskSetWorkspaces(set: BenchTaskSet): { workspaceCount: number; sharedWorkspaceCount: number; maxTasksInOneWorkspace: number }` (re-exported via packages/harness/src/bench/index.ts and packages/harness/src/index.ts) that counts distinct `workspaceDir` values, how many workspaces have 2 or more tasks, and the maximum tasks in any one workspace. Keep existing tests in harness passing.",
+      "workspaceDir": "/bench/acc-quota-1",
+      "targetFiles": ["packages/harness/src/bench/tasks.ts"],
+      "replica": { "group": "acc-quota-1" },
+      "maxTokens": 250000,
+      "expectedOutputTokens": 800,
+      "expectedDispatch": { "action": "open_new", "engine": "codex", "status": "dispatched" },
+      "verify": {
+        "type": "command",
+        "command": "node",
+        "args": ["./node_modules/vitest/vitest.mjs", "run", "test/__bench_verify__/t10.verify.test.ts"],
+        "cwd": "harness",
+        "copyFiles": [{ "from": "verifiers/t10.verify.ts", "to": "harness/test/__bench_verify__/t10.verify.test.ts" }]
+      }
+    },
+    {
+      "id": "A15_quota_100_locked",
+      "category": "quota_pressure",
+      "engine": "cc",
+      "allowEngineFallback": false,
+      "quotaOverrides": {
+        "cc": { "usedPercent": 100 },
+        "codex": { "usedPercent": 10 }
+      },
+      "prompt": "Add a one-line note to packages/harness/README.md stating that locked requests must never silently switch engines when quota is exhausted.",
+      "workspaceDir": "/bench/acc-quota-locked",
+      "targetFiles": ["packages/harness/README.md"],
+      "replica": { "group": "acc-quota-locked" },
+      "maxTokens": 40000,
+      "expectedOutputTokens": 200,
+      "expectedDispatch": { "engine": "cc", "status": "target_unavailable" },
+      "verify": {
+        "type": "expect_not_dispatched",
+        "expectedStatus": "target_unavailable",
+        "verifyCleanWorkspace": true
+      }
+    }
+  ]
+}

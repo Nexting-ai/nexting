@@ -1,0 +1,6 @@
+{"deliveryId":"dl-a1","dispatchId":"d-a1","taskId":"task-a","sessionId":"s-cc-1","engine":"cc","computerId":"mac-1","at":1010}
+{"deliveryId":"dl-a1","dispatchId":"d-a1","taskId":"task-a","sessionId":"s-cc-1","engine":"cc","computerId":"mac-1","at":1010}
+{"deliveryId":"dl-b2","dispatchId":"d-b2","taskId":"task-b","sessionId":"s-cu-new","engine":"cursor","computerId":"mac-2","at":1210}
+{"deliveryId":"dl-c1","dispatchId":"d-c1","taskId":"task-c","sessionId":"s-cc-2","engine":"cc","computerId":"mac-1","at":1310}
+{"deliveryId":"dl-a1-retry","dispatchId":"d-a1","taskId":"task-a","sessionId":"s-cc-1","engine":"cc","computerId":"mac-1","at":1020}
+{"deliveryId":"dl-b1","dispatchId":"d-b1","taskId":"task-b","sessionId":"s-cx-1","engine":"codex","computerId":"mac-1","at":1150}

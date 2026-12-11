@@ -1,0 +1,6 @@
+# Caddy sets X-Forwarded-For to the connecting client (it does not trust
+# incoming forwarding headers unless configured to). Keep request logging off:
+# media paths carry bearer capabilities.
+{$RELAY_DOMAIN} {
+    reverse_proxy relay:7799
+}

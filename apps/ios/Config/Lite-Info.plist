@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Merged with the generated Info.plist. The hosted relay host this build
+	     accepts (build setting NAC_HOSTED_HOST, empty by default). -->
+	<key>NACHostedHost</key>
+	<string>$(NAC_HOSTED_HOST)</string>
+	<!-- Parent name of the stable computer addresses the connect service hands
+	     out (build setting NAC_TUNNEL_ZONE, empty by default): exactly one
+	     label below it is accepted, e.g. k3f9x2.oss.example.com. -->
+	<key>NACTunnelZone</key>
+	<string>$(NAC_TUNNEL_ZONE)</string>
+	<!-- Hosted pairing codes open this app directly from the Camera. The code
+	     carries a pairing secret and is never an https address. -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>ai.nexting.opensource.sessions.pairing</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>nexting-agent-control-oss</string>
+			</array>
+		</dict>
+	</array>
+</dict>
+</plist>

@@ -1,0 +1,20 @@
+{
+  "sessionId": "4b1f0c2e-7d3a-4e5b-9c6d-1a2b3c4d5e6f",
+  "engine": "cc",
+  "computerId": "demo-mac",
+  "workspaceDir": "/work/demo-repo",
+  "gitContext": { "repoRoot": "/work/demo-repo", "branch": "feat/retry" },
+  "lastHumanMessage": "The settings page overflows on narrow windows, fix it",
+  "touchedFiles": [
+    "/work/demo-repo/src/retry.ts",
+    "/work/demo-repo/src/client.ts",
+    "/work/demo-repo/logs/build.txt",
+    "/work/demo-repo/src/settings.css"
+  ],
+  "linkedPullRequests": ["https://github.com/demo-org/demo-repo/pull/12"],
+  "turnCount": 3,
+  "contextTokens": 900,
+  "lastActivityAt": "2026-11-20T10:25:10.000Z",
+  "lifecycle": "idle_open",
+  "cacheState": "hot"
+}

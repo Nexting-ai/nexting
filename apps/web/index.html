@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="light dark">
+  <title>Nexting · Agent Control</title>
+  <link rel="stylesheet" href="./assets/style.css">
+  <script type="module" src="./assets/app.js"></script>
+</head>
+<body>
+  <main id="pairing" class="welcome">
+    <div class="mark" aria-hidden="true">N</div>
+    <p class="eyebrow">YOUR COMPUTER. YOUR AGENTS.</p>
+    <h1>Pick up where<br>you left off.</h1>
+    <p class="intro">Connect to your own server to read conversations, send a message, and respond when your agent needs you.</p>
+    <button id="open-pairing" class="button primary" type="button">Open pairing file</button>
+    <input id="pairing-file" type="file" accept="application/json,.json" hidden>
+    <p id="pairing-error" role="alert"></p>
+    <p class="fine">Create a Web pairing file on your computer with the self-hosted service. This client does not use a Nexting account.</p>
+  </main>
+  <main id="workspace" hidden>
+    <aside class="sidebar">
+      <header><span class="brand">Nexting<span>Agent Control</span></span><button id="forget" class="quiet" title="Disconnect this browser">Disconnect</button></header>
+      <button id="open-scheduler" class="quiet scheduler-link" type="button" hidden>Scheduler</button>
+      <nav id="engines" aria-label="Agent engines"></nav>
+      <div class="list-heading"><h2>Conversations</h2><button id="new-session" class="quiet" aria-label="New conversation">＋ New</button></div>
+      <p id="engine-execution-status" class="notice" role="status" hidden></p>
+      <label class="sr-only" for="search">Search conversations</label><input id="search" class="search" type="search" placeholder="Find a conversation…">
+      <div id="sessions" class="sessions"></div>
+      <footer><span id="connection-dot" class="dot"></span><span id="connection" role="status">Connecting…</span><button id="reconnect" class="quiet">Reconnect</button></footer>
+    </aside>
+    <section class="conversation">
+      <header class="conversation-header"><button id="back" class="quiet">‹ Conversations</button><div><p class="eyebrow" id="engine-label">AGENT CONTROL</p><h1 id="title">Choose a conversation</h1><p id="conversation-connection" class="conversation-connection">Disconnected</p></div><button id="refresh" class="quiet">Refresh</button></header>
+      <div id="notice" class="notice" role="status" hidden></div>
+      <details id="session-capabilities" class="session-capabilities" hidden><summary id="capability-summary">Conversation capabilities</summary><div id="capability-details"></div></details>
+      <div class="history-navigation"><button id="load-earlier" type="button" hidden>Load earlier records</button><span id="history-status" role="status"></span></div>
+      <div id="messages" class="messages"><div class="empty"><h2>Your work stays on your computer.</h2><p>Choose a conversation to continue.</p></div></div>
+      <div id="approvals" class="approvals"></div>
+      <details id="terminal-panel" hidden><summary>Terminal</summary><pre id="terminal-output" aria-label="Terminal output"></pre><form id="terminal-form"><input id="terminal-input" aria-label="Terminal input" placeholder="Type terminal input"><button>Send input</button></form></details>
+      <form id="composer" class="composer">
+        <label class="sr-only" for="draft">Message</label><textarea id="draft" rows="2" placeholder="Message your agent…" maxlength="100000" disabled></textarea>
+        <div id="attachments"></div><div class="composer-actions"><label class="quiet" for="image-file">＋ Image</label><input id="image-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden><span id="send-status" role="status"></span><button id="stop" type="button" class="quiet">Stop</button><button id="send" class="primary" disabled>Send ↑</button></div>
+      </form>
+    </section>
+  </main>
+  <dialog id="scheduler-dialog" aria-labelledby="scheduler-title">
+    <header class="scheduler-heading"><h2 id="scheduler-title">Scheduler</h2><button id="close-scheduler" class="quiet" type="button">Close</button></header>
+    <p id="scheduler-status" role="status"></p>
+    <section id="dispatch-tasks">
+      <h3>Tasks</h3>
+      <form id="dispatch-form">
+        <textarea id="dispatch-text" rows="2" placeholder="Hand over a piece of work" aria-label="Piece of work" required></textarea>
+        <div class="dispatch-form-row"><input id="dispatch-cwd" type="text" placeholder="Folder on the computer (optional)" aria-label="Folder on the computer" autocomplete="off" spellcheck="false"><button id="dispatch-send" type="submit" disabled>Hand over</button></div>
+      </form>
+      <div id="dispatch-rows"></div>
+    </section>
+    <section id="scheduler-work" hidden><h3>Scheduled work</h3><div id="scheduler-work-rows"></div></section>
+    <div class="scheduler-heading"><h3>Agent quotas</h3><button id="refresh-quotas" class="quiet" type="button" disabled>Refresh</button></div>
+    <details id="quota-display"><summary>Choose agents to display</summary><div id="quota-display-options"></div></details>
+    <div id="quota-rows"></div>
+    <section id="review-queue" hidden><h3>Pending independent reviews</h3><div id="review-rows"></div></section>
+  </dialog>
+  <dialog id="create-dialog"><form id="create-form"><p class="eyebrow">NEW CONVERSATION</p><h2>Start on your computer</h2><label for="cwd">Working directory</label><input id="cwd" required placeholder="/path/to/your/project"><label for="first-message">First message</label><textarea id="first-message" required rows="4" placeholder="What would you like to work on?"></textarea><p id="create-error" role="alert"></p><div class="dialog-actions"><button id="cancel-create" type="button">Cancel</button><button class="primary">Start conversation</button></div></form></dialog>
+</body>
+</html>
