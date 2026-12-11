@@ -29,8 +29,8 @@ The commercial product consumes the open-source core **one-way** as a version-pi
 | Connect bootstrap Worker | [packages/connect/](../../packages/connect/) | Cloudflare Worker giving computers without a VPS a stable HTTPS tunnel hostname with edge anti-phishing & cookie stripping |
 | Self-hosted relay & push | [packages/relay/](../../packages/relay/) · [packages/push/](../../packages/push/) · [deploy/](../../deploy/) | Single- and multi-computer ciphertext relay, self-hosted APNs gateway, one-command launcher, and Docker Compose templates |
 | Open-source clients | [apps/ios/](../../apps/ios/) · [apps/android/](../../apps/android/) · [apps/web/](../../apps/web/) | Self-signed iOS app with five engine chat displays, experimental Android client, browser client, and shared E2EE library |
-| Benchmarks & boundary tests | [bench/](../../bench/) · [tests/](../../tests/) · [scripts/](../../scripts/) | Reproducible benchmark suites, boundary/export hygiene gates, and end-to-end integration tests |
-| Ecosystem & legacy integrations | [devices/](../../devices/) · [hardware-opensource/](../../hardware-opensource/) · [plugin/](../../plugin/) · [agent-bus/](../../agent-bus/) | Open device SDK, DIY voice PIN hardware, OpenClaw plugin, and archived group-chat bus |
+| Benchmarks & boundary tests | [bench/](../../bench/) · [tests/](../../tests/) · [.github/export/](../../.github/export/) | Reproducible benchmark suites, boundary/export hygiene gates, and end-to-end integration tests |
+| Ecosystem & hardware integrations | [devices/](../../devices/) · [hardware-opensource/](../../hardware-opensource/) · [plugin/](../../plugin/) | Open device SDK, DIY voice PIN hardware, and OpenClaw plugin |
 
 ### Proprietary modules (outside this repository)
 

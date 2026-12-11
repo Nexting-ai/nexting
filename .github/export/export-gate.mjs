@@ -5,17 +5,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const DEFAULT_ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const DEFAULT_ROOT = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))));
+export const RECEIPT_PATH = '.github/export/EXPORT.json';
 const BOUNDARY_TEST_SELF = 'tests/test/standalone-boundary.test.mjs';
 const ORIGIN_DENYLIST_TARGETS = new Set(['apps/android/src/main/java/org/agentcontrol/mobile/SelfHostedSessionsActivity.java', 'apps/ios/Shared/SelfHostedSessions.swift']);
 const ORIGIN_DENYLIST_LINE_RE = /\b(?:host|name|reserved)\b.*\b(?:equals|endsWith|contains|hasSuffix|flatMap)\b/;
-const THIRD_PARTY_RE = /^(?:LICENSE|NOTICE\.md|DEPENDENCIES\.md|THIRD-PARTY-[\w-]+\.txt)$/;
+const THIRD_PARTY_RE = /^(?:LICENSE|NOTICE\.md|(?:docs\/licenses\/)?(?:DEPENDENCIES\.md|THIRD-PARTY-[\w-]+\.txt))$/;
 const TEST_PATH_RE = /(^|\/)(test|Tests|integration)\//;
-const TEXT_FILE_RE = /\.(?:[cm]?[jt]sx?|swift|java|kts|m|h|ya?ml|json|plist|strings|md|html|css|svg|xml|properties|ini|txt|py|sh)$|(?:^|\/)(?:Dockerfile|Caddyfile|\.gitignore|\.dockerignore)$/;
+const TEXT_FILE_RE = /\.(?:[cm]?[jt]sx?|swift|java|kts|m|h|ya?ml|json|plist|strings|md|html|css|svg|xml|properties|ini|txt|py|sh)$|(?:^|\/)(?:Dockerfile(?:\.dockerignore)?|Caddyfile|\.gitignore|\.dockerignore)$/;
 const CODE_COMMENT_RE = /^\s*(?:\/\/|\/\*|\*|#(?![!\w(]))|\s\/\/\s|\/\*|<!--/;
 const DEFAULT_ALLOWED_EMAIL_DOMAINS = ['users.noreply.github.com'];
-// Parts of the repository with their own checks (device SDK, DIY hardware, the OpenClaw plugin, product images).
-export const OUT_OF_SCOPE_RE = /^(?:devices|hardware-opensource|plugin|agent-bus|public)\/|^\.github\/workflows\/nexting-devices-/;
+// Parts of the repository with their own checks (device SDK, DIY hardware, the OpenClaw plugin, README assets).
+export const OUT_OF_SCOPE_RE = /^(?:devices|hardware-opensource|plugin)\/|^\.github\/(?:assets\/|workflows\/nexting-devices-)/;
 // The front pages link to the product site; source code must not name it.
 const FRONT_PAGE_RE = /^README(?:\.[\w-]+)?\.md$/;
 
@@ -64,13 +65,13 @@ const redactToken = raw => (raw.length <= 8 ? '<redacted>' : `${raw.slice(0, 6)}
 const isForbiddenGitSegment = part => part.toLowerCase() === '.git' || /^git~\d+$/i.test(part);
 
 export function isValidExportPath(target) {
-  if (typeof target !== 'string' || !target || target === 'EXPORT.json') return false;
+  if (typeof target !== 'string' || !target || target === RECEIPT_PATH) return false;
   if (/[\x00-\x1f\x7f\\]/.test(target) || target.startsWith('/') || target.endsWith('/') || target.includes('//') || /^[A-Za-z]:/.test(target)) return false;
   return target.split('/').every(part => part && part !== '.' && part !== '..' && !isForbiddenGitSegment(part));
 }
 
 function inspectRelativeTarget(resolvedRoot, relPath) {
-  if (!isValidExportPath(relPath) && relPath !== 'EXPORT.json') return { state: 'invalid', detail: 'Invalid export path' };
+  if (!isValidExportPath(relPath) && relPath !== RECEIPT_PATH) return { state: 'invalid', detail: 'Invalid export path' };
   const parts = relPath.split('/');
   let current = resolvedRoot;
   for (let i = 0; i < parts.length; i++) {
@@ -227,10 +228,10 @@ function listCandidateFiles(root) {
       if (OUT_OF_SCOPE_RE.test(rel)) continue;
       if (mode === '160000') findings.push({ rule: 'unexpected-gitlink', category: 'receipt', target: rel, detail: 'Git submodule/gitlink (mode 160000) is forbidden in export' });
       else if (mode === '120000') findings.push({ rule: 'unexpected-symlink', category: 'receipt', target: rel, detail: 'Tracked Git symlink (mode 120000) is forbidden in export' });
-      else if (rel !== 'EXPORT.json') candidates.add(rel);
+      else if (rel !== RECEIPT_PATH) candidates.add(rel);
     }
     for (const rel of execFileSync('git', ['-C', root, 'ls-files', '--others', '--exclude-standard', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean)) {
-      if (rel !== 'EXPORT.json' && !OUT_OF_SCOPE_RE.test(rel)) candidates.add(rel);
+      if (rel !== RECEIPT_PATH && !OUT_OF_SCOPE_RE.test(rel)) candidates.add(rel);
     }
     for (const rel of [...candidates].sort(compareExportTargets)) {
       const check = inspectRelativeTarget(root, rel);
@@ -250,7 +251,7 @@ function listCandidateFiles(root) {
         if (ignoredBuildDirs.has(entry.name)) continue;
         visit(abs);
       }
-      else if (entry.isFile() && rel !== 'EXPORT.json') files.push(rel);
+      else if (entry.isFile() && rel !== RECEIPT_PATH) files.push(rel);
     }
   };
   visit(root);
@@ -263,7 +264,7 @@ export function scanFileContent(target, buffer, { privateTokens = PRIVATE_TOKENS
     const key = `${item.rule}\0${item.line ?? ''}\0${item.detail}`;
     if (!seen.has(key)) { seen.add(key); findings.push(item); }
   };
-  const isThirdParty = THIRD_PARTY_RE.test(target), isTest = TEST_PATH_RE.test(target), isReceipt = target === 'EXPORT.json';
+  const isThirdParty = THIRD_PARTY_RE.test(target), isTest = TEST_PATH_RE.test(target), isReceipt = target === RECEIPT_PATH;
   const allowInlineAssignment = !isTest && !isThirdParty && !isReceipt && !target.endsWith('package-lock.json');
   const decoded = decodeBufferForScan(buffer);
   const lines = decoded.binary && TEXT_FILE_RE.test(target)
@@ -303,48 +304,48 @@ export function scanExportTree(root, { checkReceipt = true, privateTokens = PRIV
   const resolvedRoot = path.resolve(root);
   const { files: diskFiles, findings } = listCandidateFiles(resolvedRoot);
   const diskSet = new Set(diskFiles);
-  const receiptCheck = inspectRelativeTarget(resolvedRoot, 'EXPORT.json');
+  const receiptCheck = inspectRelativeTarget(resolvedRoot, RECEIPT_PATH);
   let receiptVerified = false;
-  if (receiptCheck.state === 'symlink') findings.push({ rule: 'unexpected-symlink', category: 'receipt', target: 'EXPORT.json', detail: 'EXPORT.json must not be a symbolic link' });
+  if (receiptCheck.state === 'symlink') findings.push({ rule: 'unexpected-symlink', category: 'receipt', target: RECEIPT_PATH, detail: `${RECEIPT_PATH} must not be a symbolic link` });
 
   if (checkReceipt) {
     let receipt = null;
     if (receiptCheck.state !== 'file') {
-      if (receiptCheck.state !== 'symlink') findings.push({ rule: 'export-receipt-missing', category: 'receipt', target: 'EXPORT.json', detail: 'Missing regular EXPORT.json file' });
+      if (receiptCheck.state !== 'symlink') findings.push({ rule: 'export-receipt-missing', category: 'receipt', target: RECEIPT_PATH, detail: `Missing regular ${RECEIPT_PATH} file` });
     } else {
       try { receipt = JSON.parse(fs.readFileSync(receiptCheck.fullPath, 'utf8')); }
-      catch (error) { findings.push({ rule: 'export-receipt-missing', category: 'receipt', target: 'EXPORT.json', detail: `Unable to parse EXPORT.json: ${error.message}` }); }
+      catch (error) { findings.push({ rule: 'export-receipt-missing', category: 'receipt', target: RECEIPT_PATH, detail: `Unable to parse ${RECEIPT_PATH}: ${error.message}` }); }
     }
     if (receipt) {
       let clean = true;
       const failReceipt = (rule, target, detail) => { findings.push({ rule, category: 'receipt', target, detail }); clean = false; };
       if (receipt.schemaVersion !== 1 || typeof receipt.release !== 'string' || /private/i.test(receipt.release) || !Array.isArray(receipt.files)) {
-        failReceipt('export-receipt-invalid', 'EXPORT.json', 'Invalid schemaVersion, private release label, or malformed files array');
+        failReceipt('export-receipt-invalid', RECEIPT_PATH, 'Invalid schemaVersion, private release label, or malformed files array');
       } else {
         const receiptMap = new Map(), receiptTargets = [];
         for (const item of receipt.files) {
           if (!item || typeof item.target !== 'string' || typeof item.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(item.sha256)) {
-            failReceipt('export-receipt-invalid', 'EXPORT.json', 'Malformed file entry in EXPORT.json'); continue;
+            failReceipt('export-receipt-invalid', RECEIPT_PATH, `Malformed file entry in ${RECEIPT_PATH}`); continue;
           }
           if (!isValidExportPath(item.target)) {
-            failReceipt('export-receipt-invalid', item.target, 'Forbidden or non-canonical path in EXPORT.json'); continue;
+            failReceipt('export-receipt-invalid', item.target, `Forbidden or non-canonical path in ${RECEIPT_PATH}`); continue;
           }
           receiptMap.set(item.target, item.sha256);
           receiptTargets.push(item.target);
         }
         if (JSON.stringify(receiptTargets) !== JSON.stringify([...receiptTargets].sort(compareExportTargets)) || receiptMap.size !== receiptTargets.length) {
-          failReceipt('export-receipt-mismatch', 'EXPORT.json', 'EXPORT.json entries are unsorted or duplicated');
+          failReceipt('export-receipt-mismatch', RECEIPT_PATH, `${RECEIPT_PATH} entries are unsorted or duplicated`);
         }
         for (const [target, expectedSha] of receiptMap.entries()) {
           if (findings.some(f => (f.rule === 'unexpected-symlink' || f.rule === 'unexpected-gitlink') && f.target === target)) { clean = false; continue; }
-          if (!diskSet.has(target)) { failReceipt('export-receipt-extra', target, 'Listed in EXPORT.json but absent from candidate export set'); continue; }
+          if (!diskSet.has(target)) { failReceipt('export-receipt-extra', target, `Listed in ${RECEIPT_PATH} but absent from candidate export set`); continue; }
           const entryState = inspectRelativeTarget(resolvedRoot, target);
           if (entryState.state !== 'file') { failReceipt('export-receipt-extra', target, 'Unsafe or missing export target'); continue; }
           if (createHash('sha256').update(fs.readFileSync(entryState.fullPath)).digest('hex') !== expectedSha) {
-            failReceipt('export-receipt-mismatch', target, 'File SHA-256 differs from EXPORT.json');
+            failReceipt('export-receipt-mismatch', target, `File SHA-256 differs from ${RECEIPT_PATH}`);
           }
         }
-        for (const target of diskFiles) if (!receiptMap.has(target)) failReceipt('export-receipt-mismatch', target, 'Present on disk but missing from EXPORT.json');
+        for (const target of diskFiles) if (!receiptMap.has(target)) failReceipt('export-receipt-mismatch', target, `Present on disk but missing from ${RECEIPT_PATH}`);
         receiptVerified = clean && findings.every(item => item.category !== 'receipt');
       }
     }
@@ -359,7 +360,7 @@ export function scanExportTree(root, { checkReceipt = true, privateTokens = PRIV
   }
   if (receiptCheck.state === 'file') {
     checkedFiles += 1;
-    findings.push(...scanFileContent('EXPORT.json', fs.readFileSync(receiptCheck.fullPath), { privateTokens }));
+    findings.push(...scanFileContent(RECEIPT_PATH, fs.readFileSync(receiptCheck.fullPath), { privateTokens }));
   }
   return { checkedFiles, receiptVerified, findings };
 }
@@ -459,8 +460,8 @@ export function exportCleanSnapshot(root, dest, { privateTokens = PRIVATE_TOKENS
   const sourceScan = scanExportTree(resolvedRoot, { checkReceipt: true, privateTokens });
   if (!sourceScan.receiptVerified || sourceScan.findings.length > 0) return sourceScan;
 
-  const receiptState = inspectRelativeTarget(resolvedRoot, 'EXPORT.json');
-  if (receiptState.state !== 'file') throw new Error('Missing regular EXPORT.json file');
+  const receiptState = inspectRelativeTarget(resolvedRoot, RECEIPT_PATH);
+  if (receiptState.state !== 'file') throw new Error(`Missing regular ${RECEIPT_PATH} file`);
   const receipt = JSON.parse(fs.readFileSync(receiptState.fullPath, 'utf8'));
   fs.mkdirSync(resolvedDest, { recursive: true });
   for (const { target } of receipt.files) {
@@ -471,7 +472,9 @@ export function exportCleanSnapshot(root, dest, { privateTokens = PRIVATE_TOKENS
     fs.copyFileSync(srcState.fullPath, dstFile);
     fs.chmodSync(dstFile, srcState.mode & 0o111 ? 0o755 : 0o644);
   }
-  fs.copyFileSync(receiptState.fullPath, path.join(resolvedDest, 'EXPORT.json'));
+  const dstReceipt = path.join(resolvedDest, RECEIPT_PATH);
+  fs.mkdirSync(path.dirname(dstReceipt), { recursive: true });
+  fs.copyFileSync(receiptState.fullPath, dstReceipt);
   return scanExportTree(resolvedDest, { checkReceipt: true, privateTokens });
 }
 
@@ -515,7 +518,7 @@ function main() {
   try {
     opts = parseCliArgs(process.argv.slice(2));
     if (opts.help) {
-      process.stdout.write('Usage: node scripts/export-gate.mjs [--root <dir>] [--export-dir <dest>] [--check-history [revRange]] [--rev-range <range>] [--allow-email-domain <domain>] [--no-receipt-check] [--json]\n');
+      process.stdout.write('Usage: node .github/export/export-gate.mjs [--root <dir>] [--export-dir <dest>] [--check-history [revRange]] [--rev-range <range>] [--allow-email-domain <domain>] [--no-receipt-check] [--json]\n');
       return 0;
     }
     report = runExportGate(opts);

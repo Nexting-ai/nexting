@@ -46,7 +46,7 @@ jobs:
 
       - name: Run export receipt and gate checks
         run: |
-          python3 scripts/regen-export.py --check --gate
+          python3 .github/export/regen-export.py --check --gate
           npm run export:gate
 
       - name: Install, build, and test harness

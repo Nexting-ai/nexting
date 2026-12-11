@@ -23,16 +23,11 @@ on:
       - "deploy/**"
       - "docs/**"
       - "bench/**"
-      - "scripts/**"
       - "tests/**"
       - "*.md"
-      - "*.txt"
       - "LICENSE"
-      - "EXPORT.json"
       - "package.json"
-      - "compose.yaml"
       - ".gitignore"
-      - ".dockerignore"
       - ".github/**"
   workflow_dispatch:
 
@@ -60,7 +55,7 @@ jobs:
 
       - name: Verify EXPORT.json parity and export gate
         run: |
-          python3 scripts/regen-export.py --check --gate
+          python3 .github/export/regen-export.py --check --gate
           npm run export:gate
 
   harness:

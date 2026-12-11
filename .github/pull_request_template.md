@@ -21,8 +21,8 @@
 
 <!-- List the exact commands you ran and their outcomes. -->
 
-- [ ] Regenerated `EXPORT.json` with `python3 scripts/regen-export.py` (required for any file add/edit/delete)
-- [ ] `python3 scripts/regen-export.py --check --gate`
+- [ ] Regenerated `.github/export/EXPORT.json` with `python3 .github/export/regen-export.py` (required for any file add/edit/delete)
+- [ ] `python3 .github/export/regen-export.py --check --gate`
 - [ ] `npm run export:gate`
 - [ ] `npm run test:boundary`
 - [ ] Relevant package build and unit tests (`harness`, `packages/bridge/*`, `relay`, `push`, `web`)
@@ -32,7 +32,7 @@
 
 - [ ] Code and docs comply with the MIT License and `NOTICE.md` trademark boundaries
 - [ ] No commercial service endpoints, proprietary paths, secrets, private keys, personal email addresses, or internal tracker references were introduced
-- [ ] Updated `DEPENDENCIES.md` (and `NOTICE.md` if applicable) for any dependency changes
+- [ ] Updated `docs/licenses/DEPENDENCIES.md` (and `NOTICE.md` if applicable) for any dependency changes
 
 ## Related issues
 

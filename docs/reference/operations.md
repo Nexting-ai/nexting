@@ -55,7 +55,7 @@ existing deployment would give it a different identity.
 ## Docker Compose and phone pairing
 
 From the exported source root, set `AGENT_DOMAIN` to the server's hostname and run
-`docker compose up -d --build`. DNS must reach this host from both devices. The
+`docker compose -f deploy/compose.yaml up -d --build`. DNS must reach this host from both devices. The
 host needs Docker Compose v2, open ports 80/443, and network access for image,
 package and TLS certificate downloads. Named volumes retain the relay identity
 and certificates across container replacements. Keep the same project name and
@@ -66,10 +66,10 @@ the volumes invalidates pairings.
 
 ```sh
 ENGINE=cursor
-docker compose exec relay node packages/relay/dist/cli.js bridge-config \
+docker compose -f deploy/compose.yaml exec relay node packages/relay/dist/cli.js bridge-config \
   --owner-bundle /data/admin/owner.json --engines "$ENGINE" --output /data/transfer/bridge.json
 install -d -m 700 "$HOME/agent-control-transfer"
-(umask 077 && set -C && docker compose exec -T relay cat /data/transfer/bridge.json > "$HOME/agent-control-transfer/bridge.json")
+(umask 077 && set -C && docker compose -f deploy/compose.yaml exec -T relay cat /data/transfer/bridge.json > "$HOME/agent-control-transfer/bridge.json")
 ```
 
 Transfer that file privately to the Agent computer, outside the source tree, with
@@ -84,7 +84,7 @@ npm run bridge -- --config "$HOME/agent-control/bridge.json" --engines cursor \
 **Pair the phone.** On the server, in a private interactive terminal:
 
 ```sh
-docker compose exec relay node packages/relay/dist/cli.js invite \
+docker compose -f deploy/compose.yaml exec relay node packages/relay/dist/cli.js invite \
   --owner-bundle /data/admin/owner.json --engines cursor --label phone
 ```
 

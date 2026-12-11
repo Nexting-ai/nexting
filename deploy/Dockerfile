@@ -1,6 +1,7 @@
 FROM node:24-bookworm-slim AS build
 WORKDIR /app
-COPY package.json EXPORT.json ./
+COPY package.json ./
+COPY .github/export/EXPORT.json .github/export/EXPORT.json
 COPY packages/harness/ packages/harness/
 COPY packages/bridge/ packages/bridge/
 COPY packages/relay/ packages/relay/

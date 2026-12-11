@@ -7,13 +7,13 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { OUT_OF_SCOPE_RE } from '../../scripts/export-gate.mjs';
+import { OUT_OF_SCOPE_RE, RECEIPT_PATH } from '../../.github/export/export-gate.mjs';
 
 const root = new URL('../../', import.meta.url);
 const run = promisify(execFile);
 
 test('the standalone runtime requires an explicit service and carries no official dial or upload destination', async () => {
-  const receipt = JSON.parse(await readFile(new URL('EXPORT.json', root), 'utf8'));
+  const receipt = JSON.parse(await readFile(new URL(RECEIPT_PATH, root), 'utf8'));
   const officialUrl = /(?:https?|wss?):\/\/(?:[\w-]+\.)*(?:nexting|pinclaw)\.ai\b/i;
   const offending = [];
   for (const { target } of receipt.files) {
@@ -104,8 +104,8 @@ test('export carries the MIT license, never-published packages and no private fi
   assert.deepEqual(bridgePackage.bin, { 'nexting-agent-bridge': 'dist/selfhost-cli.js' });
   assert.deepEqual(guardianPackage.bin, { 'nexting-agent-guardian': 'dist/selfhost-cli.js' });
   assert.equal(bridgePackage.dependencies['@modelcontextprotocol/sdk'], undefined, 'Omitted device proxy cannot retain its unused private adapter dependency chain');
-  const receipt = JSON.parse(await readFile(new URL('EXPORT.json', root), 'utf8'));
-  assert.doesNotMatch(receipt.release, /private/, 'Regenerate with scripts/regen-export.py (default release: public-source)');
+  const receipt = JSON.parse(await readFile(new URL(RECEIPT_PATH, root), 'utf8'));
+  assert.doesNotMatch(receipt.release, /private/, 'Regenerate with .github/export/regen-export.py (default release: public-source)');
   const approved = receipt.files.map(file => file.target);
   assert.ok(approved.every(name => !name.split('/').includes('.git')));
   // A clone has its own Git metadata. Its tracked files must match the independent export.
@@ -116,7 +116,7 @@ test('export carries the MIT license, never-published packages and no private fi
   if (metadata) {
     const { stdout } = await run('git', ['ls-files', '-z'], { cwd: fileURLToPath(root) });
     // The device SDK, the DIY hardware and the older plugin live in this repository with their own checks.
-    assert.deepEqual(stdout.split('\0').filter(name => name && !OUT_OF_SCOPE_RE.test(name)).sort(), [...approved, 'EXPORT.json'].sort());
+    assert.deepEqual(stdout.split('\0').filter(name => name && !OUT_OF_SCOPE_RE.test(name)).sort(), [...approved, RECEIPT_PATH].sort());
   }
   for (const name of ['LICENSE.target-MIT', 'docs/user-journey.html', 'packages/bridge/nexting-origin', 'packages/bridge/cc-bridge/src/nexting-origin-dial.ts',
     'packages/bridge/cc-bridge/src/ask-user-client.ts', 'packages/bridge/cc-bridge/src/daily-stats.ts', 'packages/bridge/cc-bridge/src/daily-stats-collector.ts', 'packages/bridge/cc-bridge/src/daily-stats-reporter.ts',
@@ -146,11 +146,11 @@ test('exported phone capability adapter has no side effects and reports capabili
 });
 
 test('shipped source carries no Nexting production host, internal provider route or official client identity', async () => {
-  const receipt = JSON.parse(await readFile(new URL('EXPORT.json', root), 'utf8'));
+  const receipt = JSON.parse(await readFile(new URL(RECEIPT_PATH, root), 'utf8'));
   const internal = /openai-next\.com|\/\.pinclaw\/|ai\.nexting\.claude-|pinclaw-codex-|(?:api|bridge|media)\.(?:nexting|pinclaw)\.ai|nexting-media\.nexting\.workers\.dev/;
   const offending = [];
   for (const { target } of receipt.files) {
-    if (/(^|\/)(test|Tests|integration)\//.test(target) || !/\.(?:[cm]?[jt]s|swift|java|kts|ya?ml|json|plist)$/.test(target) || target === 'EXPORT.json') continue;
+    if (/(^|\/)(test|Tests|integration)\//.test(target) || !/\.(?:[cm]?[jt]s|swift|java|kts|ya?ml|json|plist)$/.test(target) || target === RECEIPT_PATH) continue;
     if (internal.test(await readFile(new URL(target, root), 'utf8'))) offending.push(target);
   }
   assert.deepEqual(offending, []);
@@ -158,7 +158,7 @@ test('shipped source carries no Nexting production host, internal provider route
 
 // Release hygiene: comments and docs keep the technical reason, never the private provenance.
 const SELF = 'tests/test/standalone-boundary.test.mjs';
-const THIRD_PARTY = /^(?:LICENSE|NOTICE\.md|DEPENDENCIES\.md|THIRD-PARTY-[\w-]+\.txt)$/;
+const THIRD_PARTY = /^(?:LICENSE|NOTICE\.md|(?:docs\/licenses\/)?(?:DEPENDENCIES\.md|THIRD-PARTY-[\w-]+\.txt))$/;
 // Team member names, personal handles and private repository slugs, kept only as SHA-256 of the
 // lowercased token so this gate does not publish what it forbids. Add a token: sha256 of its lowercase form.
 const PRIVATE_TOKENS = new Set([
@@ -202,7 +202,7 @@ const exportTrace = {
     ['private contract or design reference', /\bcontract «|«[^»]*纸面窗口»|\bdesign 20\d\d-|\((?:contract |spec )?(?:rules?|principle|§) ?\d[^)]*\)|\bspec §|(?:^|[\s(])§\s?\d/],
   ],
 };
-const textFile = /\.(?:[cm]?[jt]sx?|swift|java|kts|m|h|ya?ml|json|plist|strings|md|html|css|xml|properties|txt|py|sh)$|(?:^|\/)(?:Dockerfile|Caddyfile|\.gitignore|\.dockerignore)$/;
+const textFile = /\.(?:[cm]?[jt]sx?|swift|java|kts|m|h|ya?ml|json|plist|strings|md|html|css|xml|properties|txt|py|sh)$|(?:^|\/)(?:Dockerfile(?:\.dockerignore)?|Caddyfile|\.gitignore|\.dockerignore)$/;
 const codeComment = /^\s*(?:\/\/|\/\*|\*|#(?![!\w(]))|\s\/\/\s|\/\*|<!--/;
 function exportTraces(target, text, privateTokens = PRIVATE_TOKENS) {
   const found = [];
@@ -245,7 +245,7 @@ test('export trace rules flag private provenance and spare public references', (
 });
 
 test('exported source and docs carry no private PR number, team name, private path or dated incident note', async () => {
-  const receipt = JSON.parse(await readFile(new URL('EXPORT.json', root), 'utf8'));
+  const receipt = JSON.parse(await readFile(new URL(RECEIPT_PATH, root), 'utf8'));
   const offending = [];
   for (const { target } of receipt.files) {
     if (!textFile.test(target)) continue;

@@ -3,7 +3,7 @@ services:
   relay:
     hostname: agent-control-relay
     build:
-      context: .
+      context: ..
       dockerfile: deploy/Dockerfile
     environment:
       PUBLIC_ORIGIN: https://${AGENT_DOMAIN:?Set AGENT_DOMAIN to the server hostname}
@@ -16,7 +16,7 @@ services:
     environment:
       AGENT_DOMAIN: ${AGENT_DOMAIN:?Set AGENT_DOMAIN to the server hostname}
     volumes:
-      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - tls-data:/data
       - tls-config:/config
     ports:

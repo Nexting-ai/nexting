@@ -1,6 +1,8 @@
 **
 !package.json
-!EXPORT.json
+!.github/
+!.github/export/
+!.github/export/EXPORT.json
 !packages/harness/
 !packages/harness/**/
 !harness/package*.json

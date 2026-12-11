@@ -3,8 +3,12 @@
   "release": "public-source",
   "files": [
     {
-      "target": ".dockerignore",
-      "sha256": "c8e0507311c894d155671986108197b54708f881a0ca9169276ee50032956715"
+      "target": ".github/export/export-gate.mjs",
+      "sha256": "4c885ed53cf88cf05fcd84021f862fca8bea7c2e3093fc655c078ce8c71a70d2"
+    },
+    {
+      "target": ".github/export/regen-export.py",
+      "sha256": "b4cae86c49bf4fd9a4704b3de1506f409d47d2f16c208bbd6a82e12543eadaac"
     },
     {
       "target": ".github/ISSUE_TEMPLATE/bug_report.md",
@@ -16,7 +20,7 @@
     },
     {
       "target": ".github/pull_request_template.md",
-      "sha256": "468d1ea11e56a2bda5bb20bbefc1f3c67bd5d18ffe39d32ed3a8d2edcecab3b7"
+      "sha256": "082c28876338203eb896326a0ce4c3e386ecd21277cd054b570ae43042c3639f"
     },
     {
       "target": ".github/workflows/ci-web.yml",
@@ -24,11 +28,11 @@
     },
     {
       "target": ".github/workflows/ci.yml",
-      "sha256": "d88ec842047a4a119a345365cbed141069ef200ce134e0b58e7b1317c72d299e"
+      "sha256": "589625c296b87fdb8c1bc660a5e652a468d818d7fc7fddef5f9f26589e9e9028"
     },
     {
       "target": ".github/workflows/publish-harness.yml",
-      "sha256": "7443e635d10ed1e1b7eaaa02885a2b09de882dfa306272c3eaeb099764ad6eae"
+      "sha256": "181056cae43f0c5e0be88d5ae4960308a58771b9b085b0f4acca3244d87bd1c3"
     },
     {
       "target": ".gitignore",
@@ -728,7 +732,7 @@
     },
     {
       "target": "apps/ios/project.yml",
-      "sha256": "c3e532f05b6d8f72d3a5785684da2eed316e3453554ace5bdf985cd7ba88cba1"
+      "sha256": "43965351ca1942d8bce9b7e2c0d7f3d9993d4adc62c12ec3599ac1041ff303fd"
     },
     {
       "target": "apps/ios/Shared/AgentSessionSwitcherChrome.swift",
@@ -1096,27 +1100,23 @@
     },
     {
       "target": "CHANGELOG.md",
-      "sha256": "dd9042a202d2257bfe638e467da24cfe0932be935e1c36b9191ba7cbef780b1b"
+      "sha256": "cea8bcc6700bd79157cd6a1173f69394cd46eac339c6cd3c70f94de8b2e769ab"
     },
     {
       "target": "CODE_OF_CONDUCT.md",
       "sha256": "1ee652391139c31957fb5843d61d28d1d3de9d7281679bd5ed1dd38177c0e226"
     },
     {
-      "target": "compose.yaml",
-      "sha256": "d12729ef9c9fb354780ebda14336b9866f5975da73878f98b7f152f66508df19"
-    },
-    {
       "target": "CONTRIBUTING.md",
-      "sha256": "870d92bbacae086f2432cfa1248d21ed8ba9ef6020a3835a295e74e6a6a4e87e"
-    },
-    {
-      "target": "DEPENDENCIES.md",
-      "sha256": "83aecfe5d3007551315305128a771f933e743fc337a3f346b899f35a57da70c3"
+      "sha256": "98be5e6cb2a145ced5d908ab7c6d7a9ffead9b9a7f3b7c9ecdbb23f5470d3a8b"
     },
     {
       "target": "deploy/Caddyfile",
       "sha256": "87376fbc389ffbbbba3a5c0154e69cd40535eac3176e3a744c3c0b6c28961bbb"
+    },
+    {
+      "target": "deploy/compose.yaml",
+      "sha256": "6c2c978d206cc8c50a5f53e84c5bc6e1cfdceb7fbe85c456d0ce56951bb3ed55"
     },
     {
       "target": "deploy/computer-identity.mjs",
@@ -1140,7 +1140,11 @@
     },
     {
       "target": "deploy/Dockerfile",
-      "sha256": "9ef443c7ef5611d38428cf5720cdbe5f7a3a24f567023f70fd7eba94df3eb6c5"
+      "sha256": "4bf53c8be7990fa28e14a2f6ded5c5f96ff08c852d9ec444ac9badbd82077a91"
+    },
+    {
+      "target": "deploy/Dockerfile.dockerignore",
+      "sha256": "ccdc41426e33343cbde3919b4c1be2b12079f1d5c63a58a75ac723f85fd38487"
     },
     {
       "target": "deploy/hosted.mjs",
@@ -1156,7 +1160,7 @@
     },
     {
       "target": "deploy/README.md",
-      "sha256": "02459358a30c1d530345ae20d4fa1c931e46c5d768965fc2e561f0866b1b7093"
+      "sha256": "21b8001f76eb572ba2f3bbe0ea3be19753b9b1120470e79042585ec302007daa"
     },
     {
       "target": "deploy/start.mjs",
@@ -1172,19 +1176,27 @@
     },
     {
       "target": "docs/concepts/open-vs-closed.md",
-      "sha256": "0b0ef27976227ff60e9135a7bdd26d207e05b37432bcfaf7f7864c714a4b0d1e"
+      "sha256": "0b8c78dc5fc130fb6932b850362926301d45c450bc165d34ffefd308be01ee1b"
     },
     {
       "target": "docs/getting-started/connect-phone.md",
-      "sha256": "3c070a3d545d424fd050157d951c4e6197d9a319cb09d3a2567cb634fcf5d897"
+      "sha256": "39ac2548f947762ff9d0b41609d17266dd38fc3c7c42023cf00c602da5695183"
     },
     {
       "target": "docs/getting-started/quickstart-scheduler.md",
       "sha256": "b491171522ddc7a823285b6ce5c0c33a610f9c7b5dae2ffaa61256e244d9146c"
     },
     {
+      "target": "docs/licenses/DEPENDENCIES.md",
+      "sha256": "b747d63223c1c9e98e4bdb51a448e54f200a9b44ce715490ca0df4a378782218"
+    },
+    {
+      "target": "docs/licenses/THIRD-PARTY-LUCIDE.txt",
+      "sha256": "b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57"
+    },
+    {
       "target": "docs/maintainers/release-and-export.md",
-      "sha256": "630285a359abb9b0c418267315df4a2d122f9abcc74b0f176d15fa6a325ab2be"
+      "sha256": "87dc4b80c15c0364e4a2ce6eefd988bfb9299b2dba74c5d12ce777bd32fee966"
     },
     {
       "target": "docs/README.md",
@@ -1204,7 +1216,7 @@
     },
     {
       "target": "docs/reference/operations.md",
-      "sha256": "6392d1e0a97793c4112abf48f19fb2c4c3fbbef097dcc4ab0f5e2b0e2de81b39"
+      "sha256": "2cbba99c40aca3f4d8606093356b23a8def392eda2a20b17e693d7c733595deb"
     },
     {
       "target": "docs/zh/comparison.md",
@@ -1212,11 +1224,11 @@
     },
     {
       "target": "docs/zh/connect-phone.md",
-      "sha256": "1faa44833ee199c48a57f5b41cb4b7d69a0280bd2547e9da874a0e95f36b8356"
+      "sha256": "6b8f94df9e65cc9f0d635f49025d4f5c717d17d721198702cf433f4303ff0d3c"
     },
     {
       "target": "docs/zh/open-vs-closed.md",
-      "sha256": "57944f041edc9151fa82acb20912504e4eebc7d326527b9167488f05225ffc46"
+      "sha256": "de70fd584faa01ac0b47d01adbabe1026b1ade266961620cb63ed856dbde6777"
     },
     {
       "target": "docs/zh/quickstart-scheduler.md",
@@ -1228,11 +1240,11 @@
     },
     {
       "target": "NOTICE.md",
-      "sha256": "0829c8c24933d7f0a39ba3a3abd14022c3ba121b64bdef22f8c94d0d7c708578"
+      "sha256": "31c607d7ad0bc9323442d8f252603b90b1ef2fe65d3feb3f068b0c0c85605e7c"
     },
     {
       "target": "package.json",
-      "sha256": "54e766546a7cc7b095327881aa316f1f04ada04631f2ab1a8061934b8e4aadfd"
+      "sha256": "c6e2dfa0bf3126c6ddc279230a55eeba0b5d0dc8e936574068bd050ac8c6f07e"
     },
     {
       "target": "packages/bridge/cc-bridge/package-lock.json",
@@ -3872,19 +3884,11 @@
     },
     {
       "target": "README.md",
-      "sha256": "97e26b61909662570852fef35be4527f275d96a359e8680bd4f25c40b9798eb2"
+      "sha256": "5f1a215f884c57dcd1e3f31a7b4cb23bd1183449c31b8078cbba04b66e0a525a"
     },
     {
       "target": "README.zh-CN.md",
-      "sha256": "2c387c6d5c9f0f7b3b1f59654aa1436eb7ee5e614638e19075a3332db36ee711"
-    },
-    {
-      "target": "scripts/export-gate.mjs",
-      "sha256": "e37aded3d0581a85b3d163cea9954492b68db2e574c4d9db7b158d8a994f70ad"
-    },
-    {
-      "target": "scripts/regen-export.py",
-      "sha256": "8a1f311d297c0789eee51e0a1c0cb2c27133b7f216eb33eab39c487de7e1aa15"
+      "sha256": "0d1c9d71a7c60f5baf2d489bcac695372b5cfbb03ceca48fb9d9d2fe8cafcade"
     },
     {
       "target": "SECURITY.md",
@@ -3960,7 +3964,7 @@
     },
     {
       "target": "tests/test/export-gate.test.mjs",
-      "sha256": "617a90323e992b38c2934cbe77f896e06138c76c79dbf6ab39086044556c3fbb"
+      "sha256": "7e33e12c62e7c95964ddab7ddfc31d06c8b9f8fe2135c61ad186c740d1974d4c"
     },
     {
       "target": "tests/test/native-ios-session.test.mjs",
@@ -3972,19 +3976,15 @@
     },
     {
       "target": "tests/test/source-map.test.mjs",
-      "sha256": "f1ba363f0bde582657babec4a74d2cf5495f75dbb666306f437b565e99ef9e12"
+      "sha256": "dc9471f885318771ed06521a96916ed7c8478646595f6de67ae5849a7c5914ca"
     },
     {
       "target": "tests/test/standalone-boundary.test.mjs",
-      "sha256": "6c9eddfd71c2a8ffab784a82322957f5603f4e22d52880fa0455189117523f31"
+      "sha256": "8e8dcd743268244d1b8766010275ba8ec67e35db999368041bf8c792d61af40c"
     },
     {
       "target": "tests/test/vectors/e2ee-approval-v1.json",
       "sha256": "0566ab97a82f8f3ca3f9b2a1504ee561def3c13a3fad46dd3be8479d50b74d71"
-    },
-    {
-      "target": "THIRD-PARTY-LUCIDE.txt",
-      "sha256": "b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57"
     }
   ]
 }

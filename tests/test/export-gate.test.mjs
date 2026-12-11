@@ -7,12 +7,12 @@ import { join, relative, sep } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { isValidExportPath, scanFileContent } from '../../scripts/export-gate.mjs';
+import { isValidExportPath, RECEIPT_PATH, scanFileContent } from '../../.github/export/export-gate.mjs';
 
 const run = promisify(execFile);
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
-const gateCli = join(repoRoot, 'scripts', 'export-gate.mjs');
-const regenScript = join(repoRoot, 'scripts', 'regen-export.py');
+const gateCli = join(repoRoot, '.github', 'export', 'export-gate.mjs');
+const regenScript = join(repoRoot, '.github', 'export', 'regen-export.py');
 
 async function invokeGate(args, cwd = repoRoot) {
   try { return { code: 0, ...(await run(process.execPath, [gateCli, ...args], { cwd })) }; }
@@ -40,12 +40,12 @@ test('clean repository working tree and snapshot export pass with zero findings 
   assert.deepEqual([report.ok, report.receiptVerified, report.privateFindings, report.findings], [true, true, 0, []]);
 
   await assert.rejects(lstat(join(snapshotDir, '.git')), { code: 'ENOENT' });
-  const sourceReceiptRaw = await readFile(join(repoRoot, 'EXPORT.json'), 'utf8');
-  const exportedReceiptRaw = await readFile(join(snapshotDir, 'EXPORT.json'), 'utf8');
+  const sourceReceiptRaw = await readFile(join(repoRoot, RECEIPT_PATH), 'utf8');
+  const exportedReceiptRaw = await readFile(join(snapshotDir, RECEIPT_PATH), 'utf8');
   assert.equal(exportedReceiptRaw, sourceReceiptRaw);
 
   const receipt = JSON.parse(exportedReceiptRaw);
-  assert.deepEqual(await listRelativeFiles(snapshotDir), [...receipt.files.map(entry => entry.target), 'EXPORT.json'].sort());
+  assert.deepEqual(await listRelativeFiles(snapshotDir), [...receipt.files.map(entry => entry.target), RECEIPT_PATH].sort());
   for (const { target, sha256 } of receipt.files) {
     assert.equal(createHash('sha256').update(await readFile(join(snapshotDir, target))).digest('hex'), sha256, target);
   }
@@ -112,11 +112,11 @@ test('export gate blocks injected secret, commercial domain, and personal email 
   assert.equal(isValidExportPath('.GIT/config'), false);
   assert.equal(isValidExportPath('sub/GIT~1/config'), false);
   await writeFile(join(sampleRepo, '.env'), `TOKEN=${injectedSecret}\n`);
-  const savedReceipt = await readFile(join(sampleRepo, 'EXPORT.json'), 'utf8');
+  const savedReceipt = await readFile(join(sampleRepo, RECEIPT_PATH), 'utf8');
   const badReceipt = JSON.parse(savedReceipt);
   badReceipt.files.unshift({ target: '.env', sha256: createHash('sha256').update(`TOKEN=${injectedSecret}\n`).digest('hex') });
   badReceipt.files.push({ target: '../outside.txt', sha256: '0'.repeat(64) }, { target: '.GIT/HEAD', sha256: '0'.repeat(64) });
-  await writeFile(join(sampleRepo, 'EXPORT.json'), JSON.stringify(badReceipt));
+  await writeFile(join(sampleRepo, RECEIPT_PATH), JSON.stringify(badReceipt));
   const badPathFindings = JSON.parse((await invokeGate(['--root', sampleRepo, '--export-dir', join(scratch, 'extra-blocked'), '--json'])).stdout).findings;
   assert.ok(badPathFindings.some(f => f.rule === 'export-receipt-extra' && f.target === '.env'));
   assert.ok(badPathFindings.some(f => f.rule === 'export-receipt-invalid' && f.target === '../outside.txt'));
@@ -138,7 +138,7 @@ test('export gate blocks injected secret, commercial domain, and personal email 
   await rm(join(sampleRepo, 'packages', 'relay', 'file-link.txt'));
   await rm(join(sampleRepo, 'linked-parent'));
   await run('git', ['-C', sampleRepo, 'rm', '--cached', '-f', 'linked-parent/note.txt']);
-  await writeFile(join(sampleRepo, 'EXPORT.json'), savedReceipt);
+  await writeFile(join(sampleRepo, RECEIPT_PATH), savedReceipt);
 
   await symlink(sampleRepo, join(scratch, 'repo-symlink'));
   assert.equal((await invokeGate(['--root', sampleRepo, '--export-dir', join(scratch, 'repo-symlink', 'nested')])).code, 2);
@@ -214,7 +214,7 @@ test('export gate handles tracked subdirectories of a parent Git repo and built 
   await writeFile(join(subRoot, 'packages', 'harness', 'src', 'index.ts'), 'export const ok = true;\n');
   await run('git', ['-C', parentRepo, 'add', '-A']);
   await run('python3', [regenScript, '--root', subRoot]);
-  await run('git', ['-C', parentRepo, 'add', 'agent-control/EXPORT.json']);
+  await run('git', ['-C', parentRepo, 'add', `agent-control/${RECEIPT_PATH}`]);
   await run('git', ['-C', parentRepo, 'commit', '-m', 'chore: add tracked subtree'], {
     env: { ...process.env, GIT_AUTHOR_NAME: 'Release Bot', GIT_AUTHOR_EMAIL: 'release-bot@users.noreply.github.com', GIT_COMMITTER_NAME: 'Release Bot', GIT_COMMITTER_EMAIL: 'release-bot@users.noreply.github.com' },
   });
@@ -233,7 +233,7 @@ test('export gate handles tracked subdirectories of a parent Git repo and built 
   assert.equal(JSON.parse(subRegenCheck.stdout.trim()).privateFindings, 0);
 
   const revReceipt = await run('python3', [regenScript, '--root', subRoot, '--rev', 'HEAD']);
-  assert.equal(revReceipt.stdout, await readFile(join(subRoot, 'EXPORT.json'), 'utf8'));
+  assert.equal(revReceipt.stdout, await readFile(join(subRoot, RECEIPT_PATH), 'utf8'));
 
   // 2. Non-Git exported snapshot after installing dependencies and building dist/.
   const detached = join(scratch, 'detached-snapshot');

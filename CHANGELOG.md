@@ -17,4 +17,4 @@ Notable changes for people using or building on this repository.
 ### Changed
 
 - Reorganized the repository front page and `docs/` around Agent scheduling first, with clear reader tracks (`getting-started/`, `concepts/`, `reference/`, `maintainers/`, and `zh/`).
-- Kept `devices/`, `hardware-opensource/`, `plugin/`, and `agent-bus/` at their existing paths so external links and install scripts stay intact.
+- Kept `devices/`, `hardware-opensource/`, and `plugin/` at their existing paths so external links and install scripts stay intact.

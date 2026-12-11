@@ -3,7 +3,7 @@ import { lstat, readFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { OUT_OF_SCOPE_RE } from '../../scripts/export-gate.mjs';
+import { OUT_OF_SCOPE_RE, RECEIPT_PATH } from '../../.github/export/export-gate.mjs';
 
 const repoRoot = resolve(fileURLToPath(new URL('../../', import.meta.url)));
 
@@ -105,8 +105,8 @@ test('GitHub anchor generator tracks occupied collisions, is case-sensitive, and
 });
 
 test('README.md links cleanly to SOURCE-MAP.zh.md and every local target and heading anchor resolves', async () => {
-  const receipt = JSON.parse(await readFile(join(repoRoot, 'EXPORT.json'), 'utf8'));
-  const exportedFiles = new Set([...receipt.files.map(entry => entry.target), 'EXPORT.json']);
+  const receipt = JSON.parse(await readFile(join(repoRoot, RECEIPT_PATH), 'utf8'));
+  const exportedFiles = new Set([...receipt.files.map(entry => entry.target), RECEIPT_PATH]);
   const readmePath = join(repoRoot, 'README.md');
   const readme = await readFile(readmePath, 'utf8');
   const { links, resolvedRelPaths } = await verifyMarkdownLinks(readmePath, readme, exportedFiles);
@@ -121,8 +121,8 @@ test('README.md links cleanly to SOURCE-MAP.zh.md and every local target and hea
 });
 
 test('SOURCE-MAP.zh.md covers every exported top-level directory, resolves all links, and documents open and closed modules', async () => {
-  const receipt = JSON.parse(await readFile(join(repoRoot, 'EXPORT.json'), 'utf8'));
-  const exportedFiles = new Set([...receipt.files.map(entry => entry.target), 'EXPORT.json']);
+  const receipt = JSON.parse(await readFile(join(repoRoot, RECEIPT_PATH), 'utf8'));
+  const exportedFiles = new Set([...receipt.files.map(entry => entry.target), RECEIPT_PATH]);
   const manifestPath = join(repoRoot, 'docs', 'zh', 'open-vs-closed.md');
   const manifest = await readFile(manifestPath, 'utf8');
   const { links, resolvedRelPaths } = await verifyMarkdownLinks(manifestPath, manifest, exportedFiles);
@@ -136,7 +136,7 @@ test('SOURCE-MAP.zh.md covers every exported top-level directory, resolves all l
       .filter(name => !name.startsWith('.')),
   );
 
-  assert.deepEqual([...trackedTopDirs].sort(), ['apps', 'bench', 'deploy', 'docs', 'packages', 'scripts', 'skills', 'spec', 'tests']);
+  assert.deepEqual([...trackedTopDirs].sort(), ['apps', 'bench', 'deploy', 'docs', 'packages', 'skills', 'spec', 'tests']);
   for (const dir of trackedTopDirs) {
     assert.ok(coveredTopDirs.has(dir), `Top-level directory "${dir}" is not linked in SOURCE-MAP.zh.md`);
   }
@@ -148,7 +148,7 @@ test('SOURCE-MAP.zh.md covers every exported top-level directory, resolves all l
     'packages/bridge/cc-bridge/src/selfhost/scheduler-local.ts', 'packages/bridge/cc-bridge/src/scheduler-host-cli.ts',
     'packages/mcp/src/server.ts', 'skills/nexting/SKILL.md', 'skills/nexting/install.sh', 'spec/pledge.md', 'spec/local-door.md',
     'apps/ios/Lite', 'apps/ios/CCDisplay', 'apps/ios/CodexDisplay', 'apps/ios/CursorDisplay', 'apps/ios/GrokDisplay', 'apps/ios/AcpDisplay',
-    'apps/web/native', 'scripts/export-gate.mjs', 'scripts/regen-export.py', 'EXPORT.json',
+    'apps/web/native', '.github/export/export-gate.mjs', '.github/export/regen-export.py', RECEIPT_PATH,
     'tests/test', 'tests/integration',
   ]) {
     assert.ok(resolvedRelPaths.has(requiredSubpath), `Expected submodule link "${requiredSubpath}" in SOURCE-MAP.zh.md`);
