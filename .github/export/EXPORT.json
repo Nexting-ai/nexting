@@ -1212,7 +1212,7 @@
     },
     {
       "target": "docs/licenses/DEPENDENCIES.md",
-      "sha256": "b747d63223c1c9e98e4bdb51a448e54f200a9b44ce715490ca0df4a378782218"
+      "sha256": "160c2f4a7893dae9edde5366d5f3bf54eee7f9a3f7da5c7b4c7271b00a8f7dbf"
     },
     {
       "target": "docs/licenses/THIRD-PARTY-LUCIDE.txt",
@@ -1272,11 +1272,11 @@
     },
     {
       "target": "packages/bridge/cc-bridge/package-lock.json",
-      "sha256": "beed72ff22f11a5f0e5165e0d5be1585bb89264e24a597b6a5dfeff118d6c692"
+      "sha256": "e4373d0b8e78fb94f1f3e89b1b620ac9102971fd41866aca5b5a398dd470d453"
     },
     {
       "target": "packages/bridge/cc-bridge/package.json",
-      "sha256": "a5a7c80eaa946adb7d2b649519da614763bbbebcdc72c2105e76ddc159d5dde2"
+      "sha256": "13f473fffc8ebc109616e902055069278001cc741475fa56a9f7d7c7c941ac4b"
     },
     {
       "target": "packages/bridge/cc-bridge/README.md",

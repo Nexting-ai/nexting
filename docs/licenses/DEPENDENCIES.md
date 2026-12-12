@@ -2,6 +2,8 @@
 
 Resolved versions and declared licenses audited from the checked-in manifests and lockfiles across every package in this repository (`packages/harness/`, `packages/bridge/cc-bridge/`, `packages/bridge/desktop-bridge/`, `packages/relay/`, `packages/push/`, `apps/web/`, `apps/ios/`, and `apps/android/`). Installer and build tools have separate license terms. Each package retains its upstream copyright notices.
 
+The OpenClaw plugin under `plugin/` also uses `ws` (MIT, `^8.23.2`, locked at `8.23.2`) and `qrcode-terminal` (Apache-2.0). Its host is supplied separately by the user.
+
 ## Package Summary
 
 | Package | Path | Direct runtime dependencies | Direct optional runtime dependencies | Direct devDependencies |
@@ -31,7 +33,7 @@ Declared in each subpackage `package.json` (`dependencies` and `optionalDependen
 | `qrcode-terminal` | `0.12.0` | `0.12.0` | Runtime | Apache-2.0 (upstream `package.json` `licenses` field and LICENSE; bundles QRCode for JavaScript, Copyright (c) 2009 Kazuhiko Arase, MIT) | `relay` |
 | `smol-toml` | `1.9.1` | `1.9.1` | Runtime | BSD-3-Clause | `packages/bridge/cc-bridge` |
 | `undici` | `^7.30.5` | `7.30.5` | Runtime | MIT | `packages/bridge/cc-bridge` |
-| `ws` | `^8.22.0` | `8.22.0` | Runtime | MIT | `packages/bridge/cc-bridge` |
+| `ws` | `^8.23.2` | `8.23.2` | Runtime | MIT | `packages/bridge/cc-bridge` |
 | `ws` | `^8.22.0` | `8.23.0` | Runtime | MIT | `relay` |
 | `yaml` | `2.9.1` | `2.9.1` | Runtime | ISC | `packages/bridge/cc-bridge` |
 
@@ -83,7 +85,7 @@ All non-dev packages resolved across `packages/bridge/cc-bridge/package-lock.jso
 | `split2` | `4.2.0` | ISC | `relay`, `push` |
 | `to-regex-range` | `5.0.1` | MIT | `packages/bridge/cc-bridge` |
 | `undici` | `7.30.5` | MIT | `packages/bridge/cc-bridge` |
-| `ws` | `8.22.0` | MIT | `packages/bridge/cc-bridge` |
+| `ws` | `8.23.2` | MIT | `packages/bridge/cc-bridge` |
 | `ws` | `8.23.0` | MIT | `relay` |
 | `xtend` | `4.0.2` | MIT | `relay`, `push` |
 | `yaml` | `2.9.1` | ISC | `packages/bridge/cc-bridge` |
