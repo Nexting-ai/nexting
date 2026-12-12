@@ -2,6 +2,12 @@ name: Bridge platforms
 
 on:
   workflow_dispatch:
+    inputs:
+      platform:
+        description: Native runners
+        type: choice
+        default: both
+        options: [both, windows-latest, macos-latest]
   schedule:
     - cron: "23 6 * * 1"
 
@@ -44,7 +50,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        os: ${{ fromJSON(inputs.platform == 'windows-latest' && '["windows-latest"]' || inputs.platform == 'macos-latest' && '["macos-latest"]' || '["macos-latest","windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:

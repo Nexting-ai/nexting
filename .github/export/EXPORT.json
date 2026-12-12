@@ -40,7 +40,7 @@
     },
     {
       "target": ".github/workflows/bridge-platforms.yml",
-      "sha256": "209b280acf9ffb113d35c83634b82cf5ac8168ce33df9fecef375d079fc4e79f"
+      "sha256": "8cece2d1258a6713ec9a3f6921ad1d962835b43e4b11a52029b4c0aefe6523f4"
     },
     {
       "target": ".github/workflows/ci-web.yml",
@@ -2984,7 +2984,7 @@
     },
     {
       "target": "packages/bridge/desktop-bridge/test/selfhost-supervisor.test.ts",
-      "sha256": "9e28f4e48c3a3cdcd9ee5efc88d643fc0e8813edaca70c6248ac67b448aa092c"
+      "sha256": "d6a61f20b2d2beeb6239cd98eba2d6b3e1400e0146cef6cb85a59fb8952f3b7f"
     },
     {
       "target": "packages/bridge/desktop-bridge/test/user-lock.test.ts",
