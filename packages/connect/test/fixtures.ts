@@ -1,6 +1,7 @@
 // Test doubles: the real schema on node:sqlite, and an in-memory Cloudflare.
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
+import { URL } from "node:url";
 import type { CloudflareApi, DnsRecord, Ingress, Tunnel } from "../src/cloudflare.ts";
 import { CloudflareError } from "../src/cloudflare.ts";
 import type { Db } from "../src/service.ts";
