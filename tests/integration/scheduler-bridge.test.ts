@@ -246,10 +246,11 @@ test("selfhost scheduler bridge synchronizes encrypted snapshots, gates external
   }, owner.web.deviceId, async () => ++outboundSequence);
 
   let decodeChain = Promise.resolve();
+  let receiving = true;
   web.on("message", raw => {
     const frame = JSON.parse(raw.toString()) as Record<string, any>;
     rawFrames.push(frame);
-    if (frame.type === "selfhost_grok_event") {
+    if (receiving && frame.type === "selfhost_grok_event") {
       decodeChain = decodeChain.then(async () => {
         const hello = [...rawFrames].reverse().find(item => item.type === "gb_hello");
         const opened = await browser.decrypt(frame, connection.bridgeId, hello ? String(hello.e2eBridgeEpoch) : undefined);
@@ -653,11 +654,19 @@ test("selfhost scheduler bridge synchronizes encrypted snapshots, gates external
     web.send(JSON.stringify({ type: "selfhost_send", epoch: readyFrame.epoch, operationId: randomUUID(), frame: enc }));
   }
   await enteredRefresh;
+  // Drain key fetches while the grant is still valid. Keep the socket open
+  // and the command queued so revocation must still invalidate it.
+  receiving = false;
+  await decodeChain;
   const revokeRes = await fetch(`${origin}/selfhost/devices/${owner.web.deviceId}`, {
     method: "DELETE",
     headers: { authorization: `Bearer ${owner.adminToken}` },
   });
   assert.equal(revokeRes.status, 200);
+  const revokedKeys = await fetch(`${origin}/api/v1/scheduler/session-keys?sessionId=${encodeURIComponent(CONTROL_SESSION)}&keyRevision=${latestKeyRevision}`, {
+    headers: { authorization: `Bearer ${owner.web.token}` },
+  });
+  assert.equal(revokedKeys.status, 401, "revoked device must lose key access");
   await new Promise(r => setTimeout(r, 50));
   holdQuotaRefresh = null;
   notifyQuotaEntered = null;

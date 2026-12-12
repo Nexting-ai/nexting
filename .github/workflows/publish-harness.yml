@@ -34,10 +34,10 @@ jobs:
       id-token: write
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22"
           registry-url: "https://registry.npmjs.org"
@@ -137,6 +137,16 @@ jobs:
               }
             }
           '
+
+      - name: Record dependency inventories for the release commit
+        run: bash .github/export/sbom.sh "$RUNNER_TEMP/sbom"
+
+      - name: Save CycloneDX inventories
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: npm-sbom-${{ github.sha }}
+          path: ${{ runner.temp }}/sbom
+          if-no-files-found: error
 
       - name: Publish @nexting/agent-harness to npm with provenance
         if: steps.mode.outputs.dry_run == 'false'

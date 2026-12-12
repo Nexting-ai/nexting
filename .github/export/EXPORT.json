@@ -8,7 +8,7 @@
     },
     {
       "target": ".github/dependabot.yml",
-      "sha256": "8c2cd180cc81a5e16aece70a1552d8c711a12e0b0bb21294c2b2adb844c1376c"
+      "sha256": "63025c6eb28f06710e7a7748ab0f858e9a2f5c0f21ef5d7098399ddeb9f2a4e8"
     },
     {
       "target": ".github/export/export-gate.mjs",
@@ -17,6 +17,10 @@
     {
       "target": ".github/export/regen-export.py",
       "sha256": "b4cae86c49bf4fd9a4704b3de1506f409d47d2f16c208bbd6a82e12543eadaac"
+    },
+    {
+      "target": ".github/export/sbom.sh",
+      "sha256": "32d21abce8f8b9aa87e7b4ea4f6b2906ba7cea19a2a9c9c32ff68c3a64889ccd"
     },
     {
       "target": ".github/ISSUE_TEMPLATE/bug_report.yml",
@@ -44,11 +48,11 @@
     },
     {
       "target": ".github/workflows/ci-web.yml",
-      "sha256": "191cb0c9cd48a337564b90771cb535f1605c473f5a65b65efbb05ce9c43902c5"
+      "sha256": "ea9ab365741152a40741a6e98b5adf91fded6b9a46c0fa8c8ba440b6a68f8238"
     },
     {
       "target": ".github/workflows/ci.yml",
-      "sha256": "5bb364a3da6d1d7cf514573f0ea0f52c482d75698d6bafdd890756a730e8db11"
+      "sha256": "887e053bf976c885541bb684f42119e05fa74c0162931283859149458635e2fa"
     },
     {
       "target": ".github/workflows/labeler.yml",
@@ -56,7 +60,7 @@
     },
     {
       "target": ".github/workflows/publish-harness.yml",
-      "sha256": "181056cae43f0c5e0be88d5ae4960308a58771b9b085b0f4acca3244d87bd1c3"
+      "sha256": "9b9f9ae8cd44e90f29b381f540d95ec13c1806fbda537c7297b1c328a4e77ca5"
     },
     {
       "target": ".gitignore",
@@ -3920,7 +3924,7 @@
     },
     {
       "target": "SECURITY.md",
-      "sha256": "ca744aa7383ddff0f7c6368603621c02163a9fc7e5d83ac2eaafa3fe61b81c10"
+      "sha256": "7a3e8bdcf22c4e2f9f7a9140ed86b9b6c995ff797db713d87891f3822a1851fd"
     },
     {
       "target": "skills/nexting/install.sh",
@@ -3984,7 +3988,7 @@
     },
     {
       "target": "tests/integration/scheduler-bridge.test.ts",
-      "sha256": "78115603a764cb750c78e117043f21a34c6daff888635bcbee3a12d19f33bff1"
+      "sha256": "f51bf29d67cb37b4e75af3f280153dc1b88f4b7d8bf87c2284bda7e5020a3a73"
     },
     {
       "target": "tests/test/computer-launcher.test.mjs",
