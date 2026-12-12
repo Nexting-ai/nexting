@@ -2,33 +2,12 @@ name: CI
 
 # Metered account: run on ready PRs and on demand only.
 # Merged main is the PR's tested merge result, so no push-to-main rerun.
-# The export receipt hashes every file and the boundary tests scan sources and
-# docs, so this workflow lists every exported area. The browser suite is the
-# slow part and lives in ci-web.yml with a narrower path list.
+# Every PR needs all three checks, including device, plugin and new root paths.
+# Skipping this workflow by path leaves required checks pending indefinitely.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths:
-      - "packages/harness/**"
-      - "packages/bridge/**"
-      - "packages/mcp/**"
-      - "skills/**"
-      - "spec/**"
-      - "packages/relay/**"
-      - "packages/push/**"
-      - "packages/connect/**"
-      - "apps/web/**"
-      - "apps/ios/**"
-      - "apps/android/**"
-      - "deploy/**"
-      - "docs/**"
-      - "bench/**"
-      - "tests/**"
-      - "*.md"
-      - "LICENSE"
-      - "package.json"
-      - ".gitignore"
-      - ".github/**"
+    paths: ["**"]
   workflow_dispatch:
 
 permissions:

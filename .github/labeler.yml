@@ -1,0 +1,12 @@
+"area: mcp":
+  - changed-files:
+      - any-glob-to-any-file: "packages/mcp/**"
+"area: bridge":
+  - changed-files:
+      - any-glob-to-any-file: "packages/bridge/**"
+"area: harness":
+  - changed-files:
+      - any-glob-to-any-file: "packages/harness/**"
+"area: docs":
+  - changed-files:
+      - any-glob-to-any-file: ["docs/**", "**/*.md"]

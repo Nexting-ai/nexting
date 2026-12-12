@@ -7,6 +7,10 @@
       "sha256": "09a5a5481d03c283b16cba2149548f291255cbcd86c231b68aa216d9af993f56"
     },
     {
+      "target": ".github/dependabot.yml",
+      "sha256": "8c2cd180cc81a5e16aece70a1552d8c711a12e0b0bb21294c2b2adb844c1376c"
+    },
+    {
       "target": ".github/export/export-gate.mjs",
       "sha256": "4c885ed53cf88cf05fcd84021f862fca8bea7c2e3093fc655c078ce8c71a70d2"
     },
@@ -27,8 +31,16 @@
       "sha256": "684264f4f21714a8dd9ef9a0171d62ca972c9b5838c396b54899bd93250fcdd3"
     },
     {
+      "target": ".github/labeler.yml",
+      "sha256": "78ff881745a1a340dd519a8ef7f1d54eeb67df942b6786059de78151d7b90c60"
+    },
+    {
       "target": ".github/pull_request_template.md",
       "sha256": "7a10ae1fec37a0e3d8607b6d76a56121e386ab16fdb064273b5a20e2be4029cb"
+    },
+    {
+      "target": ".github/workflows/bridge-platforms.yml",
+      "sha256": "209b280acf9ffb113d35c83634b82cf5ac8168ce33df9fecef375d079fc4e79f"
     },
     {
       "target": ".github/workflows/ci-web.yml",
@@ -36,7 +48,11 @@
     },
     {
       "target": ".github/workflows/ci.yml",
-      "sha256": "589625c296b87fdb8c1bc660a5e652a468d818d7fc7fddef5f9f26589e9e9028"
+      "sha256": "5bb364a3da6d1d7cf514573f0ea0f52c482d75698d6bafdd890756a730e8db11"
+    },
+    {
+      "target": ".github/workflows/labeler.yml",
+      "sha256": "1e18af89c51b0c6bfb4528dd50f14a7d3e1d44b94661d81eba99f71338d0e9f6"
     },
     {
       "target": ".github/workflows/publish-harness.yml",
@@ -2657,6 +2673,10 @@
     {
       "target": "packages/bridge/cc-bridge/test/codex-sidebar-window.test.ts",
       "sha256": "1afcee67310d4b35d32134f265e866583d33622e88772c2829ae6f9e37efe496"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/test/config-io.test.ts",
+      "sha256": "2fef30f0b55d455759ea214e38c23cfa0440cb0fb3595f7f70612c5d35e5cad4"
     },
     {
       "target": "packages/bridge/cc-bridge/test/cursor-catalog.test.ts",
