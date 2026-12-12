@@ -17,8 +17,8 @@ const CODE_COMMENT_RE = /^\s*(?:\/\/|\/\*|\*|#(?![!\w(]))|\s\/\/\s|\/\*|<!--/;
 const DEFAULT_ALLOWED_EMAIL_DOMAINS = ['users.noreply.github.com'];
 // Parts of the repository with their own checks (device SDK, DIY hardware, the OpenClaw plugin, README assets).
 export const OUT_OF_SCOPE_RE = /^(?:devices|hardware-opensource|plugin)\/|^\.github\/(?:assets\/|workflows\/nexting-devices-)/;
-// The front pages link to the product site; source code must not name it.
-const FRONT_PAGE_RE = /^README(?:\.[\w-]+)?\.md$/;
+// The front pages (root README and its translations under docs/readme/) link to the product site; source code must not name it.
+const FRONT_PAGE_RE = /^(?:docs\/readme\/)?README(?:\.[\w-]+)?\.md$/;
 
 const PRIVATE_TOKENS = new Set([
   '6f9edcd3408cbda14a837e6a44fc5b7f64ccc9a2477c1498fcb13c777ffb9605', '082c71c3ac0f7d08248e9a25ee9f83dc3e68814a226b7749c53ad52087be9afa',

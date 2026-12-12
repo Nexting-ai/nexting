@@ -199,6 +199,13 @@ test('export gate blocks injected secret, commercial domain, and personal email 
   assert.deepEqual([finalReport.ok, finalReport.receiptVerified, finalReport.checkedCommits, finalReport.privateFindings], [true, true, 1, 0]);
 });
 
+test('front pages and their translations may link the product site; other docs and source may not', () => {
+  const line = Buffer.from('[App](https://nexting.ai)\n');
+  const flagged = target => scanFileContent(target, line).some(f => f.rule === 'official-commercial-domain');
+  for (const target of ['README.md', 'README.zh-CN.md', 'docs/readme/README.ja.md', 'docs/readme/README.pt.md']) assert.equal(flagged(target), false, target);
+  for (const target of ['docs/README.md', 'docs/readme/notes.md', 'docs/other/README.ja.md', 'packages/relay/README.md', 'packages/relay/src/endpoint.ts']) assert.equal(flagged(target), true, target);
+});
+
 test('export gate handles tracked subdirectories of a parent Git repo and built non-Git snapshots safely', async t => {
   const scratch = await mkdtemp(join(tmpdir(), 'agent-control-export-subdir-'));
   t.after(() => rm(scratch, { recursive: true, force: true }));
