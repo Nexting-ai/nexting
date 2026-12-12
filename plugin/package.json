@@ -55,5 +55,10 @@
       "defaultChoice": "npm",
       "minHostVersion": ">=2026.5.0"
     }
+  },
+  "overrides": {
+    "openclaw@2026.12.10": {
+      "npm": "12.2.3"
+    }
   }
 }
