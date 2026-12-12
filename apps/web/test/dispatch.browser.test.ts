@@ -16,7 +16,7 @@ import { SCHEDULER_ENGINES } from '../../../packages/bridge/cc-bridge/src/selfho
 import { createAgentControlService } from '../../../packages/relay/src/server.js';
 import { initializeState } from '../../../packages/relay/src/state.js';
 
-test('paired Web hands work over, rates who it went to, hands it to someone else, follows up and confirms a plan', { timeout: 60_000 }, async t => {
+test('paired Web delegates, reassigns, follows up, confirms a plan and answers task and tool approvals', { timeout: 60_000 }, async t => {
   const root = await mkdtemp(path.join(tmpdir(), 'nac-web-dispatch-'));
   const project = path.join(root, 'project');
   const profile = path.join(root, 'profile');
@@ -47,13 +47,30 @@ test('paired Web hands work over, rates who it went to, hands it to someone else
     { accountScope: null, engine: 'scheduler', persistence: memorySessionKeyPersistence() });
   const now = Date.now();
   const runs: string[] = [];
+  let external = false;
+  let askTool = false;
+  const decisions: boolean[] = [];
   const quota = (engine: 'cc' | 'codex') => async () => ({ engine, sourceAt: now, observedAt: now, windows: [{ id: 'seven_day', label: 'Weekly', usedPercent: 20, resetsAt: now + 72 * 3_600_000, lengthMinutes: 10_080 }] });
   bridge = startSchedulerBridge(connection, profile, keys, {
     now: () => now, debounceMs: 5, allowedRoots: [project],
     quotaSources: { cc: quota('cc'), codex: quota('codex') },
-    runnerFactory: () => options => {
+    runnerFactory: deps => options => {
+      if (askTool && !options.readOnly) {
+        const controller = new AbortController();
+        const done = (async () => {
+          const allowed = await deps.requestToolApproval?.({
+            engine: options.engine, cwd: options.cwd, tool: 'Write', input: JSON.stringify({ path: 'report.txt' }),
+          }, controller.signal);
+          decisions.push(allowed === true);
+          return { kind: 'done' as const, text: '交回：工具请求完成', usage: null, costUsd: null };
+        })();
+        return { done, stop() { controller.abort(); } };
+      }
       let text = '';
       if (!options.readOnly) { runs.push('write:' + options.engine); text = '交回：写好了'; }
+      else if (external && /写一张工单/.test(options.prompt)) text = JSON.stringify({
+        title: 'Report delivery', steps: [{ act: 'Send report', kind: 'external', size: 'S', brief: 'Send the reviewed report', inputs: [], acceptance: 'sent' }],
+      });
       else if (/写一张工单/.test(options.prompt)) text = JSON.stringify({ title: options.prompt.includes('second') ? 'Second task' : 'First task', steps: [{ act: '写', kind: 'write', size: 'S', brief: 'b', inputs: [], acceptance: 'a' }] });
       else if (/你是检查员/.test(options.prompt)) text = '结论：通过\n性质：新要求\n交回：好';
       return { done: Promise.resolve({ kind: 'done' as const, text, usage: null, costUsd: null }), stop() {} };
@@ -134,6 +151,51 @@ test('paired Web hands work over, rates who it went to, hands it to someone else
   await second.getByRole('button', { name: 'Do it this way' }).click();
   await second.locator('text=Completed').waitFor({ timeout: 15_000 });
   assert.equal(kernel.works.get(c.id)!.status, 'done');
+
+  // Redeem a new invitation like the self-hosted phone guide. The two chat channels
+  // must not hide the explicitly granted scheduler or require a chat bridge to be online.
+  const invitation = await fetch(origin + '/selfhost/invitations', {
+    method: 'POST', headers: { authorization: 'Bearer ' + owner.adminToken, 'content-type': 'application/json' },
+    body: JSON.stringify({ label: 'browser', engines: ['cc', 'codex', 'scheduler'] }),
+  });
+  assert.equal(invitation.status, 201);
+  const { url } = await invitation.json();
+  await page.goto('about:blank');
+  await page.goto(url);
+  await page.locator('#open-scheduler').click({ timeout: 5_000 });
+  await page.locator('#dispatch-send:enabled').waitFor({ timeout: 10_000 });
+
+  // Plan confirmation and permission to perform an external step are independent decisions.
+  kernel.setMode('auto');
+  external = true;
+  for (const allow of [false, true]) {
+    const writes = runs.filter(run => run.startsWith('write:')).length;
+    const gated = await kernel.create('Send report', project);
+    const row = page.locator('.dispatch-card[data-work-id="' + gated.id + '"]');
+    await row.getByText('Waiting for approval').waitFor({ timeout: 5_000 });
+    assert.equal(runs.filter(run => run.startsWith('write:')).length, writes);
+    const button = row.getByRole('button', { name: allow ? 'Approve step' : 'Deny and cancel task' });
+    await button.waitFor({ timeout: 3_000 });
+    if (allow && process.env.GATE_SCREENSHOT) await row.screenshot({ path: process.env.GATE_SCREENSHOT });
+    await button.click();
+    await row.getByText(allow ? 'Completed' : 'Cancelled', { exact: true }).waitFor({ timeout: 5_000 });
+    assert.equal(kernel.works.get(gated.id)?.status, allow ? 'done' : 'cancelled');
+    assert.equal(runs.filter(run => run.startsWith('write:')).length, writes + Number(allow));
+  }
+
+  external = false;
+  askTool = true;
+  for (const allow of [false, true]) {
+    const task = await kernel.create('Request a tool', project);
+    const row = page.locator('.dispatch-card[data-work-id="' + task.id + '"]');
+    await row.getByText(/report.txt/).waitFor({ timeout: 5_000 });
+    const button = row.getByRole('button', { name: allow ? 'Allow once' : 'Deny tool' });
+    if (allow && process.env.TOOL_SCREENSHOT) await row.screenshot({ path: process.env.TOOL_SCREENSHOT });
+    await button.evaluate((node: HTMLButtonElement) => { node.click(); node.click(); });
+    await row.getByText('Completed', { exact: true }).waitFor({ timeout: 5_000 });
+    assert.equal(kernel.works.get(task.id)?.status, 'done');
+  }
+  assert.deepEqual(decisions, [false, true]);
 
   if (process.env.DISPATCH_SCREENSHOT) await page.screenshot({ path: process.env.DISPATCH_SCREENSHOT, fullPage: true });
   assert.deepEqual(browserErrors, []);

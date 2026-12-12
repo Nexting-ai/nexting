@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/Nexting-ai/nexting"><img src="https://img.shields.io/github/stars/Nexting-ai/nexting?style=flat&amp;label=%E2%98%85&amp;color=E85D26" alt="GitHub stars" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3DA639?style=flat" alt="License: MIT" /></a>
-  <img src="https://img.shields.io/badge/Node.js-22%2B-5FA04E?style=flat&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js 22+" />
+  <img src="https://img.shields.io/badge/Node.js-22.13%2B%20%2822.x%29%20%7C%2024%2B-5FA04E?style=flat&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js ^22.13.0 || >=24.0.0" />
   <img src="https://img.shields.io/badge/macOS%20%7C%20Linux-4493F8?style=flat&amp;logo=apple&amp;logoColor=white" alt="macOS and Linux" />
   <img src="https://img.shields.io/badge/Claude%20Code-D97757?style=flat&amp;logo=claude&amp;logoColor=white" alt="Works with Claude Code" />
   <img src="https://img.shields.io/badge/Codex-10A37F?style=flat" alt="Works with Codex" />
@@ -66,21 +66,21 @@ If you pay for more than one coding agent, you probably hit the same three frict
 
 ## Quickstart
 
-**Requirements**: macOS or Linux · Node.js 22.13+ · at least two supported coding agent CLIs signed in with your own accounts (e.g., Claude Code and Codex).
+**Requirements**: macOS or Linux · Node.js `^22.13.0 || >=24.0.0` · at least two supported coding agent CLIs signed in with your own accounts (e.g., Claude Code and Codex).
 
 ```sh
 git clone --depth 1 https://github.com/Nexting-ai/nexting.git
 sh nexting/skills/nexting/install.sh
 ```
 
-The installer builds the local MCP server once, registers it with Claude Code and Codex, and installs the Nexting skill (the built CLI also supports `nexting-mcp install` / `uninstall`; to remove everything, run `sh nexting/skills/nexting/install.sh --uninstall`).
+The installer builds the local MCP server from this checkout, registers it with Claude Code and Codex, and installs the Nexting skill (the built CLI also supports `nexting-mcp install` / `uninstall`; to uninstall managed files and registrations, run `sh nexting/skills/nexting/install.sh --uninstall`).
 
-Start a **new conversation** in your lead agent and speak naturally:
+For a first run, open a **new conversation** in Claude Code in a disposable Git project. Try these in order. After the second prompt, check the proposed files and confirm the plan. Wait for the tests to finish before asking for review.
 
-- *"Which of my agents still has quota left, and who is idle right now?"*
-- *"Have Codex implement this module with unit tests, and show me which files it plans to touch first."*
-- *"Ask another model to do a read-only review of my uncommitted diff."*
-- *"Get an independent architecture plan from another agent so we can compare."*
+- *"Which agents have quota left? Who has tasks assigned by Nexting?"*
+- *"Have Codex implement a JavaScript slugify function with node:test. Show me the planned files and wait for my approval before writing. Leave the changes uncommitted."*
+- *"Ask another model to do a read-only review of the slugify changes, including new files."*
+- *"Ask another agent for an independent plan for handling Unicode in slugify. Compare the designs without editing files."*
 
 > Manual setup for other MCP clients and proxy/cold-start troubleshooting: [Scheduler Quickstart](docs/getting-started/quickstart-scheduler.md) ([中文](docs/zh/quickstart-scheduler.md)).
 

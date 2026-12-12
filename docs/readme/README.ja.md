@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/Nexting-ai/nexting"><img src="https://img.shields.io/github/stars/Nexting-ai/nexting?style=flat&amp;label=%E2%98%85&amp;color=E85D26" alt="GitHub stars" /></a>
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-3DA639?style=flat" alt="License: MIT" /></a>
-  <img src="https://img.shields.io/badge/Node.js-22%2B-5FA04E?style=flat&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js 22+" />
+  <img src="https://img.shields.io/badge/Node.js-22.13%2B%20%2822.x%29%20%7C%2024%2B-5FA04E?style=flat&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js ^22.13.0 || >=24.0.0" />
   <img src="https://img.shields.io/badge/macOS%20%7C%20Linux-4493F8?style=flat&amp;logo=apple&amp;logoColor=white" alt="macOS と Linux" />
   <img src="https://img.shields.io/badge/Claude%20Code-D97757?style=flat&amp;logo=claude&amp;logoColor=white" alt="Claude Code に対応" />
   <img src="https://img.shields.io/badge/Codex-10A37F?style=flat" alt="Codex に対応" />
@@ -66,21 +66,21 @@
 
 ## クイックスタート
 
-**必要環境**：macOS または Linux · Node.js 22.13+ · 自分のアカウントでサインイン済みの対応コーディング Agent CLI を 2 つ以上（例：Claude Code と Codex）。
+**必要環境**：macOS または Linux · Node.js `^22.13.0 || >=24.0.0` · 自分のアカウントでサインイン済みの対応コーディング Agent CLI を 2 つ以上（例：Claude Code と Codex）。
 
 ```sh
 git clone --depth 1 https://github.com/Nexting-ai/nexting.git
 sh nexting/skills/nexting/install.sh
 ```
 
-インストーラーはローカル MCP サーバーを一度ビルドし、Claude Code と Codex に登録して、Nexting の Skill をインストールします（ビルド済み CLI は `nexting-mcp install` / `uninstall` にも対応。すべて削除するには `sh nexting/skills/nexting/install.sh --uninstall` を実行）。
+インストーラーはローカル MCP サーバーをビルドし、Claude Code と Codex に登録して、Nexting の Skill をインストールします（ビルド済み CLI は `nexting-mcp install` / `uninstall` にも対応。アンインストールするには `sh nexting/skills/nexting/install.sh --uninstall` を実行）。
 
-メインの Agent で**新しい会話**を始め、普段どおりに話しかけてください。
+練習用の Git プロジェクトで Claude Code の**新しい会話**を開き、順番に試してください。2 番目の依頼の後でファイル一覧を確認し、計画を承認します。テストが終わってから 3 番目に進んでください。
 
-- *「まだクォータが残っている Agent はどれ？今手が空いているのは？」*
-- *「このモジュールを Codex に単体テスト付きで実装させて。まず触る予定のファイルを見せて」*
-- *「未コミットの diff を別のモデルに読み取り専用でレビューしてもらって」*
-- *「別の Agent にも独立したアーキテクチャ案を出してもらって、比較しよう」*
+- *「まだクォータが残っている Agent はどれ？ Nexting からタスクを割り当てられているのは誰？」*
+- *「Codex に JavaScript で slugify 関数と node:test のテストを書いてもらって。先に変更予定のファイルを見せて、私の承認を待ってから書き始めて。コミットはしないで。」*
+- *「新規ファイルを含む slugify の変更を、別のモデルに読み取り専用でレビューしてもらって。」*
+- *「別の Agent に slugify で Unicode を扱う設計案を独立に考えてもらって。ファイルは編集せず、案を比較して。」*
 
 > ほかの MCP クライアントの手動セットアップや、プロキシ／コールドスタートのトラブルシューティング：[Scheduler Quickstart](../../docs/getting-started/quickstart-scheduler.md)（[中文](../../docs/zh/quickstart-scheduler.md)）。
 

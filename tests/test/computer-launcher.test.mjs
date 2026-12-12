@@ -277,6 +277,9 @@ test('hosted is the default; without a configured hosted relay the launcher says
   const env = { ...process.env, HOME: home, PATH: '/usr/bin:/bin' };
   delete env.NEXTING_AGENT_CONTROL_HOSTED_ORIGIN;
   delete env.NEXTING_AGENT_CONTROL_CONNECT_ORIGIN;
+  await assert.rejects(run(process.execPath, [launcher, '--engines', 'cc,codex,scheduler', '--home', computer], { env }), /No relay is configured/);
+  await assert.rejects(run(process.execPath, [launcher, '--engines', 'cc,unknown', '--home', computer], { env }), /Unknown Agent/);
+  await assert.rejects(run(process.execPath, [launcher, '--hosted-origin', 'https://relay.example.com', '--engines', 'cc,scheduler', '--home', computer], { env }), /Unknown Agent/);
   await assert.rejects(run(process.execPath, [launcher, '--engines', 'kimi', '--home', computer], { env }), /No relay is configured[\s\S]*--hosted-origin[\s\S]*--connect-origin[\s\S]*--self-host/);
   await assert.rejects(stat(computer), { code: 'ENOENT' }, 'nothing is created before a relay is known');
   if (process.platform !== 'darwin') return;

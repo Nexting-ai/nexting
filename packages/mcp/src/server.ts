@@ -59,6 +59,9 @@ export function createNextingMcpServer(options: NextingMcpOptions): McpServer {
 
   async function ask(op: string, fields: Json = {}): Promise<Json> {
     const reply = await connection.request(op, fields);
+    if (op === "dispatch_for_review" && reply.error === "unknown_op") {
+      throw new Error("This scheduler cannot guarantee plan review. Update and restart the scheduler before trying again. No work was dispatched.");
+    }
     if (!reply.ok) throw new Error(typeof reply.error === "string" ? reply.error : "request_refused");
     return reply as Json;
   }
@@ -104,7 +107,7 @@ export function createNextingMcpServer(options: NextingMcpOptions): McpServer {
 
   server.registerTool("nexting_status", {
     title: "See agents, quota and work in hand",
-    description: "Without work_id: the agents on this computer (installed, quota left, pledge record), work in hand and live pledges. Read this before deciding who should do something. With work_id: one piece of work in full, including the owner's pledge, each step, what was handed back and anything waiting for a person.",
+    description: "Without work_id: the agents on this computer (installed, quota left, pledge record), work in hand and live pledges. scheduler_activity covers only this scheduler, not unrelated CLI sessions. Read this before deciding who should do something. With work_id: one piece of work in full, including the owner's pledge, each step, what was handed back and anything waiting for a person.",
     inputSchema: { work_id: z.string().max(200).optional().describe("A piece of work to show in full") },
   }, guarded(async ({ work_id }) => {
     if (work_id) {
@@ -142,7 +145,8 @@ export function createNextingMcpServer(options: NextingMcpOptions): McpServer {
       return fail("You were given this work by the scheduler, so you cannot hand it on. Do it yourself, and say in what you hand back if part of it should go to someone else.");
     }
     const prefer = owner ? [owner] : consider;
-    const created = await ask("dispatch", {
+    // A separate operation lets older hosts refuse the request instead of silently auto-starting it.
+    const created = await ask(review_plan_first ? "dispatch_for_review" : "dispatch", {
       text: task, cwd: folder, prefer, budget: token_budget,
       // Only a named owner is this agent's decision; a pick among several is the scheduler's.
       ...(owner ? { decidedBy: signature() } : {}),
@@ -267,7 +271,7 @@ export function createNextingMcpServer(options: NextingMcpOptions): McpServer {
   if (options.approvals !== false) {
     server.registerTool("nexting_answer", {
       title: "Pass on the user's answer to a waiting request",
-      description: "Work that is waiting_you has stopped for a person: it went over budget, wants to touch files outside what was agreed, needs an outside action, or a tool asks permission. Show the user what is asked (from nexting_status) and pass on their answer. Do not answer for them unless they told you to decide such things yourself. Send back the `gate` object exactly as it was shown; if the request changed meanwhile the answer is refused and you must read it again.",
+      description: "Work that is waiting_you has stopped for a person: it went over budget, wants to touch files outside what was agreed, needs an outside action, or a tool asks permission. Show the user what is asked (from nexting_status) and pass on their answer. Denying a tool refuses that operation. Denying a task gate cancels that task. Do not answer for them unless they told you to decide such things yourself. Send back the `gate` object exactly as it was shown; if the request changed meanwhile the answer is refused and you must read it again.",
       inputSchema: {
         work_id: z.string().max(200),
         step_id: z.string().max(200),

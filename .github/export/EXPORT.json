@@ -968,7 +968,7 @@
     },
     {
       "target": "apps/web/src/scheduler-panel.ts",
-      "sha256": "735f1f4395f4bdd3d54bd586bd500a44d7dded8b3bc2a6179567cfb059367d51"
+      "sha256": "8a8ac1e59dc88f2d7f2d90bb137085a869bae524cc6f928486a33a95c3d92cc6"
     },
     {
       "target": "apps/web/src/sequence-recovery.ts",
@@ -988,7 +988,7 @@
     },
     {
       "target": "apps/web/style.css",
-      "sha256": "101dc089407986d322e74d049acf5fc9e46c9a6e6398be51b6676a40bd21ba34"
+      "sha256": "0cbe922c4d1fa1d8e7e666b94036c9713303f81cadb01e750a9134cada00b5e4"
     },
     {
       "target": "apps/web/test/acp-transcript.test.ts",
@@ -1048,7 +1048,7 @@
     },
     {
       "target": "apps/web/test/dispatch.browser.test.ts",
-      "sha256": "45925c01543689a9985e7ebf96f3133eb8aa8fc42795da416a88bcdd141ccbe7"
+      "sha256": "0db9af57fc311b3e73d37ed2f8a6060f00bde36e2086874a8a8b81ad9fb5a5e2"
     },
     {
       "target": "apps/web/test/grok-controls.test.ts",
@@ -1160,7 +1160,7 @@
     },
     {
       "target": "deploy/computer.mjs",
-      "sha256": "85268285598714029e5a94911ca9e27d8abcae04f47853c4a032006a8dfe534a"
+      "sha256": "6f39337e18c779092d4861d87cb563202aa34d9a994aa4b7eeb8b92e4f030866"
     },
     {
       "target": "deploy/connect.mjs",
@@ -1168,11 +1168,11 @@
     },
     {
       "target": "deploy/Dockerfile",
-      "sha256": "4bf53c8be7990fa28e14a2f6ded5c5f96ff08c852d9ec444ac9badbd82077a91"
+      "sha256": "a798d33ffd78da394b7c836084027423ac6c409e81bf016b0d3427d4727ffae6"
     },
     {
       "target": "deploy/Dockerfile.dockerignore",
-      "sha256": "ccdc41426e33343cbde3919b4c1be2b12079f1d5c63a58a75ac723f85fd38487"
+      "sha256": "e3da52d7701dedc295df317527bf2b967f03725983665531480dd62c5a920dfc"
     },
     {
       "target": "deploy/hosted.mjs",
@@ -1208,11 +1208,11 @@
     },
     {
       "target": "docs/getting-started/connect-phone.md",
-      "sha256": "39ac2548f947762ff9d0b41609d17266dd38fc3c7c42023cf00c602da5695183"
+      "sha256": "38ceced32e76b9b6bf76556c2803c2fe7db9413e586d370b7aca7adcc63a72cd"
     },
     {
       "target": "docs/getting-started/quickstart-scheduler.md",
-      "sha256": "b491171522ddc7a823285b6ce5c0c33a610f9c7b5dae2ffaa61256e244d9146c"
+      "sha256": "7ceeda122b590764139aa39e87ce771ee5f7d5fcb4cdb0d995a1eac5d10a3524"
     },
     {
       "target": "docs/licenses/DEPENDENCIES.md",
@@ -1232,35 +1232,35 @@
     },
     {
       "target": "docs/readme/README.de.md",
-      "sha256": "9d41f40786a45f32238406a2ee4c592d36a80388aad1fb389659b7aa0c8a2021"
+      "sha256": "a1231cfaf09f4e69a31c049b18b39f0cd7ecb8967243f9e6d506227fe021254b"
     },
     {
       "target": "docs/readme/README.es.md",
-      "sha256": "23bcf8ba81ccded0f1b86d7458652620a12e65d88218d2e4fdd28ce43bdc98aa"
+      "sha256": "24a6777d4ada11292041f99f5959891aee8ecbde8e3090559271d3502196f46f"
     },
     {
       "target": "docs/readme/README.fr.md",
-      "sha256": "775ec730fe120678c1b36cd145d5266cb876040bf22f7346c151cd75590e097e"
+      "sha256": "e0ffd7cc7476ee3ad4e2b65d6bf9dca3429738e21eaabcd1db484f348cbd182f"
     },
     {
       "target": "docs/readme/README.ja.md",
-      "sha256": "c60aaa93d5796dcb61732bb46f93231d6662647b7ac4748336652827030ff627"
+      "sha256": "29a9b8975ed65853a032a397b6db26393a593d1071c7cdbf8a5f35d9861957ab"
     },
     {
       "target": "docs/readme/README.ko.md",
-      "sha256": "0de62cf53be876ff9aa11f1b8cbfbe5e39e2413448ae743484ce5b08642d168f"
+      "sha256": "dcb51254732ac9dcfc4f3b8268d44c5d18b12e282172fd672e94eda46e325585"
     },
     {
       "target": "docs/readme/README.pt.md",
-      "sha256": "b128d5f32f42b41bf38c5f7d0b664ad1dea40fdd15e96a224d873eaeafd8e78d"
+      "sha256": "6b893012980428d725ba05f4e42546fc97ef491f06cd027eb1ddf234faae6d9c"
     },
     {
       "target": "docs/readme/README.ru.md",
-      "sha256": "af6775348a340992d182368d713dfaca3f0f449816bf9e2376c5a5da390b5bae"
+      "sha256": "e485c0eca9e0da3c0d5b37378a53761c9fa03f9f8ed0ca88d6d9ba4e0a4bdaaa"
     },
     {
       "target": "docs/readme/README.tr.md",
-      "sha256": "4b2e711f2fbe4837b80c77961b86c27eb1cf7ec546cf31fec37bbd37e622d0b4"
+      "sha256": "59742dd0249019eaeb50ea30d3ca00dfb69a2a1401b4f77efc89fde18b0eb37d"
     },
     {
       "target": "docs/reference/architecture-and-security.md",
@@ -1284,7 +1284,7 @@
     },
     {
       "target": "docs/zh/connect-phone.md",
-      "sha256": "6b8f94df9e65cc9f0d635f49025d4f5c717d17d721198702cf433f4303ff0d3c"
+      "sha256": "6e5106793b248edd663b1dd2a84967d7a6c73721182dac97e790c4284b3d7ffc"
     },
     {
       "target": "docs/zh/open-vs-closed.md",
@@ -1292,7 +1292,7 @@
     },
     {
       "target": "docs/zh/quickstart-scheduler.md",
-      "sha256": "c96b4762bda57aaa9a5ef0f3a96287a632cab78a49cf6372735ac18b1cfb9a3a"
+      "sha256": "db9e729c8e17601bf3904a62c508cf443d125bfdf6161c343d90bd10c438e0ea"
     },
     {
       "target": "LICENSE",
@@ -2568,7 +2568,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/selfhost/scheduler-local.ts",
-      "sha256": "827fac5be73e36e421141f3e2d168ad25a141b30f06d6d17f532a635ae1adc0d"
+      "sha256": "0dfa612c72221dd2634dc0d5510f7af76ab18075a00ea4557205083c5db798bc"
     },
     {
       "target": "packages/bridge/cc-bridge/src/selfhost/scheduler-protocol.ts",
@@ -2576,7 +2576,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/selfhost/scheduler-runtime.ts",
-      "sha256": "caca3db571714159d789701fb0f4dbe3e1dd97386fabb55d2c0682805a309588"
+      "sha256": "3e0f6d1593350a658ccf62c8e452bf0ac513b9cd94dcc816843ad4154318ae28"
     },
     {
       "target": "packages/bridge/cc-bridge/src/selfhost/scheduler-tool-approvals.ts",
@@ -3256,7 +3256,7 @@
     },
     {
       "target": "packages/harness/src/scheduler/kernel.ts",
-      "sha256": "22dc1f5299061a4470fc20a66c146cfb73c7118d0382893fcfc244951578d27e"
+      "sha256": "899ebafe1b3ac19b41547e801919d130e22a111863d3649366f6534cab9117ca"
     },
     {
       "target": "packages/harness/src/scheduler/ledger.ts",
@@ -3696,7 +3696,7 @@
     },
     {
       "target": "packages/mcp/README.md",
-      "sha256": "eb935f9f3d6b33e8855974a94bf760adf1af90f04c6222d1202badf442032599"
+      "sha256": "45379738a0b747d319a01815c4c89822e2ac0574e70b9addd923e159dc6dd20c"
     },
     {
       "target": "packages/mcp/src/cli.ts",
@@ -3708,23 +3708,23 @@
     },
     {
       "target": "packages/mcp/src/install.ts",
-      "sha256": "b0a364aff38b66a58d1d084024e1807d7212d7fe30c21f44666330f6f44a873d"
+      "sha256": "0311cfc182db6e832744ca4e55fd07afbc25b2350562eaba7212784c2a49e8d3"
     },
     {
       "target": "packages/mcp/src/server.ts",
-      "sha256": "934fc1ed3d313f1e4a72bdb38df58398af7c7d8e8f87e94722ae969b25931b09"
+      "sha256": "e605b0ae7400250d0479bccbbfb449ba1f79ee551665d4bc81fa3a2f4272bc83"
     },
     {
       "target": "packages/mcp/src/views.ts",
-      "sha256": "249a4638f731735e315cc5b4a711d8050dbc5e938aca84ae0b84f49d00a5bdb4"
+      "sha256": "6d11a6b607852452f3167d6021bec60ba2dadcfcc70d3c9c1c9273d4da941881"
     },
     {
       "target": "packages/mcp/test/install.test.ts",
-      "sha256": "3dcfd37fbff79e069e8cd12e03c60d3a07fde189f7116fce8b4a2639f47de054"
+      "sha256": "90526f795681aefee3ee3afcab7d5de9bfbdf49b86342912dd9b628948cb06d7"
     },
     {
       "target": "packages/mcp/test/server.test.ts",
-      "sha256": "1f515665e51e9816ac8daa50d2af6293e9abfb408df26b6c9629b7289abf38f0"
+      "sha256": "840752d0e2112ec246cdfb5dee94b8e3860a532332e6ab30953c46e989721367"
     },
     {
       "target": "packages/mcp/tsconfig.json",
@@ -3948,11 +3948,11 @@
     },
     {
       "target": "README.md",
-      "sha256": "2e96a86302a2aa463520049dfb49bdd9004560d748ca2d27c8a335834591accd"
+      "sha256": "53bf8e8189d8f9e388c5a359bc76f522caa5d32c3627b7ec918a3a8a86db1478"
     },
     {
       "target": "README.zh-CN.md",
-      "sha256": "f77591da1621a6436dd4db9baa80fa7140eedd95bf07cdfced8714d8d4ab05de"
+      "sha256": "416ef34081c8de239d4b605f44d92b0fa0d946d318b301d4cd547cf659c9a3f3"
     },
     {
       "target": "SECURITY.md",
@@ -3960,7 +3960,7 @@
     },
     {
       "target": "skills/nexting/install.sh",
-      "sha256": "37db059babbc03a66aedf6b70e9b90b46c5074b9a2d3b032703b529f514ed3e0"
+      "sha256": "bbe3668f34dca7b8fc4308ad0b38a5d41eab8dd27d3ebb066961c56e9dc5fa25"
     },
     {
       "target": "skills/nexting/scenes/ask.md",
@@ -3984,11 +3984,11 @@
     },
     {
       "target": "skills/nexting/SKILL.md",
-      "sha256": "39abd8b41a520390e0e6a1a7e00d46a0d94b0ee8897401fb22fbc9d5fb57e21d"
+      "sha256": "68f9a6ae977f8bfd1415cb915b91ebe28097cb4d464b15db1cc2eada5c0e3eb6"
     },
     {
       "target": "spec/local-door.md",
-      "sha256": "b77dc18c0a87dd40d2732b209721c993e79ba74360157a481549a4158250b15d"
+      "sha256": "2823416352280a3f899ff3edabf5194998e06c5df3d2171827776bf67a1f8257"
     },
     {
       "target": "spec/pledge.md",
@@ -4024,7 +4024,7 @@
     },
     {
       "target": "tests/test/computer-launcher.test.mjs",
-      "sha256": "51a1f9b9f7c94ef5260663f252d6d8d59b980f9a9b9686ce4800e5b5e85c04e9"
+      "sha256": "93f518adeea6490b072f250d83fc2fb35371eb633af964be29c02aa040cf34ec"
     },
     {
       "target": "tests/test/export-gate.test.mjs",
