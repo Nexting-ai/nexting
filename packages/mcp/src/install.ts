@@ -1,14 +1,25 @@
-import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, lstatSync, mkdirSync, rmSync, symlinkSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { createHash, randomUUID } from "node:crypto";
+import {
+  copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync,
+  readlinkSync, renameSync, rmdirSync, symlinkSync, unlinkSync, writeFileSync,
+} from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { z } from "zod";
 
-const MCP_FILES = [
-  "nexting-mcp.mjs",
-  "nexting-scheduler-host.mjs",
-  "nexting-scheduler-core.mjs",
-];
+const MCP_FILES = ["nexting-mcp.mjs", "nexting-scheduler-host.mjs", "nexting-scheduler-core.mjs"];
+const clients = ["claude", "codex"] as const;
+type Client = typeof clients[number];
+
+const receiptSchema = z.strictObject({
+  version: z.literal(1),
+  home: z.string(),
+  files: z.record(z.string(), z.string()),
+  clients: z.partialRecord(z.enum(clients), z.strictObject({ profile: z.string(), fingerprint: z.string() })),
+  link: z.boolean(),
+});
 
 export interface InstallOptions {
   mode: "install" | "uninstall";
@@ -19,130 +30,196 @@ export interface InstallOptions {
   stdout?: (line: string) => void;
 }
 
-function commandExists(name: string, env: NodeJS.ProcessEnv): boolean {
-  try {
-    execFileSync("sh", ["-c", `command -v "${name}" >/dev/null 2>&1`], { env, stdio: "ignore" });
-    return true;
-  } catch {
-    return false;
+function digest(data: Buffer | string): string {
+  return createHash("sha256").update(data).digest("hex");
+}
+
+function stat(file: string) {
+  return lstatSync(file, { throwIfNoEntry: false });
+}
+
+function writeAtomic(file: string, bytes: Buffer | string, mode: number) {
+  const temp = file + "." + randomUUID();
+  writeFileSync(temp, bytes, { flag: "wx", mode });
+  try { renameSync(temp, file); } finally { if (stat(temp)) unlinkSync(temp); }
+}
+
+// Never run a pre-existing Claude server just to inspect its registration.
+// 'claude mcp get' health-checks the command. Read only the user-scope entry.
+function registration(client: Client, env: NodeJS.ProcessEnv, profile: string, server: string) {
+  let value: unknown;
+  if (client === "claude") {
+    if (!existsSync(profile)) return undefined;
+    value = JSON.parse(readFileSync(profile, "utf8")).mcpServers?.nexting;
+    if (value === undefined) return undefined;
+  } else {
+    const result = spawnSync(client, ["mcp", "get", "nexting", "--json"], { env, encoding: "utf8", timeout: 15_000 });
+    if (result.status === 1 && /No MCP server named ['"]nexting['"] found/.test(result.stderr)) return undefined;
+    if (result.status !== 0) throw new Error("Cannot inspect Codex MCP settings. Check codex mcp get nexting --json.");
+    value = JSON.parse(result.stdout);
   }
-}
-
-function resolveDefaultBundleDir(): string {
-  return path.dirname(fileURLToPath(import.meta.url));
-}
-
-function resolveSkillSourceDir(bundleDir: string): string | undefined {
-  const candidates = [
-    path.join(bundleDir, "skill"),
-    path.resolve(bundleDir, "..", "..", "..", "skills", "nexting"),
-    path.resolve(bundleDir, "..", "..", "skills", "nexting"),
-  ];
-  return candidates.find(dir => existsSync(path.join(dir, "SKILL.md")));
+  const entry = client === "codex" ? z.object({ transport: z.unknown() }).parse(value).transport : value;
+  const stdio = z.object({ command: z.literal("node"), args: z.tuple([z.literal(server)]) }).safeParse(entry);
+  return { matches: stdio.success, fingerprint: digest(JSON.stringify(value)) };
 }
 
 export function runInstallCommand(options: InstallOptions): { registered: string[]; serverPath: string; skillPath: string } {
   const env = options.env ?? process.env;
-  const say = options.stdout ?? ((line: string) => process.stdout.write(`${line}\n`));
-  const home = env.HOME || os.homedir();
-  const installHome = env.NEXTING_INSTALL_HOME || path.join(home, ".nexting");
+  const say = options.stdout ?? ((line: string) => process.stdout.write(line + "\n"));
+  const home = path.resolve(env.HOME || os.homedir());
+  const installHome = path.resolve(env.NEXTING_INSTALL_HOME || path.join(home, ".nexting"));
+  const receiptPath = path.join(installHome, "mcp-install.json");
   const mcpHome = path.join(installHome, "mcp");
-  const skillHome = path.join(home, ".agents", "skills", "nexting");
-  const claudeSkillsDir = path.join(home, ".claude", "skills");
-  const claudeSkillLink = path.join(claudeSkillsDir, "nexting");
-  const serverPath = path.join(mcpHome, "nexting-mcp.mjs");
-  const skipRegister = env.NEXTING_SKIP_CLI_REGISTER === "1";
-
-  const runCmd = (cmd: string, args: string[], ignoreFailure = false) => {
-    if (options.dryRun) {
-      say(`would run: ${cmd} ${args.join(" ")}`);
-      return;
-    }
-    try {
-      execFileSync(cmd, args, { env, stdio: "ignore" });
-    } catch (error) {
-      if (!ignoreFailure) throw error;
-    }
-  };
-
-  if (options.mode === "uninstall") {
-    if (!skipRegister && commandExists("claude", env)) {
-      runCmd("claude", ["mcp", "remove", "--scope", "user", "nexting"], true);
-    }
-    if (!skipRegister && commandExists("codex", env)) {
-      runCmd("codex", ["mcp", "remove", "nexting"], true);
-    }
-    if (options.dryRun) {
-      say(`would remove: ${claudeSkillLink} (if symlink)`);
-      say(`would remove: ${skillHome}`);
-      say(`would remove: ${mcpHome}`);
-    } else {
-      try {
-        if (lstatSync(claudeSkillLink).isSymbolicLink()) rmSync(claudeSkillLink, { force: true });
-      } catch {
-        // Not present.
-      }
-      rmSync(skillHome, { recursive: true, force: true });
-      rmSync(mcpHome, { recursive: true, force: true });
-    }
-    say("Removed Nexting MCP and skill. Local scheduler history in ~/.nexting-harness was kept.");
-    return { registered: [], serverPath, skillPath: skillHome };
-  }
-
-  const bundleDir = options.bundleDir ?? resolveDefaultBundleDir();
-  for (const file of MCP_FILES) {
-    const full = path.join(bundleDir, file);
-    if (!existsSync(full)) {
-      throw new Error(`Missing built MCP artifact: ${full}. Run "npm --prefix packages/mcp run build" first.`);
-    }
-  }
-  const skillSource = options.skillSourceDir ?? resolveSkillSourceDir(bundleDir);
-  if (!skillSource) {
-    throw new Error("Could not locate skills/nexting (SKILL.md) beside this MCP package.");
-  }
-
-  if (options.dryRun) {
-    say(`would copy MCP bundle from ${bundleDir} to ${mcpHome}`);
-    say(`would copy skill from ${skillSource} to ${skillHome}`);
-  } else {
-    mkdirSync(mcpHome, { recursive: true });
-    mkdirSync(skillHome, { recursive: true });
-    for (const file of MCP_FILES) {
-      cpSync(path.join(bundleDir, file), path.join(mcpHome, file));
-    }
-    cpSync(path.join(skillSource, "SKILL.md"), path.join(skillHome, "SKILL.md"));
-    const scenesDir = path.join(skillSource, "scenes");
-    if (existsSync(scenesDir)) {
-      cpSync(scenesDir, path.join(skillHome, "scenes"), { recursive: true });
-    }
-  }
-
+  const skillPath = path.join(home, ".agents", "skills", "nexting");
+  const scenes = path.join(skillPath, "scenes");
+  const link = path.join(env.CLAUDE_CONFIG_DIR || path.join(home, ".claude"), "skills", "nexting");
+  const serverPath = path.join(mcpHome, MCP_FILES[0]);
   const registered: string[] = [];
-  if (!skipRegister && commandExists("claude", env)) {
-    if (options.dryRun) {
-      say(`would symlink ${claudeSkillLink} -> ${skillHome}`);
-    } else {
-      mkdirSync(claudeSkillsDir, { recursive: true });
-      rmSync(claudeSkillLink, { recursive: true, force: true });
-      symlinkSync(skillHome, claudeSkillLink);
-    }
-    runCmd("claude", ["mcp", "remove", "--scope", "user", "nexting"], true);
-    runCmd("claude", ["mcp", "add", "--scope", "user", "nexting", "--", "node", serverPath]);
-    registered.push("Claude Code");
+  const result = { registered, serverPath, skillPath };
+  const installing = options.mode === "install";
+  const bundle = options.bundleDir ?? path.dirname(fileURLToPath(import.meta.url));
+
+  for (const dir of [mcpHome, skillPath, scenes]) {
+    if (stat(dir) && !stat(dir)?.isDirectory()) throw new Error("Directory conflict at " + dir);
   }
-  if (!skipRegister && commandExists("codex", env)) {
-    runCmd("codex", ["mcp", "remove", "nexting"], true);
-    runCmd("codex", ["mcp", "add", "nexting", "--", "node", serverPath]);
-    registered.push("Codex");
+  if (stat(receiptPath) && !stat(receiptPath)?.isFile()) throw new Error("Receipt conflict at " + receiptPath);
+  const existing = existsSync(receiptPath);
+  const receipt = receiptSchema.parse(existing ? JSON.parse(readFileSync(receiptPath, "utf8"))
+    : { version: 1, home, files: {}, clients: {}, link: false });
+  if (receipt.home !== home) throw new Error("Install receipt belongs to another home directory.");
+  if (!installing && !existing) {
+    if (stat(skillPath) || stat(mcpHome) || stat(link)) {
+      throw new Error("No install receipt. Files left untouched. Run the new installer first to migrate a previous installation.");
+    }
+    say("No managed installation found.");
+    return result;
   }
 
-  say(`Installed: ${serverPath}`);
-  say(`Skill:     ${skillHome}`);
-  if (registered.length > 0) {
-    say(`Registered with: ${registered.join(", ")}. Start a new conversation to use Nexting.`);
-  } else {
-    say("No Claude Code or Codex CLI detected. Add this stdio MCP server to your client:");
-    say(`  node ${serverPath}`);
+  const profiles = {
+    claude: path.join(env.CLAUDE_CONFIG_DIR || home, ".claude.json"),
+    codex: path.join(env.CODEX_HOME || path.join(home, ".codex"), "config.toml"),
+  };
+  const found = new Map<Client, ReturnType<typeof registration>>();
+  for (const client of clients) {
+    const saved = receipt.clients[client];
+    if (!installing && !saved) continue;
+    const available = env.NEXTING_SKIP_CLI_REGISTER !== "1" &&
+      spawnSync("sh", ["-c", "command -v " + client], { env, stdio: "ignore" }).status === 0;
+    if (saved && (!available || saved.profile !== profiles[client])) {
+      throw new Error("Restore the original " + client + " CLI and profile before continuing. MCP files were kept.");
+    }
+    if (!available) continue;
+    const current = registration(client, env, profiles[client], serverPath);
+    if (current && (!current.matches || (saved && saved.fingerprint !== current.fingerprint))) {
+      throw new Error(client + " MCP conflict. The existing nexting entry was preserved. Move or rename it first.");
+    }
+    found.set(client, current);
   }
-  return { registered, serverPath, skillPath: skillHome };
+
+  const linkStat = stat(link);
+  const sameLink = linkStat?.isSymbolicLink() && readlinkSync(link) === skillPath;
+  if (installing && found.has("claude") && linkStat && !sameLink) throw new Error("Claude skill conflict at " + link);
+
+  function change(client: Client, action: "add" | "remove") {
+    const args = ["mcp", action, ...(client === "claude" ? ["--scope", "user"] : []), "nexting"];
+    if (action === "add") args.push("--", "node", serverPath);
+    const command = spawnSync(client, args, { env, stdio: "ignore", timeout: 30_000 });
+    if (command.status !== 0) throw new Error(client + " mcp " + action + " failed. Files were kept. Check the CLI and retry.");
+    const after = registration(client, env, profiles[client], serverPath);
+    if (action === "add" ? !after?.matches : after !== undefined) {
+      throw new Error("Could not verify " + client + " mcp " + action + ". Files were kept.");
+    }
+    return after;
+  }
+
+  if (!installing) {
+    if (options.dryRun) {
+      say("Would remove verified registrations and unchanged files listed in " + receiptPath);
+      return result;
+    }
+    for (const [client, current] of found) if (current) change(client, "remove");
+    if (receipt.link && sameLink) unlinkSync(link);
+    // Only consider known destinations. Never follow an arbitrary path from a receipt.
+    for (const file of Object.keys(receipt.files)) {
+      const dir = path.dirname(file);
+      if (!(dir === mcpHome && MCP_FILES.includes(path.basename(file))) &&
+          file !== path.join(skillPath, "SKILL.md") && !(dir === scenes && file.endsWith(".md"))) continue;
+      if (!stat(file)) continue;
+      if (stat(file)?.isFile() && digest(readFileSync(file)) === receipt.files[file]) unlinkSync(file);
+      else say("Kept modified file: " + file);
+    }
+    for (const dir of [scenes, skillPath, mcpHome]) {
+      if (stat(dir)?.isDirectory() && !readdirSync(dir).length) rmdirSync(dir);
+    }
+    unlinkSync(receiptPath);
+    say("Removed managed files and registrations. Scheduler history in ~/.nexting-harness was kept.");
+    return result;
+  }
+
+  const skill = options.skillSourceDir ?? [
+    path.join(bundle, "skill"), path.dirname(bundle), path.resolve(bundle, "../../../skills/nexting"),
+  ].find(dir => existsSync(path.join(dir, "SKILL.md")));
+  if (!skill) throw new Error("Could not locate the Nexting skill beside the MCP package.");
+  const sources = new Map(MCP_FILES.map(name => [path.join(mcpHome, name), path.join(bundle, name)]));
+  sources.set(path.join(skillPath, "SKILL.md"), path.join(skill, "SKILL.md"));
+  const sourceScenes = path.join(skill, "scenes");
+  if (existsSync(sourceScenes)) {
+    for (const name of readdirSync(sourceScenes).filter(name => name.endsWith(".md"))) {
+      sources.set(path.join(scenes, name), path.join(sourceScenes, name));
+    }
+  }
+
+  // Older installers left no receipt. Only migrate a complete bundle registered at this exact path.
+  const legacy = !existing && [...found.values()].some(entry => entry?.matches) &&
+    MCP_FILES.every(name => stat(path.join(mcpHome, name))?.isFile());
+  if (!legacy && [...found].some(([client, current]) => current && !receipt.clients[client])) {
+    throw new Error("MCP conflict. A pre-existing nexting registration was preserved.");
+  }
+  const backups: string[] = [];
+  for (const [file, source] of sources) {
+    if (!stat(source)?.isFile()) throw new Error("Missing built artifact: " + source);
+    if (!stat(file)) continue;
+    if (legacy && stat(file)?.isFile()) { backups.push(file); continue; }
+    if (!stat(file)?.isFile() || digest(readFileSync(file)) !== receipt.files[file]) {
+      throw new Error("File conflict at " + file + ". Move your copy aside before reinstalling.");
+    }
+  }
+  if (options.dryRun) {
+    say("would copy MCP bundle from " + bundle + " to " + mcpHome);
+    say("would copy skill from " + skill + " to " + skillPath);
+    for (const client of found.keys()) say("would register with " + client);
+    return result;
+  }
+
+  for (const dir of [mcpHome, scenes]) mkdirSync(dir, { recursive: true });
+  if (backups.length) {
+    const backup = mkdtempSync(path.join(installHome, "before-upgrade-"));
+    for (const file of backups) copyFileSync(file, path.join(backup, path.basename(file)));
+    receipt.link = Boolean(sameLink && found.get("claude")?.matches);
+    say("Previous installation backed up in " + backup);
+  }
+  const save = () => writeAtomic(receiptPath, JSON.stringify(receipt, null, 2) + "\n", 0o600);
+  for (const [file, source] of sources) {
+    const bytes = readFileSync(source);
+    writeAtomic(file, bytes, stat(source)!.mode & 0o755);
+    receipt.files[file] = digest(bytes);
+  }
+  save();
+  for (const [client, current] of found) {
+    const entry = current ?? change(client, "add");
+    if (!entry) throw new Error("Missing registration for " + client);
+    receipt.clients[client] = { profile: profiles[client], fingerprint: entry.fingerprint };
+    save();
+    if (client === "claude" && !linkStat) {
+      mkdirSync(path.dirname(link), { recursive: true });
+      symlinkSync(skillPath, link);
+      receipt.link = true;
+      save();
+    }
+    registered.push(client === "claude" ? "Claude Code" : "Codex");
+  }
+  say("Installed: " + serverPath + "\nSkill: " + skillPath);
+  if (registered.length) say("Registered with: " + registered.join(", ") + ". Start a new conversation to use Nexting.");
+  else say("Add this stdio MCP server to your client manually: node " + serverPath);
+  return result;
 }

@@ -163,7 +163,7 @@ export function createSchedulerRuntime(runtimeDir: string, options: SchedulerRun
   function buildSnapshot(): SchedulerSnapshot {
     const core = kernel.snapshot();
     const current = kernel.currentBillingRoutes();
-    const works = core.works.map(({ billing, billingPause, ...view }) => {
+    const works = core.works.map(({ billing, billingPause, reviewPlanFirst, ...view }) => {
       const work = kernel.works.get(view.id)!;
       const recovery = kernel.billingRecovery(work, current);
       const focused = new Set([view.planner?.engine, view.owner]);
@@ -259,11 +259,17 @@ export function createSchedulerRuntime(runtimeDir: string, options: SchedulerRun
           return { ok: true, workId: cmd.workId };
         }
         const gate = work?.steps.find(s => s.id === cmd.stepId);
-        if (cmd.decision === "deny" || !work || work.status !== "waiting_you" || !gate || gate.status !== "you") {
+        if (!work || work.status !== "waiting_you" || !gate || gate.status !== "you") {
           return { ok: false, error: "step_not_waiting_approval", workId: cmd.workId };
         }
         if (!gateCheck(cmd, { reason: gate.reason, outside: gate.outside, scope: work.order?.scope })) {
           return { ok: false, error: "approval_snapshot_stale_or_truncated", workId: cmd.workId };
+        }
+        // Reject only the gate the client actually saw. A denied task gate ends the work.
+        if (cmd.decision === "deny") {
+          toolApprovals.cancel(cmd.workId);
+          kernel.cancel(cmd.workId);
+          return { ok: true, workId: cmd.workId };
         }
         const approved = kernel.approve(cmd.workId, cmd.stepId);
         return approved ? { ok: true, workId: cmd.workId } : { ok: false, error: "step_not_waiting_approval", workId: cmd.workId };

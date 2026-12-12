@@ -20,7 +20,9 @@ sh nexting/skills/nexting/install.sh
 2. 自动检测已安装的 Claude Code / Codex，登记 `nexting` stdio MCP 服务。
 3. 将 `nexting` Skill（`SKILL.md` 及 5 套协作场景模板）安装到用户 Skill 目录。
 
-需要彻底卸载时运行：
+更新仓库后重新运行安装命令即可从当前源码构建。安装记录保存在 `~/.nexting/mcp-install.json`。遇到同名配置或改过的文件时，安装会停止。首次升级能识别的旧版本时会先备份到 `~/.nexting/before-upgrade-*`。如果旧调度器仍在运行，请等任务完成后重启调度器，再使用先看计划功能。
+
+卸载时请保持原来的 CLI 和配置可用，运行下面的命令。只会移除安装器登记的服务和未经修改的文件，保留用户改动、备份和调度历史。卸载不会强行停止进行中的任务，独立调度器默认空闲约十分钟后退出。手动登记的服务需要在对应客户端中移除。
 
 ```sh
 sh nexting/skills/nexting/install.sh --uninstall

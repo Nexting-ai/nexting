@@ -18,7 +18,7 @@ claude mcp add --scope user nexting -- node "$PWD/packages/mcp/dist/nexting-mcp.
 codex mcp add nexting -- node "$PWD/packages/mcp/dist/nexting-mcp.mjs"
 ```
 
-Uninstall: `node packages/mcp/dist/nexting-mcp.mjs uninstall`.
+Run `node packages/mcp/dist/nexting-mcp.mjs uninstall` with the original CLI profiles to remove installer-managed registrations and unchanged files. Remove manual registrations with the corresponding client. See [upgrade and uninstall](../../docs/getting-started/quickstart-scheduler.md).
 
 `npm --prefix packages/mcp run package` packs the skill and the built files into `packages/mcp/dist/nexting-skill.tar.gz`; unpacked anywhere, its `nexting/install.sh` installs without building.
 
@@ -57,5 +57,6 @@ When a paired computer bridge is running, the MCP server uses its scheduler, so 
 - The tools against a real scheduler runtime with stand-in agents: dispatch to a named owner, pledge, run, independent review, result; plan first then go; a tool request and a scheduler gate each answered only with the request as shown; own pledge with clash and close; no re-dispatch from a step the scheduler started (`packages/mcp/test`).
 - The built files on macOS: the server starts the host, reads the installed agents and their quota, records a pledge, and the host removes its endpoint and lock when stopped. The packed archive installs and runs without building.
 - Real agents on macOS, through the built MCP server: a small coding task dispatched to Codex as the named owner. Codex planned it, pledged five minutes on two files, wrote the function and its tests and ran them; Grok Build reviewed it read-only and passed it; the pledge was recorded as kept with no breach. 211 seconds and about 145,000 tokens in total. The result was then checked by hand (tests rerun, untouched files compared).
+- Linux, Node 24, isolated profiles with Claude Code and Codex CLIs. The packed installer registers both clients, updates the installation and removes managed files. It preserves edited files and refuses conflicting registrations.
 
-Not yet verified: other agents as owner or reviewer in a real run; Windows; Linux; registering with `claude mcp add` / `codex mcp add` on a real profile.
+Live agent runs on Linux, Windows and other owner/reviewer combinations remain unverified.

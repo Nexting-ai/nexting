@@ -159,7 +159,7 @@ export function serveSchedulerLocal(runtime: SchedulerRuntime, options: Schedule
       }
     }
     if (retired) return { ok: false, error: "scheduler_moved" };
-    if (op === "dispatch") {
+    if (op === "dispatch" || op === "dispatch_for_review") {
       const task = text(request.text, 20_000);
       if (!task) return { ok: false, error: "text_required" };
       const prefer = stringList(request.prefer, 16)?.filter(isSchedulerEngine) as SchedulerEngineId[] | undefined;
@@ -167,6 +167,7 @@ export function serveSchedulerLocal(runtime: SchedulerRuntime, options: Schedule
       const decidedBy = text(request.decidedBy, 40);
       try {
         const work = await runtime.kernel.create(task, text(request.cwd, 4096), prefer?.length ? prefer : undefined, {
+          ...(op === "dispatch_for_review" ? { reviewPlanFirst: true } : {}),
           ...(budget !== undefined ? { budget } : {}),
           ...(decidedBy && prefer?.length ? { decidedBy } : {}),
         });

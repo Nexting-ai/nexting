@@ -1,6 +1,6 @@
 # 连接手机（或浏览器）随时看看板
 
-配对自编译的 iOS / Android 客户端或浏览器后，出门也能实时查看每个 Agent 的承诺进度、继续本机对话、点按审批弹窗。所有对话内容在手机和电脑之间**端到端加密**，完整会话历史始终留在你的电脑上。
+用手机浏览器配对后，打开 **Scheduler** 就能看任务进度、确认计划和审批步骤。下方命令显式授予共享调度器的查看、派发和审批权限，请只在可信设备上打开一次性链接。仅需聊天或使用自编译的手机客户端时，从所有命令中去掉 `,scheduler`。已经配对的聊天设备需要用包含 `scheduler` 的新邀请重新配对。
 
 ## 三种连接方案怎么选
 
@@ -13,9 +13,26 @@
 开始任意方案前，先在你的电脑上构建一次仓库（需要 Node.js 22.13+ 或 24+）：
 
 ```sh
+cd nexting  # 如果已进入仓库根目录，跳过此行
 npm run deps && npm run build
 npm run computer -- check   # 只读检查电脑上已发现的原生 Agent CLI
 ```
+
+## 先用本机浏览器试一遍
+
+在仓库根目录启动本地服务，保持终端打开。此模式只允许本机访问，手机请用下方任一方案。
+
+```sh
+npm run computer -- --self-host --no-tunnel --engines cc,codex,scheduler
+```
+
+另开一个交互式终端，在仓库根目录生成一次性链接。请勿转发或保存链接。
+
+```sh
+npm run service -- invite --owner-bundle "$HOME/.nexting-agent-control-computer/admin/owner.json" --engines cc,codex,scheduler --label browser --format link
+```
+
+五分钟内在本机浏览器打开链接，完成配对并点 **Scheduler**。使用手机时，用手机相机扫描下方方案生成的 HTTPS 二维码，在浏览器打开。先核对任务目录和文件范围。**Do it this way** 确认计划，**Approve step** 同意当前步骤，**Deny and cancel task** 终止该任务。工具权限可选 **Allow once** 或 **Deny tool**，只对这次调用生效。按 Ctrl+C 停止前台服务。
 
 ---
 
@@ -29,10 +46,10 @@ npm run computer -- check   # 只读检查电脑上已发现的原生 Agent CLI
 
 ### 启动电脑端
 
-先在本机安装 `cloudflared`（macOS 上运行 `brew install cloudflared`），然后运行：
+先在本机安装 `cloudflared`（macOS 上运行 `brew install cloudflared`）。将 `CONNECT_ORIGIN` 设为运营方提供的真实 HTTPS 服务地址。没有该地址时，可改用 `npm run computer -- --self-host --quick-tunnel --engines cc,codex,scheduler`，它会创建临时公网地址，重启后需要重新配对。
 
 ```sh
-npm run computer -- --self-host --connect-origin https://connect.example.com --engines cc,codex
+npm run computer -- --self-host --connect-origin "$CONNECT_ORIGIN" --engines cc,codex,scheduler
 ```
 
 - 启动后会打印一次性配对二维码（5 分钟有效）；
@@ -58,13 +75,14 @@ tailscale serve status
 
 ## 方案 3：自有服务器（Docker Compose）
 
-在任意装有 Docker Compose v2 且开放 80/443 端口的 VPS 上运行：
+在装有 Docker Compose v2 且开放 80/443 端口的 VPS 上，把示例域名换成自己的域名，在仓库根目录运行。
 
 ```sh
-AGENT_DOMAIN=relay.example.com docker compose -f deploy/compose.yaml up -d --build
+export AGENT_DOMAIN=relay.example.com
+docker compose -f deploy/compose.yaml up -d --build
 ```
 
-接着在服务器上导出仅含引擎凭证的 `bridge.json`（以 `0600` 权限传回你的电脑）、在电脑运行 `npm run bridge`，再在服务器运行 `invite` 生成 5 分钟一次性二维码即可。详细运维、备份与撤销设备步骤见 [运维与恢复参考](../reference/operations.md)。
+接着按[英文步骤](../getting-started/connect-phone.md#option-3-your-own-server-docker-compose)在服务器上导出仅含引擎凭证的 `bridge.json`（以 `0600` 权限传回你的电脑）、在电脑运行 `npm run bridge`，再在服务器运行 `invite` 生成 5 分钟一次性二维码即可。详细运维、备份与撤销设备步骤见 [运维与恢复参考](../reference/operations.md)。
 
 ---
 

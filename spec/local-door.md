@@ -35,6 +35,7 @@ There is one answering scheduler per user. When a bridge starts while a standalo
 | `wait` | `workId?`, `stamp`, `timeoutMs` (≤ 120000) | Holds until the fingerprint differs from `stamp` or time is up: `snapshot`, `stamp`, `changed` |
 | `agents` | none | `agents: [{ id, name, installed }]` |
 | `dispatch` | `text`, `cwd?`, `prefer?` (agent ids), `budget?`, `decidedBy?` | `workId`. With one agent in `prefer` and `decidedBy`, the record shows that the caller chose the owner. |
+| `dispatch_for_review` | Same as `dispatch` | `workId`. Wait for explicit `scheduler_work_go` even in automatic mode. An older host returns `unknown_op`. Never retry as `dispatch`. |
 | `pledge_make` | `who`, `make`, `minutes`, `cwd?`, `touch?`, `given?` | `pledge`, `clashes` (live pledges touching the same files) |
 | `command` | `command`: one scheduler command without `requestId` | `ok`, `workId?` |
 | `approve` | `workId`, `stepId`, `decision` (`allow` \| `deny`), `expected` | `ok` |
@@ -51,6 +52,8 @@ Work stops for a person in two cases: a gate step the scheduler raised (budget, 
 - for a tool request: `{ "scope", "toolBrief" }` as shown.
 
 The server compares `expected` with the request as it stands at that moment and refuses when they differ (`approval_snapshot_stale_or_truncated`). An answer therefore applies only to the request that was shown.
+
+Denying a task gate cancels that task. Denying a tool request refuses only that tool operation.
 
 A tool request lives for 120 seconds and only while someone can answer: a phone on the paired channel or a client on the local door. With nobody there it is refused at once.
 
