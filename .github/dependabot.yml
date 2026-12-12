@@ -16,7 +16,11 @@ updates:
       day: monday
     open-pull-requests-limit: 3
     groups:
+      security-npm:
+        applies-to: security-updates
+        patterns: ["*"]
       compatible-npm:
+        applies-to: version-updates
         update-types: [minor, patch]
 
   - package-ecosystem: github-actions
@@ -25,5 +29,9 @@ updates:
       interval: weekly
       day: monday
     groups:
+      security-actions:
+        applies-to: security-updates
+        patterns: ["*"]
       compatible-actions:
+        applies-to: version-updates
         update-types: [minor, patch]

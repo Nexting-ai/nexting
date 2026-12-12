@@ -2,7 +2,7 @@ name: CI
 
 # Metered account: run on ready PRs and on demand only.
 # Merged main is the PR's tested merge result, so no push-to-main rerun.
-# Every PR needs all three checks, including device, plugin and new root paths.
+# Every PR needs all required checks, including device, plugin and new root paths.
 # Skipping this workflow by path leaves required checks pending indefinitely.
 on:
   pull_request:
@@ -25,10 +25,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22"
 
@@ -37,6 +37,67 @@ jobs:
           python3 .github/export/regen-export.py --check --gate
           npm run export:gate
 
+      # A reviewer can apply this patch after inspecting the dependency diff.
+      # Never push from a workflow that has checked out a pull request.
+      - name: Prepare receipt patch for Dependabot
+        id: receipt
+        if: failure() && github.event.pull_request.user.login == 'dependabot[bot]'
+        run: |
+          python3 .github/export/regen-export.py --gate
+          git diff -- .github/export/EXPORT.json > "$RUNNER_TEMP/receipt.patch"
+          test -s "$RUNNER_TEMP/receipt.patch"
+
+      - name: Upload proposed receipt
+        if: failure() && steps.receipt.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: proposed-receipt
+          path: ${{ runner.temp }}/receipt.patch
+          retention-days: 7
+
+  dependency-review:
+    name: Dependency review
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+          fail-on-scopes: runtime, development, unknown
+          license-check: false
+
+  plugin:
+    name: Plugin package and host
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: plugin
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit
+      - name: Verify packed channel and CLI with OpenClaw
+        run: npm test
+        env:
+          TEST_OPENCLAW: "1"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "22"
+          package-manager-cache: false
+      - name: Verify standalone transport on Node 22
+        run: npm test
+
   harness:
     name: Harness standalone build and test
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
@@ -44,10 +105,10 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22"
           cache: npm
@@ -66,10 +127,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22"
           cache: npm
