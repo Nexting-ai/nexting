@@ -11,7 +11,7 @@
   "engines": { "node": "^22.13.0 || >=24.0.0" },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261208.1",
-    "@types/node": "^22.0.0",
+    "@types/node": "^26.6.11",
     "tsx": "^4.19.0",
     "typescript": "^5.6.0"
   },
