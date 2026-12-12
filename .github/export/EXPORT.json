@@ -2896,7 +2896,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/test/selfhost-grok-control-reconnect.test.ts",
-      "sha256": "a6c70fd6630fab756ba4addbeb45d37a3e1b1651018c162f0d5b4b1110b085b9"
+      "sha256": "1d4b8e6af7d3173df5eda9a51b0b12551b4f08e3ef8cc88619cb3d64030aa139"
     },
     {
       "target": "packages/bridge/cc-bridge/test/selfhost-grok-create.test.ts",
