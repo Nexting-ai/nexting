@@ -1,0 +1,29 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories:
+      - /apps/web
+      - /packages/bridge/cc-bridge
+      - /packages/bridge/desktop-bridge
+      - /packages/connect
+      - /packages/harness
+      - /packages/mcp
+      - /packages/push
+      - /packages/relay
+      - /plugin
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+    groups:
+      compatible-npm:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      compatible-actions:
+        update-types: [minor, patch]

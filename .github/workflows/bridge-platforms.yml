@@ -1,0 +1,82 @@
+name: Bridge platforms
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 6 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bridge-platforms-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.paths.outputs.run }}
+    steps:
+      - name: Check for bridge changes before allocating native runners
+        id: paths
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          since=$(date -u -d '8 days ago' +%FT%TZ)
+          for path in packages/bridge packages/harness apps/web/src tests/test/vectors package.json .github/workflows/bridge-platforms.yml; do
+            count=$(gh api -X GET "repos/$GITHUB_REPOSITORY/commits" -f path="$path" -f since="$since" -F per_page=1 --jq length)
+            if [[ "$count" == 1 ]]; then
+              echo "run=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo "run=false" >> "$GITHUB_OUTPUT"
+
+  bridge:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            packages/harness/package-lock.json
+            packages/bridge/cc-bridge/package-lock.json
+            packages/bridge/desktop-bridge/package-lock.json
+            apps/web/package-lock.json
+      - name: Install locked bridge, harness and web fixture dependencies
+        shell: bash
+        run: |
+          npm --prefix packages/harness ci
+          npm --prefix packages/bridge/cc-bridge ci
+          npm --prefix packages/bridge/desktop-bridge ci
+          npm --prefix apps/web ci
+      - run: npm run build:bridges
+      - name: Test desktop supervisor and native user locks
+        run: npm --prefix packages/bridge/desktop-bridge test
+      - name: Run full agent bridge suite on macOS
+        if: runner.os == 'macOS'
+        run: npm --prefix packages/bridge/cc-bridge test -- --maxWorkers=3 --testTimeout=30000
+      # Other suites use POSIX shells, file modes and Keychain fixtures.
+      - name: Test Windows config, bootstrap, public keys and encryption
+        if: runner.os == 'Windows'
+        run: >-
+          npm --prefix packages/bridge/cc-bridge test --
+          config-io.test.ts selfhost-codex-bootstrap.test.ts selfhost-public-key.test.ts
+          e2e-crypto.test.ts e2e-manifest-work.test.ts
