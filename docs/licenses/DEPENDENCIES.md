@@ -97,15 +97,15 @@ Used only during local compilation, typechecking, bundling, and automated testin
 
 | Package | Resolved versions | Declared license | Consumers |
 | --- | --- | --- | --- |
-| `@types/node` | `22.19.19`, `22.20.5`, `22.20.7`, `26.1.2` | MIT | `harness`, `packages/bridge/cc-bridge`, `packages/bridge/desktop-bridge`, `relay`, `push`, `web` |
+| `@types/node` | `26.6.12` | MIT | `harness`, `packages/bridge/cc-bridge`, `packages/bridge/desktop-bridge`, `relay`, `push`, `web` |
 | `@types/pg` | `8.23.1` | MIT | `relay`, `push` |
-| `@types/ws` | `8.18.1`, `8.18.2` | MIT | `packages/bridge/cc-bridge`, `relay`, `web` |
+| `@types/ws` | `8.18.2` | MIT | `packages/bridge/cc-bridge`, `relay`, `web` |
 | `esbuild` | `0.28.2` | MIT | `web` (bundles browser and native session script) |
-| `playwright` | `1.65.1` | Apache-2.0 | `web` (browser test harness) |
-| `tsx` | `4.22.4`, `4.23.1`, `4.23.15` | MIT | `harness`, `packages/bridge/cc-bridge`, `packages/bridge/desktop-bridge`, `relay`, `push`, `web` |
-| `typescript` | `5.9.3`, `7.0.2` | Apache-2.0 | `harness`, `packages/bridge/cc-bridge`, `packages/bridge/desktop-bridge`, `relay`, `push`, `web` |
+| `playwright` | `1.66.0` | Apache-2.0 | `web` (browser test harness) |
+| `tsx` | `4.23.15` | MIT | `harness`, `packages/bridge/cc-bridge`, `packages/bridge/desktop-bridge`, `relay`, `push`, `web` |
+| `typescript` | `7.0.2` | Apache-2.0 | `harness`, `packages/bridge/cc-bridge`, `packages/bridge/desktop-bridge`, `relay`, `push`, `web` |
 | `vitest` | `4.1.12` | MIT | `harness`, `packages/bridge/cc-bridge`, `packages/bridge/desktop-bridge` |
-| `ws` | `8.23.0` | MIT | `web` (test harness only) |
+| `ws` | `8.23.2` | MIT | `web` (test harness only) |
 
 ## iOS Swift Packages and Bundled Assets
 
