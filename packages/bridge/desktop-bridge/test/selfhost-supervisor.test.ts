@@ -159,7 +159,12 @@ describe("independent foreground guardian", () => {
 describe("standalone entry boundary", () => {
   it("requires explicit private config and a valid unique engine selection", () => {
     expect(parseGuardianArguments(["--config", "bundle.json"]).engines).toEqual(["cc", "codex", "cursor", "grok"]);
-    expect(parseGuardianArguments(["--config", "/private/bundle.json", "--engines", "grok,cc,scheduler", "--state-dir", "/private/state"])).toEqual({ config: "/private/bundle.json", stateRoot: "/private/state", engines: ["grok", "cc", "scheduler"] });
+    const root = path.parse(process.cwd()).root;
+    const config = path.join(root, "private", "bundle.json");
+    const stateRoot = path.join(root, "private", "state");
+    expect(parseGuardianArguments([
+      "--config", config, "--engines", "grok,cc,scheduler", "--state-dir", stateRoot,
+    ])).toEqual({ config, stateRoot, engines: ["grok", "cc", "scheduler"] });
     for (const args of [[], ["--engine", "cc"], ["--config", "x", "--engines", "cc,cc"], ["--config", "x", "--engines", "scheduler,scheduler"], ["--config", "x", "--engines", "unknown"], ["--config", "x", "--token", "secret"], ["--config", "x", "--config", "y"]]) expect(() => parseGuardianArguments(args)).toThrow();
     expect(path.isAbsolute(parseGuardianArguments(["--config", "relative"]).config)).toBe(true);
   });

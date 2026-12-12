@@ -1,29 +1,49 @@
 name: PR area labels
 
 on:
-  pull_request_target:
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths:
-      - "packages/mcp/**"
-      - "packages/bridge/**"
-      - "packages/harness/**"
-      - "docs/**"
-      - "**/*.md"
+  workflow_run:
+    workflows: [CI]
+    types: [requested]
+  workflow_dispatch:
+    inputs:
+      number:
+        description: Pull request to label
+        type: number
+        required: true
 
 permissions:
   contents: read
   pull-requests: write
 
 concurrency:
-  group: area-labels-${{ github.event.pull_request.number }}
+  group: area-labels-${{ github.event.workflow_run.head_sha || inputs.number }}
   cancel-in-progress: true
 
 jobs:
   label:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.event == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      # Read the base branch configuration via API. Never check out PR code here.
+      # Use only GitHub metadata and the base repository configuration.
+      # Never check out PR code or download artifacts in this write-enabled job.
+      - name: Resolve PRs for the current commit, including forks
+        id: prs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          NUMBER: ${{ inputs.number }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            [[ "$NUMBER" =~ ^[1-9][0-9]*$ ]] || exit 1
+            numbers="$NUMBER"
+          else
+            numbers=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/pulls" \
+              --jq '[.[] | select(.state == "open" and .head.sha == env.HEAD_SHA) | .number] | join(",")')
+          fi
+          echo "numbers=$numbers" >> "$GITHUB_OUTPUT"
       - uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
+        if: steps.prs.outputs.numbers != ''
         with:
+          pr-number: ${{ steps.prs.outputs.numbers }}
           sync-labels: false

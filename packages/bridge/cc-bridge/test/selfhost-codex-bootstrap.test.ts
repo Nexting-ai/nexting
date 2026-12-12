@@ -30,8 +30,11 @@ async function creation(retainSource: boolean) {
   cleanups.push(() => fs.rmSync(root, { recursive: true, force: true }));
   const cli = path.join(root, process.platform === "win32" ? "codex.cmd" : "codex");
   if (process.platform === "win32") {
-    fs.writeFileSync(path.join(root, "codex.cjs"), "process.exit(93);\n");
-    fs.writeFileSync(cli, '@echo off\r\nnode "%dp0%\\codex.cjs" %*\r\n');
+    // Mirror the npm shim layout accepted by the Windows launcher.
+    const bin = path.join(root, "node_modules", "@openai", "codex", "bin");
+    fs.mkdirSync(bin, { recursive: true });
+    fs.writeFileSync(path.join(bin, "codex.js"), "process.exit(93);\n");
+    fs.writeFileSync(cli, '@echo off\r\nnode "%dp0%\\node_modules\\@openai\\codex\\bin\\codex.js" %*\r\n');
   } else fs.writeFileSync(cli, "#!/bin/sh\nexit 93\n", { mode: 0o700 });
   vi.stubEnv("NEXTING_CODEX_BIN", cli);
   const state = store();
