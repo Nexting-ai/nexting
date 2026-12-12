@@ -34,7 +34,7 @@
     "esbuild": "^0.28.2",
     "openclaw": "2026.12.10",
     "tsx": "4.23.15",
-    "typescript": "^5.8.0"
+    "typescript": "^7.0.2"
   },
   "openclaw": {
     "extensions": [
