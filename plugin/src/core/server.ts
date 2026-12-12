@@ -23,24 +23,16 @@ import { handleWsConnection } from "./ws-handler.js";
 import { handleHttpRequest } from "./http-router.js";
 import { callAgent } from "./ai-pipeline.js";
 import { InteractiveAI } from "../interactive-ai.js";
-// ACP is optional — excluded from npm package to avoid child_process security scan
-let AgentManager: any;
-try {
-  AgentManager = (await import("../acp/index.js")).AgentManager;
-} catch {
-  // Stub when ACP is not available (npm package distribution)
-  AgentManager = class {
-    async init() {}
-    stopAll() {}
-    listAvailable() {
-      return [];
-    }
-    resolve(_id: string) {
-      return null;
-    }
-    async *chat() {}
-    resetSession() {}
-  };
+// The published package excludes the optional local coding-agent adapter.
+// Keep the entry synchronously loadable by the OpenClaw plugin loader.
+type AgentManager = import("../acp/index.js").AgentManager;
+class NoLocalAgents {
+  async init() {}
+  stopAll() {}
+  listAvailable() { return []; }
+  resolve(_id: string) { return null; }
+  async *chat() {}
+  resetSession() {}
 }
 
 export interface PinclawWsServerOptions {
@@ -87,7 +79,7 @@ export class PinclawWsServer {
     this.skillsCrud = new SkillsCrud(this.log);
     this.versionChecker = new VersionChecker(this.log);
     this.toolRegistry = new ToolRegistry(this.log);
-    this.agentManager = new AgentManager(this.log);
+    this.agentManager = new NoLocalAgents() as unknown as AgentManager;
 
     // Initialize Interactive AI (separate config, falls back to main AI config)
     const iaKey =
@@ -121,6 +113,16 @@ export class PinclawWsServer {
     await this.toolRegistry.discoverAndLoad(toolsDir);
 
     // Detect and initialize coding agents (Claude Code, Codex, etc.)
+    if (this.agentManager instanceof NoLocalAgents) {
+      try {
+        const { AgentManager } = await import("../acp/index.js");
+        this.agentManager = new AgentManager(this.log);
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== "ERR_MODULE_NOT_FOUND") {
+          this.log.warn("Optional local agent adapter could not load", err);
+        }
+      }
+    }
     await this.agentManager.init().catch((err: Error) => {
       this.log.warn(`[acp] Agent detection failed: ${err.message}`);
     });

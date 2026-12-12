@@ -2,7 +2,7 @@
 
 Resolved versions and declared licenses audited from the checked-in manifests and lockfiles across every package in this repository (`packages/harness/`, `packages/bridge/cc-bridge/`, `packages/bridge/desktop-bridge/`, `packages/relay/`, `packages/push/`, `apps/web/`, `apps/ios/`, and `apps/android/`). Installer and build tools have separate license terms. Each package retains its upstream copyright notices.
 
-The OpenClaw plugin under `plugin/` also uses `ws` (MIT, `^8.23.2`, locked at `8.23.2`) and `qrcode-terminal` (Apache-2.0). Its host is supplied separately by the user.
+The OpenClaw plugin under `plugin/` also uses `ws` (MIT, `^8.23.2`, locked at `8.23.2`) and `qrcode-terminal` (Apache-2.0). Its host is supplied separately by the user. Development and compatibility checks use OpenClaw 2026.12.10 (MIT), esbuild ^0.28.2 (MIT) and tsx 4.23.15 (MIT).
 
 ## Package Summary
 
