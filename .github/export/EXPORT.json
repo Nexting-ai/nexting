@@ -12,7 +12,7 @@
     },
     {
       "target": ".github/export/export-gate.mjs",
-      "sha256": "4c885ed53cf88cf05fcd84021f862fca8bea7c2e3093fc655c078ce8c71a70d2"
+      "sha256": "f751ee7a955f55b6e477d068eae24b0acd90ab84a07276173e36f42028d01bd4"
     },
     {
       "target": ".github/export/regen-export.py",
@@ -1229,6 +1229,38 @@
     {
       "target": "docs/README.md",
       "sha256": "80204d47dea5fa389a9b035b102c2263c638f8e252819770392b3818f97b68f0"
+    },
+    {
+      "target": "docs/readme/README.de.md",
+      "sha256": "9d41f40786a45f32238406a2ee4c592d36a80388aad1fb389659b7aa0c8a2021"
+    },
+    {
+      "target": "docs/readme/README.es.md",
+      "sha256": "23bcf8ba81ccded0f1b86d7458652620a12e65d88218d2e4fdd28ce43bdc98aa"
+    },
+    {
+      "target": "docs/readme/README.fr.md",
+      "sha256": "775ec730fe120678c1b36cd145d5266cb876040bf22f7346c151cd75590e097e"
+    },
+    {
+      "target": "docs/readme/README.ja.md",
+      "sha256": "c60aaa93d5796dcb61732bb46f93231d6662647b7ac4748336652827030ff627"
+    },
+    {
+      "target": "docs/readme/README.ko.md",
+      "sha256": "0de62cf53be876ff9aa11f1b8cbfbe5e39e2413448ae743484ce5b08642d168f"
+    },
+    {
+      "target": "docs/readme/README.pt.md",
+      "sha256": "b128d5f32f42b41bf38c5f7d0b664ad1dea40fdd15e96a224d873eaeafd8e78d"
+    },
+    {
+      "target": "docs/readme/README.ru.md",
+      "sha256": "af6775348a340992d182368d713dfaca3f0f449816bf9e2376c5a5da390b5bae"
+    },
+    {
+      "target": "docs/readme/README.tr.md",
+      "sha256": "4b2e711f2fbe4837b80c77961b86c27eb1cf7ec546cf31fec37bbd37e622d0b4"
     },
     {
       "target": "docs/reference/architecture-and-security.md",
@@ -3916,11 +3948,11 @@
     },
     {
       "target": "README.md",
-      "sha256": "684f637e6e37621bba8a4f5e05de1059624ae13b78af13392188eafaa7a09e66"
+      "sha256": "2e96a86302a2aa463520049dfb49bdd9004560d748ca2d27c8a335834591accd"
     },
     {
       "target": "README.zh-CN.md",
-      "sha256": "a289dd07cd750c20455704aaeceeb271c901b06ff6e01a16af8fcb80748b1a0d"
+      "sha256": "f77591da1621a6436dd4db9baa80fa7140eedd95bf07cdfced8714d8d4ab05de"
     },
     {
       "target": "SECURITY.md",
@@ -3996,7 +4028,7 @@
     },
     {
       "target": "tests/test/export-gate.test.mjs",
-      "sha256": "7e33e12c62e7c95964ddab7ddfc31d06c8b9f8fe2135c61ad186c740d1974d4c"
+      "sha256": "0ea0873df5784217cc95fe1a5fa1169b596b5e9efb9695520ff687296f3c8c9f"
     },
     {
       "target": "tests/test/native-ios-session.test.mjs",
