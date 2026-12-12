@@ -69,7 +69,7 @@ function throttledProxy(target: number, bytesPerSecond: number) {
     const upstream = netConnect(target, '127.0.0.1');
     sockets.add(client); sockets.add(upstream);
     client.on('data', chunk => upstream.write(chunk));
-    upstream.on('data', chunk => { const list = pending.get(client) ?? []; list.push(chunk); pending.set(client, list); });
+    upstream.on('data', chunk => { const list = pending.get(client) ?? []; list.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk); pending.set(client, list); });
     const end = () => { client.destroy(); upstream.destroy(); };
     client.on('close', end); upstream.on('close', end); client.on('error', end); upstream.on('error', end);
   });
