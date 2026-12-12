@@ -18,11 +18,11 @@
   <sub><a href="../../README.md">English</a> · <a href="../../README.zh-CN.md">中文</a> · <strong>日本語</strong> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.pt.md">Português</a> · <a href="README.ru.md">Русский</a> · <a href="README.tr.md">Türkçe</a></sub>
 </p>
 
-<h2 align="center">静的なワークフローではなく、リアルタイムの Agent スケジューリングを。</h2>
+<h2 align="center">いま動いている Agent に、リアルタイムのスケジューリングを。</h2>
 
 <p align="center">
-  オープンソース。ノードグラフを組む手間も、5 つのターミナルを見張り続ける手間もいりません。<br>
-  手持ちの Claude Code、Codex、Cursor、Grok をそのまま使い、残りクォータに応じて振り分け、ファイル範囲を守り、diff を別モデルでレビュー。あなたの判断が必要なときだけスマホに通知します。
+  オープンソース。あなたと同じように Agent をスケジュールする力を Agent に——各 Agent のリアルタイムなコンテキストを読み取り、その仕事をいちばんよく知る Agent にタスクを渡します。<br>
+  スマホやリングからひと言で十分。認知負荷は小さく、注意は本当に大切なことへ。
 </p>
 
 <h3 align="center">

@@ -18,11 +18,11 @@
   <sub><a href="../../README.md">English</a> · <a href="../../README.zh-CN.md">中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.pt.md">Português</a> · <a href="README.ru.md">Русский</a> · <strong>Türkçe</strong></sub>
 </p>
 
-<h2 align="center">Statik iş akışları değil. Canlı ajan planlaması.</h2>
+<h2 align="center">Zaten çalıştırdığınız ajanlar için canlı planlama.</h2>
 
 <p align="center">
-  Açık kaynak. Düğüm grafiklerini bırakın, beş terminale bekçilik etmeyi bırakın.<br>
-  Kendi Claude Code, Codex, Cursor ve Grok aboneliklerinizi kullanın — işleri anlık kotaya göre dağıtın, dosya kapsamını koruyun, diff'leri çapraz inceletin ve telefonunuza yalnızca size gerçekten ihtiyaç olduğunda bildirim gelsin.
+  Açık kaynak. Ajanınıza ajanları sizin gibi planlama gücü verin — her birinin canlı bağlamını okur ve her görevi o işi en iyi bilen ajana verir.<br>
+  Telefonunuzdan ya da yüzüğünüzden tek bir cümle yeter: daha az bilişsel yük, önemli olana daha çok dikkat.
 </p>
 
 <h3 align="center">

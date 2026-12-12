@@ -18,11 +18,11 @@
   <sub><a href="../../README.md">English</a> · <a href="../../README.zh-CN.md">中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <strong>Deutsch</strong> · <a href="README.pt.md">Português</a> · <a href="README.ru.md">Русский</a> · <a href="README.tr.md">Türkçe</a></sub>
 </p>
 
-<h2 align="center">Keine starren Workflows. Agent-Scheduling in Echtzeit.</h2>
+<h2 align="center">Live-Scheduling für die Agents, die du schon nutzt.</h2>
 
 <p align="center">
-  Open Source. Schluss mit Node-Graphen und dem Hüten von fünf Terminals.<br>
-  Nutze deine eigenen Claude Code, Codex, Cursor und Grok – verteile Aufgaben nach Live-Kontingent, sichere den Dateiumfang ab, lass Diffs gegenseitig reviewen und werde nur dann aufs Smartphone gerufen, wenn du gebraucht wirst.
+  Open Source. Gib deinem Agent die Fähigkeit, Agents so zu steuern wie du – er liest den Live-Kontext jedes einzelnen und übergibt jede Aufgabe dem Agent, der sie am besten kennt.<br>
+  Ein Satz von Smartphone oder Ring genügt: weniger kognitive Last, mehr Aufmerksamkeit für das Wesentliche.
 </p>
 
 <h3 align="center">

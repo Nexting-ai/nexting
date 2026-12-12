@@ -18,11 +18,11 @@
   <sub><a href="../../README.md">English</a> · <a href="../../README.zh-CN.md">中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <strong>Français</strong> · <a href="README.de.md">Deutsch</a> · <a href="README.pt.md">Português</a> · <a href="README.ru.md">Русский</a> · <a href="README.tr.md">Türkçe</a></sub>
 </p>
 
-<h2 align="center">Pas de workflows figés. Une planification des agents en temps réel.</h2>
+<h2 align="center">Une planification en temps réel pour les agents que vous utilisez déjà.</h2>
 
 <p align="center">
-  Open source. Oubliez les graphes de nœuds et arrêtez de surveiller cinq terminaux à la fois.<br>
-  Utilisez vos propres Claude Code, Codex, Cursor et Grok : répartissez le travail selon le quota restant, protégez le périmètre des fichiers, faites relire les diffs par un autre modèle et ne soyez notifié sur votre téléphone que lorsqu'on a besoin de vous.
+  Open source. Donnez à votre agent le pouvoir de planifier vos agents comme vous le feriez : il lit le contexte en direct de chacun et confie chaque tâche à l'agent qui la connaît le mieux.<br>
+  Une phrase depuis votre téléphone ou votre bague suffit : moins de charge cognitive, plus d'attention pour l'essentiel.
 </p>
 
 <h3 align="center">

@@ -18,11 +18,11 @@
   <sub><a href="README.md">English</a> · <a href="docs/readme/README.ja.md">日本語</a> · <a href="docs/readme/README.ko.md">한국어</a> · <a href="docs/readme/README.es.md">Español</a> · <a href="docs/readme/README.fr.md">Français</a> · <a href="docs/readme/README.de.md">Deutsch</a> · <a href="docs/readme/README.pt.md">Português</a> · <a href="docs/readme/README.ru.md">Русский</a> · <a href="docs/readme/README.tr.md">Türkçe</a></sub>
 </p>
 
-<h2 align="center">不是静态编排，而是实时自动调度。</h2>
+<h2 align="center">为你正在运行的 Agent 提供实时调度。</h2>
 
 <p align="center">
-  开源、本机运行，告别死板的节点流程图和人肉盯多窗口。<br>
-  用你自己的 Claude Code、Codex、Cursor 和 Grok 订阅 —— 按实时额度自动分工、锁范围防撞文件、换模型 Review，只在需要你拍板时推到手机。
+  开源。赋予 Agent 像你一样调度 Agent 的能力——读懂每个 Agent 的实时上下文，把任务交给最熟悉这项工作的那一个。<br>
+  手机或戒指上一句话即可：认知负载更低，注意力留给真正重要的事。
 </p>
 
 <h3 align="center">

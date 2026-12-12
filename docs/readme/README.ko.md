@@ -18,11 +18,11 @@
   <sub><a href="../../README.md">English</a> · <a href="../../README.zh-CN.md">中文</a> · <a href="README.ja.md">日本語</a> · <strong>한국어</strong> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.pt.md">Português</a> · <a href="README.ru.md">Русский</a> · <a href="README.tr.md">Türkçe</a></sub>
 </p>
 
-<h2 align="center">정적인 워크플로가 아닌, 실시간 Agent 스케줄링.</h2>
+<h2 align="center">지금 실행 중인 Agent를 위한 실시간 스케줄링.</h2>
 
 <p align="center">
-  오픈 소스. 노드 그래프를 짤 필요도, 터미널 다섯 개를 지켜볼 필요도 없습니다.<br>
-  이미 쓰고 있는 Claude Code, Codex, Cursor, Grok을 그대로 활용해 남은 쿼터에 따라 작업을 배분하고, 파일 범위를 지키고, diff를 다른 모델로 교차 리뷰합니다. 여러분의 판단이 필요할 때만 휴대폰으로 알려 줍니다.
+  오픈 소스. 여러분처럼 Agent를 스케줄링하는 능력을 Agent에게 — 각 Agent의 실시간 컨텍스트를 읽고, 그 일을 가장 잘 아는 Agent에게 작업을 맡깁니다.<br>
+  휴대폰이나 링으로 한마디면 충분합니다. 인지 부하는 줄이고, 주의는 정말 중요한 일에.
 </p>
 
 <h3 align="center">

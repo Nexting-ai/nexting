@@ -18,11 +18,11 @@
   <sub><a href="../../README.md">English</a> · <a href="../../README.zh-CN.md">中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <strong>Español</strong> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.pt.md">Português</a> · <a href="README.ru.md">Русский</a> · <a href="README.tr.md">Türkçe</a></sub>
 </p>
 
-<h2 align="center">Nada de flujos estáticos. Planificación de agentes en tiempo real.</h2>
+<h2 align="center">Planificación en tiempo real para los agentes que ya usas.</h2>
 
 <p align="center">
-  Código abierto. Olvídate de los grafos de nodos y de vigilar cinco terminales a la vez.<br>
-  Usa tus propios Claude Code, Codex, Cursor y Grok: reparte el trabajo según la cuota disponible, protege el alcance de cada archivo, revisa los diffs con otro modelo y recibe un aviso en el móvil solo cuando te necesiten.
+  Código abierto. Dale a tu agente la capacidad de planificar agentes como lo harías tú: lee el contexto en vivo de cada uno y entrega cada tarea al agente que mejor la conoce.<br>
+  Basta una frase desde tu móvil o tu anillo: menos carga cognitiva, más atención para lo que importa.
 </p>
 
 <h3 align="center">

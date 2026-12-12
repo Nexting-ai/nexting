@@ -18,11 +18,11 @@
   <sub><a href="README.zh-CN.md">中文</a> · <a href="docs/readme/README.ja.md">日本語</a> · <a href="docs/readme/README.ko.md">한국어</a> · <a href="docs/readme/README.es.md">Español</a> · <a href="docs/readme/README.fr.md">Français</a> · <a href="docs/readme/README.de.md">Deutsch</a> · <a href="docs/readme/README.pt.md">Português</a> · <a href="docs/readme/README.ru.md">Русский</a> · <a href="docs/readme/README.tr.md">Türkçe</a></sub>
 </p>
 
-<h2 align="center">Not static workflows. Live agent scheduling.</h2>
+<h2 align="center">Live scheduling for the agents you already run.</h2>
 
 <p align="center">
-  Open source. Skip the node graphs and stop babysitting five terminals.<br>
-  Bring your own Claude Code, Codex, Cursor, and Grok — route by live quota, guard file scope, cross-review diffs, and ping your phone only when you're needed.
+  Open source. Give your agent the power to schedule agents the way you do — reading each one's live context and handing every task to the agent that already knows it best.<br>
+  One line from your phone or ring is enough: less cognitive load, more attention for what matters.
 </p>
 
 <h3 align="center">

@@ -18,11 +18,11 @@
   <sub><a href="../../README.md">English</a> · <a href="../../README.zh-CN.md">中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <strong>Português</strong> · <a href="README.ru.md">Русский</a> · <a href="README.tr.md">Türkçe</a></sub>
 </p>
 
-<h2 align="center">Nada de workflows estáticos. Agendamento de agents em tempo real.</h2>
+<h2 align="center">Agendamento em tempo real para os agents que você já usa.</h2>
 
 <p align="center">
-  Open source. Esqueça os grafos de nós e pare de vigiar cinco terminais.<br>
-  Use seus próprios Claude Code, Codex, Cursor e Grok — distribua tarefas pela cota disponível em tempo real, proteja o escopo de arquivos, faça revisão cruzada de diffs e só receba um aviso no celular quando precisarem de você.
+  Open source. Dê ao seu agent o poder de agendar agents do jeito que você faria — ele lê o contexto ao vivo de cada um e entrega cada tarefa ao agent que melhor a conhece.<br>
+  Uma frase no celular ou no anel basta: menos carga cognitiva, mais atenção para o que importa.
 </p>
 
 <h3 align="center">
