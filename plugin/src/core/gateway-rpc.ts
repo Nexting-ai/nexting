@@ -9,6 +9,7 @@ import {
 export class GatewayRpc {
   private ws: WebSocket | null = null;
   private ready = false;
+  private retry?: ReturnType<typeof setTimeout>;
   private gatewayUrl: string;
   private gatewayToken: string;
   private log: Logger;
@@ -52,7 +53,9 @@ export class GatewayRpc {
   }
 
   connect(): void {
-    if (this.ws?.readyState === WebSocket.OPEN) return;
+    clearTimeout(this.retry);
+    this.retry = undefined;
+    if (this.ws && this.ws.readyState <= WebSocket.OPEN) return;
 
     const wsUrl = this.gatewayUrl.replace(/^http/, "ws");
     this.log.info(`Connecting to Gateway WebSocket: ${wsUrl}`);
@@ -185,10 +188,11 @@ export class GatewayRpc {
     });
 
     ws.on("close", () => {
+      if (this.ws !== ws) return; // Ignore shutdown and superseded connections.
       this.ready = false;
       this.ws = null;
       this.log.warn("Gateway WebSocket disconnected, reconnecting in 3s...");
-      setTimeout(() => this.connect(), 3000);
+      this.retry = setTimeout(() => this.connect(), 3000);
     });
 
     ws.on("error", (err) => {
@@ -197,8 +201,11 @@ export class GatewayRpc {
   }
 
   close(): void {
-    this.ws?.close();
+    clearTimeout(this.retry);
+    this.retry = undefined;
+    const ws = this.ws;
     this.ws = null;
+    ws?.close();
     this.ready = false;
   }
 

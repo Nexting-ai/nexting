@@ -290,6 +290,13 @@ const plugin = {
     properties: {},
   },
   register(api: any) {
+    // Keep existing hosts working while directing older installations to updates.
+    const host = /^(\d{4})\.(\d{1,2})\.(\d{1,2})(?:$|[-+])/.exec(api.runtime?.version ?? "");
+    if (host && Number(host[1]) * 10000 + Number(host[2]) * 100 + Number(host[3]) < 20261210) {
+      api.logger?.warn?.(
+        "This OpenClaw version predates the tested 2026.12.10 baseline. Check Node compatibility and update OpenClaw separately for security fixes.",
+      );
+    }
     setPinclawRuntime(api.runtime);
     api.registerChannel({ plugin: pinclawPlugin });
 

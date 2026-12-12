@@ -42,27 +42,21 @@ You hear  ← iPhone App ← Plugin ← ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ 
 
 ### Prerequisites
 
-- [OpenClaw](https://openclaw.ai) **v2026.5.0** or later
-- Node.js 22+
+- [OpenClaw](https://openclaw.ai), tested with **2026.12.10**. The compatibility floor remains 2026.5.0. Older hosts log an update reminder when their version is available.
+- For the tested host, use Node.js 24.16 or newer within the 24.x line, or Node.js 26.1 or newer. The standalone plugin supports Node.js 22.
 - [Nexting iOS app](https://apps.apple.com/us/app/nexting-wearable-ai-agent/id6760344343)
 
 ### 1. Install the plugin
 
+Check `node --version` and `openclaw --version` first. Update the host separately using its [update instructions](https://docs.openclaw.ai/install/updating). A plugin update cannot patch the host's bundled dependencies. Review the package version and source before installing.
+
 ```bash
-openclaw plugins install pinclaw --dangerously-force-unsafe-install
+openclaw plugins install npm:pinclaw
 ```
 
-<details>
-<summary>Why <code>--dangerously-force-unsafe-install</code>?</summary>
+If the host flags the package, stop and review the finding before proceeding. Report suspected security issues privately using [SECURITY.md](../SECURITY.md).
 
-OpenClaw's security scanner blocks plugins that use `child_process` or read environment variables combined with network requests. Nexting uses both for legitimate reasons:
-
-- **`child_process`** — Local agent orchestration (ACP protocol)
-- **`process.env` + `fetch`** — Reading API keys (`IMAGE_API_KEY`, `TTS_API_KEY`) to call AI generation APIs
-
-This plugin is fully open source. Review the code here before installing if you have concerns.
-
-</details>
+For local development, run `npm ci --ignore-scripts` and `npm test` in this directory. The package loads compiled files from `dist/`, so build it before linking a source checkout. Run `TEST_OPENCLAW=1 npm test` with the supported host Node version to also check channel and CLI registration in an isolated home.
 
 ### 2. Start the gateway
 

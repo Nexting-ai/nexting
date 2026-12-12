@@ -16,7 +16,8 @@
   ],
   "scripts": {
     "build": "node build.mjs",
-    "prepublishOnly": "npm run build"
+    "prepublishOnly": "npm run build",
+    "test": "npm run build && node --test test/packed.test.mjs"
   },
   "engines": {
     "node": ">=22"
@@ -30,13 +31,14 @@
   },
   "devDependencies": {
     "@types/ws": "^8.5.14",
-    "esbuild": "^0.28.0",
-    "tsx": "^4.21.0",
+    "esbuild": "^0.28.2",
+    "openclaw": "2026.12.10",
+    "tsx": "4.23.15",
     "typescript": "^5.8.0"
   },
   "openclaw": {
     "extensions": [
-      "./index.ts"
+      "./dist/index.js"
     ],
     "runtimeExtensions": [
       "./dist/index.js"
