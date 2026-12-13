@@ -22,6 +22,9 @@ updates:
       compatible-npm:
         applies-to: version-updates
         update-types: [minor, patch]
+      major-npm:
+        applies-to: version-updates
+        update-types: [major]
 
   - package-ecosystem: github-actions
     directory: /
@@ -35,3 +38,6 @@ updates:
       compatible-actions:
         applies-to: version-updates
         update-types: [minor, patch]
+      major-actions:
+        applies-to: version-updates
+        update-types: [major]

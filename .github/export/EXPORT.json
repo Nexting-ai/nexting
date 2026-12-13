@@ -8,7 +8,7 @@
     },
     {
       "target": ".github/dependabot.yml",
-      "sha256": "63025c6eb28f06710e7a7748ab0f858e9a2f5c0f21ef5d7098399ddeb9f2a4e8"
+      "sha256": "c2e6734192f237846974722feb32d3638e42b3e472a0d061083338c35253b7ed"
     },
     {
       "target": ".github/export/export-gate.mjs",
