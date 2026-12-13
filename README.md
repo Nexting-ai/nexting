@@ -43,75 +43,57 @@
 </p>
 
 <details>
-<summary>Watch the raw 45-second unedited Claude Code terminal recording</summary>
-<p align="center">
-  <img src=".github/assets/demo/hand-over.gif" alt="Unedited terminal recording in Claude Code: hand work to Codex, inspect its pledge, and get back a cross-model reviewed result" width="100%">
-</p>
-<p align="center"><sub>Recorded on a real project (4-minute wait sped up 14×): Codex states a 2-file scope, implements the feature and tests, Grok Build reviews read-only, and Claude verifies all 7/7 tests pass.</sub></p>
+<summary>See three agents share a task · 12 seconds</summary>
+
+![Claude Code delegates to Codex, Grok reviews the changes, and Claude Code verifies the tests](.github/assets/demo/agent-handoff.gif)
+
+[Watch the original terminal recording with wait time sped up](.github/assets/demo/hand-over.gif)
+
 </details>
-
----
-
-If you pay for more than one coding agent, you probably hit the same three friction points every week:
-
-- **Stranded quota**: Claude hits its limit by Wednesday while Codex or Grok still has most of its window left — and copy-pasting context between terminals gets old fast.
-- **Parallel edits collide**: Running multiple agents on one repo means none of them knows which files the others are touching.
-- **Tethered to your desk**: Long tasks take 5–10 minutes, and stepping away means missing an approval gate or letting an edit drift.
-
-**Nexting** is an open-source local scheduling layer (MIT, **no Nexting account required — runs on your own machine with your own CLI logins**). Install it into the agent you already work in to get:
-
-- **Live team quota & real track record**: See which agents are installed, how much 5-hour/weekly quota each has left, who is busy, and each agent's per-task-kind first-pass rate and total cost — computed locally with zero extra model calls.
-- **Scoped delegation & cross-model review**: Before editing a file, the worker states its goal, time estimate, and exact file list. File clashes are flagged automatically; edits outside scope or over budget pause for your approval; a different model reviews the diff read-only before handing back.
-- **Phone board & remote approvals**: Pair the open-source mobile or web client over end-to-end encryption — no VPS required — to watch live progress and approve gates while away from your desk.
 
 ## Quickstart
 
-**Requirements**: macOS or Linux · Node.js `^22.13.0 || >=24.0.0` · at least two supported coding agent CLIs signed in with your own accounts (e.g., Claude Code and Codex).
+Nexting runs locally with your existing CLI logins. You don't need a Nexting account.
+
+**Requirements** · macOS or Linux and Node.js 22.13+ (22.x) or 24+. Sign in to Claude Code and Codex for this example.
 
 ```sh
 git clone --depth 1 https://github.com/Nexting-ai/nexting.git
 sh nexting/skills/nexting/install.sh
 ```
 
-The installer builds the local MCP server from this checkout, registers it with Claude Code and Codex, and installs the Nexting skill (the built CLI also supports `nexting-mcp install` / `uninstall`; to uninstall managed files and registrations, run `sh nexting/skills/nexting/install.sh --uninstall`).
+Open a **new conversation** in Claude Code inside a disposable Git repository and try this prompt.
 
-For a first run, open a **new conversation** in Claude Code in a disposable Git project. Try these in order. After the second prompt, check the proposed files and confirm the plan. Wait for the tests to finish before asking for review.
+> Ask Codex to turn article titles into URL slugs with a JavaScript function and add tests. Show me the file list and wait for my approval before editing. Leave the changes uncommitted.
 
-- *"Which agents have quota left? Who has tasks assigned by Nexting?"*
-- *"Have Codex implement a JavaScript slugify function with node:test. Show me the planned files and wait for my approval before writing. Leave the changes uncommitted."*
-- *"Ask another model to do a read-only review of the slugify changes, including new files."*
-- *"Ask another agent for an independent plan for handling Unicode in slugify. Compare the designs without editing files."*
+Review the file list before giving Codex the go-ahead.
 
-> Manual setup for other MCP clients and proxy/cold-start troubleshooting: [Scheduler Quickstart](docs/getting-started/quickstart-scheduler.md) ([中文](docs/zh/quickstart-scheduler.md)).
+<details>
+<summary>Installation details, other clients and uninstall</summary>
+
+The installer builds the local MCP server from source, registers it with Claude Code and Codex where installed, and installs the Nexting skill. See the [setup guide](docs/getting-started/quickstart-scheduler.md) for other clients and troubleshooting.
+
+From the directory where you ran the installer, remove its managed files and registrations with this command.
+
+```sh
+sh nexting/skills/nexting/install.sh --uninstall
+```
+
+</details>
 
 ## How it stays under control
 
-```text
-you ──► your lead agent (Claude Code / Codex / ...)
-             │  nexting_status     live quota, busy state, per-kind accuracy
-             │  nexting_dispatch   self-contained task + repo + owner + token budget
-             ▼
-       local scheduler (scope checks, file-clash detection, local ledger)
-             │
-    ┌────────┼─────────┐
-    ▼        ▼         ▼
-  Codex    Cursor    Grok Build …     each runs locally under its own login
-    │
-    └─ state scope ► implement ► independent review ► verified result back to lead
-```
+- **Before delegation**, compare availability, remaining quota and performance on similar tasks.
+- **During edits**, Nexting flags file conflicts and pauses for approval if work exceeds the agreed scope or budget.
+- **Before handoff**, another model can review the changes read-only. The agent that assigned the task verifies the result.
 
-> **When to delegate vs. do it directly:**
-> For a quick 2-minute edit, let your active agent handle it directly. Multi-agent delegation shines on **self-contained modules, parallel workstreams, balancing multi-subscription quotas, and independent cross-model reviews** (lightweight read-only lookups automatically use a single-step fast path).
-> The pledge format and local control socket are open specifications ([spec/pledge.md](spec/pledge.md) · [spec/local-door.md](spec/local-door.md)). See [How it works](docs/concepts/how-it-works.md) and [Benchmarks](docs/reference/benchmarks.md) for details.
+[How it works](docs/concepts/how-it-works.md) · [Benchmarks](docs/reference/benchmarks.md) · [Task plans](spec/pledge.md) · [Local control](spec/local-door.md)
 
 ## Watch and approve from your phone
 
-Pair the open-source mobile or browser client to view the **exact same local ledger** (`~/.nexting-harness/scheduler`) as your terminal MCP dispatches — check progress, answer approval gates, and continue sessions from anywhere:
+Pair your phone or browser to follow progress, approve requests and continue the conversation. Connect supports end-to-end encryption without a VPS.
 
-- **Zero VPS (Connect bootstrap)**: The relay runs on your own computer while a lightweight Cloudflare Worker (`packages/connect/`) provides a stable HTTPS tunnel URL. Prompts, diffs, and pledges stay end-to-end encrypted and never decrypt at the bootstrap layer; reconnects across restarts without re-scanning.
-- **Self-hosted VPS / Tailscale**: Run `packages/relay/` on your own Docker host, or expose it privately over `tailscale serve` with zero third-party involvement.
-
-Setup steps and iOS/Android build instructions: [Connect a Phone](docs/getting-started/connect-phone.md) ([中文](docs/zh/connect-phone.md)).
+[Connect a phone](docs/getting-started/connect-phone.md) · [Host your own relay](packages/relay/)
 
 ## Supported agents and platforms
 
