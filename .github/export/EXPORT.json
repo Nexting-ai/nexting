@@ -8,7 +8,7 @@
     },
     {
       "target": ".github/dependabot.yml",
-      "sha256": "63025c6eb28f06710e7a7748ab0f858e9a2f5c0f21ef5d7098399ddeb9f2a4e8"
+      "sha256": "c2e6734192f237846974722feb32d3638e42b3e472a0d061083338c35253b7ed"
     },
     {
       "target": ".github/export/export-gate.mjs",
@@ -4012,11 +4012,11 @@
     },
     {
       "target": "README.md",
-      "sha256": "1927f0004e4f5910989a300c4877c3903032345dd600aee362afe687cc9787e3"
+      "sha256": "697476ab5348a3c6ad8e249db8fd62161cc040a899a6f74bf8e05b08f929ef19"
     },
     {
       "target": "README.zh-CN.md",
-      "sha256": "61dcc8e39ea612ecc9473b1f454096a4c4875505618316e0e9f24aca7ce52ef1"
+      "sha256": "8fa7a9ec7a42e66fdb96ff2b3e724b10d1de274b9792405d4f59caf451f0abaa"
     },
     {
       "target": "SECURITY.md",

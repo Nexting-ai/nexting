@@ -39,7 +39,7 @@
 </p>
 
 <p align="center">
-  <img src=".github/assets/remote-control-agent-dark.png" alt="Nexting — 电脑端多 Agent 调度、手机随身控制与可穿戴入口" width="100%">
+  <img src=".github/assets/agent-scheduling.zh-CN.png" alt="Nexting — 任意 Agent 都能调度其他 Agent，支持手机远程控制和 Nexting Ring 输入" width="100%">
 </p>
 
 <details>
