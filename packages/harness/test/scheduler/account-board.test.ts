@@ -138,3 +138,54 @@ it.each(["http_401", "http_403", "token_expired", "account_changed"])(
     }
   },
 );
+
+it.each([false, true])("keeps a provider wait across A → B → A (restart %s)", async restart => {
+  const ledger = new Ledger(null);
+  let now = t, scope = a;
+  const reader = vi.fn(async () => scope === a && now < t + 180_000
+    ? { ...reading(a), error: "http_429", retryAfterMs: 180_000, windows: [] } : reading(scope, now));
+  const sources = { codex: Object.assign(reader, { identifyAccount: async () => scope }) };
+  let tide = new Tide(ledger, sources, () => now);
+  await tide.refresh("codex");
+  now += 1_000;
+  scope = b;
+  await tide.verifyAccounts();
+  await tide.refresh("codex", true, true);
+  expect(reader).toHaveBeenCalledTimes(2);
+  expect(tide.view()[0]).toMatchObject({ freshness: "fresh", retryAt: null });
+  if (restart) {
+    tide.stop();
+    tide = new Tide(ledger, sources, () => now);
+  }
+  scope = a;
+  if (restart) await tide.confirmCachedAccounts();
+  tide.clearBackoff();
+  await tide.refresh("codex", true, true);
+  expect(reader).toHaveBeenCalledTimes(2);
+  expect(tide.view()[0]).toMatchObject({ error: "http_429", retryAt: t + 180_000, windows: [] });
+  await tide.verifyAccounts();
+  expect(tide.view()[0].plan).toBeUndefined();
+  now += 180_000;
+  await tide.refresh("codex", true, true);
+  expect(reader).toHaveBeenCalledTimes(3);
+  expect(tide.view()[0]).toMatchObject({ freshness: "fresh", retryAt: null });
+  tide.stop();
+});
+
+it("never blocks other models after a per-model rejection, even after ledger replay", async () => {
+  const ledger = new Ledger(null);
+  const sources = { cc: async () => ({ ...reading(), engine: "cc" as const }) };
+  const tide = new Tide(ledger, sources, () => t);
+  await tide.refresh("cc");
+  tide.observeFromEngine("cc", [
+    { id: "seven_day_opus", rejected: true, usedPercent: 100, resetsAt: t + 180_000 },
+    { id: "five_hour_sonnet", rejected: true, usedPercent: null, resetsAt: t + 90_000 },
+  ]);
+  const reopened = new Tide(ledger, sources, () => t);
+  for (const board of [tide, reopened]) {
+    expect(board.view()[0].windows.slice(1).every(win => win.displayOnly)).toBe(true);
+    expect(board.view(true)[0].windows.map(win => win.id)).toEqual(["seven_day"]);
+    expect(board.view()[0].exhaustedUntil).toBeNull();
+    board.stop();
+  }
+});

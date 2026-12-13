@@ -3368,7 +3368,7 @@
     },
     {
       "target": "packages/harness/src/scheduler/tide.ts",
-      "sha256": "fc1d0988f0127ef73d44c32a5168a3f224fbc3ed9191de0a1db75a1d30c3955b"
+      "sha256": "34f383f43a9549e7a30ed487b7b19545121f96a2e8076037fcc62f9d5b3c45b4"
     },
     {
       "target": "packages/harness/src/scheduler/types.ts",
@@ -3744,7 +3744,7 @@
     },
     {
       "target": "packages/harness/test/scheduler/account-board.test.ts",
-      "sha256": "d6e9bd764f26d6a94b176b123dccc5294a555e89b93de4de6ef88c27e1853cc7"
+      "sha256": "410293f97f5a6870c64d52d8bd494d833f0e0a4b6dd126391d57d969eb3f0c34"
     },
     {
       "target": "packages/harness/test/scheduler/agent-facts.test.ts",
