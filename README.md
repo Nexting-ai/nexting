@@ -39,7 +39,7 @@
 </p>
 
 <p align="center">
-  <img src=".github/assets/remote-control-agent-dark.png" alt="Nexting — Multi-agent scheduling on your computer, phone control, and wearable input" width="100%">
+  <img src=".github/assets/agent-scheduling.png" alt="Nexting — Any agent can delegate to another, with remote control from your phone and input from Nexting Ring" width="100%">
 </p>
 
 <details>
