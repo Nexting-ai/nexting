@@ -3948,11 +3948,11 @@
     },
     {
       "target": "README.md",
-      "sha256": "53bf8e8189d8f9e388c5a359bc76f522caa5d32c3627b7ec918a3a8a86db1478"
+      "sha256": "a4c300ea12eb14df8827d978b5b64597808c1fbfde34c3dedba4a2bddd6e7af2"
     },
     {
       "target": "README.zh-CN.md",
-      "sha256": "416ef34081c8de239d4b605f44d92b0fa0d946d318b301d4cd547cf659c9a3f3"
+      "sha256": "ca1e2b073c53f72a888ddc56150e487761bfe9b3319b6041d0eebad6725d0833"
     },
     {
       "target": "SECURITY.md",
