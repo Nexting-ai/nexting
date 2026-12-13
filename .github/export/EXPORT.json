@@ -2836,7 +2836,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/test/scheduler-runners/quota-membership.test.ts",
-      "sha256": "82368706c391bd4fb3caaf7e4a7fd57b0262f208a12301a97b6b4a90b718958c"
+      "sha256": "ecda279748a3f98d187baecd6514e68afff795a1b7fb0ae45d107565dfaf3832"
     },
     {
       "target": "packages/bridge/cc-bridge/test/scheduler-runners/quota-provider-selection.test.ts",

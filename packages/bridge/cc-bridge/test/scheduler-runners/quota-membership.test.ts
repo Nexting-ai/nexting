@@ -4,6 +4,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { Response } from "undici";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { ByokStore } from "../../src/scheduler/index.js";
 import { createLocalQuotaSources, type QuotaReadersDeps } from "../../src/scheduler-runners/quota-readers.js";
 
 const now = 1760000200000;
@@ -112,7 +113,12 @@ test("Codex manual refresh skips session readings, including through the BYOK wr
   } } };
   save(".codex/sessions/rollout-test.jsonl", JSON.stringify(first) + "\n" + JSON.stringify(last));
   const fetchImpl = vi.fn(async () => Response.json({ rate_limit: { primary_window: { used_percent: 3 } } }));
-  const local = sources({ codexDesktopLogin: true, fetchImpl, byok: { selection: () => null } as QuotaReadersDeps["byok"] });
+  const unexpected = () => { throw new Error("An empty store must not touch the vault"); };
+  const byok = new ByokStore({
+    directory: path.join(home, "byok"),
+    vault: { available: true, read: unexpected, write: unexpected, remove: unexpected },
+  });
+  const local = sources({ codexDesktopLogin: true, fetchImpl, byok });
   expect(await local.codex()).toMatchObject({ plan: "Team", planSource: "session", usageSource: "session", windows: [{ usedPercent: 99 }] });
   expect(fetchImpl).not.toHaveBeenCalled();
   expect(await local.codex({ fresh: true })).toMatchObject({ plan: "Business", planSource: "cache", usageSource: "provider", windows: [{ usedPercent: 3 }] });
