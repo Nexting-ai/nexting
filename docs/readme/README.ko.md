@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/Nexting-ai/nexting"><img src="https://img.shields.io/github/stars/Nexting-ai/nexting?style=flat&amp;label=%E2%98%85&amp;color=E85D26" alt="GitHub stars" /></a>
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-3DA639?style=flat" alt="License: MIT" /></a>
-  <img src="https://img.shields.io/badge/Node.js-22%2B-5FA04E?style=flat&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js 22+" />
+  <img src="https://img.shields.io/badge/Node.js-22.13%2B%20%2822.x%29%20%7C%2024%2B-5FA04E?style=flat&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js ^22.13.0 || >=24.0.0" />
   <img src="https://img.shields.io/badge/macOS%20%7C%20Linux-4493F8?style=flat&amp;logo=apple&amp;logoColor=white" alt="macOS 및 Linux" />
   <img src="https://img.shields.io/badge/Claude%20Code-D97757?style=flat&amp;logo=claude&amp;logoColor=white" alt="Claude Code 지원" />
   <img src="https://img.shields.io/badge/Codex-10A37F?style=flat" alt="Codex 지원" />
@@ -66,21 +66,21 @@
 
 ## 빠른 시작
 
-**요구 사항**: macOS 또는 Linux · Node.js 22.13+ · 본인 계정으로 로그인한 지원 코딩 Agent CLI 2개 이상(예: Claude Code와 Codex).
+**요구 사항**: macOS 또는 Linux · Node.js `^22.13.0 || >=24.0.0` · 본인 계정으로 로그인한 지원 코딩 Agent CLI 2개 이상(예: Claude Code와 Codex).
 
 ```sh
 git clone --depth 1 https://github.com/Nexting-ai/nexting.git
 sh nexting/skills/nexting/install.sh
 ```
 
-설치 스크립트는 로컬 MCP 서버를 한 번 빌드해 Claude Code와 Codex에 등록하고 Nexting Skill을 설치합니다(빌드된 CLI는 `nexting-mcp install` / `uninstall`도 지원하며, 전부 제거하려면 `sh nexting/skills/nexting/install.sh --uninstall`을 실행하세요).
+설치 스크립트는 로컬 MCP 서버를 빌드해 Claude Code와 Codex에 등록하고 Nexting Skill을 설치합니다(빌드된 CLI는 `nexting-mcp install` / `uninstall`도 지원하며, 제거하려면 `sh nexting/skills/nexting/install.sh --uninstall`을 실행하세요).
 
-메인 Agent에서 **새 대화**를 열고 평소처럼 말하면 됩니다.
+연습용 Git 프로젝트에서 Claude Code의 **새 대화**를 열고 순서대로 시도해 보세요. 두 번째 요청 후 파일 목록을 확인하고 계획을 승인하세요. 테스트가 끝나면 세 번째 요청을 보내세요.
 
-- *"아직 쿼터가 남은 Agent는 누구고, 지금 놀고 있는 건 누구야?"*
-- *"이 모듈은 Codex한테 단위 테스트까지 구현시켜 줘. 먼저 어떤 파일을 건드릴지 보여 주고."*
-- *"커밋 안 한 diff를 다른 모델한테 읽기 전용으로 리뷰받아 줘."*
-- *"다른 Agent한테도 독립적인 아키텍처 안을 받아서 비교해 보자."*
+- *“아직 쿼터가 남은 Agent는 누구야? Nexting에서 작업을 배정받은 Agent는 누구야?”*
+- *“Codex에게 JavaScript로 slugify 함수와 node:test 테스트를 작성하게 해 줘. 먼저 변경할 파일 목록을 보여 주고 내 승인을 기다렸다가 작성해. 커밋은 하지 마.”*
+- *“다른 모델에게 새 파일을 포함한 slugify 변경 사항을 읽기 전용으로 검토해 달라고 해 줘.”*
+- *“다른 Agent에게 slugify에서 유니코드를 처리할 방안을 독립적으로 설계해 달라고 해 줘. 파일은 수정하지 말고 설계를 비교해 줘.”*
 
 > 다른 MCP 클라이언트의 수동 설정과 프록시/콜드 스타트 문제 해결: [Scheduler Quickstart](../../docs/getting-started/quickstart-scheduler.md) ([中文](../../docs/zh/quickstart-scheduler.md)).
 

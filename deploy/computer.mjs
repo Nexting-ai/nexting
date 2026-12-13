@@ -45,7 +45,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const relayCli = path.join(root, 'packages/relay/dist/cli.js');
 const bridgeCli = path.join(root, 'packages/bridge/desktop-bridge/dist/selfhost-cli.js');
 const webDir = path.join(root, 'apps/web/dist');
-const USAGE = 'usage: npm run computer -- [check|install|uninstall|status|pair|phones|revoke <device id>] [--engines cc,codex,...] [--home DIR] [--hosted-origin URL] [--push-gateway URL]\n' +
+const USAGE = 'usage: npm run computer -- [check|install|uninstall|status|pair|phones|revoke <device id>] [--engines cc,codex,scheduler,...] [--home DIR] [--hosted-origin URL] [--push-gateway URL]\n' +
   '       [--self-host] [--connect-origin URL | --quick-tunnel | --no-tunnel] [--port 7799]\n' +
   '       npm run computer -- egress <cc|codex|cursor|grok> --proxy <URL> | --direct | --clear [--home DIR]';
 const VALUE_FLAGS = { run: ['--engines', '--port', '--home', '--hosted-origin', '--push-gateway', '--connect-origin'], check: ['--engines', '--home', '--hosted-origin'],
@@ -150,8 +150,16 @@ function showInvitation({ url, expiresAt }, engines) {
   const qr = createRequire(path.join(root, 'packages/relay/package.json'))('qrcode-terminal');
   const until = new Date(expiresAt).toTimeString().slice(0, 5);
   const hosted = !url.startsWith('https://') && !url.startsWith('http://');
-  console.log(`\nAgents: ${engines.join(', ')}\nScan with the Nexting open-source app on your phone (Wi-Fi or cellular). Works once, until ${until}.` +
-    (hosted ? '\nThe iPhone Camera opens the app directly; this code is not a web link and does nothing without the app.' : ''));
+  console.log(`\nAgents: ${engines.join(', ')}\nWorks once, until ${until}.`);
+  if (engines.includes('scheduler')) {
+    console.log('This code grants access to the shared scheduler, including task approvals.');
+    console.log(url.startsWith('http://127.0.0.1:')
+      ? 'Local browser only. See docs/getting-started/connect-phone.md for the browser link.'
+      : 'Scan with your phone camera, open the link in a browser and choose Scheduler.');
+  } else {
+    console.log('Scan with the Nexting open-source app on your phone (Wi-Fi or cellular).');
+    if (hosted) console.log('The iPhone Camera opens the app directly; this code is not a web link and does nothing without the app.');
+  }
   qr.generate(url, { small: true });
 }
 
@@ -217,8 +225,17 @@ async function main() {
   const local = `http://127.0.0.1:${opts.port}`;
   const mode = opts.command === 'uninstall' ? { hosted: false } : await chooseMode(opts, files);
 
+  // Scheduler access is an explicit grant. Never infer it from a detected chat CLI.
+  const modules = ['check', 'install', 'run'].includes(opts.command) ? await modulesOrExplain() : undefined;
+  if (opts.engines && modules) {
+    const known = new Set(modules.readiness.COMPUTER_AGENTS.map(agent => agent.id));
+    if (!mode.hosted) known.add('scheduler');
+    for (const engine of opts.engines) {
+      if (!known.has(engine)) throw new Error(`Unknown Agent "${engine}". Supported: ${[...known].join(', ')}`);
+    }
+    if (new Set(opts.engines).size !== opts.engines.length) throw new Error('Duplicate channel in --engines.');
+  }
   if (opts.command === 'check') {
-    const modules = await modulesOrExplain();
     const owner = await readJson(ownerFile(mode, opts, files));
     const rows = checkAgents(modules, { stateDirectory: engine => stateDirectoryFor(modules, files.bridgeState, owner, engine), only: opts.engines });
     console.log(formatAgentTable(rows, opts.engines ?? rows.filter(row => row.state !== 'not_installed').map(row => row.engine)));
@@ -253,9 +270,8 @@ async function main() {
     const agentFiles = launchAgentFiles(opts.home);
     if (process.platform !== 'darwin' && opts.command !== 'status') throw new Error('install and uninstall use launchd and are for macOS. On Linux, run npm run computer under your own service manager.');
     if (opts.command === 'install') {
-      const modules = await modulesOrExplain();
       const rows = checkAgents(modules, { only: opts.engines });
-      if (!rows.some(row => row.state !== 'not_installed')) throw new Error('No Agent CLI found. Install and sign in to at least one supported Agent, or pass --engines.');
+      if (!opts.engines?.includes('scheduler') && !rows.some(row => row.state !== 'not_installed')) throw new Error('No Agent CLI found. Install and sign in to at least one supported Agent, or pass --engines.');
       if (mode.unconfigured) throw new Error(NO_RELAY);
       // The service starts in the mode chosen now, whatever the environment
       // of the login session is later.
@@ -349,9 +365,6 @@ async function main() {
   // ---------------------------------------------------------------------------
   // run
   const background = process.env[SERVICE_ENV] === 'launchd';
-  const modules = await modulesOrExplain();
-  const known = new Set(modules.readiness.COMPUTER_AGENTS.map(agent => agent.id));
-  for (const engine of opts.engines ?? []) if (!known.has(engine)) throw new Error(`Unknown Agent "${engine}". Supported: ${[...known].join(', ')}`);
   // Program and sign-in first: everything installed is connected, so a later
   // sign-in or network fix works without restarting.
   const found = checkAgents(modules);

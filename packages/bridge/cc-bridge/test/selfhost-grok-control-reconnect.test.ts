@@ -310,9 +310,15 @@ test("native terminal outcome while snapshot keys wait cannot restore an ended p
   const f = await fixture();
   await f.first.send({ type: "gb_prompt", sessionId, requestId: "synthetic-turn", content: "synthetic" });
   await wait(() => expect(native.calls.some(call => call.method === "session/prompt")).toBe(true));
+  // The initial control event is immediate, but its snapshot also republishes
+  // the request after synchronizing keys. Hold that sync before emitting so
+  // it cannot deliver a still-live request to the new peer before end_turn.
+  const held = f.holdKeys();
   native.transports[0]!.emit(permission()); await expectControl(f.first);
-  const held = f.holdKeys(); await f.first.close(); const second = await f.connect();
-  await wait(() => expect(held.entered()).toBe(true)); native.transports[0]!.completePrompt();
+  await wait(() => expect(held.entered()).toBe(true));
+  await f.first.close(); const second = await f.connect();
+  await second.drain(); expect(second.controls()).toHaveLength(0);
+  native.transports[0]!.completePrompt();
   held.release(); await second.ready(); await second.drain(); expect(second.controls()).toHaveLength(0);
 });
 

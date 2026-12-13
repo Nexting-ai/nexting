@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/Nexting-ai/nexting"><img src="https://img.shields.io/github/stars/Nexting-ai/nexting?style=flat&amp;label=%E2%98%85&amp;color=E85D26" alt="GitHub stars" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3DA639?style=flat" alt="License: MIT" /></a>
-  <img src="https://img.shields.io/badge/Node.js-22%2B-5FA04E?style=flat&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js 22+" />
+  <img src="https://img.shields.io/badge/Node.js-22.13%2B%20%2822.x%29%20%7C%2024%2B-5FA04E?style=flat&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js ^22.13.0 || >=24.0.0" />
   <img src="https://img.shields.io/badge/macOS%20%7C%20Linux-4493F8?style=flat&amp;logo=apple&amp;logoColor=white" alt="macOS and Linux" />
   <img src="https://img.shields.io/badge/Claude%20Code-D97757?style=flat&amp;logo=claude&amp;logoColor=white" alt="Works with Claude Code" />
   <img src="https://img.shields.io/badge/Codex-10A37F?style=flat" alt="Works with Codex" />
@@ -66,21 +66,21 @@
 
 ## 两分钟上手
 
-**环境要求**：macOS 或 Linux · Node.js 22.13+ · 电脑上已登录至少 2 个编程 Agent CLI（如 Claude Code、Codex、Cursor、Grok Build 等）。
+**环境要求**：macOS 或 Linux · Node.js `^22.13.0 || >=24.0.0` · 电脑上已登录至少 2 个编程 Agent CLI（如 Claude Code、Codex、Cursor、Grok Build 等）。
 
 ```sh
 git clone --depth 1 https://github.com/Nexting-ai/nexting.git
 sh nexting/skills/nexting/install.sh
 ```
 
-脚本会构建一次本机 MCP 服务，自动登记到已安装的 Claude Code / Codex，并装好 Skill（也支持用构建好的单文件包运行 `nexting-mcp install` / `uninstall`，卸载可执行 `sh nexting/skills/nexting/install.sh --uninstall`）。
+脚本会从当前源码构建本机 MCP 服务，自动登记到已安装的 Claude Code / Codex，并装好 Skill（也支持用构建好的单文件包运行 `nexting-mcp install` / `uninstall`，卸载可执行 `sh nexting/skills/nexting/install.sh --uninstall`）。
 
-装完后**新开一段对话**，像平时一样直接说：
+第一次试用可以在一个临时 Git 项目里打开 Claude Code，**新开一段对话**，依次试这四句。第二步先核对文件清单，再确认执行。等测试跑完再发第三句。
 
-- 「看看我电脑上哪家 Agent 还有额度，谁现在闲着？」
-- 「这块交给 Codex 实现并补上单元测试，先告诉我它打算动哪些文件。」
-- 「让另一个模型只读 Review 一下我刚才改的 diff。」
-- 「这个方案也让别的 Agent 独立出一份，我们对比一下。」
+- 「哪些 Agent 还有额度？谁手上有 Nexting 分配的任务？」
+- 「让 Codex 用 JavaScript 写一个 slugify 函数，用 node:test 补测试。先列出准备改的文件，等我确认再写，写完别提交。」
+- 「让另一个模型只读审查刚才的 slugify 改动，包括新增文件。」
+- 「让另一个 Agent 独立设计一份 slugify 处理 Unicode 的方案，对比一下，别改文件。」
 
 > 手动接入其他 MCP 客户端、常见代理/冷启动排坑见 [中文调度上手指南](docs/zh/quickstart-scheduler.md)。
 

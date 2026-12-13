@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/Nexting-ai/nexting"><img src="https://img.shields.io/github/stars/Nexting-ai/nexting?style=flat&amp;label=%E2%98%85&amp;color=E85D26" alt="GitHub yıldızları" /></a>
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-3DA639?style=flat" alt="Lisans: MIT" /></a>
-  <img src="https://img.shields.io/badge/Node.js-22%2B-5FA04E?style=flat&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js 22+" />
+  <img src="https://img.shields.io/badge/Node.js-22.13%2B%20%2822.x%29%20%7C%2024%2B-5FA04E?style=flat&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js ^22.13.0 || >=24.0.0" />
   <img src="https://img.shields.io/badge/macOS%20%7C%20Linux-4493F8?style=flat&amp;logo=apple&amp;logoColor=white" alt="macOS ve Linux" />
   <img src="https://img.shields.io/badge/Claude%20Code-D97757?style=flat&amp;logo=claude&amp;logoColor=white" alt="Claude Code ile çalışır" />
   <img src="https://img.shields.io/badge/Codex-10A37F?style=flat" alt="Codex ile çalışır" />
@@ -66,21 +66,21 @@ Birden fazla kodlama ajanına para ödüyorsanız, muhtemelen her hafta aynı ü
 
 ## Hızlı başlangıç
 
-**Gereksinimler**: macOS veya Linux · Node.js 22.13+ · kendi hesaplarınızla oturum açılmış en az iki desteklenen kodlama ajanı CLI'ı (ör. Claude Code ve Codex).
+**Gereksinimler**: macOS veya Linux · Node.js `^22.13.0 || >=24.0.0` · kendi hesaplarınızla oturum açılmış en az iki desteklenen kodlama ajanı CLI'ı (ör. Claude Code ve Codex).
 
 ```sh
 git clone --depth 1 https://github.com/Nexting-ai/nexting.git
 sh nexting/skills/nexting/install.sh
 ```
 
-Kurulum betiği yerel MCP sunucusunu bir kez derler, Claude Code ve Codex'e kaydeder ve Nexting Skill'ini kurar (derlenen CLI ayrıca `nexting-mcp install` / `uninstall` komutlarını destekler; her şeyi kaldırmak için `sh nexting/skills/nexting/install.sh --uninstall` çalıştırın).
+Kurulum betiği yerel MCP sunucusunu derler, Claude Code ve Codex'e kaydeder ve Nexting Skill'ini kurar (derlenen CLI ayrıca `nexting-mcp install` / `uninstall` komutlarını destekler; kaldırmak için `sh nexting/skills/nexting/install.sh --uninstall` çalıştırın).
 
-Ana ajanınızda **yeni bir sohbet** başlatın ve doğal bir dille konuşun:
+Deneme amaçlı bir Git projesinde Claude Code ile **yeni bir sohbet** başlatın. İkinci istekten sonra dosya listesini kontrol edin, planı onaylayın ve üçüncü istekten önce testlerin bitmesini bekleyin.
 
-- *"Ajanlarımdan hangilerinin hâlâ kotası var, şu an kim boşta?"*
-- *"Bu modülü birim testleriyle birlikte Codex yazsın; önce hangi dosyalara dokunacağını göster."*
-- *"Commit edilmemiş diff'imi başka bir model salt okunur olarak incelesin."*
-- *"Karşılaştırabilmemiz için başka bir ajandan bağımsız bir mimari plan al."*
+- *“Hangi ajanların kotası kaldı? Nexting kimlere görev atadı?”*
+- *“Codex’ten JavaScript ile bir slugify işlevi ve node:test ile testler yazmasını iste. Önce dosya listesini göster, yazmaya başlamadan onayımı bekle. Commit yapma.”*
+- *“Yeni dosyalar dahil slugify değişikliklerini başka bir modele salt okunur olarak incelet.”*
+- *“Başka bir ajandan slugify için bağımsız bir Unicode destek planı iste. Dosyaları değiştirmeden tasarımları karşılaştır.”*
 
 > Diğer MCP istemcileri için elle kurulum ve proxy/soğuk başlatma sorunlarının giderilmesi: [Planlayıcı hızlı başlangıç](../../docs/getting-started/quickstart-scheduler.md) ([中文](../../docs/zh/quickstart-scheduler.md)).
 

@@ -88,7 +88,7 @@ async function setup(options: { askBeforeWrite?: boolean; clientName?: string; p
     const result = await client.callTool({ name, arguments: args }) as { content: Array<{ text: string }>; isError?: boolean };
     return { value: JSON.parse(result.content[0]!.text) as Record<string, any>, isError: result.isError === true };
   };
-  return { call, client, folder, runtime };
+  return { call, client, folder, runtime, connection };
 }
 
 describe("nexting MCP server", () => {
@@ -107,6 +107,7 @@ describe("nexting MCP server", () => {
     expect(value.connected_to).toContain("local scheduler");
     const agents = Object.fromEntries(value.agents.map((agent: any) => [agent.id, agent]));
     expect(agents.cc.is_you).toBe(true);
+    expect(agents.codex.scheduler_activity).toBe("no assigned work");
     expect(agents.codex.quota[0]).toMatchObject({ window: "5h", used_percent: 25 });
     expect(agents.grok.installed).toBe(false);
   });
@@ -139,12 +140,28 @@ describe("nexting MCP server", () => {
     expect((await call("nexting_rate", { work_id: workId, rating: "up" })).isError).toBe(false);
   });
 
-  it("stops after the plan when asked, and starts on go", async () => {
-    const { call, folder } = await setup();
+  it("never retries a plan review as ordinary work on an old host", async () => {
+    const { call, folder, connection } = await setup();
+    const operations: string[] = [];
+    connection.request = async op => {
+      operations.push(op);
+      return { ok: false, error: "unknown_op" };
+    };
+    const reply = await call("nexting_dispatch", { task: "Write notes", folder, owner: "codex", review_plan_first: true });
+    expect(reply.isError).toBe(true);
+    expect(reply.value.error).toContain("No work was dispatched");
+    expect(operations).toEqual(["dispatch_for_review"]);
+  });
+
+  it.each(["confirm", "auto"] as const)("waits for explicit go in %s mode when plan review was requested", async mode => {
+    const { call, folder, runtime } = await setup();
+    runtime.kernel.setMode(mode);
     const planned = await call("nexting_dispatch", { task: "Write a notes file", folder, owner: "codex", review_plan_first: true });
     expect(planned.value.status).toBe("planned");
     expect(planned.value.started).toBe(false);
     expect(fs.existsSync(path.join(folder, "notes.txt"))).toBe(false);
+    const board = await call("nexting_status");
+    expect(board.value.agents.find((agent: { id: string }) => agent.id === "codex").scheduler_activity).toBe("assigned");
     const started = await call("nexting_go", { work_id: planned.value.work_id });
     expect(started.isError).toBe(false);
     let finished = await call("nexting_wait", { work_id: planned.value.work_id, seconds: 20 });
@@ -193,6 +210,18 @@ describe("nexting MCP server", () => {
     let finished = await call("nexting_wait", { work_id: workId, seconds: 20 });
     for (let i = 0; i < 5 && finished.value.status !== "done"; i++) finished = await call("nexting_wait", { work_id: workId, seconds: 20 });
     expect(finished.value.status).toBe("done");
+  });
+
+  it("denies only the current scope request and does not start the work", async () => {
+    const { call, folder } = await setup({ pledgeTouch: ["notes.txt", "extra.txt"] });
+    const { value } = await call("nexting_dispatch", { task: "Write notes", folder, owner: "codex" });
+    const waiting = value.status === "waiting_you" ? value : (await call("nexting_wait", { work_id: value.work_id, seconds: 3 })).value;
+    const request = waiting.waiting_for_you[0];
+    const answer = { work_id: value.work_id, step_id: request.step_id, answer: "deny", gate: request.gate };
+    expect((await call("nexting_answer", { ...answer, gate: { ...request.gate, outside: [] } })).isError).toBe(true);
+    expect((await call("nexting_answer", answer)).value.status).toBe("cancelled");
+    expect((await call("nexting_answer", answer)).isError).toBe(true);
+    expect(fs.existsSync(path.join(folder, "notes.txt"))).toBe(false);
   });
 
   it("records this agent's own pledge, reports a clash, and closes it", async () => {

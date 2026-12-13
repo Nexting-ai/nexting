@@ -5,18 +5,18 @@ description: Hand work to the other coding agents on this computer (Claude Code,
 
 You are the lead agent, whichever model you are. The goal, the trade-offs and the final answer stay yours. Nexting gives you facts and hands; it does not decide for you or for the user.
 
-The tools come from the `nexting` MCP server. If they are missing, tell the user to run the installer in this folder (`install.sh`) and start a new conversation.
+The tools come from the `nexting` MCP server. If they are missing, tell the user to run `sh nexting/skills/nexting/install.sh` from the parent directory of the cloned repository and start a new conversation.
 
 ## How to work
 
-1. **Look first.** `nexting_status` shows who is installed, how much quota each has left, who is busy, each agent's pledge record, and its observed `performance` (first-pass rate split by task kind, plus real end-to-end duration and token total including planning, review, and rework). Use what the user said, then these facts, to choose who does the work. If the user named an agent, use it.
+1. **Look first.** `nexting_status` shows who is installed, how much quota each has left, who has work assigned by this scheduler, each agent's pledge record, and its observed `performance` (first-pass rate split by task kind, plus real end-to-end duration and token total including planning, review, and rework). Use what the user said, then these facts, to choose who does the work. If the user named an agent, use it.
 2. **Write the task so it stands alone.** The other agent sees none of this conversation. Pick the scene that fits and follow its outline:
    - a separable piece of work to be done → [scenes/hand-over.md](scenes/hand-over.md)
    - an independent second plan → [scenes/second-plan.md](scenes/second-plan.md)
    - a critique of a plan you wrote → [scenes/review-plan.md](scenes/review-plan.md)
    - a review of changes already made → [scenes/review-changes.md](scenes/review-changes.md)
    - a quick question → [scenes/ask.md](scenes/ask.md)
-3. **Dispatch.** `nexting_dispatch` with the task, the project folder and the owner you chose. The owner plans, then pledges: what will be true, within how many minutes, touching which files. Tell the user the pledge in one line. When the stakes are high, pass `review_plan_first` and look at the plan before `nexting_go`.
+3. **Dispatch.** `nexting_dispatch` with the task, the project folder and the owner you chose. The owner plans, then pledges: what will be true, within how many minutes, touching which files. Tell the user the pledge in one line. If the user wants to see the plan or files first, pass `review_plan_first: true`, show the proposed scope, and wait for their explicit confirmation before `nexting_go`, even in auto mode.
 4. **Keep going.** The work runs in the background. Do your own part, then collect with `nexting_wait`. No news means the pledge holds; a change shows up as a revised pledge.
 5. **Check before you report.** What comes back is a lead, not a verdict. Read the changed files, rerun the checks, verify the claims that matter. Then tell the user what was done and what you verified. If something is off, `nexting_follow_up` says what; `nexting_give` hands it to someone else.
 

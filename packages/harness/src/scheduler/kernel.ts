@@ -178,6 +178,7 @@ export type Work = {
   replaces?: string;
   /** Who named the owner when the work came in already decided: the user's own agent gives its name; absent = the user themselves. */
   decidedBy?: string;
+  reviewPlanFirst?: boolean;
   order?: WorkOrder;
   promising?: SchedulerEngineId;
   pledge?: Pledge;
@@ -562,6 +563,7 @@ export class SchedulerKernel {
             budget: initialBudget,
             ...(data.billing ? { billing: structuredClone(data.billing) } : {}),
             ...(typeof data.replaces === "string" && data.replaces ? { replaces: data.replaces } : {}),
+            ...(data.reviewPlanFirst === true ? { reviewPlanFirst: true } : {}),
             ...(typeof data.decidedBy === "string" && data.decidedBy ? { decidedBy: data.decidedBy } : {}),
           });
         }
@@ -1071,7 +1073,7 @@ export class SchedulerKernel {
       text: `你把这件事从 ${work.owner ? ENGINE_NAME[work.owner] : "还没定的人"} 换给了 ${ENGINE_NAME[to]}`,
     });
     if (work.status !== "done") this.cancel(id);
-    return this.create(work.text, work.cwd || undefined, [to], { replaces: id });
+    return this.create(work.text, work.cwd || undefined, [to], { replaces: id, reviewPlanFirst: work.reviewPlanFirst });
   }
 
   verdict(id: string, value: "good" | "edit" | "redo"): void {
@@ -1123,7 +1125,7 @@ export class SchedulerKernel {
     text: string,
     cwd?: string,
     prefer: SchedulerEngineId[] = this.picked,
-    options: { budget?: number; replaces?: string; decidedBy?: string } = {},
+    options: { budget?: number; replaces?: string; decidedBy?: string; reviewPlanFirst?: boolean } = {},
   ): Promise<Work> {
     if (this.isStopped) throw new Error("scheduler_stopped");
     if (this.countActiveWorks() >= MAX_ACTIVE_WORKS) throw new Error("too_many_active_works");
@@ -1148,6 +1150,7 @@ export class SchedulerKernel {
       budget: options.budget ?? this.limits.budget,
       ...(this.opts.billingRoutes ? { billing: this.currentBillingRoutes() } : {}),
       ...(options.replaces ? { replaces: options.replaces } : {}),
+      ...(options.reviewPlanFirst ? { reviewPlanFirst: true } : {}),
       ...(options.decidedBy ? { decidedBy: options.decidedBy.slice(0, 40) } : {}),
     });
     const created = this.works.get(workId)!;
@@ -1914,7 +1917,7 @@ export class SchedulerKernel {
       });
     }
 
-    if (this.mode === "auto") {
+    if (this.mode === "auto" && !work.reviewPlanFirst) {
       // Started by the scheduler in full-auto, not by the user saying go.
       this.appendRecord("work.go", { id: work.id, by: "auto" });
     }
@@ -2570,25 +2573,26 @@ export class SchedulerKernel {
       .filter((id) => !effectivePrefs.off.includes(id))
       .indexOf(pickedEngine);
 
+    const record = this.keep()[pickedEngine];
     const reasons = [
-      usedWarmOwner ? "上一件同目录的事是它做的，上下文还热" : "",
+      usedWarmOwner ? "Recently worked in this folder" : "",
       stats?.total
-        ? `这类事做过 ${stats.total} 次，${stats.total - stats.adopt ? `打回 ${stats.total - stats.adopt} 次` : "没被打回"}`
+        ? `${stats.adopt} of ${stats.total} similar tasks accepted`
         : "",
-      recordText(this.keep()[pickedEngine]),
-      work.prefer.includes(pickedEngine) ? "你勾了优先" : prefIndex === 0 && !usedWarmOwner ? "你排它第 1" : "",
+      record?.total ? `${record.clean} of ${record.total} pledges kept without breaches` : "",
+      work.prefer.includes(pickedEngine) ? "Preferred for this task" : prefIndex === 0 && !usedWarmOwner ? "First in your list" : "",
       cand.unknown
-        ? "额度还没读到"
+        ? "Quota unknown"
         : cand.price === null
           ? ""
           : cand.price < 0.3
-            ? "额度快作废，先用"
+            ? "Quota resets soon"
             : cand.price < TIGHT
-              ? "额度够"
-              : "额度偏紧",
+              ? "Quota available"
+              : "Limited quota",
     ].filter(Boolean);
 
-    return { engine: pickedEngine, why: reasons.join("；") };
+    return { engine: pickedEngine, why: reasons.join(" · ") };
   }
 
   isLive(pledge: Pledge): boolean {

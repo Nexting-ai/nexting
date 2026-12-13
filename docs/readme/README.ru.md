@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/Nexting-ai/nexting"><img src="https://img.shields.io/github/stars/Nexting-ai/nexting?style=flat&amp;label=%E2%98%85&amp;color=E85D26" alt="Звёзды на GitHub" /></a>
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-3DA639?style=flat" alt="Лицензия: MIT" /></a>
-  <img src="https://img.shields.io/badge/Node.js-22%2B-5FA04E?style=flat&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js 22+" />
+  <img src="https://img.shields.io/badge/Node.js-22.13%2B%20%2822.x%29%20%7C%2024%2B-5FA04E?style=flat&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js ^22.13.0 || >=24.0.0" />
   <img src="https://img.shields.io/badge/macOS%20%7C%20Linux-4493F8?style=flat&amp;logo=apple&amp;logoColor=white" alt="macOS и Linux" />
   <img src="https://img.shields.io/badge/Claude%20Code-D97757?style=flat&amp;logo=claude&amp;logoColor=white" alt="Работает с Claude Code" />
   <img src="https://img.shields.io/badge/Codex-10A37F?style=flat" alt="Работает с Codex" />
@@ -66,21 +66,21 @@
 
 ## Быстрый старт
 
-**Требования**: macOS или Linux · Node.js 22.13+ · как минимум два поддерживаемых CLI агентов для программирования, в которые вы вошли со своими аккаунтами (например, Claude Code и Codex).
+**Требования**: macOS или Linux · Node.js `^22.13.0 || >=24.0.0` · как минимум два поддерживаемых CLI агентов для программирования, в которые вы вошли со своими аккаунтами (например, Claude Code и Codex).
 
 ```sh
 git clone --depth 1 https://github.com/Nexting-ai/nexting.git
 sh nexting/skills/nexting/install.sh
 ```
 
-Установщик один раз собирает локальный MCP-сервер, регистрирует его в Claude Code и Codex и устанавливает Skill Nexting (собранный CLI также поддерживает `nexting-mcp install` / `uninstall`; чтобы удалить всё, выполните `sh nexting/skills/nexting/install.sh --uninstall`).
+Установщик собирает локальный MCP-сервер, регистрирует его в Claude Code и Codex и устанавливает Skill Nexting (собранный CLI также поддерживает `nexting-mcp install` / `uninstall`; для удаления, выполните `sh nexting/skills/nexting/install.sh --uninstall`).
 
-Начните **новый диалог** в своём ведущем агенте и пишите обычным языком:
+Откройте **новый диалог** в Claude Code в тестовом Git-проекте. После второго запроса проверьте список файлов, подтвердите план и дождитесь окончания тестов перед третьим запросом.
 
-- *«У кого из моих агентов ещё осталась квота и кто сейчас свободен?»*
-- *«Пусть Codex реализует этот модуль с юнит-тестами, но сначала покажи, какие файлы он собирается менять».*
-- *«Попроси другую модель сделать ревью моего незакоммиченного диффа в режиме только для чтения».*
-- *«Получи у другого агента независимый архитектурный план, чтобы мы могли сравнить».*
+- *«У каких агентов ещё есть квота? Кому Nexting назначил задачи?»*
+- *«Поручи Codex написать функцию slugify на JavaScript и тесты с node:test. Сначала покажи список файлов и дождись моего согласия перед записью. Не делай коммит.»*
+- *«Попроси другую модель проверить изменения в slugify, включая новые файлы, ничего не меняя.»*
+- *«Попроси другого агента независимо предложить план поддержки Unicode в slugify. Сравни варианты, не изменяя файлы.»*
 
 > Ручная настройка для других MCP-клиентов и решение проблем с прокси и холодным стартом: [Быстрый старт планировщика](../../docs/getting-started/quickstart-scheduler.md) ([中文](../../docs/zh/quickstart-scheduler.md)).
 

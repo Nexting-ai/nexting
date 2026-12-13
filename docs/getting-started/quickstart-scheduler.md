@@ -20,7 +20,9 @@ What the installer does:
 2. Registers the `nexting` stdio MCP server in Claude Code and/or Codex when detected.
 3. Copies the `nexting` skill (`SKILL.md` and scene templates) into your user skills directory.
 
-To uninstall everything cleanly:
+Reinstall from the updated checkout to rebuild. The installer records managed files and CLI profiles in `~/.nexting/mcp-install.json`. It stops on name conflicts or edits. A recognized older installation without a receipt is backed up under `~/.nexting/before-upgrade-*` on upgrade. If an older scheduler is still running, finish its active tasks and restart it before requesting plan review.
+
+Run the following command with the same CLI profiles available. It removes managed registrations and unchanged installed files. Edited files, backups and scheduler history are kept. The standalone scheduler exits after about ten idle minutes. Uninstalling does not stop ongoing work. Remove any manual registrations in their clients separately.
 
 ```sh
 sh nexting/skills/nexting/install.sh --uninstall

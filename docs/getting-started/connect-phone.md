@@ -1,6 +1,6 @@
 # Connect a Phone (or Browser)
 
-Pair a self-built iOS/Android app or a browser to monitor live pledges, continue sessions, and approve tool or scope gates from anywhere. All conversation traffic stays end-to-end encrypted between your computer and your phone; full session history remains on your computer.
+Use your phone’s browser for the **Scheduler** board. The commands below explicitly grant access to the shared scheduler, including dispatch and approvals. Open single-use invitations only on trusted devices. For chat alone or the self-built native apps, omit `,scheduler` throughout. Pair again with a new invitation if an existing chat pairing lacks the Scheduler button.
 
 ## Choose your networking path
 
@@ -13,9 +13,26 @@ Pair a self-built iOS/Android app or a browser to monitor live pledges, continue
 Before starting any option, build the workspace once on your computer (Node.js 22.13+ or 24+):
 
 ```sh
+cd nexting  # skip if already at the repository root
 npm run deps && npm run build
 npm run computer -- check   # read-only check of detected native Agent CLIs
 ```
+
+## Try the board in a local browser first
+
+Run this from the repository root and keep it running. Loopback works only on this computer. Use one of the options below for a phone.
+
+```sh
+npm run computer -- --self-host --no-tunnel --engines cc,codex,scheduler
+```
+
+In a second interactive terminal at the repository root, generate a private, single-use link. Keep it out of logs and messages.
+
+```sh
+npm run service -- invite --owner-bundle "$HOME/.nexting-agent-control-computer/admin/owner.json" --engines cc,codex,scheduler --label browser --format link
+```
+
+Open the link on this computer within five minutes. On a phone, scan the HTTPS QR from one of the options below with the camera and open it in a browser. Finish pairing and open **Scheduler**. Check the folder and planned files before choosing **Do it this way**. At a task gate, **Approve step** continues and **Deny and cancel task** ends the task. **Allow once** and **Deny tool** apply only to the current tool call. Stop the foreground service with Ctrl+C.
 
 ---
 
@@ -29,10 +46,10 @@ In this architecture, **the relay still runs on your own computer**. A lightweig
 
 ### Connect your computer to a Connect service
 
-Requires `cloudflared` installed on your computer (`brew install cloudflared` on macOS).
+Install `cloudflared` (`brew install cloudflared` on macOS). Set `CONNECT_ORIGIN` to the actual HTTPS origin supplied by your Connect operator. Without one, try `npm run computer -- --self-host --quick-tunnel --engines cc,codex,scheduler` instead. This creates a temporary public address and requires pairing again after a restart.
 
 ```sh
-npm run computer -- --self-host --connect-origin https://connect.example.com --engines cc,codex
+npm run computer -- --self-host --connect-origin "$CONNECT_ORIGIN" --engines cc,codex,scheduler
 ```
 
 - On startup, your computer receives its stable address and prints a single-use pairing QR code (valid for 5 minutes).
@@ -61,20 +78,21 @@ Use [Tailscale Serve](https://tailscale.com/kb/1312/serve) (private tailnet only
    mkdir -m 700 -p "$STATE"
 
    npm run service -- init --url "$TS_ORIGIN" --data-dir "$STATE/state" \
-     --owner-output "$STATE/owner.json" --web-output "$STATE/browser.json" --engines cc,codex
+     --owner-output "$STATE/owner.json" --web-output "$STATE/browser.json" --engines cc,codex,scheduler
 
    npm run service -- bridge-config --owner-bundle "$STATE/owner.json" \
-     --output "$STATE/bridge.json" --engines cc,codex
+     --output "$STATE/bridge.json" --engines cc,codex,scheduler
 
    # Terminal 1: relay
    npm run service -- serve --url "$TS_ORIGIN" --host 127.0.0.1 --port 7799 \
      --data-dir "$STATE/state" --web-dir apps/web/dist
 
+   # In each new terminal, cd to the repo and set STATE="$HOME/agent-control-tailscale" again.
    # Terminal 2: computer bridge
-   npm run bridge -- --config "$STATE/bridge.json" --engines cc,codex --state-dir "$STATE/bridge-state"
+   npm run bridge -- --config "$STATE/bridge.json" --engines cc,codex,scheduler --state-dir "$STATE/bridge-state"
 
    # Terminal 3: mint a 5-minute pairing QR / link
-   npm run service -- invite --owner-bundle "$STATE/owner.json" --engines cc,codex --label phone
+   npm run service -- invite --owner-bundle "$STATE/owner.json" --engines cc,codex,scheduler --label phone
    ```
 
 3. **Track B — Self-built iOS with hosted-mode QR key pinning:**
@@ -88,26 +106,27 @@ Host `packages/relay/` on any VPS with Docker Compose v2 and open ports 80/443:
 
 1. **Start the relay on your VPS** (replace `AGENT_DOMAIN` with your own hostname):
    ```sh
-   AGENT_DOMAIN=relay.example.com docker compose -f deploy/compose.yaml up -d --build
+   export AGENT_DOMAIN=relay.example.com
+   docker compose -f deploy/compose.yaml up -d --build
    ```
    For a multi-computer hosted relay backed by Postgres, use the template in [deploy/hosted/](../../deploy/hosted/) (`serve --hosted`).
 
 2. **Export a computer-only bridge config** and copy it privately (`chmod 600`) to your Agent computer:
    ```sh
    docker compose -f deploy/compose.yaml exec relay node packages/relay/dist/cli.js bridge-config \
-     --owner-bundle /data/admin/owner.json --engines cc,codex --output /data/transfer/bridge.json
+     --owner-bundle /data/admin/owner.json --engines cc,codex,scheduler --output /data/transfer/bridge.json
    ```
 
 3. **Start the bridge on your computer:**
    ```sh
-   npm run bridge -- --config "$HOME/agent-control/bridge.json" --engines cc,codex \
+   npm run bridge -- --config "$HOME/agent-control/bridge.json" --engines cc,codex,scheduler \
      --state-dir "$HOME/agent-control/bridge-state"
    ```
 
 4. **Pair your phone or browser:**
    ```sh
    docker compose -f deploy/compose.yaml exec relay node packages/relay/dist/cli.js invite \
-     --owner-bundle /data/admin/owner.json --engines cc,codex --label phone
+     --owner-bundle /data/admin/owner.json --engines cc,codex,scheduler --label phone
    ```
 
 For backups, upgrades, revoking lost phones, and lock recovery, see [Operations & Recovery](../reference/operations.md).

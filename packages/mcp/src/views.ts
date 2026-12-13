@@ -151,6 +151,9 @@ export function boardView(snapshot: Json, agents: Json[], self: string | undefin
         id,
         name: agent.name,
         installed: agent.installed,
+        scheduler_activity: works.some(work => ACTIVE.has(work.status as string) &&
+          (work.owner === id || list(work.steps).some(step => step.status === "run" && step.engine === id)))
+          ? "assigned" : snapshot.omittedWorks ? "unknown" : "no assigned work",
         is_you: id === self ? true : undefined,
         turned_off: off.has(id) ? true : undefined,
         unavailable_minutes: down[id] ? minutesFrom(down[id]!.until, now) : undefined,
