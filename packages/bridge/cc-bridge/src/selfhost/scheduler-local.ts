@@ -133,6 +133,17 @@ export function serveSchedulerLocal(runtime: SchedulerRuntime, options: Schedule
     if (op === "agents") {
       return { ok: true, agents: (options.agents ?? installedSchedulerAgents)() };
     }
+    if (op === "refresh_due") {
+      const engines = request.engines;
+      if (!Array.isArray(engines) || !engines.length || engines.length > SCHEDULER_ENGINES.length ||
+          !engines.every((id): id is SchedulerEngineId => typeof id === "string" && isSchedulerEngine(id))) {
+        return { ok: false, error: "invalid_engines" };
+      }
+      // Automatic reads share the kernel's cooldowns and pending polls. Never clear backoff.
+      await Promise.all([...new Set(engines)].map(engine => runtime.tide.refresh(engine)));
+      runtime.kernel.tick();
+      return { ok: true };
+    }
     if (op === "wait") {
       const workId = text(request.workId, 200);
       const since = text(request.stamp, 64);

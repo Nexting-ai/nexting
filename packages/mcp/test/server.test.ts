@@ -8,6 +8,8 @@ import type { QuotaSource, StepRunner } from "../../bridge/cc-bridge/src/schedul
 import type { StepRunnerDeps } from "../../bridge/cc-bridge/src/scheduler-runners/index.js";
 import { serveSchedulerLocal } from "../../bridge/cc-bridge/src/selfhost/scheduler-local.js";
 import { createSchedulerRuntime } from "../../bridge/cc-bridge/src/selfhost/scheduler-runtime.js";
+import { observeSessions } from "../../harness/dist/observe/index.js";
+import { boardView } from "../src/views.js";
 import { SchedulerConnection } from "../src/connection.js";
 import { agentFromClientName, createNextingMcpServer } from "../src/server.js";
 
@@ -78,7 +80,7 @@ async function setup(options: { askBeforeWrite?: boolean; clientName?: string; p
   cleanups.push(async () => { await door!.close(); await runtime.stop(); });
 
   const connection = new SchedulerConnection({ endpointFile, hostProgram: null });
-  const server = createNextingMcpServer({ connection });
+  const server = createNextingMcpServer({ connection, observe: input => observeSessions({ ...input, home: root, env: {} }) });
   const client = new Client({ name: options.clientName ?? "claude-code", version: "test" });
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(serverSide), client.connect(clientSide)]);
@@ -88,7 +90,7 @@ async function setup(options: { askBeforeWrite?: boolean; clientName?: string; p
     const result = await client.callTool({ name, arguments: args }) as { content: Array<{ text: string }>; isError?: boolean };
     return { value: JSON.parse(result.content[0]!.text) as Record<string, any>, isError: result.isError === true };
   };
-  return { call, client, folder, runtime, connection };
+  return { call, client, folder, root, runtime, connection };
 }
 
 describe("nexting MCP server", () => {
@@ -97,8 +99,57 @@ describe("nexting MCP server", () => {
     const names = (await client.listTools()).tools.map(tool => tool.name).sort();
     expect(names).toEqual([
       "nexting_answer", "nexting_cancel", "nexting_dispatch", "nexting_follow_up", "nexting_give",
-      "nexting_go", "nexting_pledge", "nexting_rate", "nexting_status", "nexting_wait",
+      "nexting_go", "nexting_pledge", "nexting_rate", "nexting_sessions", "nexting_status", "nexting_wait",
     ]);
+  });
+
+  it("reports native turns independently of assignments and redacts details by default", async () => {
+    const { call, root, folder } = await setup();
+    const dir = path.join(root, ".codex", "sessions");
+    fs.mkdirSync(dir, { recursive: true });
+    const timestamp = Date.now();
+    fs.writeFileSync(path.join(dir, "rollout-example.jsonl"), [
+      { timestamp, type: "session_meta", payload: { id: "private-id", parent_thread_id: "private-parent", cwd: folder } },
+      { timestamp, type: "event_msg", payload: { type: "task_started", turn_id: "current" } },
+      { timestamp, type: "event_msg", payload: { type: "user_message", message: "private-prompt" } },
+    ].map(row => JSON.stringify(row)).join("\n"));
+    const { value } = await call("nexting_sessions", { engine: "codex" });
+    expect(value.engines).toMatchObject([{ engine: "codex", sessions: [{ state: "working", ref: expect.any(String), parent_ref: expect.any(String) }] }]);
+    expect(JSON.stringify(value)).not.toContain(folder);
+    expect(JSON.stringify(value)).not.toContain("private-");
+    const detailed = await call("nexting_sessions", { engine: "codex", include_workspace: true });
+    expect(detailed.value.engines[0].sessions[0].workspace).toBe(folder);
+    expect(JSON.stringify(detailed.value)).not.toContain("private-");
+    const board = (await call("nexting_status")).value;
+    expect(board.agents.find((a: { id: string }) => a.id === "codex")).toMatchObject({
+      scheduler_activity: "no assigned work", local_sessions: { working: 1 },
+    });
+    expect(board.agents[0].local_sessions).toEqual({ issue: "not_found" });
+  });
+
+  it("refreshes missing peers on a partially warm board and rejects invalid refreshes", async () => {
+    const { runtime, call, connection } = await setup();
+    await runtime.tide.refresh("cc");
+    const board = await call("nexting_status");
+    expect(board.value.agents[1].quota_reading).toBe("fresh");
+    expect((await connection.request("refresh_due", { engines: ["not-an-engine"] })).ok).toBe(false);
+  });
+
+  it("separates unsupported quotas, missing readings, zero balances and stale windows", () => {
+    const tide = [
+      { engine: "cc", freshness: "stale", error: "http_401", windows: [{ usedPercent: 20 }] },
+      { engine: "hermes", freshness: "unknown", error: "quota_unsupported" },
+      { engine: "pi", freshness: "fresh", sourceMode: "byok", balances: [{ currency: "USD", amount: "0" }], provider: "Example · private-alias" },
+      { engine: "opencode", freshness: "fresh", sourceMode: "byok", windows: [] },
+    ];
+    const board = boardView({ tide }, tide.map(t => ({ id: t.engine })), undefined, "local");
+    expect(board.agents).toMatchObject([
+      { quota_reading: "stale: http_401", quota_hint: expect.any(String), quota: [{ used_percent: 20 }] },
+      { quota_error: "quota_unsupported" },
+      { quota_reading: "fresh", quota_provider: "Example", balances: [{ currency: "USD", amount: "0" }] },
+      { quota_reading: "unknown: byok_no_usage" },
+    ]);
+    expect(JSON.stringify(board)).not.toContain("private-alias");
   });
 
   it("shows the board with the calling agent marked", async () => {
@@ -242,7 +293,7 @@ describe("nexting MCP server", () => {
 
   it("says plainly when no scheduler can be reached", async () => {
     const connection = new SchedulerConnection({ endpointFile: path.join(os.tmpdir(), "nexting-missing", "endpoint.json"), hostProgram: null });
-    const server = createNextingMcpServer({ connection, approvals: false });
+    const server = createNextingMcpServer({ connection, approvals: false, observe: async () => ({ observedAt: 0, engines: [], activeEvidenceMs: 0 }) });
     const client = new Client({ name: "claude-code", version: "test" });
     const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
     await Promise.all([server.connect(serverSide), client.connect(clientSide)]);
@@ -258,7 +309,7 @@ describe("nexting MCP server", () => {
     cleanups.push(() => fs.rmSync(root, { recursive: true, force: true }));
     const connection = new SchedulerConnection({ endpointFile: path.join(root, "endpoint.json"), hostProgram: null, env: { NEXTING_SCHEDULER_STEP: "1" } });
     expect(connection.insideDispatchedStep()).toBe(true);
-    const server = createNextingMcpServer({ connection });
+    const server = createNextingMcpServer({ connection, observe: input => observeSessions({ ...input, home: root, env: {} }) });
     const client = new Client({ name: "codex-mcp-client", version: "test" });
     const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
     await Promise.all([server.connect(serverSide), client.connect(clientSide)]);
@@ -266,6 +317,9 @@ describe("nexting MCP server", () => {
     const result = await client.callTool({ name: "nexting_dispatch", arguments: { task: "hand this on" } }) as { content: Array<{ text: string }>; isError?: boolean };
     expect(result.isError).toBe(true);
     expect(result.content[0]!.text).toContain("cannot hand it on");
+
+    const denied = await client.callTool({ name: "nexting_sessions", arguments: {} });
+    expect(denied.isError).toBe(true);
 
     // Without the mark, a scheduler that is one of this process's ancestors counts too.
     fs.writeFileSync(path.join(root, "endpoint.json"), JSON.stringify({ version: 1, pid: process.ppid, socket: "/nowhere", token: "0".repeat(64), owner: "local", startedAt: 0 }));

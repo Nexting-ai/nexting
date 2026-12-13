@@ -57,6 +57,7 @@ function humanMessage(span: CodexSpan): string | null {
 
 export async function readCodexSession(file: string, options: { computerId: string }): Promise<NativeSessionRead> {
   const idFromName = path.basename(file, ".jsonl").match(/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i)?.[1];
+  let identityBound = !!idFromName;
   let sessionId = idFromName ?? path.basename(file, ".jsonl"), cwd = "", branch: string | undefined, model: string | undefined, firstAt: number | null = null;
   const spans: CodexSpan[] = [];
   let current: CodexSpan | null = null;
@@ -88,7 +89,12 @@ export async function readCodexSession(file: string, options: { computerId: stri
     if (firstAt === null) firstAt = at;
     const p = r.payload ?? {};
     if (r.type === "session_meta") {
-      if (typeof p.id === "string" && p.id) sessionId = p.id;
+      // A fork can contain the parent's metadata after its own header.
+      if (typeof p.id === "string" && p.id) {
+        if (identityBound && p.id !== sessionId) continue;
+        sessionId = p.id;
+        identityBound = true;
+      }
       if (typeof p.cwd === "string" && p.cwd) cwd = p.cwd;
       if (typeof p.git?.branch === "string" && p.git.branch) branch = p.git.branch;
       continue;

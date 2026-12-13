@@ -38,6 +38,12 @@ node ~/.nexting/mcp/nexting-mcp.mjs
 
 更多环境变量（`NEXTING_MCP_AGENT`、`NEXTING_MCP_APPROVALS`、`NEXTING_SCHEDULER_HOME`）见 [packages/mcp/README.md](../../packages/mcp/README.md)。
 
+## 查看本机工作
+
+新开一个对话，问“本机哪些会话还在工作，哪些在等我确认？把我自己启动的也算上”。主 Agent 可以调用 [`nexting_sessions`](../reference/local-sessions.md)，按引擎查看最近的会话状态。默认每种引擎最多 10 条，最多可指定 50 条。它只读本机记录，不发送消息，默认隐藏路径。
+
+`nexting_status` 分开显示调度任务和本机会话数量。两边可能有重叠，不要相加。读取额度时会联系服务商，缺少数据时显示原因。未知状态不能当作空闲。
+
 ## 2. 派出第一件带承诺的活
 
 安装完成后，在你的主力 Agent 里**新开一段对话**（旧对话不会重新加载 MCP 配置），直接用自然语言说：

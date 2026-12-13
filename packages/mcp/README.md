@@ -29,6 +29,7 @@ The build writes three files into `packages/mcp/dist/` that run with nothing but
 | Tool | What it does |
 | --- | --- |
 | `nexting_status` | The agents on this computer (installed, quota left, pledge record), work in hand, live pledges; or one piece of work in full |
+| `nexting_sessions` | [Read recent local session activity](../../docs/reference/local-sessions.md) across engines, including independently started work |
 | `nexting_dispatch` | Hand a self-contained task to another agent. The owner plans and pledges before it starts |
 | `nexting_go` | Start work that was planned with `review_plan_first` |
 | `nexting_wait` | Hold until work is done, failed, or waiting for a person |

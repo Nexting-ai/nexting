@@ -1,9 +1,11 @@
 import { createHash } from "node:crypto";
-import { readFile, realpath, stat } from "node:fs/promises";
+import { lstat, readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { parseEnv } from "node:util";
 import { parse as parseJsonc, type ParseError } from "jsonc-parser";
 import { parseDocument } from "yaml";
+import { windowsFromKimiUsages } from "../usage-fetch.js";
 import { toEpochMs } from "./cli-runner.js";
 import type { DispatchQuotaContext, DispatchQuotaEngine, QuotaModel, QuotaSnapshot, QuotaWindow } from "./types.js";
 
@@ -150,12 +152,32 @@ async function piAccount(home: string, cwd: string, env: NodeJS.ProcessEnv, obse
 
 async function openCodeToken(root: string, id: string, env: NodeJS.ProcessEnv, database = "opencode.db"): Promise<Config | undefined> {
   const file = path.join(root, database);
-  if (await stat(file).catch(() => null)) {
+  const optionalStat = async (name: string) => lstat(name).catch(error => {
+    if (error.code !== "ENOENT") throw error;
+  });
+  const info = await optionalStat(file);
+  if (info) {
     const { DatabaseSync } = await import("node:sqlite");
-    const db = new DatabaseSync(file, { readOnly: true });
+    const wal = await optionalStat(file + "-wal"), shm = await optionalStat(file + "-shm");
+    // SQLite may create sidecars even in read-only mode. Immutable reads are
+    // suitable only for a checkpointed database, never for pending WAL updates.
+    if (!info.isFile() || (wal && !wal.isFile()) || (shm && !shm.isFile()) ||
+        (wal?.size && !shm) || (await optionalStat(file + "-journal"))?.size) {
+      return { error: "quota_config_unreadable" };
+    }
+    const target = wal?.size ? file : pathToFileURL(file).href + "?immutable=1";
+    const db = new DatabaseSync(target, { readOnly: true });
     try {
-      if (db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='credential'").get()) {
-        const entries = db.prepare("SELECT value FROM credential WHERE integration_id=? AND active=1 LIMIT 2").all(id);
+      db.exec("PRAGMA query_only=ON; PRAGMA trusted_schema=OFF; PRAGMA temp_store=MEMORY; BEGIN");
+      const entries = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='credential'").get()
+        ? db.prepare("SELECT value FROM credential WHERE integration_id=? AND active=1 LIMIT 2").all(id) : undefined;
+      // Immutable skips SQLite locking. Discard a result raced by a writer.
+      if (!wal?.size) {
+        const after = await lstat(file);
+        if (after.ino !== info.ino || after.ctimeMs !== info.ctimeMs || (await optionalStat(file + "-wal"))?.size ||
+            (await optionalStat(file + "-journal"))?.size) return { error: "quota_config_unreadable" };
+      }
+      if (entries) {
         if (entries.length > 1) return { error: "account_ambiguous" };
         if (entries.length === 0) return;
         const row = entries[0]!;
@@ -221,9 +243,11 @@ async function dshAccount(home: string, cwd: string, env: NodeJS.ProcessEnv): Pr
       if (typeof row?.id === "string" && isConfig(row.config)) settings = merge(settings, { [row.id]: row.config });
     }
   }
-  const id = settings["agent-default-model"]?.provider;
-  if (typeof id !== "string") return missing("DSH", "no_active_provider");
-  if (id !== "deepseek-official" && id !== "deepseek") return missing("DSH", "vendor_reports_no_quota");
+  // The scheduler launches DSH through ACP. Its startup provider takes
+  // precedence over the general default, matching the managed BYOK runner.
+  const id = settings.acp?.provider ?? settings["agent-default-model"]?.provider;
+  if (typeof id !== "string" || !id) return missing("DSH", "no_active_provider");
+  if (id !== "deepseek-official" && id !== "deepseek") return binding("dsh", id, undefined);
   const spec = config(settings["llm-deepseek-api-key"] ?? settings["llm-deepseek"]);
   const base = spec.baseURL ?? spec.baseUrl ?? defaultFor(id)?.[0];
   if (endpointFor(base)?.route !== "deepseek") return missing("DSH", "provider_quota_unknown");
@@ -275,7 +299,7 @@ function balance(currency: unknown, value: unknown) {
   return /^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(amount) ? [{ currency, amount }] : [];
 }
 
-export function parseQuotaReading(endpoint: Endpoint, payload: unknown): Reading {
+export function parseQuotaReading(endpoint: Pick<Endpoint, "route" | "currency">, payload: unknown): Reading {
   const data = config(payload);
   if (endpoint.route === "deepseek") {
     return { windows: [], balances: Array.isArray(data.balance_infos)
@@ -301,6 +325,16 @@ export function parseQuotaReading(endpoint: Endpoint, payload: unknown): Reading
     if (value === null || value < 0 || value > (go ? 100 : 1)) continue;
     windows.push({ id, label, lengthMinutes, usedPercent: go ? value : value * 100,
       resetsAt: toEpochMs(go ? row.resetsAt : row.reset_time) });
+  }
+  // Kimi clients have both ratio-based and usage/limit responses.
+  if (!go) {
+    for (const row of windowsFromKimiUsages(payload)) {
+      if (windows.some(existing => existing.id === row.id)) continue;
+      if (row.usedPercent === null || row.usedPercent < 0 || row.usedPercent > 100) continue;
+      const short = row.id === "five_hour";
+      windows.push({ id: row.id, label: short ? "5 小时" : "本周", usedPercent: row.usedPercent,
+        resetsAt: toEpochMs(row.resetsAt), lengthMinutes: short ? 300 : 10080 });
+    }
   }
   return { windows };
 }

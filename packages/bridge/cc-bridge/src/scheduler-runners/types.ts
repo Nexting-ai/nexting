@@ -58,6 +58,8 @@ export function quotaModel(provider: unknown, model: unknown, database?: unknown
 export type QuotaWindow = { id: string; label: string; usedPercent: number | null; resetsAt: number | null; lengthMinutes: number };
 export type QuotaBalance = { currency: string; amount: string };
 export type QuotaSnapshot = {
+  /** A native CLI can use its own API key. sourceMode alone does not identify a managed account. */
+  nativeAccount?: true;
   engine: SchedulerEngineId;
   windows: QuotaWindow[];
   balances?: QuotaBalance[];

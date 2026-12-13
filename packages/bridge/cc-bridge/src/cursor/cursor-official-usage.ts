@@ -80,17 +80,18 @@ export function parseCursorPeriodUsage(payload: unknown): CursorUsageWindow | nu
   ) {
     usedPercent = clampPercent(((limitCents - remainingCents) / limitCents) * 100);
   }
-  if (usedPercent == null && remainingCents == null) return null;
+  // A balance in cents alone gives no indication of the fraction consumed.
+  if (usedPercent == null) return null;
 
   const remainingPercent =
     remainingCents != null && limitCents != null && limitCents > 0
       ? clampPercent((remainingCents / limitCents) * 100)
-      : clampPercent(100 - (usedPercent ?? 0));
+      : clampPercent(100 - usedPercent);
 
   return {
     remainingCents,
     limitCents,
-    usedPercent: usedPercent ?? clampPercent(100 - remainingPercent),
+    usedPercent,
     remainingPercent,
     resetsAt:
       unixSeconds(root.billingCycleEnd) ??

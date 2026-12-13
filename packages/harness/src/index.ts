@@ -13,3 +13,4 @@ export * from "./bench/index.js";
 export * from "./lifecycle/index.js";
 export * from "./usage/index.js";
 export * from "./native/index.js";
+export * from "./observe/index.js";

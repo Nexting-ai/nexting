@@ -68,7 +68,7 @@ export type UnresolvedEgressEvidence =
   | "shell-export"
   | "live-agent"
   | "user-environment";
-export type UnresolvedEgressReason = RcUnresolvedReason;
+export type UnresolvedEgressReason = RcUnresolvedReason | "unreadable";
 
 export type ResolvedEngineEgress = {
   ok: true;
@@ -113,6 +113,8 @@ export type EngineEgressEvidence = {
   liveAgentEnv: Record<string, string> | null;
   /** User-owned live instances exist but use different exits. */
   liveAgentConflict?: boolean;
+  /** A live instance is visible but the OS withheld its environment. */
+  liveAgentUnreadable?: boolean;
   agentSettingsEnv?: Record<string, string> | null;
   /** The user's terminal wrapper for this agent command / provider. */
   agentWrapper?: RcEgressEvidence;
@@ -282,6 +284,7 @@ export function egressUnknownReason(
   reason: UnresolvedEgressReason,
 ): string {
   const name = DISPLAY[engine];
+  if (evidence === "live-agent" && reason === "unreadable") return `the running ${name} program does not expose its network settings`;
   if (evidence === "live-agent") return `the ${name} programs running on this computer use different network exits`;
   if (reason === "proxy-wrapper") return `your shell starts ${name} through a forwarding tool such as proxychains, which cannot be reproduced here`;
   if (reason === "mention") {
@@ -387,11 +390,11 @@ export function resolveEngineEgress(
     category: "direct",
     env: localeOf(configured),
   });
-  if (evidence.liveAgentConflict) {
-    // Only the user's explicit choice settles disagreeing live instances.
+  if (evidence.liveAgentConflict || evidence.liveAgentUnreadable) {
+    // Only the user's explicit choice settles ambiguous live instances.
     if (hasProxy(configured)) return resolved(engine, "engine-env", configured);
     if (policy.engineEgress === "direct") return directConfirmed();
-    return unknown(engine, "live-agent", "conflict");
+    return unknown(engine, "live-agent", evidence.liveAgentUnreadable ? "unreadable" : "conflict");
   }
   const wrapper = evidence.agentWrapper ?? { kind: "none" };
   if (wrapper.kind === "resolved") {
@@ -648,13 +651,16 @@ const AGENT_COMMAND: Partial<Record<EgressEngine, RegExp>> = {
   cursor: /(^|\/)cursor-agent(\/|\s|$)/,
   // grok CLI / TUI / leader: first token's basename is `grok`.
   grok: /^\S*(^|\/)grok(\s|$)/,
-  kimi: /(^|\/)kimi(\s|$)|@moonshot-ai\/kimi-code\//,
+  // Native builds can rename the running executable to kimi-code. Count
+  // only the executable or an interpreter's entry point, never a file argument.
+  kimi: /^(?:(?:\S*\/)?(?:python(?:\d+(?:\.\d+)?)?|node|bun)\s+)?(?:\S*\/)?(?:kimi(?:-code)?(?:\s|$)|@moonshot-ai\/kimi-code\/\S+)/,
   pi: /(^|\/)pi(\s|$)|@earendil-works\/pi-coding-agent\//,
 };
 
 export type LiveAgentEvidence =
   | { kind: "none" }
   | { kind: "resolved"; env: Record<string, string> }
+  | { kind: "unreadable" }
   | { kind: "conflict" };
 
 /** Every user-owned instance must agree on proxy keys; locale keys are kept
@@ -712,7 +718,18 @@ export function findLiveAgentEgress(
   const envs: Array<Record<string, string>> = [];
   for (const pid of owned) {
     const dump = dumps.get(pid) ?? "";
-    if (!dump.trim() || isNextingStarted(dump)) continue;
+    if (isNextingStarted(dump)) continue;
+    if (engine === "kimi") {
+      // A renamed native process may expose only its command in ps eww.
+      // Absence of a readable environment is not evidence of a direct exit.
+      const command = table.get(pid)!.command.trimEnd();
+      if (!dump.startsWith(command)) return { kind: "unreadable" };
+      const environment = dump.slice(command.length);
+      if (!/^\s+[a-zA-Z_]\w*=/.test(environment)) return { kind: "unreadable" };
+      envs.push(egressEnvFromPsDump(environment));
+      continue;
+    }
+    if (!dump.trim()) continue;
     if (engine === "claude") {
       const identity = claudeProviderIdentity({
         env: { ANTHROPIC_BASE_URL: dumpValue(dump, "ANTHROPIC_BASE_URL") ?? "" },
@@ -894,6 +911,7 @@ export function probeEngineEgress(
         : null,
     liveAgentEnv: live.kind === "resolved" ? live.env : null,
     liveAgentConflict: live.kind === "conflict",
+    liveAgentUnreadable: live.kind === "unreadable",
     agentWrapper,
     providerLaunchEnv:
       provider && (provider.source === "live-tui" || provider.source === "session-store")

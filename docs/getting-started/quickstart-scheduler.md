@@ -38,6 +38,10 @@ node ~/.nexting/mcp/nexting-mcp.mjs
 
 See [packages/mcp/README.md](../../packages/mcp/README.md) for environment variables (`NEXTING_MCP_AGENT`, `NEXTING_MCP_APPROVALS`, `NEXTING_SCHEDULER_HOME`).
 
+## Inspect local work
+
+In a new conversation, ask “Which local sessions are working or waiting for me, including those I started myself?” The lead can call [`nexting_sessions`](../reference/local-sessions.md) without starting a model or contacting a provider for usage. `nexting_status` also shows assignments and quota diagnostics.
+
 ## 2. Run your first pledged task
 
 Start a **new** conversation in your lead agent (so it loads the newly registered MCP server and skill) and ask naturally:

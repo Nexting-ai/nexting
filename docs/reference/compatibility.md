@@ -23,6 +23,8 @@ Nexting distinguishes strictly between **verified** behavior (backed by recorded
 
 ## 3. Agent Engine Matrix (Bridge & Phone Sessions)
 
+The [local session observer](local-sessions.md) reads metadata independently of dispatch and phone pairing. CLI discovery alone does not establish active work or quota support.
+
 All native engines run under the user's own local CLI installation and login.
 
 | Engine | Discovery & CLI Check | Verified session & E2EE evidence | Not yet verified |

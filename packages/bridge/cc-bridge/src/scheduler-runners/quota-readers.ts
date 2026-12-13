@@ -6,9 +6,10 @@ import { ProxyAgent, fetch as undiciFetch, type Dispatcher } from "undici";
 import { CURSOR_PERIOD_USAGE_URL, cursorAuthAccessToken, parseCursorPeriodUsage, readCursorAccessToken } from "../cursor/cursor-official-usage.js";
 import { probeEngineEgress, type EgressEngine, type EgressProbeDeps, type EngineEgressPolicy } from "../engine-egress.js";
 import { GROK_CREDITS_URL, grokAuthAccessToken, parseGrokCreditsConfig } from "../engine/grok/usage.js";
-import { claudeAccessToken, mergeCodexUsageWindows, recordRateLimit, snapshotsFromRolloutText, windowsFromKimiUsages, type CodexRateLimits } from "../usage-fetch.js";
-import { BYOK_ENGINES, ByokError, byokProviderLabel, byokScope, type ByokStore } from "../scheduler/index.js";
+import { claudeAccessToken, mergeCodexUsageWindows, recordRateLimit, snapshotsFromRolloutText, type CodexRateLimits, type UsageWindow } from "../usage-fetch.js";
+import { BYOK_ENGINES, ByokError, FRESH_MS, byokProviderLabel, byokScope, type ByokStore } from "../scheduler/index.js";
 import { EGRESS_FOR_ENGINE, engineEnvironment, toEpochMs } from "./cli-runner.js";
+import { kimiDataDir } from "./kimi-usage.js";
 import { bindingScope, endpointFor, parseQuotaReading, quotaAccountScope, resolveDispatchQuotaBinding, resolveQuotaBinding } from "./quota-accounts.js";
 import { SCHEDULER_ENGINES, type DispatchQuotaContext, type DispatchQuotaEngine, type QuotaSnapshot, type QuotaSource, type QuotaSourceMode, type QuotaWindow, type SchedulerEngineId } from "./types.js";
 
@@ -33,7 +34,8 @@ const BYOK_ENV_KEYS: Record<SchedulerEngineId, readonly string[]> = {
 
 function readJsonSync(file: string): Record<string, unknown> | null {
   try {
-    if (fs.statSync(file).size > 512 * 1024) return null;
+    const info = fs.statSync(file);
+    if (!info.isFile() || info.size > 512 * 1024) return null;
     const v: unknown = JSON.parse(fs.readFileSync(file, "utf8"));
     return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
   } catch { return null; }
@@ -80,44 +82,98 @@ function parseClaudeWindows(payload: Record<string, any>): QuotaWindow[] {
   return out;
 }
 
-async function readLocalCodexRollouts(codexHome: string, accountSince: number): Promise<{ windows: QuotaWindow[]; sourceAt: number | null }> {
+async function readLocalCodexRollouts(codexHome: string, accountSince: number, observedAt: number): Promise<{ windows: QuotaWindow[]; sourceAt: number | null }> {
   const files: { file: string; mtime: number }[] = [];
   const walk = async (dir: string, depth: number) => {
     const entries = await fsp.readdir(dir, { withFileTypes: true }).catch(() => []);
-    for (const sub of entries.filter(e => e.isDirectory()).map(e => e.name).sort().reverse().slice(0, depth === 0 ? 2 : 3)) await walk(path.join(dir, sub), depth + 1);
-    for (const e of entries) if (e.isFile() && e.name.endsWith(".jsonl")) { const full = path.join(dir, e.name), st = await fsp.stat(full).catch(() => null); if (st) files.push({ file: full, mtime: st.mtimeMs }); }
+    if (depth < 3) {
+      const children = entries.filter(e => e.isDirectory()).map(e => e.name).sort().reverse();
+      for (const sub of children.slice(0, depth === 0 ? 2 : 3)) await walk(path.join(dir, sub), depth + 1);
+    }
+    for (const entry of entries) {
+      if (!entry.isFile() || !entry.name.startsWith("rollout-") || !entry.name.endsWith(".jsonl")) continue;
+      const file = path.join(dir, entry.name);
+      const info = await fsp.lstat(file).catch(() => null);
+      if (info?.isFile() && info.mtimeMs >= accountSince) files.push({ file, mtime: info.mtimeMs });
+    }
   };
   await walk(path.join(codexHome, "sessions"), 0);
   const snaps: CodexRateLimits[] = [];
   for (const { file } of files.sort((a, b) => b.mtime - a.mtime).slice(0, 10)) {
-    const fh = await fsp.open(file, "r").catch(() => null);
+    const fh = await fsp.open(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0)).catch(() => null);
     if (!fh) continue;
     try {
-      const { size } = await fh.stat();
-      const prefix = Buffer.alloc(Math.min(size, 8192));
-      await fh.read(prefix, 0, prefix.length, 0);
-      // A session launched under the old login can still append fresh timestamps after a switch.
-      const firstLine = prefix.toString("utf8").split("\n", 1)[0] ?? "";
-      let startedAt: number;
-      try { startedAt = Date.parse(JSON.parse(firstLine).timestamp); } catch { continue; }
+      const info = await fh.stat();
+      if (!info.isFile()) continue;
+      const { size } = info;
+      // session_meta includes instructions and can be much larger than 8 KiB.
+      // Only a complete first record can bind the session to the current login.
+      // A pre-switch session may still append recent token events afterwards.
+      const prefix = Buffer.alloc(Math.min(size, 512 * 1024));
+      const { bytesRead } = await fh.read(prefix, 0, prefix.length, 0);
+      const newline = prefix.indexOf(10);
+      if (newline < 0 && bytesRead < size) continue;
+      const first = JSON.parse(prefix.toString("utf8", 0, newline < 0 ? bytesRead : newline));
+      if (first?.type !== "session_meta") continue;
+      const startedAt = typeof first.timestamp === "string" ? Date.parse(first.timestamp) : NaN;
       if (!Number.isFinite(startedAt) || startedAt < accountSince) continue;
-      const len = Math.min(size, 512 * 1024), buf = Buffer.alloc(len);
-      await fh.read(buf, 0, len, Math.max(0, size - len));
-      snaps.push(...snapshotsFromRolloutText(buf.toString("utf8"), accountSince));
-    }
-    finally { await fh.close(); }
+      const tail = bytesRead === size ? bytesRead : (await fh.read(prefix, 0, prefix.length, size - prefix.length)).bytesRead;
+      snaps.push(...snapshotsFromRolloutText(prefix.toString("utf8", 0, tail), startedAt));
+    } catch {
+      // A partially written or concurrently removed file does not invalidate its siblings.
+    } finally { await fh.close(); }
   }
   let sourceAt: number | null = null;
-  const windows = mergeCodexUsageWindows(snaps).map(w => {
-    if (w.sourceUpdatedAt && (!sourceAt || w.sourceUpdatedAt > sourceAt)) sourceAt = w.sourceUpdatedAt;
+  // Do not let a recent event in one pool make a stale or reset window look
+  // current. Fall through to HTTP if any general window needs a fresh reading.
+  const current = (w: UsageWindow) => {
+    const reset = toEpochMs(w.resetsAt);
+    return w.usedPercent !== null && w.usedPercent >= 0 && w.usedPercent <= 100 &&
+      w.sourceUpdatedAt !== undefined && w.sourceUpdatedAt <= observedAt && observedAt - w.sourceUpdatedAt <= FRESH_MS &&
+      (reset === null || reset > observedAt);
+  };
+  const merged = mergeCodexUsageWindows(snaps);
+  if (merged.some(w => !w.id.includes("spark") && !current(w))) return { windows: [], sourceAt: null };
+  const windows = merged.filter(current).map(w => {
+    if (w.sourceUpdatedAt && (!sourceAt || w.sourceUpdatedAt < sourceAt)) sourceAt = w.sourceUpdatedAt;
     const five = w.id.startsWith("five_hour"), spark = w.id.includes("spark");
     return { id: w.id, label: five ? (spark ? "5 小时 · Spark" : "5 小时") : (spark ? "本周 · Spark" : "本周"), usedPercent: w.usedPercent, resetsAt: toEpochMs(w.resetsAt), lengthMinutes: five ? 300 : 10080 };
   });
   return { windows, sourceAt };
 }
 
-const mapKimiWindows = (body: unknown): QuotaWindow[] =>
-  windowsFromKimiUsages(body).map(w => ({ id: w.id, label: w.id === "five_hour" ? "5 小时" : "本周", usedPercent: w.usedPercent, resetsAt: toEpochMs(w.resetsAt), lengthMinutes: w.id === "five_hour" ? 300 : 10080 }));
+function record(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+}
+
+function decimal(value: unknown): number | undefined {
+  if (typeof value === "string" && /^\d+(?:\.\d+)?$/.test(value.trim())) value = Number(value);
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
+}
+
+// The usage endpoint can return only the JSON rate_limit object, only the
+// x-codex-* headers, or both. A weekly-only plan can use the primary slot.
+function codexHttpWindows(body: unknown, headers: Pick<Headers, "get">, observedAt: number): QuotaWindow[] {
+  const rate = record(record(body).rate_limit);
+  const windows: QuotaWindow[] = [];
+  for (const slot of ["primary", "secondary"] as const) {
+    const row = record(rate[slot + "_window"]);
+    const header = (key: string) => headers.get("x-codex-" + slot + "-" + key);
+    const used = decimal(row.used_percent) ?? decimal(header("used-percent"));
+    if (used === undefined || used > 100) continue;
+    const seconds = decimal(row.limit_window_seconds);
+    const minutes = seconds === undefined ? decimal(header("window-minutes")) : seconds / 60;
+    const lengthMinutes = minutes ?? (slot === "primary" ? 300 : 10080);
+    if (!Number.isSafeInteger(lengthMinutes) || lengthMinutes < 1) continue;
+    const id = lengthMinutes === 300 ? "five_hour" : lengthMinutes === 10080 ? "seven_day" : "codex_" + lengthMinutes;
+    if (windows.some(w => w.id === id)) continue;
+    const relative = decimal(row.reset_after_seconds) ?? decimal(header("reset-after-seconds")) ?? decimal(header("resets-in-seconds"));
+    const resetsAt = toEpochMs(decimal(row.reset_at)) ?? (relative && Number.isSafeInteger(relative * 1000) ? observedAt + relative * 1000 : null);
+    const label = id === "five_hour" ? "5 小时" : id === "seven_day" ? "本周" : lengthMinutes + " min";
+    windows.push({ id, label, lengthMinutes, usedPercent: used, resetsAt });
+  }
+  return windows;
+}
 
 export function createLocalQuotaSources(deps: QuotaReadersDeps = {}): Record<SchedulerEngineId, QuotaSource> {
   const home = deps.home ?? os.homedir(), cwd = path.resolve(deps.cwd ?? process.cwd()), env = deps.env ?? process.env, now = deps.now ?? Date.now;
@@ -132,7 +188,7 @@ export function createLocalQuotaSources(deps: QuotaReadersDeps = {}): Record<Sch
     const byok = balances.length > 0 || detectByokSignal(engine, { home, env });
     const sourceMode: QuotaSourceMode = windows.length > 0 ? "subscription" : byok ? "byok" : "unknown";
     const error = extra.error === "no_credentials" && byok && !extra.provider ? undefined : extra.error;
-    return { engine, windows, sourceMode, sourceAt: windows.length || balances.length ? extra.sourceAt ?? observedAt : null, observedAt,
+    return { engine, windows, nativeAccount: true, sourceMode, sourceAt: windows.length || balances.length ? extra.sourceAt ?? observedAt : null, observedAt,
       ...(extra.plan ? { plan: extra.plan } : {}), ...(extra.provider ? { provider: extra.provider } : {}),
       ...(balances.length ? { balances } : {}), ...(error ? { error } : {}),
       ...(extra.retryAfterMs != null ? { retryAfterMs: extra.retryAfterMs } : {}) };
@@ -148,11 +204,13 @@ export function createLocalQuotaSources(deps: QuotaReadersDeps = {}): Record<Sch
       dispatcher = proxyUri ? makeDispatcher(proxyUri) : undefined;
       const res = await fetchFn(url, { method: init.method ?? "GET", headers: init.headers, ...(init.body !== undefined ? { body: init.body } : {}), dispatcher, redirect: "error", signal: AbortSignal.timeout(12_000) });
       if (!res.ok) {
+        // An unread error stream can keep the local proxy pool open indefinitely.
+        await res.body?.cancel().catch(() => {});
         const retry = Number(res.headers.get("retry-after") ?? "");
         return { ok: false as const, error: `http_${res.status}`, ...(Number.isFinite(retry) && retry > 0 ? { retryAfterMs: retry * 1000 } : {}) };
       }
       const text = await res.text();
-      return { ok: true as const, body: text ? JSON.parse(text) : {}, headers: res.headers as unknown as Headers };
+      return { ok: true as const, body: text ? JSON.parse(text) : {}, headers: res.headers };
     } catch {
       return { ok: false as const, error: "fetch_failed" };
     } finally {
@@ -161,7 +219,10 @@ export function createLocalQuotaSources(deps: QuotaReadersDeps = {}): Record<Sch
   };
 
   const sources = {} as Record<SchedulerEngineId, QuotaSource>;
-  for (const engine of SCHEDULER_ENGINES) sources[engine] = async () => finalize(engine, [], now());
+  // A provider key does not imply the engine publishes account-level quota.
+  for (const engine of SCHEDULER_ENGINES) {
+    sources[engine] = async () => ({ ...finalize(engine, [], now(), { error: "quota_unsupported" }), accountScope: null });
+  }
 
   type AccountRead = { scope: string | null; read: () => Promise<QuotaSnapshot> };
   const scopedSource = (
@@ -192,7 +253,7 @@ export function createLocalQuotaSources(deps: QuotaReadersDeps = {}): Record<Sch
         if (!token) return finalize("cc", [], observedAt, { error: "no_credentials" });
         const res = await requestVendor("claude", endpoint.url, { headers: { Authorization: "Bearer " + token } });
         if (!res.ok) return finalize("cc", [], observedAt, res);
-        const windows = mapKimiWindows(res.body);
+        const { windows } = parseQuotaReading({ route: "kimi" }, res.body);
         return finalize("cc", windows, observedAt, { provider: "Kimi Code", ...(windows.length ? {} : { error: "empty_payload" }) });
       } };
     }
@@ -225,7 +286,7 @@ export function createLocalQuotaSources(deps: QuotaReadersDeps = {}): Record<Sch
     const account = typeof tokens?.account_id === "string" ? tokens.account_id : null;
     return { scope: quotaAccountScope("Codex", access && (account || access)), read: async () => {
       if (!access || !meta) return finalize("codex", [], observedAt, { error: "no_credentials" });
-      const rollout = await readLocalCodexRollouts(codexHome, meta.mtimeMs);
+      const rollout = await readLocalCodexRollouts(codexHome, meta.mtimeMs, observedAt);
       if (rollout.windows.length) return finalize("codex", rollout.windows, observedAt, { sourceAt: rollout.sourceAt });
       const headers: Record<string, string> = {
         Authorization: "Bearer " + access, originator: "codex_cli_rs", "User-Agent": "codex_cli_rs/0.0.0",
@@ -233,14 +294,11 @@ export function createLocalQuotaSources(deps: QuotaReadersDeps = {}): Record<Sch
       };
       const res = await requestVendor("codex", "https://chatgpt.com/backend-api/codex/usage", { headers });
       if (!res.ok) return finalize("codex", [], observedAt, res);
-      const windows: QuotaWindow[] = [];
-      for (const [prefix, id, label, mins] of [["primary", "five_hour", "5 小时", 300], ["secondary", "seven_day", "本周", 10080]] as const) {
-        const pct = res.headers.get("x-codex-" + prefix + "-used-percent");
-        const rawReset = res.headers.get("x-codex-" + prefix + "-reset-after-seconds") ?? res.headers.get("x-codex-" + prefix + "-resets-in-seconds");
-        const sec = rawReset !== null && rawReset.trim() !== "" ? Number(rawReset) : NaN;
-        if (pct != null) windows.push({ id, label, usedPercent: Number.isFinite(Number(pct)) ? Number(pct) : null,
-          resetsAt: Number.isFinite(sec) && sec > 0 ? observedAt + sec * 1000 : null, lengthMinutes: mins });
+      const returnedAccount = record(res.body).account_id;
+      if (account && typeof returnedAccount === "string" && returnedAccount && returnedAccount !== account) {
+        return finalize("codex", [], observedAt, { error: "account_changed" });
       }
+      const windows = codexHttpWindows(res.body, res.headers, observedAt);
       return finalize("codex", windows, observedAt, windows.length ? {} : { error: "empty_payload" });
     } };
   }, true);
@@ -261,7 +319,7 @@ export function createLocalQuotaSources(deps: QuotaReadersDeps = {}): Record<Sch
       const startMs = toEpochMs(root.billingCycleStart ?? root.billing_cycle_start), endMs = toEpochMs(parsed.resetsAt), mins = startMs && endMs && endMs > startMs ? Math.round((endMs - startMs) / 60_000) : 43200;
       return finalize("cursor", [{ id: "billing", label: mins <= 10080 ? "本周期（7 天）" : "本期", usedPercent: parsed.usedPercent, resetsAt: endMs, lengthMinutes: mins }], observedAt);
     } };
-  });
+  }, true);
 
   sources.grok = scopedSource("grok", async () => {
     const observedAt = now();
@@ -281,15 +339,19 @@ export function createLocalQuotaSources(deps: QuotaReadersDeps = {}): Record<Sch
   sources.kimi = scopedSource("kimi", async () => {
     const observedAt = now();
     let token = env.KIMI_CODE_API_KEY?.trim() || "";
-    for (const dir of token ? [] : [".kimi-code", ".kimi"]) {
-      const doc = readJsonSync(path.join(home, dir, "credentials", "kimi-code.json")), cand = doc?.access_token ?? doc?.accessToken ?? doc?.api_key ?? doc?.token;
+    // Never fall back to the default account when a separate profile is active.
+    const roots = env.KIMI_CODE_HOME
+      ? [kimiDataDir({ ...env, HOME: home, USERPROFILE: home }, cwd)]
+      : [path.join(home, ".kimi-code"), path.join(home, ".kimi")];
+    for (const dir of token ? [] : roots) {
+      const doc = readJsonSync(path.join(dir, "credentials", "kimi-code.json")), cand = doc?.access_token ?? doc?.accessToken ?? doc?.api_key ?? doc?.token;
       if (typeof cand === "string" && cand.trim()) { token = cand.trim(); break; }
     }
     return { scope: quotaAccountScope("Kimi Code", token), read: async () => {
       if (!token) return finalize("kimi", [], observedAt, { error: "no_credentials" });
       const res = await requestVendor("kimi", "https://api.kimi.com/coding/v1/usages", { headers: { Authorization: "Bearer " + token } });
       if (!res.ok) return finalize("kimi", [], observedAt, res);
-      const windows = mapKimiWindows(res.body);
+      const { windows } = parseQuotaReading({ route: "kimi" }, res.body);
       return finalize("kimi", windows, observedAt, windows.length ? {} : { error: "empty_payload" });
     } };
   }, true);
@@ -307,9 +369,7 @@ export function createLocalQuotaSources(deps: QuotaReadersDeps = {}): Record<Sch
         const res = await requestVendor(engine === "pi" ? "pi" : undefined, endpoint.url,
           { headers: { Authorization: "Bearer " + credential, Accept: "application/json" } });
         if (!res.ok) return finalize(engine, [], observedAt, { provider, ...res });
-        const reading = parseQuotaReading(endpoint, res.body);
-        const windows = reading.windows.length || endpoint.route !== "kimi" ? reading.windows : mapKimiWindows(res.body);
-        const { balances } = reading;
+        const { windows, balances } = parseQuotaReading(endpoint, res.body);
         return finalize(engine, windows, observedAt, { provider, balances,
           ...(windows.length || balances?.length ? {} : { error: "empty_payload" }) });
       } };
@@ -352,13 +412,12 @@ export function createLocalQuotaSources(deps: QuotaReadersDeps = {}): Record<Sch
           if (!current || byokScope(current) !== scope) return state("account_changed", current ? byokScope(current) : null);
         } catch { return state("byok_state_unavailable", null); }
         if (!res.ok) return { ...state(res.error, scope, provider), retryAfterMs: res.retryAfterMs };
-        const value = parseQuotaReading(endpoint, res.body);
-        const windows = endpoint.route === "kimi" && !value.windows.length ? mapKimiWindows(res.body) : value.windows;
+        const { windows, balances } = parseQuotaReading(endpoint, res.body);
         const at = now();
         return {
-          engine, windows, provider, balances: value.balances, accountScope: scope,
+          engine, windows, provider, balances, accountScope: scope,
           sourceMode: "byok", observedAt: at, sourceAt: at,
-          ...(!windows.length && !value.balances?.length ? { error: "empty_payload" } : {}),
+          ...(!windows.length && !balances?.length ? { error: "empty_payload" } : {}),
         };
       };
       sources[engine] = Object.assign(read, {

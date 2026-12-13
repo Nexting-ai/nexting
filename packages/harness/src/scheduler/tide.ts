@@ -132,6 +132,16 @@ export class Tide {
     return this.accountScopes.get(engine);
   }
 
+  /** Source provenance stays in the local ledger, never in the public snapshot.
+   * A legacy unmarked key-based reading might belong to a managed account. */
+  hasNativeAccount(engine: SchedulerEngineId): boolean {
+    const snap = this.latestSnap.get(engine);
+    if (this.accountsToConfirm.has(engine) || snap?.nativeAccount !== true) return false;
+    // An API key configured without a quota endpoint can only attest to its presence.
+    if (snap.accountScope === null) return !snap.windows.length && !snap.balances?.length && !snap.plan && !snap.provider;
+    return typeof snap.accountScope === "string" && this.accountScopes.get(engine) === snap.accountScope;
+  }
+
   private acceptAccount(engine: SchedulerEngineId, scope: unknown): boolean {
     if (!validAccountScope(scope)) return false;
     this.accountsToConfirm.delete(engine);
@@ -214,10 +224,12 @@ export class Tide {
     }
   }
 
-  clearBackoff(): void {
-    this.errorBackoffUntil.clear();
-    this.pollCooldownUntil.clear();
-    for (const eng of this.ids()) this.markDirty(eng);
+  clearBackoff(targets: readonly SchedulerEngineId[] = this.ids()): void {
+    for (const engine of targets) {
+      this.errorBackoffUntil.delete(engine);
+      this.pollCooldownUntil.delete(engine);
+      this.markDirty(engine);
+    }
   }
 
   ids(): SchedulerEngineId[] {

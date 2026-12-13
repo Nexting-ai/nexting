@@ -504,6 +504,8 @@ describe("local quota sources & BYOK detection", () => {
     const rolloutFile = path.join(home, ".codex", "sessions", "2026", "12", "01", "rollout-1.jsonl");
     fs.mkdirSync(path.dirname(rolloutFile), { recursive: true });
     fs.writeFileSync(rolloutFile, JSON.stringify({
+      type: "session_meta", timestamp: new Date(1760000050000).toISOString(), payload: { id: "fixture" },
+    }) + "\n" + JSON.stringify({
       timestamp: new Date(1760000100000).toISOString(),
       payload: { rate_limits: { limit_id: "codex", primary: { used_percent: 25, window_minutes: 300, resets_at: 1760010000 }, secondary: { used_percent: 60, window_minutes: 10080, resets_at: 1760500000 } } },
     }) + "\n");

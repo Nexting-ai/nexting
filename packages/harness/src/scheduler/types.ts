@@ -24,6 +24,8 @@ export type QuotaSourceMode = "subscription" | "byok" | "unknown";
 export type QuotaWindow = { id: string; label: string; usedPercent: number | null; resetsAt: number | null; lengthMinutes: number };
 export type QuotaBalance = { currency: string; amount: string };
 export type QuotaSnapshot = {
+  /** A native CLI can use its own API key. sourceMode alone does not identify a managed account. */
+  nativeAccount?: true;
   engine: SchedulerEngineId; windows: QuotaWindow[]; balances?: QuotaBalance[];
   provider?: string; plan?: string; sourceMode?: QuotaSourceMode;
   /** An opaque fingerprint, null for no verifiable account, or omitted by legacy readers. */

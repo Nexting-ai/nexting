@@ -88,7 +88,8 @@ For a first run, open a **new conversation** in Claude Code in a disposable Git 
 
 ```text
 you ──► your lead agent (Claude Code / Codex / ...)
-             │  nexting_status     live quota, busy state, per-kind accuracy
+             │  nexting_status     quota, assignments, observed session counts
+             │  nexting_sessions   local activity across supported engines
              │  nexting_dispatch   self-contained task + repo + owner + token budget
              ▼
        local scheduler (scope checks, file-clash detection, local ledger)

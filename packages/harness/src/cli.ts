@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { OBSERVE_USAGE, runObserveCommand } from "./observe/cli.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -15,7 +16,7 @@ import { Ledger } from "./scheduler/ledger.js";
 import { listNativeRecordFiles, readNativeSessionCard } from "./native/index.js";
 import { defaultTestRegistryPath, readTestRegistry } from "./test-registry.js";
 
-const USAGE_TEXT = "Usage:\n  nexting-harness run --workspace <dir> --prompt <task> [--base-url <url>] [--model <model>] [--api-key <key> | --credential <provider>/<account>] [--max-tokens <n>] [--max-steps <n>] [--allow-shell] [--allow-unsandboxed-shell] [--ledger <file>]\n  nexting-harness redlines --run <dir> [--json] [--require-vendor-usage]\n  nexting-harness bench run --tasks <file> --out <dir> --engine <simulated|codex|cc|auto> [--approve] [--label <text>] [--test-registry <file>] [--repo <dir>] [--base-ref <ref>] [--keep-replicas] [--model <model>] [--codex-effort <level>]\n    (prints the token estimate; executes both modes only with --approve)\n  nexting-harness bench compare <previous score.json> <new score.json>\n  nexting-harness snapshot [--limit <n>] [--computer-id <id>] [--json] [--claude-root <dir>] [--codex-root <dir>] [--test-registry <file> | --no-test-registry]\n    (read-only: cards for the newest local Claude Code / Codex sessions; test sessions listed in the test registry,\n     default ~/.nexting-harness/test-sessions.json or $NEXTING_HARNESS_TEST_REGISTRY, are excluded)";
+const USAGE_TEXT = "Usage:\n  " + OBSERVE_USAGE + "\n  nexting-harness run --workspace <dir> --prompt <task> [--base-url <url>] [--model <model>] [--api-key <key> | --credential <provider>/<account>] [--max-tokens <n>] [--max-steps <n>] [--allow-shell] [--allow-unsandboxed-shell] [--ledger <file>]\n  nexting-harness redlines --run <dir> [--json] [--require-vendor-usage]\n  nexting-harness bench run --tasks <file> --out <dir> --engine <simulated|codex|cc|auto> [--approve] [--label <text>] [--test-registry <file>] [--repo <dir>] [--base-ref <ref>] [--keep-replicas] [--model <model>] [--codex-effort <level>]\n    (prints the token estimate; executes both modes only with --approve)\n  nexting-harness bench compare <previous score.json> <new score.json>\n  nexting-harness snapshot [--limit <n>] [--computer-id <id>] [--json] [--claude-root <dir>] [--codex-root <dir>] [--test-registry <file> | --no-test-registry]\n    (read-only: cards for the newest local Claude Code / Codex sessions; test sessions listed in the test registry,\n     default ~/.nexting-harness/test-sessions.json or $NEXTING_HARNESS_TEST_REGISTRY, are excluded)";
 
 export async function runHarnessCli(
   argv: readonly string[],
@@ -28,6 +29,7 @@ export async function runHarnessCli(
   if (argv[0] === "byok") return runByokCommand(argv.slice(1), byok, writeOut, writeErr);
   if (argv[0] === "redlines") return runRedLinesCommand(argv.slice(1), writeOut, writeErr);
   if (argv[0] === "bench") return runBenchCommand(argv.slice(1), env, writeOut, writeErr);
+  if (argv[0] === "observe") return runObserveCommand(argv.slice(1), env, writeOut, writeErr);
   if (argv[0] === "snapshot") return runSnapshotCommand(argv.slice(1), env, writeOut, writeErr);
   if (argv[0] !== "run") { writeErr(`Unknown command: ${argv[0]}\n${USAGE_TEXT}`); return 2; }
 

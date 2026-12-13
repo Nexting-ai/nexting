@@ -210,7 +210,7 @@ export function createSchedulerRuntime(runtimeDir: string, options: SchedulerRun
         };
         const route = current[row.engine];
         if (!route) return { ...withoutReading, provider: undefined, error: "byok_state_unavailable" };
-        if (route.type === "native") return row.sourceMode === "byok"
+        if (route.type === "native") return row.sourceMode === "byok" && !tide.hasNativeAccount(row.engine)
           ? { ...withoutReading, sourceMode: undefined, provider: undefined, error: "account_changed" } : row;
         const hasReading = !route.missing && tide.accountScope(row.engine) === route.scope;
         return {
@@ -336,7 +336,7 @@ export function createSchedulerRuntime(runtimeDir: string, options: SchedulerRun
         return { ok: true };
       case "scheduler_tide_refresh": {
         const targets = cmd.engines?.length ? cmd.engines : SCHEDULER_ENGINES;
-        tide.clearBackoff();
+        tide.clearBackoff(targets);
         await Promise.all(targets.map(engine => tide.refresh(engine, true)));
         kernel.tick();
         return { ok: true };

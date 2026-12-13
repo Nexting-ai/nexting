@@ -1,6 +1,9 @@
 // What an agent gets back: the scheduler's own snapshot, cut down to what a
 // decision needs. Text the scheduler wrote stays as it is.
 
+import type { observeSessions } from "../../harness/dist/observe/index.js";
+import { activity } from "./observations.js";
+
 type Json = Record<string, unknown>;
 const list = (value: unknown): Json[] => (Array.isArray(value) ? value as Json[] : []);
 const clip = (value: unknown, max: number): string | undefined => {
@@ -105,7 +108,40 @@ export function workDetail(work: Json, now: number): Json {
   });
 }
 
-export function boardView(snapshot: Json, agents: Json[], self: string | undefined, connectedTo: string | null): Json {
+const QUOTA_HINTS: Record<string, string> = {
+  no_credentials: "Sign in to the native CLI.",
+  http_401: "The provider rejected the login. Verify the account in the native CLI.",
+  http_403: "Check the account's permission to read usage.",
+  http_429: "Provider rate limit. Wait before retrying.",
+  egress_unresolved: "No confirmed network route. Check the engine's proxy settings.",
+  account_changed: "Account changed during refresh. Read again under the current account.",
+  no_active_provider: "Select a model provider in the native CLI.",
+  provider_quota_unknown: "No supported quota API for the selected provider.",
+  quota_unsupported: "No native quota reader for this engine.",
+  vendor_reports_no_quota: "The provider does not report a quota.",
+  empty_payload: "The provider returned no usable quota data.",
+  byok_no_usage: "A local API key configuration alone does not report usage.",
+};
+
+function quotaView(row: Json): Json {
+  const balances = list(row.balances).map(b => ({ currency: b.currency, amount: b.amount }));
+  const hasReading = balances.length || list(row.windows).some(w => typeof w.usedPercent === "number");
+  const error = typeof row.error === "string" ? (/^[a-z0-9_]{1,64}$/.test(row.error) ? row.error : "read_failed")
+    : !hasReading && row.sourceMode === "byok" ? "byok_no_usage" : undefined;
+  const freshness = hasReading ? row.freshness : "unknown";
+  return compact({
+    quota_reading: error ? `${freshness}: ${error}` : freshness,
+    quota_error: error,
+    quota_hint: error && Object.hasOwn(QUOTA_HINTS, error) ? QUOTA_HINTS[error] : undefined,
+    quota_source: row.sourceMode, quota_provider: typeof row.provider === "string" ? row.provider.split(" · ")[0] : undefined, balances,
+    quota_observed_at: row.observedAt, quota_source_at: row.sourceAt, quota_retry_at: row.retryAt,
+  });
+}
+
+export function boardView(
+  snapshot: Json, agents: Json[], self: string | undefined, connectedTo: string | null,
+  report?: Awaited<ReturnType<typeof observeSessions>>,
+): Json {
   const now = typeof snapshot.now === "number" ? snapshot.now : Date.now();
   const tide = new Map(list(snapshot.tide).map(row => [row.engine as string, row]));
   const down = (snapshot.down ?? {}) as Record<string, Json>;
@@ -116,9 +152,11 @@ export function boardView(snapshot: Json, agents: Json[], self: string | undefin
   return compact({
     connected_to: connectedTo === "bridge" ? "paired computer bridge (the phone shows this board too)" : "local scheduler on this computer",
     mode: snapshot.mode,
+    sessions_observed_at: report?.observedAt,
     agents: agents.map(agent => {
       const id = agent.id as string;
       const quota = tide.get(id);
+      const observed = report?.engines.find(row => row.engine === id);
       const record = keep[id];
       const facts = agentFacts[id];
       const byKindRaw = (facts?.byKind ?? {}) as Record<string, Json>;
@@ -151,6 +189,7 @@ export function boardView(snapshot: Json, agents: Json[], self: string | undefin
         id,
         name: agent.name,
         installed: agent.installed,
+        local_sessions: observed ? activity(observed) : undefined,
         scheduler_activity: works.some(work => ACTIVE.has(work.status as string) &&
           (work.owner === id || list(work.steps).some(step => step.status === "run" && step.engine === id)))
           ? "assigned" : snapshot.omittedWorks ? "unknown" : "no assigned work",
@@ -164,7 +203,7 @@ export function boardView(snapshot: Json, agents: Json[], self: string | undefin
           used_percent: window.usedPercent,
           resets_in_minutes: typeof window.resetsInMs === "number" ? Math.round(window.resetsInMs / 60_000) : undefined,
         })) : undefined,
-        quota_reading: quota ? (quota.error ? `${quota.freshness}: ${quota.error}` : quota.freshness) : undefined,
+        ...(quota ? quotaView(quota) : {}),
         exhausted_minutes: quota?.exhaustedUntil ? minutesFrom(quota.exhaustedUntil, now) : undefined,
         pledges_kept: record && typeof record.total === "number" && record.total > 0
           ? { total: record.total, clean: record.clean, late: record.late } : undefined,

@@ -33,6 +33,7 @@ There is one answering scheduler per user. When a bridge starts while a standalo
 | --- | --- | --- |
 | `snapshot` | `workId?` | `snapshot`, `stamp` (a fingerprint of the board, or of that one piece of work) |
 | `wait` | `workId?`, `stamp`, `timeoutMs` (≤ 120000) | Holds until the fingerprint differs from `stamp` or time is up: `snapshot`, `stamp`, `changed` |
+| `refresh_due` | `engines` (1–11 known engine IDs) | Refresh eligible quota readings, respecting cooldowns and backoff. Returns `ok`. Older hosts may return `unknown_op`. |
 | `agents` | none | `agents: [{ id, name, installed }]` |
 | `dispatch` | `text`, `cwd?`, `prefer?` (agent ids), `budget?`, `decidedBy?` | `workId`. With one agent in `prefer` and `decidedBy`, the record shows that the caller chose the owner. |
 | `dispatch_for_review` | Same as `dispatch` | `workId`. Wait for explicit `scheduler_work_go` even in automatic mode. An older host returns `unknown_op`. Never retry as `dispatch`. |
