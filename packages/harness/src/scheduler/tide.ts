@@ -1,3 +1,5 @@
+import { accountEvidence, cleanReading, setupRequired } from "./evidence.js";
+import type { AccountEvidence } from "./types.js";
 import type { Ledger } from "./ledger.js";
 import type { QuotaBalance, QuotaSnapshot, QuotaSource, QuotaSourceMode, QuotaWindow, SchedulerEngineId, StepSize } from "./types.js";
 
@@ -9,6 +11,11 @@ export const STEP_POINTS: Record<StepSize, { five: number; week: number }> = {
 const ENGINE_MIN_POLL_MS: Partial<Record<SchedulerEngineId, number>> = { cc: 60_000, codex: 10_000 };
 const DEFAULT_POLL_MS = 20_000;
 const ERROR_RETRY_MS = 60_000;
+const IDENTITY_LOST = new Set([
+  "http_401", "http_403", "account_changed", "account_ambiguous", "no_credentials",
+  "token_expired", "login_expired", "keychain_unavailable", "codex_account_unverified",
+  "byok_key_missing", "byok_state_unavailable", "byok_keychain_unavailable",
+]);
 const MAX_NODE_DELAY_MS = 2 ** 31 - 1;
 export const FRESH_MS = 10 * 60_000;
 
@@ -27,11 +34,13 @@ export type WindowView = QuotaWindow & {
   resetsInMs: number | null;
   refilled: boolean;
 };
-export type EngineTide = {
+export type EngineTide = AccountEvidence & {
+  displayOnly?: true;
+  usageSource?: QuotaSnapshot["usageSource"];
+  lastAttemptAt?: number;
   engine: SchedulerEngineId;
   provider?: string;
   balances?: QuotaBalance[];
-  plan?: string;
   sourceMode?: QuotaSourceMode;
   freshness: "fresh" | "stale" | "unknown";
   observedAt: number | null;
@@ -60,7 +69,7 @@ export function validBalances(balances: unknown): QuotaBalance[] {
 function isValidQuotaWindow(candidate: unknown): candidate is QuotaWindow {
   if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) return false;
   const row = candidate as QuotaWindow;
-  const validPct = row.usedPercent === null || (typeof row.usedPercent === "number" && Number.isFinite(row.usedPercent));
+  const validPct = row.usedPercent === null || (typeof row.usedPercent === "number" && Number.isFinite(row.usedPercent) && row.usedPercent >= 0 && row.usedPercent <= 100);
   const validReset = row.resetsAt === null || (typeof row.resetsAt === "number" && Number.isFinite(row.resetsAt));
   return (
     typeof row.id === "string" &&
@@ -69,7 +78,8 @@ function isValidQuotaWindow(candidate: unknown): candidate is QuotaWindow {
     validReset &&
     typeof row.lengthMinutes === "number" &&
     Number.isFinite(row.lengthMinutes) &&
-    row.lengthMinutes > 0
+    (row.displayOnly === undefined || typeof row.displayOnly === "boolean") &&
+    (row.lengthMinutes > 0 || (row.displayOnly === true && row.lengthMinutes === 0 && row.resetsAt === null))
   );
 }
 
@@ -98,6 +108,10 @@ export class Tide {
   private readonly accountScopes = new Map<SchedulerEngineId, string | null>();
   private readonly accountsToConfirm = new Set<SchedulerEngineId>();
   private readonly accountChecks = new Map<SchedulerEngineId, object>();
+  private readonly checkedAt = new Map<SchedulerEngineId, number>();
+  private readonly providerWaits = new Map<SchedulerEngineId, number>();
+  private readonly directReads = new Set<SchedulerEngineId>();
+  private readonly accountOnly = new Map<SchedulerEngineId, AccountEvidence>();
   private readonly errorByEngine = new Map<SchedulerEngineId, string>();
   private readonly pendingPolls = new Map<SchedulerEngineId, Promise<void>>();
   private readonly resultRefreshes = new Map<SchedulerEngineId, ResultRefresh>();
@@ -148,6 +162,9 @@ export class Tide {
     if (this.accountScopes.get(engine) === scope) return false;
     if (this.accountScopes.has(engine)) this.cancelResultRefresh(engine);
     this.accountScopes.set(engine, scope);
+    this.providerWaits.delete(engine);
+    this.checkedAt.delete(engine);
+    this.accountOnly.delete(engine);
     this.latestSnap.delete(engine);
     this.errorByEngine.delete(engine);
     this.pollCooldownUntil.delete(engine);
@@ -161,9 +178,15 @@ export class Tide {
     const kind = entry.type;
     if (kind === "tide.observed" && typeof entry.engine === "string" && entry.snapshot && typeof entry.snapshot === "object") {
       const engine = entry.engine as SchedulerEngineId;
-      const snap = entry.snapshot as QuotaSnapshot;
+      if (this.sources[engine]?.sessionOnly) return;
+      const snap = cleanReading(entry.snapshot as QuotaSnapshot, false);
+      if (entry.via !== "engine" && typeof entry.at === "number") {
+        this.providerWaits.delete(engine);
+        this.errorBackoffUntil.delete(engine);
+      }
       if (!Array.isArray(snap.windows)) return;
       this.acceptAccount(engine, snap.accountScope);
+      if (entry.via !== "engine" && typeof entry.at === "number") this.checkedAt.set(engine, entry.at);
       const validWins = snap.windows.filter(isValidQuotaWindow);
       const balances = validBalances(snap.balances);
       if (!snap.error && (validWins.length > 0 || balances.length > 0 || snap.sourceMode === "byok")) {
@@ -175,6 +198,15 @@ export class Tide {
     if (kind === "tide.read_failed" && typeof entry.engine === "string") {
       const engine = entry.engine as SchedulerEngineId;
       this.acceptAccount(engine, entry.accountScope);
+      if (typeof entry.error === "string" && IDENTITY_LOST.has(entry.error)) {
+        this.latestSnap.delete(engine);
+        this.accountOnly.delete(engine);
+      }
+      if (typeof entry.at === "number") this.checkedAt.set(engine, entry.at);
+      if (typeof entry.retryAt === "number" && Number.isFinite(entry.retryAt)) {
+        this.providerWaits.set(engine, entry.retryAt);
+        this.errorBackoffUntil.set(engine, entry.retryAt);
+      }
       this.errorByEngine.set(engine, typeof entry.error === "string" ? entry.error : "unknown");
       return;
     }
@@ -226,7 +258,7 @@ export class Tide {
 
   clearBackoff(targets: readonly SchedulerEngineId[] = this.ids()): void {
     for (const engine of targets) {
-      this.errorBackoffUntil.delete(engine);
+      if ((this.providerWaits.get(engine) ?? 0) <= this.clock()) this.errorBackoffUntil.delete(engine);
       this.pollCooldownUntil.delete(engine);
       this.markDirty(engine);
     }
@@ -335,6 +367,20 @@ export class Tide {
     this.resultRefreshes.delete(engine);
   }
 
+  /** Verify local identity independently of reading freshness and network cooldowns. */
+  async verifyAccounts(): Promise<void> {
+    await Promise.all(this.ids().map(async engine => {
+      const scope = this.accountScopes.get(engine);
+      const identify = this.sources[engine]?.identifyAccount;
+      if (this.isStopped || !scope || !identify) return;
+      const generation = this.accountChecks.get(engine);
+      const current = await identify().catch(() => null);
+      if (this.isStopped || generation !== this.accountChecks.get(engine) || scope !== this.accountScopes.get(engine)) return;
+      if (current && validAccountScope(current)) this.acceptAccount(engine, current);
+      else this.invalidateAccount(engine);
+    }));
+  }
+
   async recheckAccount(engine: SchedulerEngineId, refreshOnChange = true): Promise<void> {
     const identify = this.sources[engine]?.identifyAccount;
     if (!identify || this.isStopped) return;
@@ -348,7 +394,7 @@ export class Tide {
     if (validAccountScope(scope) && scope !== null && (accountAlreadyConfirmed || !refreshOnChange)) {
       this.acceptAccount(engine, scope);
     } else if (refreshOnChange) {
-      this.errorBackoffUntil.delete(engine);
+      this.clearBackoff([engine]);
       await this.refresh(engine, true);
     }
     if (!this.isStopped) {
@@ -357,10 +403,15 @@ export class Tide {
     }
   }
 
-  async refresh(engine: SchedulerEngineId, force = false): Promise<void> {
+  async refresh(engine: SchedulerEngineId, force = false, direct = false): Promise<void> {
     if (this.isStopped) return;
     const existing = this.pendingPolls.get(engine);
-    if (existing) return existing;
+    if (existing) {
+      if (!direct || this.directReads.has(engine)) return existing;
+      await existing;
+      this.clearBackoff([engine]);
+      return this.refresh(engine, force, direct);
+    }
     const nowTs = this.clock();
     const reader = this.sources[engine];
     if (!reader) return;
@@ -368,61 +419,93 @@ export class Tide {
     if (backedOff && !(force && reader.identifyAccount)) return;
     if (!force && nowTs < (this.pollCooldownUntil.get(engine) ?? 0)) return;
 
-    const task = this.pollEngineSource(engine, reader, backedOff).finally(() => {
+    if (direct) this.directReads.add(engine);
+    const task = this.pollEngineSource(engine, reader, backedOff, direct).finally(() => {
+      this.directReads.delete(engine);
       this.pendingPolls.delete(engine);
     });
     this.pendingPolls.set(engine, task);
     return task;
   }
 
-  private async pollEngineSource(engine: SchedulerEngineId, reader: QuotaSource, backedOff: boolean): Promise<void> {
+  private async pollEngineSource(engine: SchedulerEngineId, reader: QuotaSource, backedOff: boolean, direct: boolean): Promise<void> {
     if (backedOff) {
       const scope = await reader.identifyAccount?.().catch(() => undefined);
-      if (!validAccountScope(scope) || scope === this.accountScopes.get(engine) || this.isStopped) return;
+      if (!scope || !validAccountScope(scope) || scope === this.accountScopes.get(engine) || this.isStopped) return;
     }
-    const rawResult = await reader().catch((err): QuotaSnapshot => ({
+    const before = this.latestSnap.get(engine);
+    const rawResult = await reader(direct ? { fresh: true } : undefined).catch((): QuotaSnapshot => ({
       engine,
       windows: [],
       sourceAt: null,
       observedAt: this.clock(),
-      error: String(err?.message ?? err),
+      error: "quota_refresh_failed",
     }));
     if (this.isStopped) return;
     const balances = validBalances(rawResult.balances);
     const sanitized: QuotaSnapshot = {
-      ...rawResult,
+      ...cleanReading(rawResult, reader.sessionOnly === true),
+      engine,
       windows: Array.isArray(rawResult.windows) ? rawResult.windows.filter(isValidQuotaWindow) : [],
       balances,
       accountScope: validAccountScope(rawResult.accountScope) ? rawResult.accountScope : undefined,
     };
     const changedAccount = this.acceptAccount(engine, sanitized.accountScope);
     const stampNow = this.clock();
+    this.checkedAt.set(engine, stampNow);
+    this.accountOnly.delete(engine);
+    const main = sanitized.windows.filter(window => !window.displayOnly);
+    const prior = this.latestSnap.get(engine);
+    if (!sanitized.error && !reader.displayOnly && sanitized.windows.length && !main.length) {
+      sanitized.error = "main_quota_unavailable";
+      this.latestSnap.set(engine, {
+        ...(prior ?? sanitized), sourceAt: prior?.sourceAt ?? null,
+        windows: [...(prior?.windows.filter(w => !w.displayOnly) ?? []), ...sanitized.windows],
+      });
+    }
+    if (!sanitized.error && prior) {
+      const at = sanitized.sourceAt ?? sanitized.observedAt;
+      const old = prior.sourceAt ?? prior.observedAt;
+      if (at < old || (at === old && prior !== before)) {
+        this.pollCooldownUntil.set(engine, stampNow + DEFAULT_POLL_MS);
+        return;
+      }
+    }
     if (!sanitized.error && (sanitized.windows.length > 0 || balances.length > 0 || sanitized.sourceMode === "byok")) {
+      this.providerWaits.delete(engine);
+      this.errorBackoffUntil.delete(engine);
       this.pollCooldownUntil.set(engine, stampNow + (ENGINE_MIN_POLL_MS[engine] ?? DEFAULT_POLL_MS));
       this.latestSnap.set(engine, sanitized);
       this.errorByEngine.delete(engine);
       this.staleEngines.delete(engine);
-      this.ledger.append("tide.observed", { engine, snapshot: sanitized }, stampNow);
+      if (!reader.sessionOnly) this.ledger.append("tide.observed", { engine, snapshot: sanitized }, stampNow);
       const cutoff = sanitized.sourceAt ?? sanitized.observedAt;
       const remainingHolds: Hold[] = [];
       for (const holdItem of this.activeHolds) {
-        if (holdItem.engine === engine && holdItem.endedAt !== null && holdItem.endedAt <= cutoff) {
+        if (!reader.displayOnly && holdItem.engine === engine && holdItem.endedAt !== null && holdItem.endedAt <= cutoff) {
           this.ledger.append("tide.hold_settled", { holdId: holdItem.id }, stampNow);
         } else {
           remainingHolds.push(holdItem);
         }
       }
       this.activeHolds = remainingHolds;
-      if (this.exhaustedUntilByEngine.has(engine) && sanitized.windows.length > 0 && sanitized.windows.every(w => (w.usedPercent ?? 0) < 100)) {
+      if (!reader.displayOnly && main.length && main.every(w => w.usedPercent !== null && w.usedPercent < 100)) {
         this.exhaustedUntilByEngine.delete(engine);
       }
     } else {
-      const backoffDuration = Math.max(sanitized.retryAfterMs ?? 0, ERROR_RETRY_MS);
-      this.errorBackoffUntil.set(engine, stampNow + backoffDuration);
-      const errMsg = sanitized.error ?? "unknown";
-      if (changedAccount || this.errorByEngine.get(engine) !== errMsg) {
+      const errMsg = sanitized.error && /^[a-z0-9_]{1,64}$/.test(sanitized.error) ? sanitized.error : "unknown";
+      if (reader.sessionOnly || IDENTITY_LOST.has(errMsg)) this.latestSnap.delete(engine);
+      else if (sanitized.accountScope && Object.keys(accountEvidence(sanitized)).length) {
+        this.accountOnly.set(engine, accountEvidence(sanitized));
+      }
+      const requested = Number.isFinite(sanitized.retryAfterMs) && (sanitized.retryAfterMs ?? 0) > 0
+        ? sanitized.retryAfterMs! : errMsg === "http_429" ? 300000 : 0;
+      const retryAt = stampNow + Math.max(requested, ERROR_RETRY_MS);
+      this.errorBackoffUntil.set(engine, retryAt);
+      if (requested) this.providerWaits.set(engine, retryAt);
+      if (changedAccount || requested || this.errorByEngine.get(engine) !== errMsg) {
         this.ledger.append("tide.read_failed", {
-          engine, error: errMsg, ...(sanitized.accountScope !== undefined ? { accountScope: sanitized.accountScope } : {}),
+          engine, error: errMsg, accountScope: sanitized.accountScope, retryAt: requested ? retryAt : undefined,
         }, stampNow);
       }
       this.errorByEngine.set(engine, errMsg);
@@ -441,12 +524,18 @@ export class Tide {
     if (this.isStopped) return;
     const nowTs = this.clock();
     const prior = this.latestSnap.get(engine);
+    if (this.accountsToConfirm.has(engine)) return;
+    const included = new Set<string>();
     const mergedWindows = [...(prior?.windows ?? []).filter(isValidQuotaWindow)];
     for (const item of reported) {
       if (!item || typeof item.id !== "string" || !item.id) continue;
       if (item.usedPercent !== null && (typeof item.usedPercent !== "number" || !Number.isFinite(item.usedPercent))) continue;
       if (item.resetsAt !== null && (typeof item.resetsAt !== "number" || !Number.isFinite(item.resetsAt))) continue;
-      const fiveHour = item.id === "five_hour";
+      if (!/^(five_hour|seven_day)(_[a-zA-Z0-9_-]{1,24})?$/.test(item.id) ||
+          (item.usedPercent === null ? !item.rejected : item.usedPercent < 0 || item.usedPercent > 100) ||
+          (item.resetsAt !== null && item.resetsAt <= nowTs)) continue;
+      included.add(item.id);
+      const fiveHour = item.id.startsWith("five_hour");
       const suffix = item.id.startsWith("seven_day_") ? item.id.slice(10) : "";
       const winLabel = fiveHour ? "5 小时" : suffix ? `本周 · ${suffix.charAt(0).toUpperCase()}${suffix.slice(1)}` : "本周";
       const nextWin: QuotaWindow = {
@@ -458,26 +547,27 @@ export class Tide {
       };
       const existingIdx = mergedWindows.findIndex(w => w.id === item.id);
       if (existingIdx >= 0) {
-        const prevPct = mergedWindows[existingIdx]!.usedPercent;
-        mergedWindows[existingIdx] = { ...mergedWindows[existingIdx]!, ...nextWin, usedPercent: nextWin.usedPercent ?? prevPct };
+        mergedWindows[existingIdx] = { ...mergedWindows[existingIdx]!, ...nextWin };
       } else {
         mergedWindows.push(nextWin);
       }
       if (item.rejected) this.markExhausted(engine, item.resetsAt);
     }
-    if (mergedWindows.length === 0 && (!prior || prior.sourceMode !== "byok")) return;
+    if (!included.size) return;
+    const incomplete = prior && prior.windows.some(w => !w.displayOnly && !included.has(w.id));
     const updatedSnap: QuotaSnapshot = {
       ...prior,
       engine,
       accountScope: this.accountScope(engine),
       windows: mergedWindows,
-      sourceAt: nowTs,
+      usageSource: "event",
+      sourceAt: incomplete ? prior.sourceAt ?? prior.observedAt : nowTs,
       observedAt: nowTs,
     };
     this.latestSnap.set(engine, updatedSnap);
     this.staleEngines.delete(engine);
     this.errorByEngine.delete(engine);
-    this.ledger.append("tide.observed", { engine, snapshot: updatedSnap, via: "engine" }, nowTs);
+    if (!this.sources[engine]?.sessionOnly) this.ledger.append("tide.observed", { engine, snapshot: updatedSnap, via: "engine" }, nowTs);
     this.armRiseTimer();
   }
 
@@ -535,20 +625,22 @@ export class Tide {
     for (const engine of this.ids()) {
       const pending = this.accountsToConfirm.has(engine);
       const snap = pending || (forDispatch && this.sources[engine]?.displayOnly) ? undefined : this.latestSnap.get(engine);
+      const reference = this.sources[engine]?.displayOnly;
+      const account = pending || forDispatch ? undefined : this.accountOnly.get(engine) ?? snap;
       const engineHolds = pending ? [] : this.activeHolds.filter(h => h.engine === engine);
       const rawExhaust = pending ? 0 : this.exhaustedUntilByEngine.get(engine) ?? 0;
       const exhaustedUntil = rawExhaust > nowTs ? rawExhaust : null;
-      const windowViews: WindowView[] = (snap?.windows ?? []).filter(isValidQuotaWindow).map(win => {
+      const windowViews: WindowView[] = (snap?.windows ?? []).filter(w => isValidQuotaWindow(w) && !(forDispatch && w.displayOnly)).map(win => {
         const refilled = win.resetsAt !== null && win.resetsAt <= nowTs;
         const remaining = refilled || win.usedPercent === null ? null : Math.max(0, 100 - win.usedPercent);
         const shortWin = isShortWindow(win);
         let heldPoints = 0;
         for (const h of engineHolds) {
-          if (!refilled || h.createdAt > (win.resetsAt ?? 0)) {
+          if (!reference && !win.displayOnly && (!refilled || h.createdAt > (win.resetsAt ?? 0))) {
             heldPoints += shortWin ? STEP_POINTS[h.size].five : STEP_POINTS[h.size].week;
           }
         }
-        const effective = exhaustedUntil && shortWin ? 0 : remaining === null ? null : Math.max(0, remaining - heldPoints);
+        const effective = reference || win.displayOnly ? null : exhaustedUntil && shortWin ? 0 : remaining === null ? null : Math.max(0, remaining - heldPoints);
         const resetsInMs = win.resetsAt === null ? null : Math.max(0, win.resetsAt - nowTs);
         return { ...win, remaining, held: heldPoints, effective, resetsInMs, refilled };
       });
@@ -561,13 +653,17 @@ export class Tide {
         engine,
         ...(snap?.provider ? { provider: snap.provider } : {}),
         ...(snap?.balances?.length ? { balances: snap.balances.map(balance => ({ ...balance })) } : {}),
-        ...(snap?.plan ? { plan: snap.plan } : {}),
+        ...accountEvidence(account),
+        ...(reference ? { displayOnly: true as const } : {}),
+        ...(snap?.usageSource ? { usageSource: snap.usageSource } : {}),
+        ...(!pending && this.checkedAt.has(engine) ? { lastAttemptAt: this.checkedAt.get(engine) } : {}),
         ...(snap?.sourceMode ? { sourceMode: snap.sourceMode } : {}),
         freshness,
         observedAt: snap?.observedAt ?? null,
         sourceAt: snap?.sourceAt ?? null,
-        ...(this.errorByEngine.has(engine) ? { error: this.errorByEngine.get(engine) } : {}),
-        retryAt: backoffAt > nowTs ? backoffAt : null,
+        ...(pending ? { error: "account_unconfirmed" } : this.errorByEngine.has(engine) ? { error: this.errorByEngine.get(engine) } : {}),
+        retryAt: backoffAt > nowTs && (!setupRequired(this.errorByEngine.get(engine)) ||
+          this.providerWaits.get(engine) === backoffAt) ? backoffAt : null,
         windows: windowViews,
         exhaustedUntil,
         holds: engineHolds.map(h => ({ ...h })),

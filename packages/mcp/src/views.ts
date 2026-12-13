@@ -1,7 +1,9 @@
+import { candidateStatus, type CandidateInput } from "../../harness/dist/scheduler/eligibility.js";
+import { accountEvidence } from "../../harness/dist/scheduler/evidence.js";
 // What an agent gets back: the scheduler's own snapshot, cut down to what a
 // decision needs. Text the scheduler wrote stays as it is.
 
-import type { observeSessions } from "../../harness/dist/observe/index.js";
+import { activeLocalSession, type observeSessions } from "../../harness/dist/observe/index.js";
 import { activity } from "./observations.js";
 
 type Json = Record<string, unknown>;
@@ -50,7 +52,7 @@ function gateView(work: Json, step: Json): Json {
     // Sent back unchanged with nexting_approve, so an answer can only apply to the request that was shown.
     gate: toolRequest
       ? { scope: order.scope ?? [], toolBrief: step.brief }
-      : compact({ reason: step.reason, outside: step.outside, scope: order.scope ?? [] }),
+      : compact({ budget: step.budgetProposal, reason: step.reason, outside: step.outside, scope: order.scope ?? [] }),
   });
 }
 
@@ -64,6 +66,7 @@ export function workSummary(work: Json, now: number): Json {
     status: work.status,
     started: work.go === true,
     owner: work.owner,
+    dispatch: work.dispatch,
     folder: work.cwd || undefined,
     now_doing: running ? clip(running.live ?? running.act, 200) : undefined,
     waiting_for_you: waiting.length ? waiting.map(step => gateView(work, step)) : undefined,
@@ -95,7 +98,8 @@ export function workDetail(work: Json, now: number): Json {
       does: clip(step.act, 200),
       kind: step.kind,
       status: step.status,
-      by: step.engine ?? step.proposed,
+      by: step.engine,
+      proposed: step.proposed,
       handed_back: clip(step.out, 4_000),
       review: step.check ? compact({ passed: (step.check as Json).pass, problems: (step.check as Json).problems }) : undefined,
       checked_facts: (step.verify as Json | undefined)?.facts,
@@ -109,6 +113,18 @@ export function workDetail(work: Json, now: number): Json {
 }
 
 const QUOTA_HINTS: Record<string, string> = {
+  account_unconfirmed: "The current login could not be verified. Prior account information is hidden.",
+  account_ambiguous: "Several accounts or fallback providers are possible. Choose a single payer.",
+  proxy_error: "The proxy could not complete the usage request.",
+  network_error: "The provider connection failed.",
+  tls_error: "A secure connection could not be established.",
+  fetch_timeout: "The usage check timed out.",
+  token_expired: "Open the native client to renew the login.",
+  login_expired: "Sign in again through the native client.",
+  cli_unavailable: "The native usage command did not start.",
+  free_tier_no_quota: "The selected free model has no allowance to read.",
+  local_model_no_quota: "The selected model is local.",
+  main_quota_unavailable: "Only supplemental credit was returned. The main allowance remains unknown.",
   no_credentials: "Sign in to the native CLI.",
   http_401: "The provider rejected the login. Verify the account in the native CLI.",
   http_403: "Check the account's permission to read usage.",
@@ -125,13 +141,24 @@ const QUOTA_HINTS: Record<string, string> = {
 
 function quotaView(row: Json): Json {
   const balances = list(row.balances).map(b => ({ currency: b.currency, amount: b.amount }));
-  const hasReading = balances.length || list(row.windows).some(w => typeof w.usedPercent === "number");
+  const hasReading = balances.length || list(row.windows).some(w => !w.refilled && typeof w.usedPercent === "number");
+  const info = accountEvidence(row);
   const error = typeof row.error === "string" ? (/^[a-z0-9_]{1,64}$/.test(row.error) ? row.error : "read_failed")
     : !hasReading && row.sourceMode === "byok" ? "byok_no_usage" : undefined;
   const freshness = hasReading ? row.freshness : "unknown";
   return compact({
     quota_reading: error ? `${freshness}: ${error}` : freshness,
     quota_error: error,
+    quota_freshness: freshness,
+    quota_last_attempt_at: row.lastAttemptAt,
+    quota_display_only: row.displayOnly,
+    usage_source: row.usageSource,
+    plan: info.plan,
+    plan_source: info.planSource,
+    subscription_status: info.subscriptionStatus,
+    purchase_channel: info.purchaseChannel,
+    auto_renew: info.autoRenew,
+    renews_at: info.renewsAt,
     quota_hint: error && Object.hasOwn(QUOTA_HINTS, error) ? QUOTA_HINTS[error] : undefined,
     quota_source: row.sourceMode, quota_provider: typeof row.provider === "string" ? row.provider.split(" · ")[0] : undefined, balances,
     quota_observed_at: row.observedAt, quota_source_at: row.sourceAt, quota_retry_at: row.retryAt,
@@ -197,11 +224,22 @@ export function boardView(
         turned_off: off.has(id) ? true : undefined,
         unavailable_minutes: down[id] ? minutesFrom(down[id]!.until, now) : undefined,
         unavailable_why: down[id]?.why,
-        plan: quota?.plan,
+        scheduling: candidateStatus({
+          engine: id as CandidateInput["engine"], now, installed: agent.installed === true,
+          disabled: off.has(id), dryRun: snapshot.mode === "dryrun", routeReady: agent.routeReady as boolean | undefined,
+          downUntil: down[id]?.until as number | undefined, quota,
+          busy: activeLocalSession(observed),
+        }),
         quota: quota ? list(quota.windows).map(window => compact({
           window: window.label,
-          used_percent: window.usedPercent,
-          resets_in_minutes: typeof window.resetsInMs === "number" ? Math.round(window.resetsInMs / 60_000) : undefined,
+          used_percent: window.refilled ? undefined : window.usedPercent,
+          remaining_percent: window.refilled ? undefined : window.remaining,
+          reset_pending: window.refilled || undefined,
+          resets_at: window.refilled ? undefined : window.resetsAt,
+          display_only: window.displayOnly || quota.displayOnly || undefined,
+          effective_percent: window.refilled || window.displayOnly || quota.displayOnly ? undefined : window.effective,
+          reserved_percent: window.refilled || window.displayOnly || quota.displayOnly ? undefined : window.held,
+          resets_in_minutes: !window.refilled && typeof window.resetsInMs === "number" ? Math.round(window.resetsInMs / 60_000) : undefined,
         })) : undefined,
         ...(quota ? quotaView(quota) : {}),
         exhausted_minutes: quota?.exhaustedUntil ? minutesFrom(quota.exhaustedUntil, now) : undefined,
@@ -212,7 +250,7 @@ export function boardView(
     }),
     in_hand: works.filter(work => ACTIVE.has(work.status as string)).map(work => workSummary(work, now)),
     recently_finished: works.filter(work => SETTLED.has(work.status as string)).slice(0, 5)
-      .map(work => compact({ work_id: work.id, title: work.title || clip(work.text, 80), status: work.status, owner: work.owner })),
+      .map(work => compact({ work_id: work.id, title: work.title || clip(work.text, 80), status: work.status, owner: work.owner, dispatch: work.dispatch })),
     live_pledges: list(snapshot.pledges).filter(pledge => pledge.status === "live").map(pledge => pledgeView(pledge, now)),
     works_not_shown: snapshot.omittedWorks,
   });

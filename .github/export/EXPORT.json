@@ -896,7 +896,7 @@
     },
     {
       "target": "apps/web/src/client.ts",
-      "sha256": "234eabd9b15ef0f4e5b41d41ac57e6f78c65e4c10d885193dde0c2f7f6dd2224"
+      "sha256": "a9e8b9d4164054bca2f1f597c5c100dc5a012a4e02a549eb681f3fcf5c47680a"
     },
     {
       "target": "apps/web/src/codex-control.ts",
@@ -968,7 +968,7 @@
     },
     {
       "target": "apps/web/src/scheduler-panel.ts",
-      "sha256": "8a8ac1e59dc88f2d7f2d90bb137085a869bae524cc6f928486a33a95c3d92cc6"
+      "sha256": "afd6015c0acd5a6e807e5eabfef9b9d81c9a24d3fca21e5cb5d17978061c52a6"
     },
     {
       "target": "apps/web/src/sequence-recovery.ts",
@@ -1048,7 +1048,7 @@
     },
     {
       "target": "apps/web/test/dispatch.browser.test.ts",
-      "sha256": "0db9af57fc311b3e73d37ed2f8a6060f00bde36e2086874a8a8b81ad9fb5a5e2"
+      "sha256": "fd5af4bde0ea838efd3c091e5fd16fde509b16876e1f1590f1b6dba7bcf70d57"
     },
     {
       "target": "apps/web/test/grok-controls.test.ts",
@@ -1092,7 +1092,7 @@
     },
     {
       "target": "apps/web/test/scheduler.browser.test.ts",
-      "sha256": "de4a19a419f58b798b5e79841f92b72a9462776446576982adb06318d0ca8ec6"
+      "sha256": "c10eb7dc74706ef808a17e9520afd04094c4bcfad87e7941f13b6d3ec1648428"
     },
     {
       "target": "apps/web/test/sequence-storage.browser.test.ts",
@@ -1276,7 +1276,7 @@
     },
     {
       "target": "docs/reference/local-sessions.md",
-      "sha256": "801cdd526021788e3e7a45d9d5c2f44e68b7b8d9c5c16202eed8589653c6e3c1"
+      "sha256": "7a365d530922e36bbbe434992e6811b3dbd3ac60f00893341dca4fefa9d4d623"
     },
     {
       "target": "docs/reference/operations.md",
@@ -1296,7 +1296,7 @@
     },
     {
       "target": "docs/zh/quickstart-scheduler.md",
-      "sha256": "5f3a20ec0750c6d0ec77ea4f02896941309ebdc45b39186614c9e59f3429539b"
+      "sha256": "a46d2686f15acee605e5b452ed696cd7b282f78f0a220db3690391e803cddde4"
     },
     {
       "target": "LICENSE",
@@ -2471,6 +2471,10 @@
       "sha256": "da30ad1b01867dd304ea7f4dd3ffcc454b366d3fb41d6c508ca784f1a4eadcbc"
     },
     {
+      "target": "packages/bridge/cc-bridge/src/scheduler-runners/native-cli-quota.ts",
+      "sha256": "b2c6d93b2635e64513ddf0e93837d570c6ae2ef110237fd028da8ddd40ff3ecf"
+    },
+    {
       "target": "packages/bridge/cc-bridge/src/scheduler-runners/opencode-usage.ts",
       "sha256": "0a5acda450bad8d51e82d228a3c74161c328e4b0099f3db59cb02c28f3298dcd"
     },
@@ -2480,11 +2484,23 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/scheduler-runners/quota-accounts.ts",
-      "sha256": "046baa5fe0d3647617a5bf835fe90a1711bfffd1c043dec2192d0d96f7d6d26a"
+      "sha256": "a073a05f6cf090cd37e2f71031b8c3e6e1f2b3f8da615ed46470e26d1e132c82"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/src/scheduler-runners/quota-login.ts",
+      "sha256": "112b445dc73630a26ccdd6b34112238b6cd118e9931bf52881cfff1b3a09f7c3"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/src/scheduler-runners/quota-membership.ts",
+      "sha256": "7229a43dffb1f453ffb85b338eaf87d0260e17ca74c645a4b35953ddbe20a400"
     },
     {
       "target": "packages/bridge/cc-bridge/src/scheduler-runners/quota-readers.ts",
-      "sha256": "a481ff160a1d41f6c97a3b8492379c690f1017ab4819e3b6b8d4c718f815d8f1"
+      "sha256": "52030ad4e80f146490fe8f1130c36df9412c4cd466b862240972bd0edea6c84c"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/src/scheduler-runners/quota-vendor.ts",
+      "sha256": "6f4a2fbc5695cf4265fb861bba029cf9e4cb699c2a6e65ec5e2d24417e1ba29b"
     },
     {
       "target": "packages/bridge/cc-bridge/src/scheduler-runners/tool-approval.ts",
@@ -2492,7 +2508,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/scheduler-runners/types.ts",
-      "sha256": "e7530a33ae018c37ecf63099fb67bef9e02c4191bb70d047d90b8936447d466f"
+      "sha256": "7e6ec84256923b140bcb01a059db5d3b7a96ac2be3d3fe0a94280fc71d95e22c"
     },
     {
       "target": "packages/bridge/cc-bridge/src/scheduler/index.ts",
@@ -2564,7 +2580,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/selfhost/scheduler-bridge.ts",
-      "sha256": "937537f34eeb5ffd4739d49372b41e8c1bec7b489e66acf0c123807a225ed2f7"
+      "sha256": "358181a3e0f5a9ae81eed36b644df4cc0b7ea8c9b2c3cfb98fd4b72aa3e0e862"
     },
     {
       "target": "packages/bridge/cc-bridge/src/selfhost/scheduler-local-client.ts",
@@ -2572,15 +2588,15 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/selfhost/scheduler-local.ts",
-      "sha256": "5d2d8b245dcff6d727e0051cc4e985efa260932c9f421335437b90054945c2a6"
+      "sha256": "2aaabdfe6e14032cb8e9cc7e7838c3f2d4e1629e02a6d4008f1575d064c53db6"
     },
     {
       "target": "packages/bridge/cc-bridge/src/selfhost/scheduler-protocol.ts",
-      "sha256": "0b7cb0922e9f23d7daf5549921842241658c077d8b0362f5a6c5ddbaaf327756"
+      "sha256": "d17b4b3cb88ffe22de870626742c673b712c9527e992445ec31295751b3683f7"
     },
     {
       "target": "packages/bridge/cc-bridge/src/selfhost/scheduler-runtime.ts",
-      "sha256": "1ea5d8d7617d62031b31d9466f23f20a55c1e07bb397a51ad14ee1e8923e2484"
+      "sha256": "4eca2a46d45449ee129e09fc270691899fcfad7ef9ee925883f2248e4ff85f00"
     },
     {
       "target": "packages/bridge/cc-bridge/src/selfhost/scheduler-tool-approvals.ts",
@@ -2593,6 +2609,10 @@
     {
       "target": "packages/bridge/cc-bridge/src/selfhost/sequence-recovery.ts",
       "sha256": "a9ad0756f7bb7726710f040d4f28e66edc21ff86a7b20963e4d647fa37655679"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/src/selfhost/usage-updates.ts",
+      "sha256": "5aaee5177a952b87f362a8b969606e8c6326a2a64505a53c2709f4abf023bf7e"
     },
     {
       "target": "packages/bridge/cc-bridge/src/session-flags.ts",
@@ -2803,6 +2823,10 @@
       "sha256": "a3248114945ee1a159ba8845f1e84694677cf113b63e8fb08825902f1c7625fb"
     },
     {
+      "target": "packages/bridge/cc-bridge/test/scheduler-runners/native-cli-quota.test.ts",
+      "sha256": "66bad8caa8ff6e57f0bb2523ebd3674213df44f488d3f3ec9ae1fe4cddd4b9e2"
+    },
+    {
       "target": "packages/bridge/cc-bridge/test/scheduler-runners/opencode-usage.test.ts",
       "sha256": "d47037707cb7a9205f001f83658e3267f42eb35466bd3114c89768db0806c715"
     },
@@ -2811,12 +2835,24 @@
       "sha256": "a25902c5dfcb81b5a56936dee90474070d8f5460372129058eef0d1e6e048bef"
     },
     {
+      "target": "packages/bridge/cc-bridge/test/scheduler-runners/quota-membership.test.ts",
+      "sha256": "82368706c391bd4fb3caaf7e4a7fd57b0262f208a12301a97b6b4a90b718958c"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/test/scheduler-runners/quota-provider-selection.test.ts",
+      "sha256": "5fcd6f1a10e77eee9459d50b286f9b52fdb382be30187384090ea998e4596608"
+    },
+    {
       "target": "packages/bridge/cc-bridge/test/scheduler-runners/quota-readers.test.ts",
       "sha256": "26cf1760ab7f6d26f0e3fb84edde38546578f5752b8867fed2986e636e8afe64"
     },
     {
       "target": "packages/bridge/cc-bridge/test/scheduler-runners/scheduler-runners.test.ts",
       "sha256": "a15bda87169728ff0862273fb1c277730861d279d96ed0876d833ff700d14097"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/test/scheduler-usage-updates.test.ts",
+      "sha256": "284f36e344b922ef69e604f5b52577fddcab3e9334ba86bf93de77bbecff3a5e"
     },
     {
       "target": "packages/bridge/cc-bridge/test/selfhost-acp-busy.test.ts",
@@ -3160,7 +3196,7 @@
     },
     {
       "target": "packages/harness/src/budget.ts",
-      "sha256": "84c8c9faaf05a33c26353814fcf5d8b8aa2f22503decc51c3e9de9e7519c7d83"
+      "sha256": "b3a96effd19e95cc6bfbb64d950d185bae4848343808742eb2a2ee2a241c861d"
     },
     {
       "target": "packages/harness/src/byok-cli.ts",
@@ -3228,7 +3264,7 @@
     },
     {
       "target": "packages/harness/src/observe/index.ts",
-      "sha256": "bdd261960612ba413477a30112b0660aa0240ce042a3d4737cc061ef895be971"
+      "sha256": "8501ace90dde282de647aab8cb54da7450e892c7b7ded973c2576da3d3906a73"
     },
     {
       "target": "packages/harness/src/observe/journal-events.ts",
@@ -3292,19 +3328,27 @@
     },
     {
       "target": "packages/harness/src/scheduler/allocate.ts",
-      "sha256": "9bb65e2c2de78c60582b2830ed2725c132641e55bb1803443126067a7638a729"
+      "sha256": "eac18625cd7d92da506e9c2cac322c9935f4ad99555e39e4d3fae9d54a5e5283"
     },
     {
       "target": "packages/harness/src/scheduler/decisions.ts",
       "sha256": "07555e4b9e23375b27cf17b2c46a26dbaf1aad5bcc3da5e2207d944907d36b92"
     },
     {
+      "target": "packages/harness/src/scheduler/eligibility.ts",
+      "sha256": "2fb1b90eecdde45458f4c411c8d93989bba06a74eae8fd3888175ac8f36f8133"
+    },
+    {
+      "target": "packages/harness/src/scheduler/evidence.ts",
+      "sha256": "3cc07e62c317e607e7823c7c5850af3fb6b61cc9c3d48d346f6cbe9d2daf791a"
+    },
+    {
       "target": "packages/harness/src/scheduler/index.ts",
-      "sha256": "f3c39d23f302d292128742e54ece9785961aa2c3b0d8599891252ab4a4e17611"
+      "sha256": "517c184e1a86ff7e649d7458902928a11094ef7b96302288b6b4e84bc2506abf"
     },
     {
       "target": "packages/harness/src/scheduler/kernel.ts",
-      "sha256": "899ebafe1b3ac19b41547e801919d130e22a111863d3649366f6534cab9117ca"
+      "sha256": "60546350698e031999085ed8e8e2829e1541092d326f3951be67bcae889597fd"
     },
     {
       "target": "packages/harness/src/scheduler/ledger.ts",
@@ -3324,15 +3368,19 @@
     },
     {
       "target": "packages/harness/src/scheduler/tide.ts",
-      "sha256": "2e3e38ef934135019eeb051a9dadf7c112ad7d532302e873a8ab10f212d9fc62"
+      "sha256": "fc1d0988f0127ef73d44c32a5168a3f224fbc3ed9191de0a1db75a1d30c3955b"
     },
     {
       "target": "packages/harness/src/scheduler/types.ts",
-      "sha256": "7468bcdd50e77830d3567117a71bba7092be4bf1f7da6b7bbd239112826b98d1"
+      "sha256": "7e282278731940b22ca583b0dcade87baf35bb0377f05b61b8448149d0ed73ad"
     },
     {
       "target": "packages/harness/src/scheduler/verify.ts",
       "sha256": "67d3a35c97772fae0d7d7195059f05ea6b93b73b4d65b5f85848689ca53da87c"
+    },
+    {
+      "target": "packages/harness/src/scheduler/work-dispatch.ts",
+      "sha256": "e229eb20d660ee8e70dbe6c035a9c84abb03a1571efbe0b1f66ff64cfb083931"
     },
     {
       "target": "packages/harness/src/session-cost.ts",
@@ -3695,6 +3743,10 @@
       "sha256": "2831eb3fc0563af2ca3cd8c849c7492ca39fdb67bf83b3f1c4a3428c5eaf7074"
     },
     {
+      "target": "packages/harness/test/scheduler/account-board.test.ts",
+      "sha256": "d6e9bd764f26d6a94b176b123dccc5294a555e89b93de4de6ef88c27e1853cc7"
+    },
+    {
       "target": "packages/harness/test/scheduler/agent-facts.test.ts",
       "sha256": "9644a45f7a86f28e64bed5d71dddf3225e2acfd8ff35d717043b3022d0eece01"
     },
@@ -3709,6 +3761,10 @@
     {
       "target": "packages/harness/test/scheduler/task-card.test.ts",
       "sha256": "4e52a61b8ceff1b5d6bf388a7482ac8ce5bd8279056306311f53cbcc8f2ac4ca"
+    },
+    {
+      "target": "packages/harness/test/scheduler/work-dispatch.test.ts",
+      "sha256": "b18aaad3e76ada03c52798b0ff5feca346ff1db05e0bbb4ba8fd312470d269a5"
     },
     {
       "target": "packages/harness/test/session-cost.test.ts",
@@ -3756,11 +3812,11 @@
     },
     {
       "target": "packages/mcp/README.md",
-      "sha256": "14c4309192ecc7ca34ffcd9217725e8de1ec51668d59c0a8f9880631513f5ff8"
+      "sha256": "c6d011c7b4f5293e0e05296219ca421d32e8b75eab7da29a55944100db9e44dd"
     },
     {
       "target": "packages/mcp/src/cli.ts",
-      "sha256": "1782d58875c3b6fe40c4b1e4404319e845d46582e9355c775aeb692d4357dfbc"
+      "sha256": "7362dd01ecfed4eaff2eb0d9e2c6e3f2945d1959c59a6af4745f4a30e9298f20"
     },
     {
       "target": "packages/mcp/src/connection.ts",
@@ -3776,11 +3832,19 @@
     },
     {
       "target": "packages/mcp/src/server.ts",
-      "sha256": "5e49af77e7ad508520a570b9354fbdd3c5010d015d3cf141ba78a464290aa514"
+      "sha256": "c0ff89d1fe86015e117f6ce34b38d6638822355e5d58356626a05b31f8f3b183"
+    },
+    {
+      "target": "packages/mcp/src/team.ts",
+      "sha256": "0b3332bd49654fe7fef37905adc582d3af088da7cc845390932f60c261bc9782"
     },
     {
       "target": "packages/mcp/src/views.ts",
-      "sha256": "234af411f8eb140fc1547718c41d5f582fffd442deb7c72f9ef45821545f796c"
+      "sha256": "6a66c20dcd089cbd8b95c218815902ecac36bddff4a3e096e0ce7fcc805623fa"
+    },
+    {
+      "target": "packages/mcp/test/board-contract.test.ts",
+      "sha256": "053986e679fc753b534766e5ee9956440821f7a7c631ff7fe36785d7c92ce255"
     },
     {
       "target": "packages/mcp/test/install.test.ts",
@@ -4048,11 +4112,11 @@
     },
     {
       "target": "skills/nexting/SKILL.md",
-      "sha256": "1e027ccc2e471b0e6d3c8baf984823a021e794fd7b4dda38d02e688eb73114de"
+      "sha256": "c4edbb609efb80362832ce89a6b3ccd047fb47f739c4bcd0574ac2ee03b2cc76"
     },
     {
       "target": "spec/local-door.md",
-      "sha256": "5ed1c55c58ca5bed24f0308526cd8fa8a1b7b5dc3f491306d3c8bb0ee27068cb"
+      "sha256": "b1468ffdd820077f47274dd1136083e74c9cded912bba5e0dc815e95324d4853"
     },
     {
       "target": "spec/pledge.md",

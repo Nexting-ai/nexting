@@ -1,11 +1,27 @@
 import type { BillingRouteView, EngineTideView, SchedulerSnapshot, StepView, WorkView } from '../../../packages/bridge/cc-bridge/src/selfhost/scheduler-protocol.js';
-import { AgentClient, ENGINE_LABELS, type Pairing } from './client.js';
+import { AgentClient, ENGINE_LABELS, ENGINES as quotaEngines, type Pairing } from './client.js';
 import type { Frame } from './crypto.js';
 
-const quotaEngines = ['cc', 'codex', 'cursor', 'grok', 'kimi', 'opencode', 'pi', 'dsh'] as const;
 type QuotaEngine = typeof quotaEngines[number];
 const errorLabels = new Map([
   ['no_credentials', 'Account unavailable'],
+  ['account_unconfirmed', 'Confirming the current account'],
+  ['codex_account_unverified', 'Codex account could not be verified'],
+  ['token_expired', 'Sign in again on the computer'],
+  ['login_expired', 'Sign in again on the computer'],
+  ['quota_config_unreadable', 'Could not read the local account settings'],
+  ['quota_unsupported', 'No quota reader for this provider'],
+  ['free_tier_no_quota', 'This free model has no published quota'],
+  ['local_model_no_quota', 'Local model with no provider quota'],
+  ['unresolved_credential', 'Could not resolve the local credential'],
+  ['empty_payload', 'The provider returned no usage data'],
+  ['parse_failed', 'Unrecognized provider response'],
+  ['egress_unresolved', 'Could not determine how to reach the provider'],
+  ['fetch_timeout', 'Provider request timed out'],
+  ['network_error', 'Could not reach the provider'],
+  ['proxy_error', 'Proxy connection failed'],
+  ['tls_error', 'Secure connection failed'],
+  ['quota_refresh_failed', 'Quota refresh failed'],
   ['no_active_provider', 'No active provider'],
   ['account_ambiguous', 'Account needs confirmation'],
   ['account_changed', 'Waiting for the new account'],
@@ -44,18 +60,39 @@ function timeLabel(ms: number | null | undefined): string {
   return new Date(ms).toLocaleString();
 }
 
-function quotaRow(engine: QuotaEngine, row?: EngineTideView): HTMLElement {
+const planSources = { account: 'account', session: 'session', cache: 'local cache' };
+const usageSources = { event: 'agent event', session: 'session', cli: 'CLI', provider: 'provider' };
+const subscriptions = { active: 'Active', past_due: 'Past due', trialing: 'Trial', expired: 'Expired', canceled: 'Canceled' };
+const channels = { web: 'Web', google: 'Google Play', apple: 'App Store', organization: 'Organization' };
+
+function quotaRow(engine: QuotaEngine, row?: EngineTideView, off = false): HTMLElement {
   const item = element('article');
   item.className = 'scheduler-row';
   item.append(element('h4', ENGINE_LABELS[engine]));
+  if (off) item.append(element('small', 'Disabled for scheduling'));
   if (!row) {
     item.append(element('p', 'Waiting for quota data'));
     return item;
   }
   const source = [...new Set([row.provider, row.plan, row.sourceMode === 'byok' ? 'BYOK' : ''].filter(Boolean))].join(' · ');
   if (source) item.append(element('p', source));
+  const renewal = timeLabel(row.renewsAt);
+  const membership = [
+    row.subscriptionStatus && 'Subscription · ' + subscriptions[row.subscriptionStatus],
+    row.purchaseChannel && 'Purchased through ' + channels[row.purchaseChannel],
+    typeof row.autoRenew === 'boolean' && 'Auto-renewal ' + (row.autoRenew ? 'on' : 'off'),
+    renewal && 'Renewal date ' + renewal,
+  ].filter(Boolean);
+  if (membership.length) item.append(element('p', membership.join(' · ')));
+  const evidence = [
+    row.plan && row.planSource && 'Plan from ' + planSources[row.planSource],
+    row.usageSource && 'Usage from ' + usageSources[row.usageSource],
+  ].filter(Boolean);
+  if (evidence.length) item.append(element('small', evidence.join(' · ')));
+  if (row.displayOnly) item.append(element('small', 'For reference only · excluded from scheduling'));
   if (row.error || row.freshness !== 'fresh') {
-    const error = row.error ? errorLabels.get(row.error) ?? 'Latest reading unavailable' : '';
+    const error = row.error ? errorLabels.get(row.error) ??
+      (/^http_[45]\d\d$/.test(row.error) ? 'Provider returned HTTP ' + row.error.slice(5) : 'Latest reading unavailable') : '';
     const freshness = row.freshness === 'stale' ? 'Last known reading' : '';
     item.append(element('p', [freshness, error].filter(Boolean).join(' · ') || 'Quota unknown'));
   }
@@ -67,20 +104,50 @@ function quotaRow(engine: QuotaEngine, row?: EngineTideView): HTMLElement {
     const line = element('div');
     line.className = 'quota-window';
     line.append(element('span', window.label + ' · ' + (remaining === null ? 'Waiting for a new reading' : percent + '% remaining')));
+    if (window.displayOnly && !row.displayOnly) line.append(element('small', 'For reference only · excluded from scheduling'));
     if (remaining !== null) {
       const meter = element('progress');
       meter.setAttribute('aria-label', window.label + ' quota remaining');
       meter.max = 100;
       meter.value = remaining;
       line.append(meter);
-      if (window.held) line.append(element('small', window.held + ' points reserved for scheduled work'));
+      if (window.held && !row.displayOnly && !window.displayOnly) line.append(element('small', window.held + ' points reserved for scheduled work'));
     }
     if (reset && !window.refilled) line.append(element('small', 'Resets ' + reset));
     item.append(line);
   }
-  const observed = timeLabel(row.sourceAt);
-  if (observed) item.append(element('small', 'Read ' + observed));
+  const reading = timeLabel(row.sourceAt ?? row.observedAt);
+  const attempted = timeLabel(row.lastAttemptAt);
+  const retry = timeLabel(row.retryAt);
+  if (reading) item.append(element('small', 'Last reading · ' + reading));
+  if (attempted) item.append(element('small', 'Last check · ' + attempted));
+  if (retry) item.append(element('small', 'Retry available · ' + retry));
   return item;
+}
+
+function showDispatch(item: HTMLElement, dispatch: WorkView['dispatch']) {
+  if (!dispatch) return;
+  const names = (ids: QuotaEngine[]) => ids.map(id => ENGINE_LABELS[id]).join(', ');
+  if (dispatch.planner) item.append(element('small', 'Planner · ' + ENGINE_LABELS[dispatch.planner]));
+  if (dispatch.running) item.append(element('p', 'Executing now · ' + ENGINE_LABELS[dispatch.running]));
+  const reviewer = dispatch.attempts.find(a => a.role === 'review' && a.status === 'running');
+  if (reviewer) item.append(element('p', 'Review in progress · ' + ENGINE_LABELS[reviewer.engine]));
+  if (dispatch.completedBy.length) item.append(element('p', 'Executed by ' + names(dispatch.completedBy)));
+  if (dispatch.reviewedBy.length) item.append(element('p', 'Reviewed by ' + names(dispatch.reviewedBy)));
+  if (dispatch.fallback) {
+    const preferred = dispatch.preferred.length ? ' · Preferred ' + names(dispatch.preferred) : '';
+    item.append(element('p', 'A fallback agent was dispatched' + preferred));
+  }
+  const attempts = dispatch.attempts.filter(a => a.role === 'execution');
+  if (attempts.length > 1 || attempts.some(a => a.status !== 'done' && a.status !== 'running') || dispatch.attemptsTruncated) {
+    const details = element('details');
+    details.append(element('summary', 'Execution history'));
+    if (dispatch.attemptsTruncated) details.append(element('small', 'Earlier attempts omitted'));
+    for (const attempt of attempts) {
+      details.append(element('small', [timeLabel(attempt.startedAt), ENGINE_LABELS[attempt.engine], attempt.status].join(' · ')));
+    }
+    item.append(details);
+  }
 }
 
 function billingLabel(route: BillingRouteView): string {
@@ -100,6 +167,7 @@ function workRow(work: WorkView, active: boolean, send: (frame: Frame) => void):
     if (route.engine !== recovery?.engine) item.append(element('p', billingLabel(route)));
   }
   if (!recovery) return item;
+  showDispatch(item, work.dispatch);
 
   const phase = recovery.phase === 'plan' ? 'Planning'
     : recovery.phase === 'pledge' ? 'Confirming the work order' : recovery.act || 'Scheduled step';
@@ -179,6 +247,11 @@ function approval(work: WorkView, gate: StepView, revision: number, active: bool
   const panel = element('section');
   panel.className = 'approval dispatch-approval';
   const tool = gate.id.startsWith('tool-');
+  const budget = gate.reason === 'budget' ? gate.budgetProposal : undefined;
+  const canIncrease = budget && Number.isSafeInteger(budget.used) && Number.isSafeInteger(budget.current) &&
+    Number.isSafeInteger(budget.proposed) && budget.current > 0 && budget.used >= budget.current &&
+    budget.proposed > budget.used && (work.budget === undefined || work.budget === budget.current) &&
+    (work.used === undefined || work.used === budget.used);
   const next = work.steps.find(step => step.i === gate.i + 1 && step.kind === 'external');
   const heading = tool ? 'Allow this tool once?' : gate.reason ? gateLabels[gate.reason] : 'Approve external action?';
   panel.append(element('strong', heading));
@@ -196,23 +269,30 @@ function approval(work: WorkView, gate: StepView, revision: number, active: bool
     panel.append(element('p', gate.reason ? gate.act : next?.act || gate.act));
     const details = gate.brief || next?.brief;
     if (details) panel.append(element('p', details));
-    if (gate.reason === 'budget' && work.used !== undefined && work.budget !== undefined) panel.append(element('p', 'Used ' + work.used + ' of ' + work.budget + ' tokens'));
+    if (gate.reason === 'budget') {
+      const format = new Intl.NumberFormat();
+      panel.append(element('p', canIncrease
+        ? 'Used ' + format.format(budget.used) + ' tokens · Raise the limit from ' + format.format(budget.current) + ' to ' + format.format(budget.proposed)
+        : 'No verified budget increase is available. This task is paused.'));
+    }
   }
   if (work.order) panel.append(element('p', 'Current scope · ' + (work.order.scope.join(', ') || 'Read only')));
   if (gate.outside?.length) panel.append(element('p', 'Additional access · ' + (gate.outside.includes('**') ? 'All files in this folder' : gate.outside.join(', '))));
 
   // Bind each answer to the exact request that was displayed, including its original revision.
   const answer = (decision: 'allow' | 'deny') => {
-    if (!panel.isConnected) return;
+    if (!panel.isConnected || (decision === 'allow' && gate.reason === 'budget' && !canIncrease)) return;
     send({
       type: 'scheduler_work_approve', workId: work.id, stepId: gate.id, expectedRevision: revision, decision,
       expectedScope: work.order?.scope, expectedReason: gate.reason, expectedOutside: gate.outside,
       expectedToolBrief: tool ? gate.brief : undefined,
+      ...(budget ? { expectedBudget: budget } : {}),
     });
   };
   const buttons = element('div');
   buttons.className = 'dispatch-actions';
-  const allow = quietButton(tool ? 'Allow once' : 'Approve step', active, () => answer('allow'));
+  const allow = quietButton(tool ? 'Allow once' : gate.reason === 'budget' ? 'Increase budget' : 'Approve step',
+    active && (gate.reason !== 'budget' || !!canIncrease), () => answer('allow'));
   allow.className = 'primary';
   const deny = quietButton(tool ? 'Deny tool' : 'Deny and cancel task', active, () => answer('deny'));
   buttons.append(allow, deny);
@@ -238,6 +318,7 @@ export function taskCard(work: WorkView, active: boolean, send: (frame: Frame) =
       if (step.status === 'you') item.append(approval(work, step, revision, active, send));
     }
   }
+  showDispatch(item, work.dispatch);
   if (!card) return item;
 
   if (card.owner) {
@@ -274,10 +355,11 @@ export function taskCard(work: WorkView, active: boolean, send: (frame: Frame) =
     work.steps.some(step => step.status === 'you' && !step.id.startsWith('tool-'));
   if (card.cancel && !denialCancels) { const cancel = card.cancel; actions.append(quietButton('Cancel', active, () => send(commandFrame(cancel)))); }
   if (card.followUp) actions.append(quietButton(replying ? 'Never mind' : 'Follow up', active, () => { replying ? state.replying.delete(work.id) : state.replying.add(work.id); rerender(); }));
-  if (card.giveTo.length) actions.append(quietButton(handing ? 'Keep it there' : 'Hand to someone else', active, () => { handing ? state.handing.delete(work.id) : state.handing.add(work.id); rerender(); }));
+  const canGive = card.giveTo.length > 0 && (work.budget === undefined || work.used === undefined || work.used < work.budget);
+  if (canGive) actions.append(quietButton(handing ? 'Keep it there' : 'Hand to someone else', active, () => { handing ? state.handing.delete(work.id) : state.handing.add(work.id); rerender(); }));
   if (actions.childElementCount) item.append(actions);
 
-  if (handing && card.giveTo.length) {
+  if (handing && canGive) {
     const row = element('div');
     row.className = 'dispatch-choice';
     row.append(element('span', 'Hand to'));
@@ -376,17 +458,49 @@ export function mountSchedulerPanel() {
   let snapshot: SchedulerSnapshot | undefined;
   let revision: number | undefined;
   let visible = new Set<QuotaEngine>(quotaEngines);
-  let pending: { id: string; timer: ReturnType<typeof setTimeout> } | undefined;
+  type RequestKind = 'action' | 'refresh';
+  const pending = new Map<RequestKind, { id: string; timer: ReturnType<typeof setTimeout> }>();
+  let supportsUsageUpdates = false;
+  let usageTimer: ReturnType<typeof setInterval> | undefined;
   const preferenceKey = (pair: Pairing) => 'scheduler-quotas:' + JSON.stringify([pair.serverUrl, pair.accountScope, pair.web.deviceId]);
 
-  function clearPending() {
-    if (pending) clearTimeout(pending.timer);
-    pending = undefined;
+  function clearPending(kind?: RequestKind) {
+    for (const [key, request] of pending) {
+      if (kind && key !== kind) continue;
+      clearTimeout(request.timer);
+      pending.delete(key);
+    }
   }
 
+  // Renew interest separately from commands. Snapshot replies and repeated
+  // readiness events must never trigger another immediate subscription.
+  function canFollowUsage() {
+    return supportsUsageUpdates && client?.canExecute && dialog.open && document.visibilityState === 'visible';
+  }
+
+  function renewUsage() {
+    const connection = client;
+    if (!connection || !canFollowUsage()) return;
+    void connection.send({ type: 'scheduler_get_snapshot', requestId: crypto.randomUUID(), followUsage: true }).catch(() => {
+      if (connection === client && canFollowUsage() && !pending.size) status.textContent = 'Could not request usage updates.';
+    });
+  }
+
+  function syncUsage() {
+    if (!canFollowUsage()) {
+      clearInterval(usageTimer);
+      usageTimer = undefined;
+    } else if (usageTimer === undefined) {
+      usageTimer = setInterval(renewUsage, 5 * 60_000);
+      renewUsage();
+    }
+  }
+  document.addEventListener('visibilitychange', syncUsage);
+
   function render() {
-    const active = client?.canExecute === true && !pending;
-    refresh.disabled = !active;
+    const active = client?.canExecute === true && !pending.has('action');
+    refresh.disabled = !active || pending.has('refresh');
+    refresh.textContent = pending.has('refresh') ? 'Refreshing…' : 'Refresh';
     const schedulerWorks = snapshot?.works ?? [];
     taskSend.disabled = !active || snapshot?.mode === 'dryrun' || !snapshot;
     // Keep the focused input attached while refreshing approvals on other tasks.
@@ -411,7 +525,7 @@ export function mountSchedulerPanel() {
     workSection.hidden = paused.length === 0 && recent.length === 0;
     workRows.replaceChildren(...[...paused, ...recent].map(work => workRow(work, active && snapshot?.mode !== 'dryrun', send)));
     quotas.replaceChildren(...quotaEngines.filter(engine => visible.has(engine)).map(engine =>
-      quotaRow(engine, snapshot?.tide.find(row => row.engine === engine))));
+      quotaRow(engine, snapshot?.tide.find(row => row.engine === engine), snapshot?.prefs.off.includes(engine))));
     const queued = schedulerWorks.flatMap(work => {
       if (work.status !== 'queued') return [];
       const next = work.steps.find(step => step.status === 'wait' || step.status === 'queued');
@@ -449,20 +563,21 @@ export function mountSchedulerPanel() {
   };
 
   function send(frame: Frame) {
-    if (!client?.canExecute || pending) return;
+    const kind = frame.type === 'scheduler_tide_refresh' && frame.concurrent === true ? 'refresh' : 'action';
+    if (!client?.canExecute || pending.has(kind)) return;
     const id = crypto.randomUUID();
-    pending = { id, timer: setTimeout(() => {
-      clearPending();
-      status.textContent = 'Update not confirmed. Check the current state before trying again.';
+    const fail = (message: string) => {
+      if (pending.get(kind)?.id !== id) return;
+      clearPending(kind);
+      if (!pending.has('action')) status.textContent = message;
       render();
-    }, 25_000) };
-    status.textContent = 'Updating…';
+    };
+    pending.set(kind, { id, timer: setTimeout(() =>
+      fail('Update not confirmed. Check the current state before trying again.'), 25_000) });
+    if (kind === 'action') status.textContent = 'Updating…';
     render();
     void client.send({ ...frame, requestId: id }).catch(error => {
-      if (pending?.id !== id) return;
-      clearPending();
-      status.textContent = error instanceof Error ? error.message : 'Update could not be sent';
-      render();
+      fail(error instanceof Error ? error.message : 'Update could not be sent');
     });
   }
 
@@ -488,6 +603,8 @@ export function mountSchedulerPanel() {
   function stop() {
     client?.stop();
     client = undefined;
+    supportsUsageUpdates = false;
+    syncUsage();
     snapshot = undefined;
     revision = undefined;
     cardState.handing.clear();
@@ -505,9 +622,11 @@ export function mountSchedulerPanel() {
         if (client !== connection) return;
         if (state !== 'ready') {
           clearPending();
+          supportsUsageUpdates = false;
           revision = undefined;
         }
-        if (!pending) status.textContent = state === 'ready' ? '' : detail;
+        if (!pending.has('action')) status.textContent = state === 'ready' ? '' : detail;
+        syncUsage();
         render();
       },
       unknown: () => { if (client === connection) clearPending(); },
@@ -516,16 +635,21 @@ export function mountSchedulerPanel() {
         const next = frame.snapshot as SchedulerSnapshot | undefined;
         if (next?.version === 1 && Array.isArray(next.tide) && Array.isArray(next.works)) {
           snapshot = next;
+          supportsUsageUpdates = next.supportsUsageUpdates === true;
           revision = typeof frame.revision === 'number' ? frame.revision : undefined;
         }
-        if (pending && frame.type === 'scheduler_event' && frame.requestId === pending.id) {
-          clearPending();
+        syncUsage();
+        const kind = frame.type === 'scheduler_event'
+          ? [...pending].find(([, request]) => request.id === frame.requestId)?.[0] : undefined;
+        if (kind) {
+          clearPending(kind);
           const error = frame.error === 'approval_snapshot_stale_or_truncated' || frame.error === 'step_not_waiting_approval'
             ? 'This request changed or expired. Review the current task before answering.'
+            : frame.error === 'budget_limit_reached' ? 'The token limit has been reached. Check the budget before continuing.'
             : frame.error === 'review_not_queued' ? 'This review is no longer queued'
             : frame.error === 'billing_choice_changed' ? 'The billing choice changed. Check the latest account before resuming.'
               : 'The scheduler could not complete the update';
-          status.textContent = frame.ok === true ? '' : error;
+          if (kind === 'action' || (!pending.has('action') && frame.ok !== true)) status.textContent = frame.ok === true ? '' : error;
         }
         render();
       },
@@ -536,7 +660,9 @@ export function mountSchedulerPanel() {
   };
   close.onclick = () => dialog.close();
   dialog.addEventListener('close', () => { if (!dialog.open) stop(); });
-  refresh.onclick = () => send({ type: 'scheduler_tide_refresh', engines: [...quotaEngines] });
+  refresh.onclick = () => send({
+    type: 'scheduler_tide_refresh', engines: [...quotaEngines], ...(supportsUsageUpdates ? { concurrent: true } : {}),
+  });
 
   return {
     setPairing(next?: Pairing) {

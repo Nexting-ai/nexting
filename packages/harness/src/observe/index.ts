@@ -13,6 +13,15 @@ export type { EngineObservation, Observation, ObservationSource, ObserveOptions 
 export const MAX_SESSION_LIMIT = 50;
 export const ACTIVE_EVIDENCE_MS = 15 * 60_000;
 
+/** Positive evidence is useful even on a partial scan. Absence is conclusive
+ * only for a complete, readable sample with no unknown records. */
+export function activeLocalSession(row: EngineObservation | undefined): boolean | undefined {
+  if (!row?.counts) return undefined;
+  if (row.counts.working || row.counts.waiting_user) return true;
+  if (row.issue || row.truncated || row.counts.unknown) return undefined;
+  return false;
+}
+
 function read(engine: SchedulerEngineId, options: ObserveOptions): Promise<ObservationSource> {
   switch (engine) {
     case "cc": case "codex": return observeNative(engine, options);

@@ -1,4 +1,4 @@
-import { LIMITS, tokens } from "./scheduler/kernel.js";
+import { isWorkBudget, LIMITS, tokens, workBudgetIncrease } from "./scheduler/kernel.js";
 import type { Ledger } from "./scheduler/ledger.js";
 import { validAccountScope, validBalances } from "./scheduler/tide.js";
 import type { QuotaSnapshot, QuotaSource, QuotaWindow, SchedulerEngineId, Usage } from "./scheduler/types.js";
@@ -60,7 +60,7 @@ export interface TaskTokenLedger {
   taskView(taskId: string): TaskLedgerView;
 }
 
-type TaskBucket = { maxTokens: number; executionTokens: number; schedulerTokens: number; verificationTokens: number; halted: boolean; haltMessage?: string; receiptIds: Set<string>; usageIncomplete?: true };
+type TaskBucket = { pendingGate?: string; maxTokens: number; executionTokens: number; schedulerTokens: number; verificationTokens: number; halted: boolean; haltMessage?: string; receiptIds: Set<string>; usageIncomplete?: true };
 
 function requireNonNegFinite(val: number, name: string): number {
   if (typeof val !== "number" || !Number.isFinite(val) || val < 0) throw new RangeError(`${name} must be a finite non-negative number`);
@@ -116,7 +116,7 @@ export class TaskBudgetController implements TaskTokenLedger {
     const ceiling = requirePosFinite(maxTokens, "maxTokens");
     this.ledger?.append("budget.configured", { taskId, maxTokens: ceiling }, this.now());
     const bucket = this.ensureBucket(taskId);
-    bucket.maxTokens = ceiling; bucket.halted = this.sumBucket(bucket) >= ceiling; bucket.haltMessage = undefined;
+    this.applyCeiling(bucket, ceiling);
     return this.projectTask(taskId, bucket);
   }
 
@@ -301,9 +301,32 @@ export class TaskBudgetController implements TaskTokenLedger {
     };
   }
 
+  private applyCeiling(bucket: TaskBucket, ceiling: number): void {
+    bucket.maxTokens = ceiling;
+    bucket.halted = this.sumBucket(bucket) >= ceiling;
+    bucket.haltMessage = undefined;
+  }
+
   private replay(entry: Record<string, unknown>): void {
-    if (entry.type === "budget.configured" && typeof entry.taskId === "string" && typeof entry.maxTokens === "number" && Number.isFinite(entry.maxTokens) && entry.maxTokens > 0) {
-      const b = this.ensureBucket(entry.taskId); b.maxTokens = Math.round(entry.maxTokens); b.halted = this.sumBucket(b) >= b.maxTokens; b.haltMessage = undefined;
+    // Kernel work shares this ledger. Approval raises the ceiling in the same
+    // durable event that closes the gate, without resetting any charges.
+    if ((entry.type === "work.created" || entry.type === "work.budget") &&
+        typeof entry.id === "string" && isWorkBudget(entry.budget)) {
+      this.applyCeiling(this.ensureBucket(entry.id), entry.budget);
+    } else if (entry.type === "step.gate" && typeof entry.workId === "string" && typeof entry.stepId === "string") {
+      const bucket = this.tasks.get(entry.workId);
+      if (bucket) bucket.pendingGate = entry.stepId;
+    } else if (entry.type === "gate.approved" && typeof entry.workId === "string") {
+      const bucket = this.tasks.get(entry.workId);
+      if (!bucket?.pendingGate || bucket.pendingGate !== entry.stepId) return;
+      if (entry.budget !== undefined) {
+        const increase = workBudgetIncrease(bucket.maxTokens, this.sumBucket(bucket));
+        if (!increase || increase.proposed !== entry.budget) return;
+        this.applyCeiling(bucket, increase.proposed);
+      }
+      bucket.pendingGate = undefined;
+    } else if (entry.type === "budget.configured" && typeof entry.taskId === "string" && typeof entry.maxTokens === "number" && Number.isFinite(entry.maxTokens) && entry.maxTokens > 0) {
+      this.applyCeiling(this.ensureBucket(entry.taskId), Math.round(entry.maxTokens));
     } else if (entry.type === "budget.receipt" && typeof entry.taskId === "string" && typeof entry.receiptId === "string") {
       const b = this.ensureBucket(entry.taskId);
       if (b.receiptIds.has(entry.receiptId)) return;

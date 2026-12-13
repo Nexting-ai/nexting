@@ -44,6 +44,21 @@ node ~/.nexting/mcp/nexting-mcp.mjs
 
 `nexting_status` 分开显示调度任务和本机会话数量。两边可能有重叠，不要相加。读取额度时会联系服务商，缺少数据时显示原因。未知状态不能当作空闲。
 
+### 查套餐、剩余额度和续费
+
+可以直接让主 Agent “刷新 Kimi 的额度，告诉我套餐、购买渠道和续费日期”。它会调用 `nexting_status`，参数为 `{"refresh":true,"engine":"kimi"}`。省略 `engine` 就会查所有已安装、已启用的 Agent。查用量不需要发模型消息。服务商限流时，请等到提示的重试时间。
+
+也可以在编译后的仓库根目录运行下面的命令。
+
+```sh
+node packages/mcp/dist/nexting-mcp.mjs status --refresh
+node packages/mcp/dist/nexting-mcp.mjs status --refresh codex
+```
+
+- **先看来源和时间**。服务商、命令行和最近会话的读数可能不同。临时失败时，同一账号上次的读数会标为过期。切换账号或失去访问权限后，旧账号的信息会被隐藏。
+- **区分重置和扣款**。额度重置只代表某个用量窗口结束。购买渠道、自动续费和下次续费时间要分别有证据。缺少字段表示未核实。
+- **确认能否派活**。`candidate` 表示可以进入任务筛选，`needs_check` 表示还有条件待核实，`blocked` 会列出阻止派活的原因。仅供参考的读数不会给任务增加预算，也不能证明执行网络可用。查看[各家支持情况](../reference/local-sessions.md)。
+
 ## 2. 派出第一件带承诺的活
 
 安装完成后，在你的主力 Agent 里**新开一段对话**（旧对话不会重新加载 MCP 配置），直接用自然语言说：

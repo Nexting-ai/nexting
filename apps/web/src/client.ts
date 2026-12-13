@@ -163,7 +163,8 @@ export class AgentClient {
   private assertCommandAllowed(frame: Frame): void {
     // Grok's service envelope is opaque; the Web client uses gb_history for
     // read-only history. Unknown inner commands must not become read grants.
-    const read = this.engine === SCHEDULER_CHANNEL ? frame.type === 'scheduler_get_snapshot'
+    // Following usage renews provider reads on the bridge and needs an execution grant.
+    const read = this.engine === SCHEDULER_CHANNEL ? frame.type === 'scheduler_get_snapshot' && frame.followUsage === undefined
       : usesAgentChannel(this.engine) ? frame.type === 'gb_history' : operationKind(this.engine, String(frame.type)) === 'read';
     if (!read) this.assertExecutionAllowed();
   }

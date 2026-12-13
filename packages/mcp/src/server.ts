@@ -1,10 +1,11 @@
+import { teamBoard } from "./team.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { MAX_SESSION_LIMIT, observeSessions } from "../../harness/dist/observe/index.js";
 import { SCHEDULER_ENGINES } from "../../harness/dist/portable/engines.js";
 import { sessionView } from "./observations.js";
 import { z } from "zod";
 import { SchedulerConnection, SchedulerUnavailableError } from "./connection.js";
-import { boardView, pledgeView, SETTLED, workDetail, workSummary } from "./views.js";
+import { pledgeView, SETTLED, workDetail, workSummary } from "./views.js";
 
 // The tools an agent gets. The agent that calls them stays in charge: it reads
 // the facts, decides who does a piece of work, and checks what comes back. The
@@ -40,7 +41,9 @@ export type NextingMcpOptions = {
   version?: string;
 };
 
-const say = (value: unknown) => ({ content: [{ type: "text" as const, text: typeof value === "string" ? value : JSON.stringify(value, null, 1) }] });
+const say = (value: unknown) => ({
+  ...(value && typeof value === "object" && !Array.isArray(value) ? { structuredContent: value as Json } : {}),
+  content: [{ type: "text" as const, text: typeof value === "string" ? value : JSON.stringify(value, null, 1) }] });
 const fail = (message: string) => ({ ...say({ error: message }), isError: true });
 
 export function createNextingMcpServer(options: NextingMcpOptions): McpServer {
@@ -125,36 +128,19 @@ export function createNextingMcpServer(options: NextingMcpOptions): McpServer {
 
   server.registerTool("nexting_status", {
     title: "See agents, quota and work in hand",
-    description: "Without work_id: the agents on this computer (installed, quota left, pledge record), work in hand and live pledges. scheduler_activity covers only assignments. local_sessions counts recent native observations, including independent work. Use nexting_sessions for details. Never add these overlapping counts or infer availability from missing evidence. Read this before deciding who should do something. With work_id: one piece of work in full, including the owner's pledge, each step, what was handed back and anything waiting for a person.",
-    inputSchema: { work_id: z.string().max(200).optional().describe("A piece of work to show in full") },
-  }, guarded(async ({ work_id }) => {
+    description: "For fresh usage, set refresh=true with an optional engine. No model messages. Account metadata may be incomplete. Quota resets do not establish renewal dates. Without work_id: the agents on this computer (installed, quota left, pledge record), work in hand and live pledges. scheduler_activity covers only assignments. local_sessions counts recent native observations, including independent work. Use nexting_sessions for details. Never add these overlapping counts or infer availability from missing evidence. Read this before deciding who should do something. With work_id: one piece of work in full, including the owner's pledge, each step, what was handed back and anything waiting for a person.",
+    inputSchema: {
+      work_id: z.string().min(1).max(200).optional(),
+      refresh: z.boolean().optional().describe("Ask for current usage, honoring provider rate limits"),
+      engine: agentId.optional().describe("Limit a direct refresh to this agent"),
+    },
+  }, guarded(async ({ work_id, refresh, engine }) => {
     if (work_id) {
+      if (refresh || engine) return fail("Work details cannot be combined with an account refresh.");
       const { work, now } = await readWork(work_id);
       return work ? say(workDetail(work, now)) : fail("work_not_found");
     }
-    const [board, { agents }, report] = await Promise.all([
-      ask("snapshot"), ask("agents"), observe({ limit: MAX_SESSION_LIMIT }),
-    ]);
-    let { snapshot } = board;
-    const current = snapshot as Json;
-    const installed = new Set((agents as Json[]).filter(a => a.installed).map(a => a.id));
-    const due = (current.tide as Json[]).filter(row => installed.has(row.engine) && row.freshness !== "fresh"
-      && row.error !== "quota_unsupported" && !(typeof row.retryAt === "number" && row.retryAt > Number(current.now)));
-    if (due.length) {
-      const engines = due.map(row => row.engine);
-      const refresh = connection.request("refresh_due", { engines }).then(reply => {
-        // Older hosts only support a forced refresh. Limit that fallback to a cold board.
-        if (reply.error === "unknown_op" && (current.tide as Json[]).every(r => r.freshness === "unknown" && !r.error)) {
-          return command("scheduler_tide_refresh", { engines });
-        }
-      });
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      try {
-        await Promise.race([refresh.catch(() => {}), new Promise(resolve => { timer = setTimeout(resolve, 8000); })]);
-      } finally { clearTimeout(timer); }
-      ({ snapshot } = await ask("snapshot"));
-    }
-    return say(boardView(snapshot as Json, agents as Json[], selfAgent(), connection.owner, report));
+    return say(await teamBoard(connection, { refresh, engine, observe, self: selfAgent() }));
   }));
 
   server.registerTool("nexting_dispatch", {
@@ -309,6 +295,9 @@ export function createNextingMcpServer(options: NextingMcpOptions): McpServer {
           outside: z.array(z.string()).optional(),
           scope: z.array(z.string()).optional(),
           toolBrief: z.string().optional(),
+          budget: z.strictObject({
+            used: z.number().int().nonnegative(), current: z.number().int().positive(), proposed: z.number().int().positive(),
+          }).optional(),
         }).describe("The gate object from waiting_for_you, unchanged"),
       },
     }, guarded(async ({ work_id, step_id, answer, gate }) => {

@@ -26,7 +26,10 @@ export const TIGHT = 0.6;
 
 export type Trust = Partial<Record<StepKind, Partial<Record<SchedulerEngineId, { adopt: number; total: number }>>>>;
 
+export type ExecutionBlocker = (id: SchedulerEngineId) => "not_installed" | "network_exit_required" | undefined;
+
 export type AllocInput = {
+  executionBlocker?: ExecutionBlocker;
   now: number;
   kind: StepKind;
   size: StepSize;
@@ -118,6 +121,12 @@ function evaluateEngine(engine: SchedulerEngineId, req: AllocInput): Candidate {
     return { engine, ok: false, score: 0, fit: fitScore, price: null, why: `${label}：你关掉了它`, blockedUntil: null };
   }
 
+  const blocker = req.executionBlocker?.(engine);
+  if (blocker) {
+    const reason = blocker === "not_installed" ? "尚未安装" : "尚未确认可用的执行网络出口";
+    return { engine, ok: false, score: 0, fit: fitScore, price: null, why: `${label}：${reason}`, blockedUntil: null };
+  }
+
   const activeOrder = (req.prefs?.order ?? []).filter(
     (id) => isSchedulerEngine(id) && !req.prefs!.off.includes(id),
   );
@@ -163,7 +172,7 @@ function evaluateEngine(engine: SchedulerEngineId, req: AllocInput): Candidate {
     };
   }
 
-  const quotaWindows = (engineTide?.windows ?? []).filter(window => !window.refilled);
+  const quotaWindows = (engineTide?.windows ?? []).filter(window => !window.refilled && !window.displayOnly);
   if (quotaWindows.length === 0) {
     return {
       engine,

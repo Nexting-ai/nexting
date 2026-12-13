@@ -7,10 +7,11 @@ import { parse as parseJsonc, type ParseError } from "jsonc-parser";
 import { parseDocument } from "yaml";
 import { windowsFromKimiUsages } from "../usage-fetch.js";
 import { toEpochMs } from "./cli-runner.js";
+import { dshDataDir } from "./dsh-usage.js";
 import type { DispatchQuotaContext, DispatchQuotaEngine, QuotaModel, QuotaSnapshot, QuotaWindow } from "./types.js";
 
 type Config = Record<string, any>;
-type AccountEngine = "opencode" | "pi" | "dsh";
+type AccountEngine = "opencode" | "pi" | "dsh" | "hermes" | "openclaw";
 type Endpoint = { route: "go" | "kimi" | "deepseek" | "moonshot"; provider: string; url: string; currency?: string };
 type Binding = { provider: string; endpoint?: Endpoint; credential?: string; error?: string };
 type Reading = Pick<QuotaSnapshot, "windows" | "balances">;
@@ -22,7 +23,7 @@ const defaults: Record<string, [base: string, variable: string]> = {
   deepseek: ["https://api.deepseek.com", "DEEPSEEK_API_KEY"],
   "deepseek-official": ["https://api.deepseek.com", "DEEPSEEK_API_KEY"],
 };
-const engineLabels: Record<AccountEngine, string> = { opencode: "OpenCode", pi: "Pi", dsh: "DSH" };
+const engineLabels: Record<AccountEngine, string> = { opencode: "OpenCode", pi: "Pi", dsh: "DSH", hermes: "Hermes", openclaw: "OpenClaw" };
 const isConfig = (value: unknown): value is Config => !!value && typeof value === "object" && !Array.isArray(value);
 const config = (value: unknown): Config => isConfig(value) ? value : {};
 const missing = (provider: string, error: string): Binding => ({ provider, error });
@@ -122,6 +123,16 @@ function configuredToken(entry: unknown, env: NodeJS.ProcessEnv): string | undef
   return credential(auth.type === "oauth" ? auth.access : auth.key, env);
 }
 
+function localPiModel(provider: string, base: unknown): boolean {
+  // A loopback URL alone could be a proxy for a remote provider.
+  if (typeof base !== "string" ||
+      !/(?:^|[._-])(?:local|localhost|ollama|mlx|lm[._-]?studio|llama[._-](?:cpp|server))(?:[._-]|$)/i.test(provider)) return false;
+  let url: URL;
+  try { url = new URL(base); } catch { return false; }
+  return (url.protocol === "http:" || url.protocol === "https:") && !url.username && !url.password &&
+    (url.hostname === "localhost" || url.hostname === "[::1]" || /^127\.\d+\.\d+\.\d+$/.test(url.hostname));
+}
+
 async function piAccount(home: string, cwd: string, env: NodeJS.ProcessEnv, observed?: QuotaModel): Promise<Binding> {
   const configuredRoot = env.PI_CODING_AGENT_DIR || path.join(home, ".pi", "agent");
   const root = path.resolve(cwd, configuredRoot.startsWith("~/") ? path.join(home, configuredRoot.slice(2)) : configuredRoot);
@@ -140,6 +151,7 @@ async function piAccount(home: string, cwd: string, env: NodeJS.ProcessEnv, obse
   const provider = config((await json(path.join(root, "models.json"))).providers?.[id]);
   const model = Array.isArray(provider.models) ? provider.models.find(row => row?.id === modelId) : undefined;
   const base = model?.baseUrl ?? provider.baseUrl ?? defaultFor(id)?.[0];
+  if (typeof modelId === "string" && modelId && localPiModel(id, base)) return missing("Pi", "local_model_no_quota");
   if (!endpointFor(base)) return binding("pi", id, base);
   if ([provider.headers, model?.headers, provider.modelOverrides?.[modelId]?.headers].some(hasAuthHeader)) {
     return missing("Pi", "unresolved_credential");
@@ -150,40 +162,43 @@ async function piAccount(home: string, cwd: string, env: NodeJS.ProcessEnv, obse
     credential(provider.apiKey ?? (variable && env[variable]), env));
 }
 
-async function openCodeToken(root: string, id: string, env: NodeJS.ProcessEnv, database = "opencode.db"): Promise<Config | undefined> {
-  const file = path.join(root, database);
+// SQLite can create sidecars even in read-only mode. Use immutable mode only
+// when checkpointed, and discard results raced by a writer or file replacement.
+export async function readQuotaDatabase<T>(file: string, query: (db: import("node:sqlite").DatabaseSync) => T): Promise<T | undefined> {
   const optionalStat = async (name: string) => lstat(name).catch(error => {
     if (error.code !== "ENOENT") throw error;
   });
   const info = await optionalStat(file);
-  if (info) {
-    const { DatabaseSync } = await import("node:sqlite");
-    const wal = await optionalStat(file + "-wal"), shm = await optionalStat(file + "-shm");
-    // SQLite may create sidecars even in read-only mode. Immutable reads are
-    // suitable only for a checkpointed database, never for pending WAL updates.
-    if (!info.isFile() || (wal && !wal.isFile()) || (shm && !shm.isFile()) ||
-        (wal?.size && !shm) || (await optionalStat(file + "-journal"))?.size) {
-      return { error: "quota_config_unreadable" };
-    }
-    const target = wal?.size ? file : pathToFileURL(file).href + "?immutable=1";
-    const db = new DatabaseSync(target, { readOnly: true });
-    try {
-      db.exec("PRAGMA query_only=ON; PRAGMA trusted_schema=OFF; PRAGMA temp_store=MEMORY; BEGIN");
-      const entries = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='credential'").get()
-        ? db.prepare("SELECT value FROM credential WHERE integration_id=? AND active=1 LIMIT 2").all(id) : undefined;
-      // Immutable skips SQLite locking. Discard a result raced by a writer.
-      if (!wal?.size) {
-        const after = await lstat(file);
-        if (after.ino !== info.ino || after.ctimeMs !== info.ctimeMs || (await optionalStat(file + "-wal"))?.size ||
-            (await optionalStat(file + "-journal"))?.size) return { error: "quota_config_unreadable" };
-      }
-      if (entries) {
-        if (entries.length > 1) return { error: "account_ambiguous" };
-        if (entries.length === 0) return;
-        const row = entries[0]!;
-        return typeof row.value === "string" ? { credential: configuredToken(JSON.parse(row.value), env) } : {};
-      }
-    } finally { db.close(); }
+  if (!info) return;
+  const { DatabaseSync } = await import("node:sqlite");
+  const wal = await optionalStat(file + "-wal"), shm = await optionalStat(file + "-shm");
+  if (!info.isFile() || (wal && !wal.isFile()) || (shm && !shm.isFile()) ||
+      (wal?.size && !shm) || (await optionalStat(file + "-journal"))?.size) {
+    throw new Error("quota_config_unreadable");
+  }
+  const target = wal?.size ? file : pathToFileURL(file).href + "?immutable=1";
+  const db = new DatabaseSync(target, { readOnly: true });
+  try {
+    db.exec("PRAGMA query_only=ON; PRAGMA trusted_schema=OFF; PRAGMA temp_store=MEMORY; BEGIN");
+    const result = query(db);
+    const after = await lstat(file);
+    if (after.ino !== info.ino || after.dev !== info.dev ||
+        (!wal?.size && (after.ctimeMs !== info.ctimeMs || (await optionalStat(file + "-wal"))?.size ||
+          (await optionalStat(file + "-journal"))?.size))) throw new Error("quota_config_unreadable");
+    return result;
+  } finally { db.close(); }
+}
+
+async function openCodeToken(root: string, id: string, env: NodeJS.ProcessEnv, database = "opencode.db"): Promise<Config | undefined> {
+  const file = path.join(root, database);
+  const entries = await readQuotaDatabase(file, db =>
+    db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='credential'").get()
+      ? db.prepare("SELECT value FROM credential WHERE integration_id=? AND active=1 LIMIT 2").all(id) : undefined);
+  if (entries) {
+    if (entries.length > 1) return { error: "account_ambiguous" };
+    if (entries.length === 0) return;
+    const row = entries[0]!;
+    return typeof row.value === "string" ? { credential: configuredToken(JSON.parse(row.value), env) } : {};
   }
   const entry = (await json(path.join(root, "auth.json")))[id];
   if (entry) return { credential: configuredToken(entry, env) };
@@ -206,14 +221,26 @@ async function openCodeAccount(home: string, cwd: string, env: NodeJS.ProcessEnv
   }
   if (env.OPENCODE_CONFIG_DIR) files.push(...names.map(name => path.resolve(cwd, env.OPENCODE_CONFIG_DIR!, name)));
   let settings: Config = {};
+  function apply(raw: string) {
+    const layer = jsonc(raw);
+    settings = merge(settings, layer);
+    // Object-form model selections are atomic. A partial override must never
+    // inherit the provider (and payer) of a previous layer.
+    if (Object.hasOwn(layer, "model")) settings.model = layer.model;
+  }
   for (const file of files) {
     const raw = await contents(file);
-    if (raw !== undefined) settings = merge(settings, jsonc(raw));
+    if (raw !== undefined) apply(raw);
   }
-  if (env.OPENCODE_CONFIG_CONTENT) settings = merge(settings, jsonc(env.OPENCODE_CONFIG_CONTENT));
-  const selected = typeof settings.model === "string" ? /^([^/]+)\/(.+)$/.exec(settings.model.split("#", 1)[0]!) : null;
-  const id = observed?.provider ?? selected?.[1], model = observed?.model ?? selected?.[2];
-  if (!id || !model) return missing("OpenCode", "no_active_provider");
+  if (env.OPENCODE_CONFIG_CONTENT) apply(env.OPENCODE_CONFIG_CONTENT);
+  // ACP uses a configured selection or an enabled model. The TUI's recent list
+  // and the cached provider catalogue cannot identify the next selection.
+  const selected = typeof settings.model === "string" ? /^([^/#]+)\/([^#]+)(?:#[^#]+)?$/.exec(settings.model) : null;
+  const id = observed?.provider ?? selected?.[1] ?? settings.model?.providerID;
+  const model = observed?.model ?? selected?.[2] ?? settings.model?.model;
+  if (typeof id !== "string" || !/^[^/#]+$/.test(id) || typeof model !== "string" || !/^[^#]+$/.test(model)) {
+    return missing("OpenCode", "no_active_provider");
+  }
   if ((Array.isArray(settings.disabled_providers) && settings.disabled_providers.includes(id)) ||
       (Array.isArray(settings.enabled_providers) && !settings.enabled_providers.includes(id))) return missing("OpenCode", "no_active_provider");
   const provider = config(settings.providers?.[id] ?? settings.provider?.[id]);
@@ -221,6 +248,9 @@ async function openCodeAccount(home: string, cwd: string, env: NodeJS.ProcessEnv
   if (provider.enabled === false || modelConfig.enabled === false) return missing("OpenCode", "no_active_provider");
   const options = merge(config(provider.settings ?? provider.options), config(modelConfig.settings ?? modelConfig.options));
   const base = options.baseURL ?? options.baseUrl ?? defaultFor(id)?.[0];
+  if (id === "opencode" && !base && !modelConfig.id && (model === "big-pickle" || model.endsWith("-free"))) {
+    return missing("OpenCode", "free_tier_no_quota");
+  }
   if (!endpointFor(base)) return binding("opencode", id, base);
   if (hasAuthHeader(options.headers)) return missing("OpenCode", "unresolved_credential");
   if (options.apiKey) return binding("opencode", id, base, credential(options.apiKey, env));
@@ -232,12 +262,15 @@ async function openCodeAccount(home: string, cwd: string, env: NodeJS.ProcessEnv
 }
 
 async function dshAccount(home: string, cwd: string, env: NodeJS.ProcessEnv): Promise<Binding> {
-  const root = env.DSH_HOME || path.join(home, ".dsh");
+  const root = dshDataDir({ DSH_HOME: env.DSH_HOME, HOME: home, USERPROFILE: home }, cwd);
   const profile = env.DSH_PROFILE || "headless";
   if (!/^[\w-]+$/.test(profile)) return missing("DSH", "no_active_provider");
+  const directory = path.join(root, "profiles", profile);
   let settings = config(await yaml(path.join(root, "settings.yaml")));
-  for (const file of [path.join(root, "cordis.patch.yml"), path.join(root, "profiles", profile, "cordis.patch.yml")]) {
+  let unmodified = true;
+  for (const file of [path.join(root, "cordis.patch.yml"), path.join(directory, "cordis.yml"), path.join(directory, "cordis.patch.yml")]) {
     const patches = await yaml(file);
+    if (patches !== undefined && (!Array.isArray(patches) || patches.length)) unmodified = false;
     if (!Array.isArray(patches)) continue;
     for (const row of patches) {
       if (typeof row?.id === "string" && isConfig(row.config)) settings = merge(settings, { [row.id]: row.config });
@@ -245,27 +278,113 @@ async function dshAccount(home: string, cwd: string, env: NodeJS.ProcessEnv): Pr
   }
   // The scheduler launches DSH through ACP. Its startup provider takes
   // precedence over the general default, matching the managed BYOK runner.
-  const id = settings.acp?.provider ?? settings["agent-default-model"]?.provider;
+  let id = settings.acp?.provider ?? settings["agent-default-model"]?.provider;
+  if (id === undefined && profile === "headless" && unmodified && !settings.acp && !settings["agent-default-model"]) {
+    // The shipped base supplies deepseek-official. Do not guess from a global
+    // key, a custom bundle or a partially understood Cordis overlay.
+    const bundles = (await json(path.join(directory, "package.json"))).dsh?.profile?.bundles;
+    if (Array.isArray(bundles) && bundles.length === 2 &&
+        bundles[0] === "@deepseek-ai/dsh-base" && bundles[1] === "@deepseek-ai/dsh-headless") id = "deepseek-official";
+  }
   if (typeof id !== "string" || !id) return missing("DSH", "no_active_provider");
   if (id !== "deepseek-official" && id !== "deepseek") return binding("dsh", id, undefined);
   const spec = config(settings["llm-deepseek-api-key"] ?? settings["llm-deepseek"]);
-  const base = spec.baseURL ?? spec.baseUrl ?? defaultFor(id)?.[0];
+  const base = spec.baseURL ?? spec.baseUrl ?? env.DEEPSEEK_BASE_URL ?? defaultFor(id)?.[0];
   if (endpointFor(base)?.route !== "deepseek") return missing("DSH", "provider_quota_unknown");
+  const ref = spec.apiKeyEnv ?? "DEEPSEEK_API_KEY";
+  if (typeof ref !== "string" || !/^[A-Za-z_]\w*$/.test(ref) || spec.apiKey || hasAuthHeader(spec.headers)) {
+    return missing("DSH", "unresolved_credential");
+  }
   const file = path.join(root, ".credentials.yaml");
-  const info = await stat(file).catch(() => null);
-  if (info && process.platform !== "win32" && (info.mode & 0o077)) return missing("DSH", "unresolved_credential");
+  const info = await lstat(file).catch(error => {
+    if (error.code !== "ENOENT") throw error;
+  });
+  if (info && (!info.isFile() || (process.platform !== "win32" && (info.mode & 0o077)))) return missing("DSH", "unresolved_credential");
   const stored = config(await yaml(file));
-  const ref = typeof spec.apiKeyEnv === "string" && /^[A-Za-z_]\w*$/.test(spec.apiKeyEnv) ? spec.apiKeyEnv : "DEEPSEEK_API_KEY";
-  const saved = stored.refs?.[ref] ?? env[ref] ?? parseEnv(await contents(path.join(cwd, ".env")) ?? "")[ref] ??
+  const saved = env[ref] ?? stored.refs?.[ref] ?? parseEnv(await contents(path.join(cwd, ".env")) ?? "")[ref] ??
     parseEnv(await contents(path.join(root, ".env")) ?? "")[ref];
-  return binding("dsh", id, base, credential(saved, env));
+  return binding("dsh", id, base, credential(saved, {}));
 }
 
-const resolvers = { pi: piAccount, opencode: openCodeAccount, dsh: dshAccount };
+function hasFallbacks(value: unknown): boolean {
+  return Array.isArray(value) ? value.length > 0 : !!value;
+}
+
+// A default model is display evidence only. Neither agent guarantees that a
+// dispatched task will keep that default. Never probe every configured account.
+function singleProvider(
+  engine: "hermes" | "openclaw", id: string, base: unknown, candidates: unknown[],
+): Binding {
+  const label = engineLabels[engine];
+  if (["ollama", "lmstudio", "local"].includes(id)) return missing(label, "local_model_no_quota");
+  const endpoint = endpointFor(base ?? defaultFor(id)?.[0]);
+  if (!endpoint || endpoint.route !== "deepseek" || !["deepseek", "deepseek-official", "custom"].includes(id)) {
+    return missing(label, "provider_quota_unknown");
+  }
+  const keys = new Set<string>();
+  for (const raw of candidates) {
+    if (raw == null || raw === "") continue;
+    const value = credential(raw, {});
+    if (!value) return missing(label, "unresolved_credential");
+    keys.add(value);
+  }
+  if (keys.size > 1) return missing(label, "account_ambiguous");
+  return binding(engine, id, base ?? defaultFor(id)?.[0], [...keys][0]);
+}
+
+async function hermesAccount(home: string, _cwd: string, env: NodeJS.ProcessEnv): Promise<Binding> {
+  const root = env.HERMES_HOME || path.join(home, ".hermes");
+  if (!path.isAbsolute(root)) return missing("Hermes", "quota_config_unreadable");
+  const data = config(await yaml(path.join(root, "config.yaml")));
+  const model = config(data.model);
+  if (hasFallbacks(data.fallback_providers) || hasFallbacks(model.fallbacks)) return missing("Hermes", "account_ambiguous");
+  const id = model.provider;
+  if (typeof id !== "string" || !id) return missing("Hermes", model.base_url ? "provider_quota_unknown" : "quota_unsupported");
+  const profile = config(data.providers?.[id]);
+  const base = model.base_url ?? model.baseUrl ?? profile.base_url ?? profile.baseUrl;
+  if (base && !endpointFor(base)) return missing("Hermes", "provider_quota_unknown");
+  if (hasAuthHeader(model.headers) || hasAuthHeader(profile.headers)) return missing("Hermes", "unresolved_credential");
+  if (id === "custom") return singleProvider("hermes", id, base, [model.api_key]);
+  const auth = await json(path.join(root, "auth.json"));
+  if (auth.providers?.[id] || hasFallbacks(auth.credential_pool?.[id])) return missing("Hermes", "account_ambiguous");
+  const vars = parseEnv(await contents(path.join(root, ".env")) ?? "");
+  return singleProvider("hermes", id, base, [model.api_key, profile.api_key, vars.DEEPSEEK_API_KEY, env.DEEPSEEK_API_KEY]);
+}
+
+async function openClawAccount(home: string, _cwd: string, env: NodeJS.ProcessEnv): Promise<Binding> {
+  const root = env.OPENCLAW_STATE_DIR || path.join(env.OPENCLAW_HOME || home, ".openclaw");
+  const file = env.OPENCLAW_CONFIG_PATH || path.join(root, "openclaw.json");
+  if (!path.isAbsolute(root) || !path.isAbsolute(file)) return missing("OpenClaw", "quota_config_unreadable");
+  const raw = await contents(file);
+  if (!raw) return missing("OpenClaw", "quota_unsupported");
+  const settings = jsonc(raw), agents = config(settings.agents);
+  const list = Array.isArray(agents.list) ? agents.list : [];
+  const defaults = agents.defaults?.model;
+  const model = list[0]?.model ?? defaults;
+  if (list.length > 1 || list[0]?.agentDir || hasFallbacks(model?.fallbacks) || hasFallbacks(defaults?.fallbacks)) {
+    return missing("OpenClaw", "account_ambiguous");
+  }
+  const primary = typeof model === "string" ? model : model?.primary;
+  const id = typeof primary === "string" ? /^([a-zA-Z0-9_-]+)\/.+/.exec(primary)?.[1] : undefined;
+  if (!id) return missing("OpenClaw", "quota_unsupported");
+  const profile = config(settings.models?.providers?.[id]);
+  if (hasAuthHeader(profile.headers)) return missing("OpenClaw", "unresolved_credential");
+  const agent = list[0]?.id ?? "main";
+  if (typeof agent !== "string" || !/^[a-zA-Z0-9_-]+$/.test(agent)) return missing("OpenClaw", "account_ambiguous");
+  const auth = await json(path.join(root, "agents", agent, "agent", "auth-profiles.json"));
+  const profiles = Object.values(config(auth.profiles)).map(config).filter(row => row.provider === id);
+  if (profiles.length > 1 || hasFallbacks(settings.auth?.order?.[id])) return missing("OpenClaw", "account_ambiguous");
+  if (profiles.length && profiles[0].type !== "api_key") return missing("OpenClaw", "unresolved_credential");
+  if (profiles.length && !profiles[0].key) return missing("OpenClaw", "unresolved_credential");
+  const key = profile.apiKey === "${DEEPSEEK_API_KEY}" ? env.DEEPSEEK_API_KEY : profile.apiKey;
+  return singleProvider("openclaw", id, profile.baseUrl ?? profile.baseURL, [key, profiles[0]?.key, env.DEEPSEEK_API_KEY]);
+}
+
+const resolvers = { pi: piAccount, opencode: openCodeAccount, dsh: dshAccount, hermes: hermesAccount, openclaw: openClawAccount };
 
 export async function resolveQuotaBinding(engine: AccountEngine, home: string, cwd: string, env: NodeJS.ProcessEnv, observed?: QuotaModel): Promise<Binding> {
   try {
-    return engine === "dsh" ? await dshAccount(home, cwd, env) : await resolvers[engine](home, cwd, env, observed);
+    return await resolvers[engine](home, cwd, env, observed);
   }
   catch { return missing(engineLabels[engine], "quota_config_unreadable"); }
 }

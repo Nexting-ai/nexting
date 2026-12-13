@@ -2,19 +2,27 @@ import fs from "node:fs";
 import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { ProxyAgent, fetch as undiciFetch, type Dispatcher } from "undici";
-import { CURSOR_PERIOD_USAGE_URL, cursorAuthAccessToken, parseCursorPeriodUsage, readCursorAccessToken } from "../cursor/cursor-official-usage.js";
+import { parseEnv } from "node:util";
+import type { fetch as undiciFetch, Dispatcher } from "undici";
+import { resolveCli } from "../cli-paths.js";
+import { CURSOR_PERIOD_USAGE_URL, parseCursorPeriodUsage } from "../cursor/cursor-official-usage.js";
 import { probeEngineEgress, type EgressEngine, type EgressProbeDeps, type EngineEgressPolicy } from "../engine-egress.js";
-import { GROK_CREDITS_URL, grokAuthAccessToken, parseGrokCreditsConfig } from "../engine/grok/usage.js";
-import { claudeAccessToken, mergeCodexUsageWindows, recordRateLimit, snapshotsFromRolloutText, type CodexRateLimits, type UsageWindow } from "../usage-fetch.js";
+import { GROK_CREDITS_URL, parseGrokCreditsConfig } from "../engine/grok/usage.js";
+import { mergeCodexUsageWindows, snapshotsFromRolloutText, type CodexRateLimits, type UsageWindow } from "../usage-fetch.js";
 import { BYOK_ENGINES, ByokError, FRESH_MS, byokProviderLabel, byokScope, type ByokStore } from "../scheduler/index.js";
 import { EGRESS_FOR_ENGINE, engineEnvironment, toEpochMs } from "./cli-runner.js";
-import { kimiDataDir } from "./kimi-usage.js";
+import { createKimiQuotaSource, createAntigravityQuotaSource } from "./native-cli-quota.js";
+import { claudeLogin, codexLogin, cursorLogin, grokLogin, matchesCodexLogin } from "./quota-login.js";
+import { membership, record, type Membership } from "./quota-membership.js";
+import { vendorReader } from "./quota-vendor.js";
 import { bindingScope, endpointFor, parseQuotaReading, quotaAccountScope, resolveDispatchQuotaBinding, resolveQuotaBinding } from "./quota-accounts.js";
-import { SCHEDULER_ENGINES, type DispatchQuotaContext, type DispatchQuotaEngine, type QuotaSnapshot, type QuotaSource, type QuotaSourceMode, type QuotaWindow, type SchedulerEngineId } from "./types.js";
+import { isDispatchQuotaEngine, type DispatchQuotaContext, type DispatchQuotaEngine, type QuotaSnapshot, type QuotaSource, type QuotaSourceMode, type QuotaWindow, type SchedulerEngineId } from "./types.js";
 
 export type QuotaReadersDeps = {
   byok?: ByokStore;
+  platform?: NodeJS.Platform;
+  readKeychain?: (service: string) => Promise<string | null>;
+  codexDesktopLogin?: boolean;
   home?: string; cwd?: string; env?: NodeJS.ProcessEnv; now?: () => number;
   fetchImpl?: typeof undiciFetch; createProxyDispatcher?: (proxyUri: string) => Dispatcher;
   probeEgressImpl?: typeof probeEngineEgress; egressPolicy?: Partial<Record<EgressEngine, EngineEgressPolicy>>; egressDeps?: EgressProbeDeps;
@@ -56,33 +64,58 @@ export function detectByokSignal(engine: SchedulerEngineId, opts: { home?: strin
     const auth = readJsonSync(path.join(resolveDir(env.CODEX_HOME, path.join(home, ".codex")), "auth.json"));
     return typeof auth?.OPENAI_API_KEY === "string" && auth.OPENAI_API_KEY.trim().length > 0;
   }
-  if (engine === "hermes") { try { return fs.statSync(path.join(resolveDir(env.HERMES_HOME, path.join(home, ".hermes")), ".env")).size > 0; } catch { return false; } }
+  if (engine === "hermes") {
+    try {
+      const file = path.join(resolveDir(env.HERMES_HOME, path.join(home, ".hermes")), ".env");
+      const meta = fs.lstatSync(file);
+      if (!meta.isFile() || meta.size > 512 * 1024) return false;
+      const vars = parseEnv(fs.readFileSync(file, "utf8"));
+      return BYOK_ENV_KEYS.hermes.some(key => vars[key]?.trim());
+    } catch { return false; }
+  }
   return false;
+}
+
+// Read the selected install's version without executing the CLI or choosing
+// the newest entry in an unrelated versions directory.
+function claudeVersion(home: string, env: NodeJS.ProcessEnv, deps: QuotaReadersDeps): string | undefined {
+  try {
+    const selected = resolveCli("claude", { home, env, platform: deps.platform, ...(deps.home ? { systemBinDirs: [] } : {}) });
+    const file = fs.realpathSync(selected.path);
+    if (path.dirname(file).endsWith(path.join("claude", "versions")) && /^\d{1,4}\.\d{1,4}\.\d{1,6}$/.test(path.basename(file))) {
+      return path.basename(file);
+    }
+    const dir = path.basename(path.dirname(file)) === "bin" ? path.dirname(path.dirname(file)) : path.dirname(file);
+    if (path.basename(dir) !== "claude-code") return;
+    const pkg = readJsonSync(path.join(dir, "package.json"));
+    if (pkg?.name === "@anthropic-ai/claude-code" && typeof pkg.version === "string" && /^\d{1,4}\.\d{1,4}\.\d{1,6}$/.test(pkg.version)) return pkg.version;
+  } catch { /* Optional metadata. Never substitute a made-up version. */ }
 }
 
 function parseClaudeWindows(payload: Record<string, any>): QuotaWindow[] {
   const out: QuotaWindow[] = [];
   const push = (id: string, label: string, used: unknown, resets: unknown, lengthMinutes: number) => {
-    if (out.some(w => w.id === id) || typeof used !== "number" || !Number.isFinite(used)) return;
+    if (out.some(w => w.id === id) || typeof used !== "number" || !Number.isFinite(used) || used < 0 || used > 100) return;
     const resetsAt = toEpochMs(resets);
-    out.push({ id, label, usedPercent: Math.min(100, Math.max(0, used)), resetsAt, lengthMinutes });
-    recordRateLimit("claude", { id, usedPercent: used, resetsAt: resetsAt ? Math.floor(resetsAt / 1000) : null, sourceUpdatedAt: Date.now() });
+    out.push({ id, label, usedPercent: used, resetsAt, lengthMinutes,
+      ...(id.startsWith("seven_day_") ? { displayOnly: true } : {}) });
   };
   for (const item of Array.isArray(payload.limits) ? payload.limits : []) {
     const model = item?.scope?.model?.display_name;
     if (item?.kind === "session") push("five_hour", "5 小时", item.percent, item.resets_at, 300);
     else if (item?.kind === "weekly_all") push("seven_day", "本周", item.percent, item.resets_at, 10080);
-    else if (typeof model === "string" && model) push(`seven_day_${model.toLowerCase().replace(/\s+/g, "_")}`, `本周 · ${model}`, item.percent, item.resets_at, 10080);
+    else if (typeof model === "string" && /^(opus|sonnet|haiku|fable)(?: [0-9.]+)?$/i.test(model)) push(`seven_day_${model.toLowerCase().replace(/\s+/g, "_")}`, `本周 · ${model}`, item.percent, item.resets_at, 10080);
   }
   if (payload.five_hour) push("five_hour", "5 小时", payload.five_hour.utilization, payload.five_hour.resets_at, 300);
   if (payload.seven_day) push("seven_day", "本周", payload.seven_day.utilization, payload.seven_day.resets_at, 10080);
-  for (const [k, v] of Object.entries(payload)) if (k.startsWith("seven_day_") && v && typeof v === "object" && typeof (v as any).utilization === "number") {
+  for (const [k, v] of Object.entries(payload)) if (/^seven_day_(?:opus|sonnet|haiku|fable|oauth_apps|cowork)$/.test(k) && v && typeof v === "object" && typeof (v as any).utilization === "number") {
     const s = k.slice("seven_day_".length); push(k, `本周 · ${s[0].toUpperCase() + s.slice(1)}`, (v as any).utilization, (v as any).resets_at, 10080);
   }
   return out;
 }
 
-async function readLocalCodexRollouts(codexHome: string, accountSince: number, observedAt: number): Promise<{ windows: QuotaWindow[]; sourceAt: number | null }> {
+async function readLocalCodexRollouts(codexHome: string, login: Awaited<ReturnType<typeof codexLogin>>, observedAt: number) {
+  const accountSince = login.since!;
   const files: { file: string; mtime: number }[] = [];
   const walk = async (dir: string, depth: number) => {
     const entries = await fsp.readdir(dir, { withFileTypes: true }).catch(() => []);
@@ -114,11 +147,11 @@ async function readLocalCodexRollouts(codexHome: string, accountSince: number, o
       const newline = prefix.indexOf(10);
       if (newline < 0 && bytesRead < size) continue;
       const first = JSON.parse(prefix.toString("utf8", 0, newline < 0 ? bytesRead : newline));
-      if (first?.type !== "session_meta") continue;
+      if (first?.type !== "session_meta" || !matchesCodexLogin(login, first.payload)) continue;
       const startedAt = typeof first.timestamp === "string" ? Date.parse(first.timestamp) : NaN;
       if (!Number.isFinite(startedAt) || startedAt < accountSince) continue;
       const tail = bytesRead === size ? bytesRead : (await fh.read(prefix, 0, prefix.length, size - prefix.length)).bytesRead;
-      snaps.push(...snapshotsFromRolloutText(prefix.toString("utf8", 0, tail), startedAt));
+      snaps.push(...snapshotsFromRolloutText(prefix.toString("utf8", 0, tail), startedAt).filter(row => matchesCodexLogin(login, row)));
     } catch {
       // A partially written or concurrently removed file does not invalidate its siblings.
     } finally { await fh.close(); }
@@ -137,13 +170,11 @@ async function readLocalCodexRollouts(codexHome: string, accountSince: number, o
   const windows = merged.filter(current).map(w => {
     if (w.sourceUpdatedAt && (!sourceAt || w.sourceUpdatedAt < sourceAt)) sourceAt = w.sourceUpdatedAt;
     const five = w.id.startsWith("five_hour"), spark = w.id.includes("spark");
-    return { id: w.id, label: five ? (spark ? "5 小时 · Spark" : "5 小时") : (spark ? "本周 · Spark" : "本周"), usedPercent: w.usedPercent, resetsAt: toEpochMs(w.resetsAt), lengthMinutes: five ? 300 : 10080 };
+    return { id: w.id, label: five ? (spark ? "5 小时 · Spark" : "5 小时") : (spark ? "本周 · Spark" : "本周"), usedPercent: w.usedPercent, resetsAt: toEpochMs(w.resetsAt), lengthMinutes: five ? 300 : 10080, ...(spark ? { displayOnly: true } : {}) };
   });
-  return { windows, sourceAt };
-}
-
-function record(value: unknown): Record<string, unknown> {
-  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+  const latestAt = Math.max(...merged.filter(w => !w.id.includes("spark") && current(w)).map(w => w.sourceUpdatedAt!));
+  const latest = snaps.find(row => row.sourceUpdatedAt === latestAt);
+  return { windows, sourceAt, info: membership({ plan_type: record(latest).plan_type }, "session") };
 }
 
 function decimal(value: unknown): number | undefined {
@@ -154,7 +185,8 @@ function decimal(value: unknown): number | undefined {
 // The usage endpoint can return only the JSON rate_limit object, only the
 // x-codex-* headers, or both. A weekly-only plan can use the primary slot.
 function codexHttpWindows(body: unknown, headers: Pick<Headers, "get">, observedAt: number): QuotaWindow[] {
-  const rate = record(record(body).rate_limit);
+  const data = record(body);
+  const rate = record(data.rate_limit);
   const windows: QuotaWindow[] = [];
   for (const slot of ["primary", "secondary"] as const) {
     const row = record(rate[slot + "_window"]);
@@ -172,68 +204,54 @@ function codexHttpWindows(body: unknown, headers: Pick<Headers, "get">, observed
     const label = id === "five_hour" ? "5 小时" : id === "seven_day" ? "本周" : lengthMinutes + " min";
     windows.push({ id, label, lengthMinutes, usedPercent: used, resetsAt });
   }
+  // A model-specific allowance must never authorize or block other models.
+  if (Array.isArray(data.additional_rate_limits)) {
+    const spark = data.additional_rate_limits.find(row =>
+      /(?:spark|bengalfox)/i.test(String(row?.limit_name ?? row?.metered_feature ?? "")));
+    if (spark?.rate_limit) {
+      const extra = codexHttpWindows({ rate_limit: spark.rate_limit }, { get: () => null }, observedAt);
+      for (const item of extra) windows.push({ ...item, id: item.id + "_spark", label: item.label + " · Spark", displayOnly: true });
+    }
+  }
   return windows;
 }
 
 export function createLocalQuotaSources(deps: QuotaReadersDeps = {}): Record<SchedulerEngineId, QuotaSource> {
   const home = deps.home ?? os.homedir(), cwd = path.resolve(deps.cwd ?? process.cwd()), env = deps.env ?? process.env, now = deps.now ?? Date.now;
-  const fetchFn = deps.fetchImpl ?? undiciFetch, makeDispatcher = deps.createProxyDispatcher ?? ((uri: string) => new ProxyAgent(uri));
-  const probeEgress = deps.probeEgressImpl ?? probeEngineEgress;
+  const requestVendor = vendorReader(deps, home, now);
 
   const finalize = (
     engine: SchedulerEngineId, windows: QuotaWindow[], observedAt: number,
-    extra: Partial<Pick<QuotaSnapshot, "plan" | "sourceAt" | "provider" | "balances" | "error" | "retryAfterMs">> = {},
+    extra: Membership & Pick<QuotaSnapshot, "usageSource" | "provider" | "balances" | "error" | "retryAfterMs"> & { sourceAt?: number | null } = {},
   ): QuotaSnapshot => {
     const balances = extra.balances ?? [];
-    const byok = balances.length > 0 || detectByokSignal(engine, { home, env });
-    const sourceMode: QuotaSourceMode = windows.length > 0 ? "subscription" : byok ? "byok" : "unknown";
+    const byok = balances.length > 0 || detectByokSignal(engine, { home, env: engine === "codex" && deps.codexDesktopLogin ? {} : env });
+    const sourceMode: QuotaSourceMode = windows.length > 0 || extra.plan ? "subscription" : byok ? "byok" : "unknown";
     const error = extra.error === "no_credentials" && byok && !extra.provider ? undefined : extra.error;
-    return { engine, windows, nativeAccount: true, sourceMode, sourceAt: windows.length || balances.length ? extra.sourceAt ?? observedAt : null, observedAt,
+    const hasUsage = windows.length > 0 || balances.length > 0;
+    return { engine, windows, nativeAccount: true, sourceMode, sourceAt: hasUsage ? extra.sourceAt ?? observedAt : null, observedAt,
+      ...(hasUsage ? { usageSource: extra.usageSource ?? "provider" } : {}),
       ...(extra.plan ? { plan: extra.plan } : {}), ...(extra.provider ? { provider: extra.provider } : {}),
+      ...(extra.planSource ? { planSource: extra.planSource } : {}),
+      ...(extra.subscriptionStatus ? { subscriptionStatus: extra.subscriptionStatus } : {}),
+      ...(extra.purchaseChannel ? { purchaseChannel: extra.purchaseChannel } : {}),
+      ...(extra.renewsAt ? { renewsAt: extra.renewsAt } : {}),
+      ...(extra.autoRenew != null ? { autoRenew: extra.autoRenew } : {}),
       ...(balances.length ? { balances } : {}), ...(error ? { error } : {}),
       ...(extra.retryAfterMs != null ? { retryAfterMs: extra.retryAfterMs } : {}) };
   };
 
-  const requestVendor = async (egressEngine: EgressEngine | undefined, url: string, init: { method?: string; headers: Record<string, string>; body?: string }) => {
-    const egress = egressEngine ? probeEgress(egressEngine, deps.egressPolicy?.[egressEngine] ?? {}, deps.egressDeps ?? { home }) : undefined;
-    if (egress && !egress.ok) return { ok: false as const, error: "egress_unresolved" };
-    const routed = egress?.env ?? {};
-    const proxyUri = (routed.HTTPS_PROXY || routed.https_proxy || routed.HTTP_PROXY || routed.http_proxy || routed.ALL_PROXY || routed.all_proxy)?.trim() || undefined;
-    let dispatcher: Dispatcher | undefined;
-    try {
-      dispatcher = proxyUri ? makeDispatcher(proxyUri) : undefined;
-      const res = await fetchFn(url, { method: init.method ?? "GET", headers: init.headers, ...(init.body !== undefined ? { body: init.body } : {}), dispatcher, redirect: "error", signal: AbortSignal.timeout(12_000) });
-      if (!res.ok) {
-        // An unread error stream can keep the local proxy pool open indefinitely.
-        await res.body?.cancel().catch(() => {});
-        const retry = Number(res.headers.get("retry-after") ?? "");
-        return { ok: false as const, error: `http_${res.status}`, ...(Number.isFinite(retry) && retry > 0 ? { retryAfterMs: retry * 1000 } : {}) };
-      }
-      const text = await res.text();
-      return { ok: true as const, body: text ? JSON.parse(text) : {}, headers: res.headers };
-    } catch {
-      return { ok: false as const, error: "fetch_failed" };
-    } finally {
-      if (dispatcher && typeof (dispatcher as { close?: () => Promise<void> }).close === "function") await dispatcher.close().catch(() => {});
-    }
-  };
-
   const sources = {} as Record<SchedulerEngineId, QuotaSource>;
-  // A provider key does not imply the engine publishes account-level quota.
-  for (const engine of SCHEDULER_ENGINES) {
-    sources[engine] = async () => ({ ...finalize(engine, [], now(), { error: "quota_unsupported" }), accountScope: null });
-  }
-
-  type AccountRead = { scope: string | null; read: () => Promise<QuotaSnapshot> };
+  type AccountRead = { scope: string | null; read: (fresh?: boolean) => Promise<QuotaSnapshot> };
   const scopedSource = (
     engine: SchedulerEngineId, prepare: () => Promise<AccountRead>, recheck = false, displayOnly = false,
   ): QuotaSource => {
     const identifyAccount = async () => (await prepare()).scope;
-    return Object.assign(async () => {
+    return Object.assign(async (request?: { fresh?: boolean }) => {
       let account: AccountRead;
       try { account = await prepare(); }
       catch { return { ...finalize(engine, [], now(), { error: "quota_config_unreadable" }), accountScope: null }; }
-      const snap = await account.read().catch(() => finalize(engine, [], now(), { error: "quota_refresh_failed" }));
+      const snap = await account.read(request?.fresh).catch(() => finalize(engine, [], now(), { error: "quota_refresh_failed" }));
       if (recheck && account.scope) {
         const current = await identifyAccount().catch(() => null);
         if (current !== account.scope) {
@@ -246,6 +264,12 @@ export function createLocalQuotaSources(deps: QuotaReadersDeps = {}): Record<Sch
 
   sources.cc = scopedSource("cc", async () => {
     const observedAt = now();
+    const settingsRoot = resolveDir(env.CLAUDE_CONFIG_DIR, path.join(home, ".claude"));
+    const bases = ["settings.json", "settings.local.json"].map(name =>
+      record(readJsonSync(path.join(settingsRoot, name))?.env).ANTHROPIC_BASE_URL);
+    if (bases.some(base => base && base !== env.ANTHROPIC_BASE_URL && base !== "https://api.anthropic.com")) {
+      return { scope: null, read: async () => finalize("cc", [], observedAt, { error: "provider_quota_unknown" }) };
+    }
     const endpoint = endpointFor(env.ANTHROPIC_BASE_URL);
     if (endpoint?.route === "kimi") {
       const token = env.ANTHROPIC_API_KEY || env.KIMI_CODE_API_KEY || "";
@@ -254,113 +278,104 @@ export function createLocalQuotaSources(deps: QuotaReadersDeps = {}): Record<Sch
         const res = await requestVendor("claude", endpoint.url, { headers: { Authorization: "Bearer " + token } });
         if (!res.ok) return finalize("cc", [], observedAt, res);
         const { windows } = parseQuotaReading({ route: "kimi" }, res.body);
-        return finalize("cc", windows, observedAt, { provider: "Kimi Code", ...(windows.length ? {} : { error: "empty_payload" }) });
+        return finalize("cc", windows, observedAt, { provider: "Kimi Code", ...membership(res.body), ...(windows.length ? {} : { error: "empty_payload" }) });
       } };
     }
-    const cred = readJsonSync(path.join(resolveDir(env.CLAUDE_CONFIG_DIR, path.join(home, ".claude")), ".credentials.json"));
-    const oauth = cred?.claudeAiOauth && typeof cred.claudeAiOauth === "object" ? (cred.claudeAiOauth as Record<string, unknown>) : null;
-    const sub = typeof oauth?.subscriptionType === "string" ? oauth.subscriptionType.toLowerCase() : "";
-    const tier = typeof oauth?.rateLimitTier === "string" ? oauth.rateLimitTier.toLowerCase() : "";
-    const plan = sub === "max" ? (tier.includes("20x") ? "Max 20x" : tier.includes("5x") ? "Max 5x" : "Max") : sub ? sub[0].toUpperCase() + sub.slice(1) : undefined;
-    const token = deps.claudeToken ? await deps.claudeToken() : (typeof oauth?.accessToken === "string" && oauth.accessToken) || (!deps.home ? await claudeAccessToken() : null);
+    if (env.ANTHROPIC_BASE_URL && !/^https:\/\/api\.anthropic\.com\/?$/.test(env.ANTHROPIC_BASE_URL)) {
+      return { scope: null, read: async () => finalize("cc", [], observedAt, { error: "provider_quota_unknown" }) };
+    }
+    const { token, info, error } = detectByokSignal("cc", { home, env }) ? {} : await claudeLogin(deps, home, env, observedAt);
     return { scope: quotaAccountScope("Claude Code", token), read: async () => {
-      if (!token) return finalize("cc", [], observedAt, { plan, error: "no_credentials" });
-      const res = await requestVendor("claude", "https://api.anthropic.com/api/oauth/usage", { headers: { Authorization: "Bearer " + token, "anthropic-beta": "oauth-2025-04-20" } });
-      if (!res.ok) return finalize("cc", [], observedAt, { plan, ...res });
-      const windows = parseClaudeWindows((res.body ?? {}) as Record<string, any>);
-      return finalize("cc", windows, observedAt, { plan, ...(windows.length ? {} : { error: "empty_payload" }) });
+      if (!token) return finalize("cc", [], observedAt, { error: error ?? "no_credentials" });
+      const version = claudeVersion(home, env, deps);
+      const res = await requestVendor("claude", "https://api.anthropic.com/api/oauth/usage", { headers: {
+        Authorization: "Bearer " + token, "anthropic-beta": "oauth-2025-04-20",
+        ...(version ? { "User-Agent": "claude-code/" + version + " (Nexting)" } : {}),
+      } });
+      if (!res.ok) return finalize("cc", [], observedAt, { ...info, ...res });
+      const windows = parseClaudeWindows(record(res.body));
+      return finalize("cc", windows, observedAt, { ...info, ...membership(res.body), ...(windows.length ? {} : { error: "empty_payload" }) });
     } };
-  });
+  }, true);
 
   sources.codex = scopedSource("codex", async () => {
-    const observedAt = now(), codexHome = resolveDir(env.CODEX_HOME, path.join(home, ".codex"));
-    const authFile = path.join(codexHome, "auth.json");
-    const meta = await fsp.stat(authFile).catch(() => null);
-    const auth = readJsonSync(authFile);
-    const after = await fsp.stat(authFile).catch(() => null);
-    if (meta?.ino !== after?.ino || meta?.dev !== after?.dev || meta?.ctimeMs !== after?.ctimeMs || meta?.mtimeMs !== after?.mtimeMs) {
-      return { scope: null, read: async () => finalize("codex", [], observedAt, { error: "account_changed" }) };
+    const observedAt = now();
+    if (!deps.codexDesktopLogin && env.CODEX_HOME && !path.isAbsolute(env.CODEX_HOME)) {
+      return { scope: null, read: async () => finalize("codex", [], observedAt, { error: "quota_config_unreadable" }) };
     }
-    const tokens = auth?.tokens && typeof auth.tokens === "object" ? (auth.tokens as Record<string, unknown>) : null;
-    const access = auth?.auth_mode !== "apikey" && typeof tokens?.access_token === "string" ? tokens.access_token : null;
-    const account = typeof tokens?.account_id === "string" ? tokens.account_id : null;
-    return { scope: quotaAccountScope("Codex", access && (account || access)), read: async () => {
-      if (!access || !meta) return finalize("codex", [], observedAt, { error: "no_credentials" });
-      const rollout = await readLocalCodexRollouts(codexHome, meta.mtimeMs, observedAt);
-      if (rollout.windows.length) return finalize("codex", rollout.windows, observedAt, { sourceAt: rollout.sourceAt });
+    const codexHome = resolveDir(deps.codexDesktopLogin ? undefined : env.CODEX_HOME, path.join(home, ".codex"));
+    const login = await codexLogin(codexHome, !!deps.codexDesktopLogin, observedAt);
+    const { token, account, info } = login;
+    return { scope: login.scope ?? null, read: async fresh => {
+      if (!token) return finalize("codex", [], observedAt, { error: login.error ?? "no_credentials" });
+      if (!fresh) {
+        const rollout = await readLocalCodexRollouts(codexHome, login, observedAt);
+        if (rollout.windows.length) return finalize("codex", rollout.windows, observedAt,
+          { ...info, ...rollout.info, sourceAt: rollout.sourceAt, usageSource: "session" });
+      }
       const headers: Record<string, string> = {
-        Authorization: "Bearer " + access, originator: "codex_cli_rs", "User-Agent": "codex_cli_rs/0.0.0",
+        Authorization: "Bearer " + token, originator: "codex_cli_rs", "User-Agent": "codex_cli_rs/0.0.0",
         ...(account ? { "chatgpt-account-id": account } : {}),
       };
       const res = await requestVendor("codex", "https://chatgpt.com/backend-api/codex/usage", { headers });
-      if (!res.ok) return finalize("codex", [], observedAt, res);
-      const returnedAccount = record(res.body).account_id;
-      if (account && typeof returnedAccount === "string" && returnedAccount && returnedAccount !== account) {
-        return finalize("codex", [], observedAt, { error: "account_changed" });
-      }
+      if (!res.ok) return finalize("codex", [], observedAt, { ...info, ...res });
+      if (!matchesCodexLogin(login, res.body)) return finalize("codex", [], observedAt, { error: "account_changed" });
       const windows = codexHttpWindows(res.body, res.headers, observedAt);
-      return finalize("codex", windows, observedAt, windows.length ? {} : { error: "empty_payload" });
+      return finalize("codex", windows, observedAt, { ...info, ...membership(res.body), ...(windows.length ? {} : { error: "empty_payload" }) });
     } };
   }, true);
 
   sources.cursor = scopedSource("cursor", async () => {
     const observedAt = now();
-    const fileToken = [path.join(home, ".cursor", "auth.json"), path.join(home, ".cursor-agent", "auth.json")].map(f => {
-      try { return cursorAuthAccessToken(fs.readFileSync(f, "utf8")); } catch { return null; }
-    }).find(Boolean) ?? null;
-    const token = deps.cursorToken ? await deps.cursorToken() : fileToken ?? (!deps.home ? await readCursorAccessToken() : null);
+    const { token, info, error } = detectByokSignal("cursor", { home, env }) ? {} : await cursorLogin(deps, home, env);
     return { scope: quotaAccountScope("Cursor", token), read: async () => {
-      if (!token) return finalize("cursor", [], observedAt, { error: "no_credentials" });
+      if (!token) return finalize("cursor", [], observedAt, { error: error ?? "no_credentials" });
       const res = await requestVendor("cursor", CURSOR_PERIOD_USAGE_URL, { method: "POST", headers: { Authorization: "Bearer " + token, Accept: "application/json", "Content-Type": "application/json", "Connect-Protocol-Version": "1" }, body: "{}" });
-      if (!res.ok) return finalize("cursor", [], observedAt, res);
-      const parsed = parseCursorPeriodUsage(res.body);
-      if (!parsed) return finalize("cursor", [], observedAt, { error: "parse_failed" });
-      const root = res.body && typeof res.body === "object" ? (res.body as Record<string, unknown>) : {};
-      const startMs = toEpochMs(root.billingCycleStart ?? root.billing_cycle_start), endMs = toEpochMs(parsed.resetsAt), mins = startMs && endMs && endMs > startMs ? Math.round((endMs - startMs) / 60_000) : 43200;
-      return finalize("cursor", [{ id: "billing", label: mins <= 10080 ? "本周期（7 天）" : "本期", usedPercent: parsed.usedPercent, resetsAt: endMs, lengthMinutes: mins }], observedAt);
+      if (!res.ok) return finalize("cursor", [], observedAt, { ...info, ...res });
+      const root = record(res.body);
+      const evidence = { ...info, ...membership(root) };
+      const plan = record(root.planUsage ?? root.plan_usage ?? root);
+      const used = plan.totalPercentUsed ?? plan.total_percent_used ?? plan.autoPercentUsed ?? plan.auto_percent_used;
+      const parsed = parseCursorPeriodUsage(root);
+      if (!parsed || (used != null && (decimal(used) ?? Infinity) > 100) ||
+          (used == null && (decimal(plan.remaining) ?? Infinity) > (decimal(plan.limit) ?? 0))) {
+        return finalize("cursor", [], observedAt, { ...evidence, error: "parse_failed" });
+      }
+      const startMs = toEpochMs(root.billingCycleStart ?? root.billing_cycle_start), endMs = toEpochMs(parsed.resetsAt);
+      const mins = startMs && endMs && endMs > startMs ? Math.round((endMs - startMs) / 60_000) : 43200;
+      return finalize("cursor", [{ id: "billing", label: mins === 10080 ? "本周期（7 天）" : "本期", usedPercent: parsed.usedPercent, resetsAt: endMs, lengthMinutes: mins }], observedAt, evidence);
     } };
   }, true);
 
   sources.grok = scopedSource("grok", async () => {
     const observedAt = now();
-    let token: string | null = null;
-    try { token = grokAuthAccessToken(await fsp.readFile(path.join(resolveDir(env.GROK_HOME, path.join(home, ".grok")), "auth.json"), "utf8")); } catch { /* absent */ }
+    const { token, error } = detectByokSignal("grok", { home, env }) ? {} : await grokLogin(env.GROK_HOME || path.join(home, ".grok"));
     return { scope: quotaAccountScope("Grok", token), read: async () => {
-      if (!token) return finalize("grok", [], observedAt, { error: "no_credentials" });
+      if (!token) return finalize("grok", [], observedAt, { error: error ?? "no_credentials" });
       const res = await requestVendor("grok", GROK_CREDITS_URL, { headers: { Authorization: "Bearer " + token, Accept: "application/json", "User-Agent": "grok-cli" } });
       if (!res.ok) return finalize("grok", [], observedAt, res);
+      const root = record(res.body), config = record(root.config ?? root);
+      const evidence = { ...membership(root), ...membership(config) };
+      const product = Array.isArray(config.productUsage) ? config.productUsage.find(row => row?.product === "GrokBuild") : null;
+      const used = product?.usagePercent ?? config.creditUsagePercent;
       const parsed = parseGrokCreditsConfig(res.body);
-      if (!parsed) return finalize("grok", [], observedAt, { error: "parse_failed" });
+      if (!parsed || (decimal(used) ?? Infinity) > 100) return finalize("grok", [], observedAt, { ...evidence, error: "parse_failed" });
       const weekly = parsed.id === "weekly";
-      return finalize("grok", [{ id: parsed.id, label: weekly ? "本周" : "本月", usedPercent: parsed.usedPercent, resetsAt: toEpochMs(parsed.resetsAt), lengthMinutes: weekly ? 10080 : 43200 }], observedAt);
+      return finalize("grok", [{ id: parsed.id, label: weekly ? "本周" : parsed.id === "credits" ? "点数" : "本月",
+        usedPercent: parsed.usedPercent, resetsAt: toEpochMs(parsed.resetsAt), lengthMinutes: weekly ? 10080 : 43200 }], observedAt, evidence);
     } };
   }, true);
 
-  sources.kimi = scopedSource("kimi", async () => {
-    const observedAt = now();
-    let token = env.KIMI_CODE_API_KEY?.trim() || "";
-    // Never fall back to the default account when a separate profile is active.
-    const roots = env.KIMI_CODE_HOME
-      ? [kimiDataDir({ ...env, HOME: home, USERPROFILE: home }, cwd)]
-      : [path.join(home, ".kimi-code"), path.join(home, ".kimi")];
-    for (const dir of token ? [] : roots) {
-      const doc = readJsonSync(path.join(dir, "credentials", "kimi-code.json")), cand = doc?.access_token ?? doc?.accessToken ?? doc?.api_key ?? doc?.token;
-      if (typeof cand === "string" && cand.trim()) { token = cand.trim(); break; }
-    }
-    return { scope: quotaAccountScope("Kimi Code", token), read: async () => {
-      if (!token) return finalize("kimi", [], observedAt, { error: "no_credentials" });
-      const res = await requestVendor("kimi", "https://api.kimi.com/coding/v1/usages", { headers: { Authorization: "Bearer " + token } });
-      if (!res.ok) return finalize("kimi", [], observedAt, res);
-      const { windows } = parseQuotaReading({ route: "kimi" }, res.body);
-      return finalize("kimi", windows, observedAt, windows.length ? {} : { error: "empty_payload" });
-    } };
-  }, true);
+  const cliDeps = { home, cwd, env, now, requestVendor, probeEgressImpl: deps.probeEgressImpl,
+    egressPolicy: deps.egressPolicy, egressDeps: deps.egressDeps };
+  sources.kimi = createKimiQuotaSource(cliDeps);
+  sources.antigravity = createAntigravityQuotaSource(cliDeps);
 
-  for (const engine of ["opencode", "pi", "dsh"] as const) {
+  for (const engine of ["opencode", "pi", "dsh", "hermes", "openclaw"] as const) {
     sources[engine] = scopedSource(engine, async () => {
       const observedAt = now();
-      const contexts = engine === "dsh" ? [] : deps.dispatchContexts?.(engine) ?? [];
-      const active = engine !== "dsh" && contexts.length
+      const contexts = isDispatchQuotaEngine(engine) ? deps.dispatchContexts?.(engine) ?? [] : [];
+      const active = isDispatchQuotaEngine(engine) && contexts.length
         ? await resolveDispatchQuotaBinding(engine, home, engineEnvironment(engine, env), contexts)
         : await resolveQuotaBinding(engine, home, cwd, env);
       return { scope: bindingScope(active), read: async () => {
@@ -370,7 +385,7 @@ export function createLocalQuotaSources(deps: QuotaReadersDeps = {}): Record<Sch
           { headers: { Authorization: "Bearer " + credential, Accept: "application/json" } });
         if (!res.ok) return finalize(engine, [], observedAt, { provider, ...res });
         const { windows, balances } = parseQuotaReading(endpoint, res.body);
-        return finalize(engine, windows, observedAt, { provider, balances,
+        return finalize(engine, windows, observedAt, { provider, balances, ...membership(res.body),
           ...(windows.length || balances?.length ? {} : { error: "empty_payload" }) });
       } };
     }, true, true);
@@ -382,12 +397,12 @@ export function createLocalQuotaSources(deps: QuotaReadersDeps = {}): Record<Sch
       const native = sources[engine];
       const state = (error: string, accountScope: string | null, provider?: string): QuotaSnapshot =>
         ({ engine, windows: [], error, accountScope, provider, sourceAt: null, observedAt: now(), sourceMode: "byok" });
-      const read = async (): Promise<QuotaSnapshot> => {
+      const read = async (request?: { fresh?: boolean }): Promise<QuotaSnapshot> => {
         let selected;
         try { selected = byok.selection(engine); }
         catch { return state("byok_state_unavailable", null); }
         if (!selected) {
-          const result = await native();
+          const result = await native(request);
           try {
             const current = byok.selection(engine);
             return current ? state("account_changed", byokScope(current)) : result;
@@ -415,8 +430,8 @@ export function createLocalQuotaSources(deps: QuotaReadersDeps = {}): Record<Sch
         const { windows, balances } = parseQuotaReading(endpoint, res.body);
         const at = now();
         return {
-          engine, windows, provider, balances, accountScope: scope,
-          sourceMode: "byok", observedAt: at, sourceAt: at,
+          engine, windows, provider, balances, accountScope: scope, ...membership(res.body),
+          sourceMode: "byok", observedAt: at, sourceAt: at, usageSource: "provider",
           ...(!windows.length && !balances?.length ? { error: "empty_payload" } : {}),
         };
       };
