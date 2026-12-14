@@ -21,19 +21,6 @@
   One line from your phone or ring is enough: less cognitive load, more attention for what matters.
 </p>
 
-<h3 align="center">
-  <a href="#quickstart"><ins>Quickstart</ins></a> &nbsp;·&nbsp; <a href="https://nexting.ai/download"><ins>Nexting App →</ins></a>
-</h3>
-
-<p align="center">
-  <sub>
-    <a href="#how-it-stays-under-control">Guardrails</a> ·
-    <a href="#watch-and-approve-from-your-phone">Phone board</a> ·
-    <a href="#supported-agents">Supported agents</a> ·
-    <a href="docs/README.md">Docs</a>
-  </sub>
-</p>
-
 <p align="center">
   <img src=".github/assets/agent-scheduling.png" alt="Nexting — Any agent can delegate to another, with remote control from your phone and input from Nexting Ring" width="100%">
 </p>
