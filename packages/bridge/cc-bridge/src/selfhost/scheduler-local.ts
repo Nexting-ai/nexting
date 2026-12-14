@@ -129,14 +129,18 @@ export function serveSchedulerLocal(runtime: SchedulerRuntime, options: Schedule
     const op = request.op;
     if (op === "snapshot") {
       if (request.verifyAccounts === true) await runtime.tide.verifyAccounts();
-      const snapshot = runtime.buildSnapshot();
+      const snapshot = runtime.buildSnapshot({ localDetails: true });
       return { ok: true, snapshot, stamp: schedulerStamp(snapshot, text(request.workId, 200)) };
     }
     if (op === "agents") {
       const agents = (options.agents ?? installedSchedulerAgents)();
       if (request.followUsage === true) runtime.watchUsage(agents.filter(a => a.installed).map(a => a.id));
-      return { ok: true, agents: request.readiness === true ? agents.map(agent =>
-        agent.installed ? { ...agent, routeReady: runtime.routeReady(agent.id) } : agent) : agents };
+      return { ok: true, agents: request.readiness === true ? agents.map(agent => {
+        // Pi's standalone CLI can be available without the pi-acp adapter.
+        const directRoute = runtime.directRoute(agent.id);
+        return { ...agent, ...(agent.installed ? { routeReady: runtime.routeReady(agent.id) } : {}),
+          ...(directRoute === "pi_loopback" ? { directRoute } : {}) };
+      }) : agents };
     }
     if (op === "refresh_due") {
       const engines = request.engines;
@@ -156,7 +160,7 @@ export function serveSchedulerLocal(runtime: SchedulerRuntime, options: Schedule
       const limit = Math.min(MAX_WAIT_MS, Math.max(0, Number(request.timeoutMs) || 0));
       const deadline = now() + limit;
       for (;;) {
-        const snapshot = runtime.buildSnapshot();
+        const snapshot = runtime.buildSnapshot({ localDetails: true });
         const stamp = schedulerStamp(snapshot, workId);
         const remaining = deadline - now();
         if (stamp !== since || remaining <= 0 || signal.aborted || closed) {
@@ -176,7 +180,18 @@ export function serveSchedulerLocal(runtime: SchedulerRuntime, options: Schedule
       }
     }
     if (retired) return { ok: false, error: "scheduler_moved" };
-    if (op === "dispatch" || op === "dispatch_for_review") {
+    if (op === "dispatch" || op === "dispatch_for_review" || op === "dispatch_named") {
+      const named = op === "dispatch_named";
+      if (named) {
+        if (!Array.isArray(request.prefer) || request.prefer.length !== 1 || !isSchedulerEngine(request.prefer[0])) {
+          return { ok: false, error: "one_owner_required" };
+        }
+        if ([request.direct, request.reviewPlanFirst].some(flag => flag !== undefined && typeof flag !== "boolean")) {
+          return { ok: false, error: "invalid_dispatch_flags" };
+        }
+      } else if (request.direct !== undefined || request.strictOwner !== undefined) {
+        return { ok: false, error: "named_dispatch_required" };
+      }
       const task = text(request.text, 20_000);
       if (!task) return { ok: false, error: "text_required" };
       const prefer = stringList(request.prefer, 16)?.filter(isSchedulerEngine) as SchedulerEngineId[] | undefined;
@@ -186,7 +201,9 @@ export function serveSchedulerLocal(runtime: SchedulerRuntime, options: Schedule
       try {
         await runtime.prepareDispatch();
         const work = await runtime.kernel.create(task, text(request.cwd, 4096), prefer?.length ? prefer : undefined, {
-          ...(op === "dispatch_for_review" ? { reviewPlanFirst: true } : {}),
+          ...(named ? { strictOwner: true as const } : {}),
+          ...(named && request.direct === true ? { direct: true as const } : {}),
+          ...(op === "dispatch_for_review" || (named && request.reviewPlanFirst === true) ? { reviewPlanFirst: true } : {}),
           ...(budget !== undefined ? { budget } : {}),
           ...(decidedBy && prefer?.length ? { decidedBy } : {}),
         });

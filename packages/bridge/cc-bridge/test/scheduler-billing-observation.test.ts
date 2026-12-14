@@ -4,6 +4,8 @@ import path from "node:path";
 import { Response } from "undici";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ByokStore, type QuotaSource } from "../src/scheduler/index.js";
+import * as localPi from "../src/scheduler-runners/local-pi.js";
+import { connectRunningScheduler, serveSchedulerLocal } from "../src/selfhost/scheduler-local.js";
 import { createLocalQuotaSources } from "../src/scheduler-runners/quota-readers.js";
 import { createSchedulerRuntime, type SchedulerRuntime } from "../src/selfhost/scheduler-runtime.js";
 
@@ -112,4 +114,37 @@ test("replaying a native balance requires confirmation of the same local account
   runtime = start();
   await runtime.tide.confirmCachedAccounts();
   expect(dsh()?.balances).toBeUndefined();
+});
+
+test("a pinned native Pi profile advertises only a conditional route, without extra network probes", async () => {
+  const local = vi.spyOn(localPi, "localPiAvailable").mockReturnValue(true);
+  runtime = createSchedulerRuntime(state(), { byok: store, quotaSources: {} }, hooks);
+  const probe = vi.spyOn(runtime, "routeReady").mockReturnValue(false);
+  const agents = [{ id: "pi" as const, name: "Pi", installed: true }];
+  const endpointFile = path.join(root, "home", "endpoint.json");
+  const door = serveSchedulerLocal(runtime, { endpointFile, owner: "local", agents: () => agents });
+  await door.listening;
+  const client = (await connectRunningScheduler(endpointFile, "test"))!;
+  try {
+    expect((await client.request("agents")).agents).toEqual(agents);
+    expect(local).not.toHaveBeenCalled();
+    const read = async () => (await client.request("agents", { readiness: true })).agents;
+    expect(await read()).toEqual([{ ...agents[0], routeReady: false, directRoute: "pi_loopback" }]);
+    expect(probe).toHaveBeenCalledOnce();
+    expect(local).toHaveBeenCalledOnce();
+    agents[0]!.installed = false;
+    expect(await read()).toEqual([{ ...agents[0], directRoute: "pi_loopback" }]);
+    expect(probe).toHaveBeenCalledOnce();
+    agents[0]!.installed = true;
+    local.mockReturnValueOnce(false);
+    expect(await read()).toEqual([{ ...agents[0], routeReady: false }]);
+    store.set("deepseek/alternate", "managed-fixture");
+    store.bind("pi", "deepseek/alternate", "model");
+    expect(await read()).toEqual([{ ...agents[0], routeReady: false }]);
+    vi.spyOn(store, "selection").mockImplementation(() => { throw new Error("private"); });
+    expect(await read()).toEqual([{ ...agents[0], routeReady: false }]);
+  } finally {
+    client.close();
+    await door.close();
+  }
 });

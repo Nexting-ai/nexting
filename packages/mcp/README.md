@@ -30,7 +30,7 @@ The build writes three files into `packages/mcp/dist/` that run with nothing but
 | --- | --- |
 | `nexting_status` | The agents on this computer (installed, quota left, pledge record), work in hand, live pledges; or one piece of work in full |
 | `nexting_sessions` | [Read recent local session activity](../../docs/reference/local-sessions.md) across engines, including independently started work |
-| `nexting_dispatch` | Hand a self-contained task to another agent. The owner plans and pledges before it starts |
+| `nexting_dispatch` | Require one executor with `owner`, or allow fallback with `consider`. For one read-only answer, add `direct: true` |
 | `nexting_go` | Start work that was planned with `review_plan_first` |
 | `nexting_wait` | Hold until work is done, failed, or waiting for a person |
 | `nexting_follow_up` | Say what is still wrong after work finished |
@@ -43,6 +43,24 @@ The build writes three files into `packages/mcp/dist/` that run with nothing but
 The calling agent decides who does the work; the scheduler supplies the facts and keeps the record. An agent that was itself started by the scheduler cannot dispatch further.
 
 When a paired computer bridge is running, the MCP server uses its scheduler, so the phone shows the same work live. When no paired bridge is running, it starts the standalone host with its ledger in `~/.nexting-harness/scheduler`; when you pair a phone later on the same computer, the paired bridge takes over that same ledger so prior work and pledges appear on your phone automatically.
+
+## Ask one agent a question
+
+To ask a specific agent a small question, call `nexting_dispatch` with this shape.
+
+```json
+{"owner":"grok","direct":true,"task":"Compute 18 + 29 mentally. Return only the digits."}
+```
+
+The scheduler records a one-step order and a read-only commitment locally. It invokes the named runner once, without a separate model plan, pledge or review. An underlying client may still retry network requests or include its own instructions. Use `review_plan_first: true` to inspect the order before `nexting_go`. Collect it with `nexting_wait`, then check the actual executor, result and changed files. Direct work cannot be extended with a follow-up. A non-empty answer can still be wrong.
+
+With `owner`, a failed executor cannot be silently replaced. Standard tasks can still use a separate planner and reviewer. With `consider`, entries are preferences and another eligible engine may execute the task. Older hosts reject named dispatch until upgraded. Existing work retains its original policy.
+
+The four native runners use their read-only paths. On macOS, direct ACP answers use an OS sandbox for workspace write protection and allow necessary session and runtime state. The host refuses to start an unconfined ACP reader. Direct OpenClaw uses an isolated embedded CLI with a single verified provider and no fallback. An ambiguous profile requires a separate single-provider configuration. Local Pi requires an already running, loopback-only model service. See the status and route notes below for client requirements.
+
+### Understand token usage
+
+`tokens.used` measures scheduler budget units. For each receipt it adds input, output, cache writes and 10% of cache reads, then rounds to a whole number. `tokens.breakdown` reports the four raw counters and runner calls. If `missing` is positive, some usage was unavailable or incomplete. Zero recorded units then do not establish free use. The budget is checked between calls and cannot stop a provider from charging for an in-flight request. The provider determines the actual price.
 
 ## Check a subscription
 
@@ -62,6 +80,14 @@ Send back the complete `gate` from work details with `nexting_answer`. For a bud
 | `NEXTING_MCP_APPROVALS=off` | Leave out `nexting_answer`; the person answers on the phone |
 | `NEXTING_SCHEDULER_HOME` | Where the standalone scheduler keeps its ledger. Default `~/.nexting-harness` |
 | `NEXTING_SCHEDULER_HOST` | Path of the scheduler host program. Default: next to the server file |
+| `NEXTING_KIMI_USAGE_PROXY` | Host-verified local proxy for Kimi CLI account and quota requests only |
+| `NEXTING_KIMI_DISPATCH_PROXY` | Separately authorize the verified Kimi exit for model calls |
+
+### Kimi and local Pi
+
+Supply Kimi proxy settings to the process that starts the scheduler, after verifying the proxy against the exit used by the native client. An existing host keeps its original environment. Each value must have the form `http://127.0.0.1:PORT`. The two values must agree when both are set. A dispatch pin can fill the gap when the operating system hides the running Kimi process environment. Conflicting evidence or an observed direct exit blocks the pinned launch. The usage setting alone never authorizes dispatch.
+
+On macOS a direct, read-only Pi turn can use a local model even when the ordinary Pi ACP network route is unresolved. This requires the native `pi` CLI, `sandbox-exec`, and an already running local provider such as `qwen-local` selected in the user's Pi settings. The provider must declare a single matching model, an inline key and an OpenAI-compatible `openai-completions` endpoint of the form `http://127.0.0.1:PORT/v1`. The runner creates an isolated profile with tools, extensions and MCP disabled. Its network access is limited to that loopback port. A stopped model server fails the turn. The scheduler never starts a persistent service or switches accounts.
 
 ## Verified
 

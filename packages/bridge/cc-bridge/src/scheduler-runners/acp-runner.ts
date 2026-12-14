@@ -1,12 +1,14 @@
+import { canConfineDirect, directSandbox } from "./direct-sandbox.js";
 import { approveTool } from "./tool-approval.js";
 import { randomUUID } from "node:crypto";
 import { PassThrough, Readable, Writable } from "node:stream";
 import { ClientSideConnection, PROTOCOL_VERSION, ndJsonStream, type AnyMessage, type RequestPermissionRequest, type RequestPermissionResponse } from "@agentclientprotocol/sdk";
-import { checkTargetInScope, classifyStepFailure, convertExplicitFileUri, extractToolTargetPaths, finiteInt, humanTool, normalizeFileUriOrPath, prepareEngineLaunch, shortText, spawnPortableChild, terminateChildTree, validateStepWorkdir, waitForProcessGroupExit } from "./cli-runner.js";
+import { checkTargetInScope, classifyStepFailure, convertExplicitFileUri, extractToolTargetPaths, humanTool, normalizeFileUriOrPath, prepareEngineLaunch, shortText, spawnPortableChild, terminateChildTree, validateStepWorkdir, waitForProcessGroupExit } from "./cli-runner.js";
 import { dshDataDir, readDshSessionUsage } from "./dsh-usage.js";
 import { kimiDataDir, readKimiJournalUsage } from "./kimi-usage.js";
 import { readOpenCodeSessionUsage } from "./opencode-usage.js";
 import { piSessionDirectory, readPiJournalUsage } from "./pi-usage.js";
+import { reportedUsage } from "./types.js";
 import type { AcpPermissionContext, AcpStepEngineId, QuotaModel, StepRunEvent, StepRunHandle, StepRunOptions, StepRunResult, StepRunnerDeps, Usage } from "./types.js";
 
 const KIMI_STOP_GRACE_MS = 9_000;
@@ -540,9 +542,27 @@ export function defaultAcpPermissionPolicy(params: RequestPermissionRequest, con
   return historyTainted || DANGEROUS_CMD_RE.test(cmd) || outOfScopeMutate ? pick(["reject_once", "reject_always"]) : pickAllowOnceOrReject();
 }
 
+// Some Kimi versions emit transport notices as ordinary assistant chunks.
+// Only strip the exact leading diagnostic; quoted text later in the answer
+// and all other engines' content must survive unchanged.
+export function kimiAnswer(value: string): string {
+  return value.replace(/^(?:\s*Model request failed; retrying \(attempt \d+\) · in \d+(?:\.\d+)?s · TypeError · fetch failed(?:\r?\n+|$))+/, "").trimStart();
+}
+
+// ACP end_turn only confirms that the agent stopped. A turn with no visible
+// answer must not pass acceptance. Preserve safe diagnostics but never embed
+// raw provider stderr (potentially containing credentials or prompts).
+function acpDiagnostic(stderr: string, code = "acp_empty_response"): string {
+  const status = stderr.match(/\b(?:http(?:\/\d(?:\.\d)?)?|status(?:[_ ]code)?|error(?:[_ ]code)?)[:=\s]+([45]\d{2})\b/i);
+  const reason = stderr.match(/\b(ECONNREFUSED|ENOTFOUND|ETIMEDOUT|ECONNRESET)\b/);
+  if (status) return code + ": http_" + status[1];
+  return reason ? code + ": " + reason[1] : code;
+}
+
 export function runAcpStep(options: StepRunOptions & { engine: AcpStepEngineId | "cursor" | "grok" }, onEvent: (event: StepRunEvent) => void, deps: StepRunnerDeps = {}): StepRunHandle {
   const effectiveReadOnly = Boolean(options.readOnly || (options.scope !== undefined && options.scope.length === 0));
-  if (effectiveReadOnly && !deps.allowReadOnlyAcp) {
+  const confine = options.direct && effectiveReadOnly && canConfineDirect(options.engine) && options.engine !== "openclaw";
+  if (effectiveReadOnly && !deps.allowReadOnlyAcp && !confine) {
     return { done: Promise.resolve({ kind: "down", text: "acp_readonly_unconfined" }), stop: () => {} };
   }
   let cwd: string;
@@ -575,11 +595,23 @@ export function runAcpStep(options: StepRunOptions & { engine: AcpStepEngineId |
   };
   const piDirectory = options.engine === "pi" ? piSessionDirectory(env, cwd) : null;
   const isOpenCode = options.engine === "opencode";
-  const { child, detachedGroup } = spawnPortableChild(launch.path, acpArgs, cwd, env, deps);
+  let sandbox: ReturnType<typeof directSandbox> | undefined;
+  try {
+    if (confine) sandbox = directSandbox(options.engine, cwd, env);
+  } catch {
+    return { done: Promise.resolve({ kind: "down", text: "direct_confinement_unavailable" }), stop() {} };
+  }
+  const spawn = () => sandbox
+    ? spawnPortableChild(sandbox.bin, [...sandbox.args, launch.path, ...acpArgs], cwd, sandbox.env, deps)
+    : spawnPortableChild(launch.path, acpArgs, cwd, env, deps);
+  let launched: ReturnType<typeof spawn>;
+  try { launched = spawn(); }
+  catch (e) { sandbox?.dispose(); throw e; }
+  const { child, detachedGroup } = launched;
   child.stdin?.on("error", () => {});
   child.stdout?.on("error", () => {});
   child.stderr?.on("error", () => {});
-  let stderr = "", streamedText = "", stopped = false, shuttingDown = false;
+  let stderr = "", streamedText = "", stopped = false, shuttingDown = false, directTool = false;
   let activeSessionId: string | null = null, usage: Usage | null = null, cancelInflight: Promise<unknown> = Promise.resolve();
   let journalSessionId: string | null = null;
   let forcedStop = false;
@@ -803,7 +835,7 @@ export function runAcpStep(options: StepRunOptions & { engine: AcpStepEngineId |
   };
   const connection = new ClientSideConnection(() => ({
     requestPermission(params) {
-      if (stopped) return CANCELLED;
+      if (stopped || options.direct) return CANCELLED;
       const frameId = isPlainRecord(params._meta) ? params._meta[wireMetaKey] : undefined;
       const wireFrame = typeof frameId === "number" ? wirePermByFrameId.get(frameId) : undefined;
       if (typeof frameId === "number") wirePermByFrameId.delete(frameId);
@@ -860,6 +892,12 @@ export function runAcpStep(options: StepRunOptions & { engine: AcpStepEngineId |
         streamedText += chunk;
         if (chunk.trim()) onEvent({ kind: "text", text: shortText(deps.managedByok?.redact(streamedText) ?? streamedText) });
       } else if (update.sessionUpdate === "tool_call") {
+        if (options.direct && update.kind !== "think") {
+          directTool = true;
+          settlePending();
+          shutdownChild();
+          return;
+        }
         const summary = humanTool(update.title ?? update.kind, update.rawInput ?? update.locations?.[0]?.path);
         if (summary) onEvent({ kind: "tool", text: summary });
       }
@@ -896,28 +934,35 @@ export function runAcpStep(options: StepRunOptions & { engine: AcpStepEngineId |
       } else {
         const res = await connection.prompt({ sessionId: activeSessionId, prompt: [{ type: "text", text: options.prompt }] });
         const u = (res as Record<string, any>).usage;
-        if (u && typeof u === "object") {
-          usage = {
-            input: finiteInt(u.inputTokens ?? u.input_tokens),
-            cacheRead: finiteInt(u.cachedReadTokens ?? u.cache_read_input_tokens),
-            cacheWrite: finiteInt(u.cachedWriteTokens ?? u.cache_creation_input_tokens),
-            output: finiteInt(u.outputTokens ?? u.output_tokens),
-          };
+        const reported = reportedUsage(
+          u?.inputTokens ?? u?.input_tokens, u?.outputTokens ?? u?.output_tokens,
+          u?.cachedReadTokens ?? u?.cache_read_input_tokens, u?.cachedWriteTokens ?? u?.cache_creation_input_tokens,
+        );
+        usage = reported.usage;
+        const receipt = usage ? reported : {};
+        if (stopped || res.stopReason === "cancelled") {
+          outcome = { kind: "error", text: "cancelled", ...receipt };
+        } else if (res.stopReason !== "end_turn") {
+          outcome = { kind: "error", text: res.stopReason === "refusal" ? "acp_refused" : "acp_" + res.stopReason, ...receipt };
+        } else {
+          const answer = options.engine === "kimi" ? kimiAnswer(streamedText) : streamedText;
+          outcome = answer.trim()
+            ? { kind: "done", text: answer, ...reported, costUsd: null }
+            : { kind: "error", text: acpDiagnostic(stderr), ...receipt };
+
         }
-        outcome = stopped || res.stopReason === "cancelled"
-          ? { kind: "error", text: "cancelled" }
-          : res.stopReason === "refusal"
-            ? { kind: "error", text: "acp_refused" }
-            : { kind: "done", text: streamedText, usage, costUsd: null };
       }
     } catch (error) {
       if (stopped) {
         outcome = { kind: "error", text: "cancelled" };
       } else {
         const data = error && typeof error === "object" && "data" in error ? JSON.stringify((error as { data?: unknown }).data) : "";
-        outcome = classifyStepFailure([error instanceof Error ? error.message : String(error), data, stderr.trim()].filter(Boolean).join(" "));
+        const detail = [error instanceof Error ? error.message : String(error), data, stderr.trim()].filter(Boolean).join(" ");
+        outcome = classifyStepFailure(detail);
+        if (options.direct) outcome = { ...outcome, text: acpDiagnostic(detail, "acp_request_failed") };
       }
     }
+    if (directTool) outcome = { kind: "error", text: "direct_tool_call", usage, usageIncomplete: true };
     settlePending();
     await flushWithin(cancelInflight, 40);
     if ((kimiHome || dshHome) && journalSessionId && !shuttingDown) {
@@ -955,7 +1000,7 @@ export function runAcpStep(options: StepRunOptions & { engine: AcpStepEngineId |
   })();
 
   return {
-    done,
+    done: sandbox ? done.finally(sandbox.dispose) : done,
     stop() {
       if (stopped) return;
       stopped = true; settlePending();

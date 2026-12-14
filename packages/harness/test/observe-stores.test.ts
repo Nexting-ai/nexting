@@ -184,3 +184,54 @@ test("test sessions are excluded before the per-engine limit; an exhausted scan 
   } finally { db.close(); }
   expect(await observeStores("opencode", filtered)).toEqual({ sessions: [], truncated: true });
 });
+
+test("Hermes associates a terminal failure with the same failed turn, without exposing the request", async () => {
+  const stamp = "2026-01-01T01:02:03.456789Z";
+  const at = Date.parse(stamp) / 1000;
+  const file = target(".hermes/sessions/request_dump_once_20260101_010203_456789.json");
+  database(".hermes/state.db", `CREATE TABLE sessions(id, started_at, ended_at, message_count);
+    CREATE TABLE messages(session_id, timestamp, role, finish_reason);
+    INSERT INTO sessions VALUES ('once',${at - 2},NULL,1),('newer',${at - 2},NULL,2);
+    INSERT INTO messages VALUES ('once',${at + 0.003},'user',NULL),
+      ('newer',${at - 1},'user',NULL),('newer',${at + 10},'user',NULL);`);
+  const save = (name: string, session_id: string, reason: string) => {
+    fs.writeFileSync(name, JSON.stringify({ timestamp: stamp, session_id, reason, request: "private", error: "private" }));
+    fs.utimesSync(name, new Date(at * 1000), new Date(at * 1000));
+  };
+  const read = () => observeStores("hermes", options);
+  save(file, "once", "non_retryable_client_error");
+  const other = file.replace("dump_once_", "dump_newer_");
+  save(other, "newer", "non_retryable_client_error");
+  const result = await read();
+  expect(result.sessions).toMatchObject([
+    { sessionId: "newer", state: "unknown" }, { sessionId: "once", state: "idle", evidence: "turn" },
+  ]);
+  expect(JSON.stringify(result)).not.toMatch(/private|request_dump/);
+  save(file, "other", "non_retryable_client_error");
+  expect((await read()).sessions[1].state).toBe("unknown");
+  save(file, "once", "retrying");
+  expect((await read()).sessions[1].state).toBe("unknown");
+});
+
+test("OpenCode reports only the latest assistant model for each schema, never a user selection or message", async () => {
+  database(".local/share/opencode/opencode.db", `${openSchema};
+    CREATE TABLE session(id,time_updated);
+    CREATE TABLE session_message(session_id,type,seq,data);
+    CREATE TABLE message(session_id,time_created,data);
+    INSERT INTO session_v2(id,time_updated) VALUES ('v2',300), ('malformed',200), ('wrong',100), ('url',80), ('path',70);
+    INSERT INTO session VALUES ('v1',400);
+    INSERT INTO session_message VALUES
+      ('v2','assistant',1,'{"model":{"providerID":"old","id":"old"}}'),
+      ('v2','assistant',2,'{"model":{"providerID":"opencode","id":"big-pickle"},"content":["private"]}'),
+      ('v2','user',3,'{"model":{"providerID":"new","id":"private"}}'),
+      ('wrong','assistant',4,'{"model":{"providerID":"not valid","id":"private"}}'),
+      ('url','assistant',4,'{"model":{"providerID":"custom","id":"https://private.test"}}'),
+      ('path','assistant',4,'{"model":{"providerID":"custom","id":"custom/../private"}}'),
+      ('malformed','assistant',4,'{');
+    INSERT INTO message VALUES
+      ('v1',3,'{"role":"assistant","modelID":"old-agent","providerID":"fixture"}'),
+      ('v1',4,'{"role":"user","modelID":"private","providerID":"fixture"}');`);
+  const result = await observeStores("opencode", options);
+  expect(result.sessions.map(s => s.model)).toEqual(["fixture/old-agent", "opencode/big-pickle", undefined, undefined, undefined, undefined]);
+  expect(JSON.stringify(result)).not.toContain("private");
+});

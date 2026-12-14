@@ -98,6 +98,8 @@ function validStepList(steps: unknown): boolean {
 
 function validateAndRepairKnownShape(rec: Record<string, unknown>): { ok: boolean; repaired: boolean } {
   switch (rec.type) {
+    case "budget.usage_missing":
+      return { ok: str(rec.receiptId) && str(rec.taskId) && isEngine(rec.engine) && rec.countInWork === true, repaired: false };
     case "budget.run_started":
       return {
         ok: tracksSessionUsage(rec.engine) && str(rec.receiptId) && str(rec.taskId) && str(rec.nativeSessionId) &&
@@ -114,6 +116,8 @@ function validateAndRepairKnownShape(rec: Record<string, unknown>): { ok: boolea
         ok: str(rec.id) && isStr(rec.text) && str(rec.workdir) &&
           optStr(rec.cwd) &&
           (rec.prefer === undefined || isEngine(rec.prefer) || (Array.isArray(rec.prefer) && rec.prefer.every(isEngine))) &&
+          (rec.strictOwner === undefined || (rec.strictOwner === true && Array.isArray(rec.prefer) && rec.prefer.length === 1)) &&
+          (rec.direct === undefined || (rec.direct === true && rec.strictOwner === true)) &&
           (rec.budget === undefined || fin(rec.budget)) &&
           (rec.replaces === undefined || isStr(rec.replaces)) &&
           (rec.decidedBy === undefined || isStr(rec.decidedBy)),

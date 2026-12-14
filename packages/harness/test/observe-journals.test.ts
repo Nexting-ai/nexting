@@ -148,3 +148,34 @@ it("excludes registered ids, unknowns and workspaces before limiting real sessio
     ...o, limit: 1, exclude: s => /^test-\d+$/.test(s.sessionId) || s.workspaceDir === "/b",
   })).toMatchObject({ sessions: [{ sessionId: "real", state: "idle" }] });
 });
+
+it("keeps Cursor's completed turn when its chat database flushes last", async () => {
+  const transcript = ".cursor/projects/w/agent-transcripts/a/a.jsonl";
+  const meta = ".cursor/chats/w/a/meta.json";
+  save(transcript, jsonl({ role: "assistant" }, { type: "turn_ended", status: "success" }));
+  save(meta, jsonl({ hasConversation: true, cwd: "/work", updatedAtMs: at - 2 }));
+  const db = save(".cursor/chats/w/a/store.db", "not transcript data");
+  fs.utimesSync(db, new Date(at + 6), new Date(at + 6));
+  const read = async () => (await observeJournals("cursor", o)).sessions[0];
+  expect(await read()).toMatchObject({ state: "idle", evidence: "turn", lastActivityAt: at, workspaceDir: "/work" });
+  save(meta, jsonl({ hasConversation: true, updatedAtMs: at + 1 }));
+  expect((await read()).state).toBe("unknown");
+  save(meta, jsonl({ hasConversation: true, updatedAtMs: at - 2 }));
+  save(transcript, jsonl({ type: "turn_ended" }, { role: "user" }));
+  expect((await read()).state).toBe("unknown");
+  save(transcript, jsonl({ type: "turn_ended" }));
+  fs.utimesSync(db, new Date(at + 60_000), new Date(at + 60_000));
+  expect((await read()).state).toBe("unknown");
+});
+
+it.skipIf(!zlib.zstdCompressSync)("reads all DSH frames and rejects a truncated final frame", async () => {
+  const file = ".dsh/sessions/w/d/session.v4.jsonl.zstd";
+  const first = zlib.zstdCompressSync(jsonl({ type: "session", id: "d", cwd: "/work" }, { type: "turn/start", seq: 0, time: at - 1 }));
+  const last = zlib.zstdCompressSync(jsonl({ type: "turn/end", seq: 1, time: at }));
+  save(file, Buffer.concat([first, last]));
+  expect((await observeJournals("dsh", o)).sessions).toMatchObject([
+    { sessionId: "d", state: "idle", lastActivityAt: at, workspaceDir: "/work" },
+  ]);
+  save(file, Buffer.concat([first, last.subarray(0, -2)]));
+  expect(await observeJournals("dsh", o)).toMatchObject({ issue: "partial", sessions: [{ state: "unknown" }] });
+});

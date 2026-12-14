@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { withoutBridgeTokens } from "../bridge-secrets.js";
 import { cliInvocation, resolveCli, type CliEngine } from "../cli-paths.js";
 import { resolveBridgeCodexHome } from "../codex-daemon-transport.js";
-import { applyEngineEgress, egressUnknownReason, probeEngineEgress, type EgressEngine } from "../engine-egress.js";
+import { applyEngineEgress, dispatchEgress, egressUnknownReason, probeEngineEgress, type EgressEngine } from "../engine-egress.js";
 import { codexMcpAdmissionOverride } from "../selfhost/codex-mcp-isolation.js";
 import type { NativeStreamEngineId, SchedulerEngineId, StepRunEvent, StepRunHandle, StepRunOptions, StepRunResult, StepRunnerDeps, Usage } from "./types.js";
 
@@ -689,7 +689,10 @@ export function prepareEngineLaunch(engine: SchedulerEngineId, deps: StepRunnerD
   if (!egressEngine) {
     return { ok: true, path: resolvedPath, env: { ...baseEnv, ...managed } };
   }
-  const egress = (deps.probeEgressImpl ?? probeEngineEgress)(egressEngine, deps.egressPolicy?.[egressEngine] ?? {}, deps.egressDeps);
+  const egress = dispatchEgress(
+    (deps.probeEgressImpl ?? probeEngineEgress)(egressEngine, deps.egressPolicy?.[egressEngine] ?? {}, deps.egressDeps),
+    rawEnv,
+  );
   if (!egress.ok) return { ok: false, event: { kind: "down", text: egressUnknownReason(egress.engine, egress.evidence, egress.reason) } };
   return { ok: true, path: resolvedPath, env: { ...applyEngineEgress(baseEnv as Record<string, string | undefined>, egress), ...managed } };
 }
@@ -1363,6 +1366,10 @@ function buildCliArgs(
       "streaming-json",
       "--no-leader",
       "--no-memory",
+      // A direct question gets one turn with a small allowlist. Passing an
+      // empty or unknown --tools name can restore the full Grok toolset.
+      ...(o.direct ? ["--tools", "read_file", "--no-subagents", "--disable-web-search",
+        "--max-turns", "1", "--reasoning-effort", "low"] : []),
       "--cwd",
       o.cwd,
       ...m("-m"),
@@ -1570,6 +1577,12 @@ function launchValidatedNativeCli(
   };
   const emitText = (t: unknown) => { if (!scopeViolated && typeof t === "string" && t.trim()) { lastText = t; onEvent({ kind: "text", text: shortText(deps.managedByok?.redact(t) ?? t) }); } };
   const emitTool = (name: unknown, detail?: unknown) => {
+    if (options.direct) {
+      scopeViolated = true;
+      final = { kind: "error", text: "direct_tool_call", usageIncomplete: true };
+      stopProcessTree();
+      return;
+    }
     if (!guardToolScope(name, detail)) return;
     const s = humanTool(name, detail);
     if (s) onEvent({ kind: "tool", text: s });
@@ -1653,7 +1666,13 @@ function launchValidatedNativeCli(
     } else if (rec.type === "end") {
       const u = rec.usage;
       usage = u ? { input: finiteInt(u.input_tokens), cacheRead: finiteInt(u.cache_read_input_tokens), cacheWrite: finiteInt(u.cache_creation_input_tokens), output: finiteInt(u.output_tokens) } : null;
-      final = rec.stopReason === "error" || rec.stopReason === "cancelled" ? classifyStepFailure(rec.error ?? rec.message ?? rec.stopReason) : { kind: "done", text: streamed || lastText, usage, costUsd: null };
+      if (options.direct && rec.stopReason !== "end_turn") {
+        final = { kind: "error", text: "grok_incomplete_turn", usage };
+      } else {
+        final = rec.stopReason === "error" || rec.stopReason === "cancelled"
+          ? classifyStepFailure(rec.error ?? rec.message ?? rec.stopReason)
+          : { kind: "done", text: streamed || lastText, usage, costUsd: null };
+      }
     } else if (rec.type === "error") final = classifyStepFailure(rec.message ?? rec.data ?? "error");
   };
 
@@ -1688,6 +1707,14 @@ function launchValidatedNativeCli(
       if (graceTimer) { clearTimeout(graceTimer); graceTimer = undefined; }
       drainLines(true);
       if (stopped && !final) return finish({ kind: "error", text: "cancelled" });
+      if (options.direct && (!final || final.kind === "done")) {
+        // Progress text can outlive its CLI. Require both a successful final
+        // event and a clean exit before treating it as an answer.
+        if (stopped || code !== 0 || !final || !final.text.trim()) {
+          const reason = stopped ? "cancelled" : code !== 0 ? "cli_unsuccessful_exit" : !final ? "cli_missing_result" : "empty_response";
+          return finish({ kind: "error", text: reason, usage, ...sessionRef() });
+        }
+      }
       if (final) return finish(final);
       const lastLines = stderr.split("\n").filter(Boolean).slice(-3).join(" ");
       const tail = shortText(deps.managedByok?.redact(lastLines) ?? lastLines, 240);

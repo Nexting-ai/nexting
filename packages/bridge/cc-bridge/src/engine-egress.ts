@@ -440,6 +440,40 @@ export function resolveEngineEgress(
   };
 }
 
+/** A host-verified local proxy is useful when a native process hides its env.
+ * Never use a pin to overwrite an observed exit or a conflict. Keep the proxy
+ * out of log messages and remove bypass lists when the host pins the exit. */
+export function loopbackHttpOrigin(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const match = /^http:\/\/127\.0\.0\.1:([1-9]\d{0,4})$/.exec(value);
+  return !!match && Number(match[1]) <= 65535;
+}
+
+export function constrainKimiProxy(egress: EngineEgress, proxy: string | undefined): EngineEgress {
+  if (egress.engine !== "kimi" || proxy === undefined) return egress;
+  const conflict = () => unknown("kimi", "live-agent", "conflict");
+  if (!loopbackHttpOrigin(proxy)) return conflict();
+  if (egress.ok) {
+    const urls = Object.entries(egress.env).filter(([key]) => /^(https?|all)_proxy$/i.test(key));
+    if (egress.category !== "proxied" || !urls.length || urls.some(([, url]) => url !== proxy)) return conflict();
+  } else if (egress.evidence !== "live-agent" || egress.reason !== "unreadable") return egress;
+  return resolved("kimi", "engine-env", {
+    ...(egress.ok ? localeOf(egress.env) : {}),
+    HTTPS_PROXY: proxy, HTTP_PROXY: proxy, ALL_PROXY: proxy,
+    https_proxy: proxy, http_proxy: proxy, all_proxy: proxy,
+  });
+}
+
+/** Quota-only configuration must never authorize a model request. */
+export function dispatchEgress(egress: EngineEgress, env: NodeJS.ProcessEnv): EngineEgress {
+  const proxy = env.NEXTING_KIMI_DISPATCH_PROXY;
+  if (egress.engine !== "kimi" || proxy === undefined) return egress;
+  if (env.NEXTING_KIMI_USAGE_PROXY !== undefined && env.NEXTING_KIMI_USAGE_PROXY !== proxy) {
+    return unknown("kimi", "live-agent", "conflict");
+  }
+  return constrainKimiProxy(egress, proxy);
+}
+
 /** Spawn env: every proxy key comes from the resolved egress alone (the base
  * launchd / Scheduled Task proxy and a provider launch profile's captured
  * proxy are dropped — the egress already is that provider's), locale keys are
@@ -456,7 +490,7 @@ export function applyEngineEgress<T extends Record<string, string | undefined>>(
   // besides HTTP(S)_PROXY, otherwise its analytics fetches bypass the proxy and
   // reach api2.cursor.sh from the real IP (measured: 5 direct connections per
   // ACP process without it, 0 with it).
-  if (egress.engine === "cursor" && hasProxy(env)) env.NODE_USE_ENV_PROXY = "1";
+  if ((egress.engine === "cursor" || egress.engine === "kimi") && hasProxy(env)) env.NODE_USE_ENV_PROXY = "1";
   env[ENGINE_EGRESS_MARKER] = egress.category;
   return env as T;
 }
@@ -716,6 +750,7 @@ export function findLiveAgentEgress(
   const dumps = reader.dumps(owned);
   const target = engine === "claude" ? claudeProviderIdentity(deps.claudeProvider) : "";
   const envs: Array<Record<string, string>> = [];
+  let unreadable = false;
   for (const pid of owned) {
     const dump = dumps.get(pid) ?? "";
     if (isNextingStarted(dump)) continue;
@@ -723,9 +758,11 @@ export function findLiveAgentEgress(
       // A renamed native process may expose only its command in ps eww.
       // Absence of a readable environment is not evidence of a direct exit.
       const command = table.get(pid)!.command.trimEnd();
-      if (!dump.startsWith(command)) return { kind: "unreadable" };
       const environment = dump.slice(command.length);
-      if (!/^\s+[a-zA-Z_]\w*=/.test(environment)) return { kind: "unreadable" };
+      if (!dump.startsWith(command) || !/^\s+[a-zA-Z_]\w*=/.test(environment)) {
+        unreadable = true;
+        continue;
+      }
       envs.push(egressEnvFromPsDump(environment));
       continue;
     }
@@ -739,6 +776,9 @@ export function findLiveAgentEgress(
     }
     envs.push(egressEnvFromPsDump(dump));
   }
+  // An unreadable instance must not hide other, possibly contradictory
+  // evidence. Pins may fill a complete absence of env data only.
+  if (unreadable) return envs.length ? { kind: "conflict" } : { kind: "unreadable" };
   return aggregateLive(envs);
 }
 

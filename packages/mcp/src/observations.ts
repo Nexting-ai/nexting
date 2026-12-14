@@ -4,8 +4,12 @@ import type { EngineObservation, observeSessions } from "../../harness/dist/obse
 type Report = Awaited<ReturnType<typeof observeSessions>>;
 
 export function activity(row: EngineObservation) {
+  // A prior session is evidence of the model used there, never authority to
+  // choose a credential. Do not substitute an older, better-labelled session.
+  const latest = row.engine === "opencode" ? row.sessions[0] : undefined;
   return {
     ...row.counts,
+    ...(latest?.model ? { latest_observed_model: latest.model, latest_session_at: latest.lastActivityAt } : {}),
     ...(row.issue ? { issue: row.issue } : {}),
     ...(row.truncated ? { truncated: true } : {}),
   };

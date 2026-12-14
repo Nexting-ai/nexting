@@ -1,9 +1,9 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import {
-  budgetProposal, isWorkBudget, Ledger, MAX_TOKEN_COUNT, SchedulerKernel, SCHEDULER_ENGINES, TaskBudgetController, Tide, workDispatch,
+  budgetProposal, isWorkBudget, Ledger, MAX_TOKEN_COUNT, SchedulerKernel, SCHEDULER_ENGINES, TaskBudgetController, Tide, taskCard, workDispatch,
   type ExecutionBlocker, type StepRunEvent, type StepRunOptions,
 } from "../../src/index.js";
 
@@ -341,4 +341,192 @@ test("no available planner starts no run and retry rechecks availability", async
   await waitFor(() => kernel.retry(work.id));
   await waitFor(() => work.status === "planned");
   expect(run.mock.calls.map(([o]) => o.engine)).toEqual(["cursor", "cursor"]);
+});
+
+const direct = { strictOwner: true, direct: true } as const;
+
+test.each(SCHEDULER_ENGINES)("%s direct work is one attributed read-only prompt, including after replay", async engine => {
+  const response = "  49\n交回：49\n";
+  const { kernel, run, ledger } = setup(() => done(response, 123));
+  const task = "Answer once.";
+  kernel.setMode("auto");
+  const work = await kernel.create(task, undefined, [engine], { ...direct, reviewPlanFirst: true });
+  await waitFor(() => work.status === "planned");
+  expect(run).not.toHaveBeenCalled();
+  expect(work).toMatchObject({ ...direct, owner: engine, order: { scope: [] }, pledge: { madeBy: "next" } });
+  expect(kernel.go(work.id)).toBe(true);
+  await waitFor(() => work.status === "done");
+  expect(run).toHaveBeenCalledTimes(1);
+  expect(run.mock.calls[0][0]).toMatchObject({ engine, prompt: task, direct: true, readOnly: true, scope: [], execution: { workId: work.id } });
+  expect(work.steps).toMatchObject([{ out: response, verify: { ok: true }, changed: [] }]);
+  expect(work.used).toBe(123);
+  expect(ledger.all().filter(e => e.type === "budget.receipt")).toMatchObject([{ engine, category: "execution", tokens: 123 }]);
+  expect(workDispatch(work)).toMatchObject({ ...direct, planner: null, completedBy: [engine], reviewedBy: [], fallback: false });
+  expect(kernel.followUp(work.id, "write a file")).toBe(false);
+  const card = taskCard(work, { prefs: kernel.prefs, mode: "auto", canAct: true });
+  expect(card.followUp).toBeUndefined();
+  expect(card.result?.text).toBe(response);
+  await kernel.shutdown();
+  const restored = setup(reply, ledger).kernel.works.get(work.id)!;
+  expect(restored).toMatchObject({ ...direct, status: "done", used: 123 });
+  expect(workDispatch(restored)).toEqual(workDispatch(work));
+});
+
+test("strict mode validates the single owner and never pays a planner for an unavailable target", async () => {
+  const { kernel, run } = setup(reply, undefined, undefined, (id, single) => id === "pi" && !single ? "network_exit_required" : undefined);
+  kernel.setPicked(["pi"]);
+  await expect(kernel.create("x", undefined, undefined, direct)).rejects.toThrow("invalid_strict_owner");
+  await expect(kernel.create("x", undefined, [], direct)).rejects.toThrow("invalid_strict_owner");
+  await expect(kernel.create("x", undefined, ["cc", "pi"], direct)).rejects.toThrow("invalid_strict_owner");
+  await expect(kernel.create("x", undefined, ["cc"], { direct: true })).rejects.toThrow("invalid_strict_owner");
+  expect(kernel.works.size).toBe(0);
+  const unavailable = await kernel.create("x", undefined, ["pi"], { strictOwner: true });
+  await waitFor(() => unavailable.status === "failed");
+  expect(unavailable.error).toContain("network_exit_required");
+  expect(run).not.toHaveBeenCalled();
+  const local = await kernel.create("x", undefined, ["pi"], direct);
+  await waitFor(() => local.status === "planned");
+  kernel.go(local.id);
+  await waitFor(() => local.status === "done");
+  expect(run).toHaveBeenCalledTimes(1);
+});
+
+test("strict owner cannot be replaced between plan and go, even across restart", async () => {
+  const { kernel, ledger } = setup(reply);
+  const work = await kernel.create("x", undefined, ["antigravity"], { strictOwner: true });
+  await waitFor(() => work.status === "planned");
+  await kernel.shutdown();
+  const restored = setup(reply, ledger);
+  restored.kernel.setPrefs({ off: ["antigravity"] });
+  restored.kernel.go(work.id);
+  const current = restored.kernel.works.get(work.id)!;
+  await waitFor(() => current.status === "failed");
+  expect(current.owner).toBe("antigravity");
+  expect(restored.run).not.toHaveBeenCalled();
+  expect(workDispatch(current)).toMatchObject({ fallback: false, completedBy: [], attempts: [] });
+});
+
+test.each([
+  { kind: "down", text: "acp_readonly_unconfined" },
+  { kind: "error", text: "provider_unavailable" },
+  { kind: "flaky", text: "network" },
+  { kind: "limit", text: "rate_limited", until: Date.now() + 100000 },
+] as const)("strict plan stops on owner $kind and does not invite substitute or review", async failure => {
+  const { kernel, run } = setup(o => o.execution ? failure : reply(o));
+  kernel.setMode("auto");
+  const work = await kernel.create("x", undefined, ["antigravity"], { strictOwner: true });
+  await waitFor(() => work.status === "failed");
+  expect(work.error).toContain(failure.text);
+  expect(run.mock.calls.filter(([o]) => o.execution)).toHaveLength(1);
+  expect(workDispatch(work)).toMatchObject({
+    owner: "antigravity", completedBy: [], fallback: false, attempts: [{ engine: "antigravity", status: "failed" }],
+  });
+  if (failure.kind === "down") expect(kernel.snapshot().down.antigravity).toBeUndefined();
+});
+
+test("an explicit refusal from the required owner stops before a replacement pledge", async () => {
+  const { kernel, run } = setup((o) => /写一张工单/.test(o.prompt) ? done(plan) : done('{"cannot":"missing tools"}'));
+  const work = await kernel.create("x", undefined, ["cc"], { strictOwner: true });
+  await waitFor(() => work.status === "failed");
+  expect(work.error).toContain("missing tools");
+  expect(run.mock.calls.map(([o]) => o.engine)).toEqual(["cc", "cc"]);
+});
+
+test("direct execution cannot widen scope or redirect after a workspace change", async () => {
+  const { kernel, run } = setup(o => {
+    writeFileSync(join(o.cwd, "unexpected.txt"), "bad");
+    return done("ok");
+  });
+  kernel.setMode("auto");
+  const work = await kernel.create("x", undefined, ["hermes"], direct);
+  await waitFor(() => work.status === "failed");
+  expect(work.error).toContain("direct_workspace_changed");
+  expect(run).toHaveBeenCalledTimes(1);
+  expect(workDispatch(work).completedBy).toEqual([]);
+});
+
+test.each([true, false])("an empty owner answer is a failure without silent retry (direct=%s)", async single => {
+  const { kernel, run } = setup(o => o.execution ? done(" \n", 7) : reply(o));
+  kernel.setMode("auto");
+  const work = await kernel.create("x", undefined, ["hermes"], { strictOwner: true, direct: single });
+  await waitFor(() => work.status === "failed");
+  expect(work.error).toContain("empty_response");
+  expect(work.used).toBe(7);
+  expect(run.mock.calls.filter(([o]) => o.execution)).toHaveLength(1);
+  expect(workDispatch(work).completedBy).toEqual([]);
+});
+
+test("usage breakdown keeps raw cache reads separate from weighted tokens across duplicate on-disk receipts", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "usage-detail-"));
+  dirs.push(folder);
+  const file = join(folder, "events.jsonl");
+  const usage = { input: 300, output: 7, cacheRead: 1000, cacheWrite: 20 };
+  const { kernel, ledger } = setup(o => {
+    if (o.execution && !o.readOnly) return { kind: "done", text: "ok", usage, costUsd: null };
+    if (o.execution) return { kind: "done", text: "结论：通过", usage, costUsd: null, usageIncomplete: true };
+    return reply(o);
+  }, new Ledger(file));
+  kernel.setMode("auto");
+  const work = await kernel.create("Write", undefined, ["cc"], { strictOwner: true });
+  await waitFor(() => work.status === "done");
+  const raw = { calls: 4, missing: 3, input: 600, output: 14, cacheRead: 2000, cacheWrite: 40 };
+  expect(work.usageBreakdown).toEqual(raw);
+  expect(work.used).toBe(854);
+  await kernel.shutdown();
+  const usageEvents = ledger.all().filter(e => e.type === "budget.receipt" || e.type === "budget.usage_missing");
+  expect(usageEvents).toHaveLength(4);
+  for (const { seq, at, type, ...data } of usageEvents) ledger.append(type, data, at + 100);
+  const replay = setup(reply, new Ledger(file));
+  expect(replay.kernel.works.get(work.id)).toMatchObject({ usageBreakdown: raw, used: 854 });
+  expect(replay.run).not.toHaveBeenCalled();
+});
+
+test("explicit transfer preserves direct and review-before-go, and does not attribute an unreported run as zero usage", async () => {
+  const { kernel, run, ledger } = setup(() => done("ok"));
+  kernel.setMode("auto");
+  const initial = await kernel.create("x", undefined, ["cc"], { ...direct, reviewPlanFirst: true });
+  await waitFor(() => initial.status === "planned");
+  const target = (await kernel.changeOwner(initial.id, "grok"))!;
+  await waitFor(() => target.status === "planned");
+  expect(run).not.toHaveBeenCalled();
+  expect(target).toMatchObject({ ...direct, reviewPlanFirst: true, owner: "grok", replaces: initial.id });
+  kernel.go(target.id);
+  await waitFor(() => target.status === "done");
+  expect(run.mock.calls.map(([o]) => [o.engine, o.direct, o.readOnly])).toEqual([["grok", true, true]]);
+  expect(target.usageBreakdown).toMatchObject({ calls: 1, missing: 1 });
+  expect(ledger.all().some(e => e.type === "budget.receipt")).toBe(false);
+});
+
+test("a read-only refusal at pledge time stops before paying for another try or a substitute", async () => {
+  const { kernel, run } = setup(o => /写一张工单/.test(o.prompt)
+    ? done(JSON.stringify({ ...JSON.parse(plan), order: { goal: "Question", scope: [] } }))
+    : { kind: "down", text: "acp_readonly_unconfined" });
+  kernel.setMode("auto");
+  const work = await kernel.create("Question", undefined, ["antigravity"], { strictOwner: true });
+  await waitFor(() => work.status === "failed");
+  expect(work.error).toContain("acp_readonly_unconfined");
+  expect(run).toHaveBeenCalledTimes(2);
+  expect(workDispatch(work)).toMatchObject({ owner: "antigravity", attempts: [], fallback: false });
+  expect(kernel.snapshot().down.antigravity).toBeUndefined();
+});
+
+test("a synchronous launch error settles a direct work once and records missing usage", async () => {
+  const { kernel, run } = setup(() => { throw new Error("launch_failed"); });
+  kernel.setMode("auto");
+  const work = await kernel.create("Question", undefined, ["kimi"], direct);
+  await waitFor(() => work.status === "failed");
+  expect(work.error).toContain("launch_failed");
+  expect(run).toHaveBeenCalledTimes(1);
+  expect(work.usageBreakdown).toMatchObject({ calls: 1, missing: 1 });
+  expect(workDispatch(work)).toMatchObject({ attempts: [{ engine: "kimi", status: "failed" }], completedBy: [] });
+});
+
+test("a direct profile refusal does not disable unrelated execution paths", async () => {
+  const { kernel, run } = setup(() => ({ kind: "down", text: "account_ambiguous" }));
+  kernel.setMode("auto");
+  const work = await kernel.create("Question", undefined, ["openclaw"], direct);
+  await waitFor(() => work.status === "failed");
+  expect(run).toHaveBeenCalledTimes(1);
+  expect(work.error).toContain("account_ambiguous");
+  expect(kernel.snapshot().down.openclaw).toBeUndefined();
 });

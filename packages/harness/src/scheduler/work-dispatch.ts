@@ -12,6 +12,8 @@ type Attempt = {
 };
 export type WorkDispatch = {
   preferred: SchedulerEngineId[];
+  strictOwner?: true;
+  direct?: true;
   planner: SchedulerEngineId | null;
   owner: SchedulerEngineId | null;
   running: SchedulerEngineId | null;
@@ -114,6 +116,8 @@ export function workDispatch(work: Work): WorkDispatch {
     }
   }
   return {
+    ...(work.strictOwner ? { strictOwner: true } : {}),
+    ...(work.direct ? { direct: true } : {}),
     preferred: [...new Set(work.prefer)], planner: work.planner?.engine ?? null, owner: work.owner ?? null,
     running, completedBy: [...completed], reviewedBy: [...reviewed], fallback: history?.fallback ?? false,
     attempts: history?.attempts.map(a => ({ ...a })) ?? [], attemptsTruncated: history?.truncated ?? false,

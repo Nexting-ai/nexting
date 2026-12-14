@@ -2,7 +2,7 @@ import { lstatSync } from "node:fs";
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { listFiles, readText } from "./files.js";
+import { listFiles, readHead, readText } from "./files.js";
 import type { Observation, ObservationSource, ObserveOptions } from "./types.js";
 
 type Engine = "opencode" | "hermes" | "openclaw" | "antigravity";
@@ -52,6 +52,33 @@ function projection(fields: Set<string>, optional: string[]) {
   return optional.map(key => fields.has(key) ? key : `NULL AS ${key}`).join(", ");
 }
 
+// A completed or partial assistant message identifies a model used by that
+// session. Never turn this local observation into an account or a quota request.
+function openCodeModels(db: DatabaseSync, rows: Row[], modern: boolean) {
+  const fields = columns(db, modern ? "session_message" : "message");
+  const required = modern ? ["session_id", "data", "type", "seq"] : ["session_id", "data", "time_created"];
+  if (!required.every(key => fields.has(key))) return;
+  const stmt = db.prepare(modern ? `
+    SELECT CASE WHEN json_valid(data) THEN json_extract(data, '$.model.providerID') END AS provider,
+           CASE WHEN json_valid(data) THEN json_extract(data, '$.model.id') END AS model
+      FROM session_message WHERE session_id = ? AND type = 'assistant' ORDER BY seq DESC LIMIT 1` : `
+    SELECT CASE WHEN json_valid(data) THEN json_extract(data, '$.providerID') END AS provider,
+           CASE WHEN json_valid(data) THEN json_extract(data, '$.modelID') END AS model
+      FROM message WHERE session_id = ? AND CASE WHEN json_valid(data) THEN json_extract(data, '$.role') = 'assistant' ELSE 1 END
+      ORDER BY time_created DESC LIMIT 1`);
+  for (const row of rows) {
+    if (typeof row.id !== "string") continue;
+    const item = stmt.get(row.id);
+    if (typeof item?.provider !== "string" || typeof item.model !== "string") continue;
+    // Preserve namespaced model ids but discard paths, URLs, and credential-like values.
+    const segments = [item.provider, ...item.model.split("/")];
+    if (item.provider.length + item.model.length < 150 && segments.every(part =>
+      /^[a-zA-Z0-9][\w.-]*(?::[\w.-]+)?$/.test(part) && !/^(?:sk-|gh[pousr]_|eyJ[\w-]+\.)/.test(part))) {
+      row.model = segments.join("/");
+    }
+  }
+}
+
 const openCode: ReadStore = (db, limit) => {
   // An upgrade can leave both generations in the same database.
   let batch: Batch | undefined;
@@ -63,6 +90,7 @@ const openCode: ReadStore = (db, limit) => {
     const where = fields.has("time_archived") ? "WHERE time_archived IS NULL" : "";
     const result = page(db.prepare(`SELECT id, time_updated, ${extra} FROM ${table} ${where}
       ORDER BY time_updated DESC, id LIMIT ?`).all(limit + 1), limit);
+    openCodeModels(db, result.rows, table === "session_v2");
     batch.rows.push(...result.rows);
     if (result.truncated) batch.truncated = true;
   }
@@ -74,13 +102,44 @@ const hermes: ReadStore = (db, limit) => {
   if (!fields.has("id") || !fields.has("started_at")) return;
   const messages = columns(db, "messages");
   const times = messages.has("timestamp") && messages.has("session_id");
-  const terminal = times && messages.has("role") && messages.has("finish_reason");
+  const roles = times && messages.has("role");
+  const terminal = roles && messages.has("finish_reason");
   const last = "FROM messages WHERE session_id = s.id ORDER BY timestamp DESC LIMIT 1";
-  return page(db.prepare(`SELECT id, started_at, ${projection(fields, ["ended_at", "model"])},
+  return page(db.prepare(`SELECT id, started_at, ${projection(fields, ["ended_at", "model", "message_count"])},
     ${times ? `(SELECT timestamp ${last})` : "NULL"} AS last_message,
+    ${roles ? `(SELECT role = 'user' ${last})` : "NULL"} AS user_last,
     ${terminal ? `(SELECT role = 'assistant' AND finish_reason = 'stop' ${last})` : "NULL"} AS stopped
     FROM sessions AS s ORDER BY max(started_at, coalesce(last_message, 0), coalesce(ended_at, 0)) DESC, id LIMIT ?`).all(limit + 1), limit);
 };
+
+// Hermes records a definitive provider rejection after exhausting fallbacks,
+// then persists the failed user message. Inspect only bounded header metadata.
+// A later turn, a retryable error or a different session must stay unknown.
+async function hermesFailures(root: string, rows: Row[]) {
+  const pending = new Map(rows.filter(row => row.user_last === 1 && row.message_count === 1 &&
+    typeof row.id === "string" && !ms(row.ended_at)).map(row => [row.id, row]));
+  if (!pending.size) return;
+  const dump = /^request_dump_([\w.-]{1,200})_\d{8}_\d{6}_\d{6}\.json$/;
+  const { files } = await listFiles(path.join(root, "sessions"), {
+    depth: 0, limit: 128, match: name => pending.has(dump.exec(name)?.[1]),
+  });
+  for (const { file, modifiedAt } of files) {
+    const id = dump.exec(path.basename(file))?.[1];
+    const row = pending.get(id);
+    if (!row) continue;
+    pending.delete(id);
+    const head = await readHead(file, 512).catch(() => "");
+    const header = /^\s*\{\s*"timestamp"\s*:\s*"([\dT:Z.+-]+)"\s*,\s*"session_id"\s*:\s*"([\w.-]+)"\s*,\s*"reason"\s*:\s*"non_retryable_client_error"\s*,\s*"request"\s*:/.exec(head);
+    if (!header || header[2] !== id) continue;
+    const failedAt = Date.parse(header[1]);
+    // Native timestamps are local wall time. File and message timestamps are
+    // epoch-based and guard against timezone changes or stale copies.
+    if (Number.isFinite(failedAt) && failedAt >= ms(row.started_at) * 1000 &&
+        Math.abs(modifiedAt - failedAt) <= 1000 && Math.abs(ms(row.last_message) * 1000 - failedAt) <= 1000) {
+      row.stopped = 1;
+    }
+  }
+}
 
 const antigravity: ReadStore = (db, limit) => {
   const fields = columns(db, "conversation_summaries");
@@ -195,6 +254,7 @@ export async function observeStores(engine: Engine, options: ObserveOptions): Pr
       const batch: Batch | undefined = engine === "openclaw" ? { rows: await openClaw(file) }
         : await readDb(file, { opencode: openCode, antigravity, hermes }[engine], budget);
       if (!batch) { issue ??= "unsupported"; continue; }
+      if (engine === "hermes") await hermesFailures(path.dirname(file), batch.rows);
       if (batch.truncated) truncated = true;
       read = true;
       for (const row of batch.rows) {

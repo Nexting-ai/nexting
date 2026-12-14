@@ -140,6 +140,31 @@ describe("portable step runner — native JSON stream engines", () => {
       { type: "end", stopReason: "end_turn", usage: { input_tokens: 20, cache_read_input_tokens: 5, cache_creation_input_tokens: 0, output_tokens: 9 } });
     await expect(grokRun.done).resolves.toEqual({ kind: "done", text: "Grok done", usage: { input: 20, cacheRead: 5, cacheWrite: 0, output: 9 }, costUsd: null });
     expect(grokEvents.some(e => e.kind === "tool" && e.text === "在看 b.ts")).toBe(true);
+    expect(launches[3]!.args).not.toContain("--max-turns");
+    const direct = runner({ engine: "grok", prompt: "quick", cwd: "/work", readOnly: true, direct: true }, () => {});
+    const args = launches[4]!.args;
+    expect(args).toEqual(expect.arrayContaining(["--no-memory", "--no-subagents", "--disable-web-search", "--permission-mode", "plan"]));
+    expect(args[args.indexOf("--tools") + 1]).toBe("read_file");
+    expect(args[args.indexOf("--max-turns") + 1]).toBe("1");
+    sendJsonLines(launches[4]!.child, { type: "text", data: "ok" }, { type: "end", stopReason: "end_turn" });
+    expect(await direct.done).toMatchObject({ kind: "done", text: "ok" });
+  });
+
+  test.each([
+    ["cc", [{ type: "assistant", message: { content: [{ type: "text", text: "starting" }] } }], 0, "cli_missing_result"],
+    ["cursor", [{ type: "result", result: "42" }], 1, "cli_unsuccessful_exit"],
+    ["codex", [{ type: "turn.completed" }], 0, "empty_response"],
+    ["grok", [{ type: "text", data: "starting" }, { type: "end", stopReason: "max_turns" }], 0, "grok_incomplete_turn"],
+    ["grok", [{ type: "text", data: "starting" }, { type: "tool_call", toolName: "read_file" }, { type: "end", stopReason: "end_turn" }], 0, "direct_tool_call"],
+  ] as const)("rejects unverified native answers from %s", async (engine, records, code, text) => {
+    const child = makeFakeChild();
+    const runner = createPortableStepRunner({
+      resolveCliImpl: okCli, probeEgressImpl: directEgress, spawnImpl: (() => child) as never,
+    });
+    const handle = runner({ engine, prompt: "quick", readOnly: true, direct: true, cwd: "/work" }, () => {});
+    child.stdout!.write(records.map(record => JSON.stringify(record)).join("\n") + "\n");
+    child.emit("close", code);
+    expect(await handle.done).toMatchObject({ kind: "error", text });
   });
 
   test.each([true, false])("waits for the actual unrestricted CC tool request before replying (%s)", async decision => {
@@ -219,6 +244,32 @@ describe("portable step runner — ACP headless execution", () => {
     });
     return { receivedCancels, permissionOutcomes };
   }
+
+  test.each([
+    ["end_turn", "", "", "acp_empty_response"],
+    ["end_turn", "  \n", "HTTP 400: secret detail", "acp_empty_response: http_400"],
+    ["end_turn", "", "connect ECONNREFUSED", "acp_empty_response: ECONNREFUSED"],
+    ["max_tokens", "partial", "", "acp_max_tokens"],
+    ["refusal", "", "HTTP 403", "acp_refused"],
+    ["cancelled", "", "", "cancelled"],
+  ])("does not accept an incomplete ACP reply (%s / %s / %s)", async (stopReason, body, stderr, text) => {
+    const child = makeFakeChild();
+    const send = (msg: object) => child.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...msg }) + "\n");
+    child.stdin.on("data", chunk => {
+      const { id, method } = JSON.parse(String(chunk));
+      if (method === "initialize") send({ id, result: { protocolVersion: 1, agentCapabilities: {} } });
+      if (method === "session/new") send({ id, result: { sessionId: "one" } });
+      if (method === "session/prompt") {
+        if (stderr) child.stderr.write(stderr);
+        if (body) send({ method: "session/update", params: { sessionId: "one",
+          update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: body } } } });
+        send({ id, result: { stopReason, usage: { inputTokens: 6, outputTokens: 1, totalTokens: 7 } } });
+      }
+    });
+    const runner = createPortableStepRunner({ resolveCliImpl: okCli, spawnImpl: (() => child) as never });
+    const handle = runner({ engine: "hermes", prompt: "reply", cwd: "/work" }, () => {});
+    await expect(handle.done).resolves.toEqual({ kind: "error", text, usage: { input: 6, output: 1, cacheRead: 0, cacheWrite: 0 } });
+  });
 
   test("refuses unconfined readOnly ACP by default, and enforces strict read allowlist when explicitly enabled", async () => {
     const defaultRunner = createPortableStepRunner({ resolveCliImpl: okCli, probeEgressImpl: directEgress, spawnImpl: (() => makeFakeChild()) as never });

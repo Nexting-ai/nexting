@@ -23,13 +23,13 @@ Both entry points call the Harness function `observeSessions()`. It takes a new 
 | --- | --- | --- |
 | Claude Code | Project transcripts and live PID records | Request, assistant, stop and CLI status evidence. PID presence alone proves no work. |
 | Codex | Rollout events and model output | Turns, approvals, completion and interruption. Forks retain their own identity. |
-| Cursor | Agent transcripts and CLI/ACP metadata | Explicit turn boundaries when present. A chat database alone has unknown state. |
+| Cursor | Agent transcripts and CLI/ACP metadata | Explicit turn boundaries when present. A delayed SQLite flush can follow a completed turn. A database alone has unknown state. |
 | Grok Build | Session events and updates | Phases, permissions and terminal updates. |
 | Kimi Code | Main agent wire journal | Turn, interaction and completion events. |
 | Pi | Session journal | Assistant tool use and stop reasons. A prompt alone has unknown state. |
-| DeepSeek Harness | Current session journal generation | Step and turn events. Compressed journals require native Node zstd support. |
-| OpenCode | Local session tables | Busy and idle timestamps when the schema provides them. |
-| Hermes | Sessions and last message metadata | Explicit end or completed reply. An open session alone has unknown state. |
+| DeepSeek Harness | Current session journal generation | Step and turn events across appended frames. Compressed journals require native Node zstd support. |
+| OpenCode | Local session tables | Busy and idle timestamps when available. The latest assistant model comes from the session’s message metadata. |
+| Hermes | Sessions, last message metadata and bounded failure headers | Explicit end, completed reply or a terminal provider rejection matching a single failed turn. An open session alone has unknown state. |
 | OpenClaw | Agent session indexes | Running and terminal status when present. |
 | Antigravity | Desktop and CLI conversation summaries | Reported run status and closure. Matching IDs are merged. |
 
@@ -44,7 +44,7 @@ The observer reads bounded journal tails and selected database columns. Large re
 | `http_401` or `http_403` | Verify the native login and usage permissions. No automatic account switch. |
 | `http_429` | Wait for the provider's retry window. |
 | `egress_unresolved` | Confirm the engine's network route before a request. |
-| `no_active_provider` | The selected model provider could not be determined. |
+| `no_active_provider` | The selected model provider could not be determined. OpenCode can still report the latest session’s model and activity time in `local_sessions.latest_observed_model` and `latest_session_at`. An earlier model cannot select a payer. |
 | `provider_quota_unknown`, `quota_unsupported`, `vendor_reports_no_quota` | No supported reading for that route or engine. |
 | `empty_payload`, `byok_no_usage` | No usable number. A configured API key alone does not establish usage. |
 
@@ -74,7 +74,7 @@ A lead can use `nexting_status` with `{"refresh":true}` for all installed, enabl
 | Cursor | The period usage endpoint and membership cached for the selected login. A billing cycle end only dates the reset. |
 | Grok Build | Checks the [live subscription](https://github.com/xai-org/grok-build/blob/2bdd1d6a6369de0e8c68132ea4539e9abd9e14a8/crates/codegen/xai-grok-shell/src/agent/subscription_check.rs) against the selected CLI subject after reading credits. Uses the returned tier name. A cached code alone cannot name the product. Conflicting identities suppress both readings. |
 | Kimi Code | The native CLI can read a profile and quota. The host checks the profile on both sides of the read and closes the temporary loopback server. |
-| Antigravity | Checks `agy login --status` around `agy usage --json` on supported versions. A direct refresh can read the [official status line](https://antigravity.google/docs/cli/statusline/) in an empty temporary directory on macOS or Linux with `/usr/bin/script`. No prompt, trust response or persistent settings change. Windows can use a matching plan embedded in usage. Only matching logins can reuse a plan for five minutes during automatic reads. These readings stay in memory and are for display only. |
+| Antigravity | Checks `agy login --status` around `agy usage --json` on supported versions. A direct refresh can read the [official status line](https://antigravity.google/docs/cli/statusline/) in an empty temporary directory on macOS or Linux with `/usr/bin/script`. No prompt, trust response or persistent settings change. Windows can use a matching plan embedded in usage. Successful automatic usage reads for the same verified login can reuse a cached tier for up to 15 minutes from verification. A five-minute gap, changed login, or conflicting tier invalidates it. A direct refresh checks again. These readings stay in memory and are for display only. |
 | OpenCode, Pi, DeepSeek Harness, Hermes, OpenClaw | The selected provider determines which balance or usage endpoint is valid. Free models, local inference, custom endpoints and multiple potential payers may have no verifiable subscription reading. |
 
 Where a host has separately verified a local proxy, it may supply `NEXTING_KIMI_USAGE_PROXY` to the scheduler process in the form `http://127.0.0.1:PORT`. This is restricted to Kimi CLI usage checks. A conflicting route is refused. This setting grants no dispatch capability and never selects a fallback account.

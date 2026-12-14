@@ -15,6 +15,16 @@ export type NativeStreamEngineId = "cc" | "codex" | "cursor" | "grok";
 export type AcpStepEngineId = Exclude<SchedulerEngineId, NativeStreamEngineId>;
 export type Usage = { input: number; cacheRead: number; cacheWrite: number; output: number };
 type RunUsage = { usage?: Usage | null; nativeSessionId?: string | null; usageIncomplete?: true };
+/** Preserve known counts without interpreting an absent or zero-only receipt as a free call. */
+export function reportedUsage(input: unknown, output: unknown, cacheRead: unknown, cacheWrite: unknown) {
+  const count = (v: unknown) => typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : undefined;
+  const usage = { input: count(input) ?? 0, output: count(output) ?? 0, cacheRead: count(cacheRead) ?? 0, cacheWrite: count(cacheWrite) ?? 0 };
+  if (!Object.values(usage).some(n => n > 0)) return { usage: null };
+  const partial = count(input) === undefined || count(output) === undefined ||
+    [cacheRead, cacheWrite].some(v => v != null && count(v) === undefined);
+  return { usage, ...(partial ? { usageIncomplete: true as const } : {}) };
+}
+
 export type StepRunResult = RunUsage & (
   | { kind: "done"; text: string; usage: Usage | null; costUsd: number | null }
   | { kind: "limit"; text: string; until: number | null }
@@ -29,6 +39,7 @@ export type StepRunOptions = {
   model?: string;
   billing?: BillingRoute;
   readOnly?: boolean;
+  direct?: boolean;
   scope?: string[];
   scratchDir?: string;
 };

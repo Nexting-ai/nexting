@@ -9,6 +9,8 @@ import { serveSchedulerLocal } from "../../bridge/cc-bridge/src/selfhost/schedul
 import { createSchedulerRuntime } from "../../bridge/cc-bridge/src/selfhost/scheduler-runtime.js";
 import { observeSessions } from "../../harness/dist/observe/index.js";
 import { SchedulerConnection } from "../src/connection.js";
+import { boardView } from "../src/views.js";
+import { teamBoard } from "../src/team.js";
 import { createNextingMcpServer } from "../src/server.js";
 
 function reading(engine: SchedulerEngineId, usedPercent = 20, now = Date.now()): QuotaSnapshot {
@@ -289,7 +291,8 @@ test("a failed attempt, a running replacement and a cancelled turn never count a
     return { stop, done: pending };
   };
   const { call, folder } = await setup({ cc: async () => reading("cc"), codex: async () => reading("codex") }, runner);
-  const { work_id } = await call("nexting_dispatch", { task: "Draft", folder, owner: "codex" });
+  // A preference allows substitution. A required owner would stop on failure.
+  const { work_id } = await call("nexting_dispatch", { task: "Draft", folder, consider: ["codex"] });
   await vi.waitFor(() => expect(attempts).toEqual(["codex", "cc"]), { interval: 5 });
   const live = (await call("nexting_status")).in_hand[0];
   expect(live).toMatchObject({
@@ -327,4 +330,57 @@ test("status keeps account, plan and quota distinct and sends only a host-local 
   expect(board.agents[1]).not.toHaveProperty("account_ref");
   expect(board.agents[3]).toMatchObject({ account_state: "not_checked", subscription_state: "not_checked" });
   expect(JSON.stringify(board)).not.toContain(scope);
+});
+
+test("OpenCode reports the model in its latest local session independently of the selected payer", () => {
+  const board = boardView({ tide: [{ engine: "opencode", error: "no_active_provider", windows: [] }] },
+    [{ id: "opencode" }], undefined, "local", {
+      observedAt: 123, activeEvidenceMs: 100,
+      engines: [{ engine: "opencode", sessions: [{
+        sessionId: "private", workspaceDir: "/private", lastActivityAt: 120,
+        state: "idle", evidence: "turn", model: "opencode/big-pickle",
+      }] }],
+    });
+  expect(board.agents).toMatchObject([{
+    quota_error: "no_active_provider", account_state: "unverified", subscription_state: "unknown",
+    local_sessions: { latest_observed_model: "opencode/big-pickle", latest_session_at: 120 },
+  }]);
+  expect(JSON.stringify(board)).not.toMatch(/private|quota_provider|free_tier/);
+});
+
+test("Pi direct local capability keeps the regular network block and never claims the service is running", () => {
+  const pi = { id: "pi", installed: true, routeReady: false, directRoute: "pi_loopback" };
+  const agent = (row = pi, snapshot = {}) => (boardView(snapshot, [row], undefined, "local").agents as Array<Record<string, unknown>>)[0];
+  expect(agent()).toMatchObject({
+    scheduling: { status: "blocked", blockers: ["network_exit_required"], network_exit_confirmed: false },
+    direct: { route: "pi_loopback", status: "needs_check", checks: ["local_service_unverified"], blockers: [] },
+  });
+  expect(agent(pi, { prefs: { off: ["pi"] } }).direct).toMatchObject({ status: "blocked", blockers: ["disabled"] });
+  expect(agent({ ...pi, installed: false })).toMatchObject({
+    installed: false,
+    scheduling: { status: "blocked", blockers: ["not_installed", "network_exit_required"] },
+    direct: { route: "pi_loopback", status: "needs_check", blockers: [] },
+  });
+  expect(agent({ ...pi, installed: false }, { prefs: { off: ["pi"] } }).direct).toMatchObject({ blockers: ["disabled"] });
+  expect(agent({ ...pi, id: "kimi" })).not.toHaveProperty("direct");
+  expect(agent({ ...pi, directRoute: "unknown" })).not.toHaveProperty("direct");
+  const legacy = boardView({}, [{ id: "pi", installed: true, routeReady: false }], undefined, "local");
+  expect(legacy.agents).toMatchObject([{ scheduling: { status: "blocked" } }]);
+  expect(legacy.agents).not.toContainEqual(expect.objectContaining({ direct: expect.anything() }));
+});
+
+test("the board retains an idle OpenCode model without disclosing raw session details", async () => {
+  const connection = new SchedulerConnection({ endpointFile: "", hostProgram: null, env: {} });
+  vi.spyOn(connection, "request").mockImplementation(async op => op === "agents" ?
+    { ok: true, agents: [{ id: "opencode", installed: false }] } : { ok: true, snapshot: { tide: [] } });
+  const board = await teamBoard(connection, { observe: async input => ({
+    observedAt: 123, activeEvidenceMs: 100,
+    engines: [{ engine: "opencode", counts: { working: 0, waiting_user: 0, closed: 0, unknown: 0, idle: 1 },
+      sessions: input?.activeOnly ? [] : [{
+        sessionId: "private", workspaceDir: "/private", lastActivityAt: 120,
+        state: "idle", evidence: "turn", model: "opencode/big-pickle",
+      }] }],
+  }) });
+  expect(board).toMatchObject({ agents: [{ local_sessions: { latest_observed_model: "opencode/big-pickle", idle: 1 } }] });
+  expect(JSON.stringify(board)).not.toContain("private");
 });

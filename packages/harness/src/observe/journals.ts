@@ -61,15 +61,30 @@ async function readDsh(files: File[]): Promise<{ text: string; modifiedAt: numbe
   if (other && version(current) === version(other)) throw new Error("ambiguous_generation");
   if (!current.file.endsWith(".zstd")) return { text: await readTail(current.file, TAIL), modifiedAt: current.modifiedAt };
   if (!zlib.zstdDecompress) throw new Error("zstd_unavailable");
-  const bytes = await readBytes(current.file);
-  const text = await new Promise<string>((resolve, reject) => {
-    zlib.zstdDecompress(bytes, {
-      maxOutputLength: 8 * 1024 * 1024,
-      params: { [zlib.constants.ZSTD_d_windowLogMax]: 23 },
-    }, (error, data) =>
-      error ? reject(error) : resolve(data.toString("utf8")));
-  });
-  return { text, modifiedAt: current.modifiedAt };
+  // DSH appends complete JSONL batches as independent frames. Node 22 can
+  // stop at the first frame, newer builds may consume several in one call.
+  // Bound the entire journal, not just the output of each decompression.
+  let bytes = await readBytes(current.file);
+  let remaining = 8 * 1024 * 1024;
+  const batches: Buffer[] = [];
+  while (bytes.length) {
+    if (!remaining || batches.length >= 2048) throw new Error("oversize_journal");
+    const result = await new Promise<unknown>((resolve, reject) => {
+      zlib.zstdDecompress(bytes, {
+        info: true, maxOutputLength: remaining,
+        params: { [zlib.constants.ZSTD_d_windowLogMax]: 23 },
+      }, (error, data) => error ? reject(error) : resolve(data));
+    });
+    // @types/node only declares the Buffer overload, even with info: true.
+    const { buffer, engine } = result as { buffer: Buffer; engine: { bytesWritten: number } };
+    const consumed = engine.bytesWritten;
+    if (!Number.isSafeInteger(consumed) || consumed <= 0 || consumed > bytes.length ||
+        !Buffer.isBuffer(buffer) || buffer.at(-1) !== 10) throw new Error("incomplete_frame");
+    batches.push(buffer);
+    remaining -= buffer.length;
+    bytes = bytes.subarray(consumed);
+  }
+  return { text: Buffer.concat(batches).toString("utf8"), modifiedAt: current.modifiedAt };
 }
 
 async function readSession(engine: Engine, sessionId: string, files: File[]): Promise<Observation | undefined> {
@@ -82,13 +97,26 @@ async function readSession(engine: Engine, sessionId: string, files: File[]): Pr
     // Only stat CLI/ACP databases. A recent SQLite write does not prove execution.
     const transcript = files.find(f => f.file.endsWith(".jsonl"));
     const meta = files.find(f => path.basename(f.file) === "meta.json");
+    let updatedAt: number | undefined;
     if (meta) {
       const data = JSON.parse(await readText(meta.file, 64 * 1024));
       if (data?.hasConversation === false && !transcript) return;
       if (typeof data?.cwd === "string") record.workspaceDir = data.cwd;
+      if (data?.hasConversation === true && Number.isSafeInteger(data.updatedAtMs) && data.updatedAtMs > 0) {
+        updatedAt = data.updatedAtMs;
+      }
     }
-    if (!transcript || transcript.modifiedAt < modifiedAt) return record;
-    return { ...record, ...parseJournal(engine, sessionId, await readTail(transcript.file, TAIL), modifiedAt) };
+    if (!transcript || (updatedAt && updatedAt > transcript.modifiedAt)) return record;
+    const turn = parseJournal(engine, sessionId, await readTail(transcript.file, TAIL), transcript.modifiedAt);
+    if (transcript.modifiedAt < modifiedAt) {
+      // Cursor can flush SQLite just after writing turn_ended. Accept only a
+      // terminal transcript corroborated by that same chat's revision.
+      const newest = files[0];
+      if (turn.state !== "idle" || !updatedAt || !meta || path.basename(newest.file) !== "store.db" ||
+          path.dirname(meta.file) !== path.dirname(newest.file) || modifiedAt - transcript.modifiedAt > 1000 ||
+          files.some(file => file !== transcript && file.file.endsWith(".jsonl"))) return record;
+    }
+    return { ...record, ...turn };
   }
   if (engine === "dsh") {
     const current = await readDsh(files);

@@ -26,7 +26,7 @@ export const TIGHT = 0.6;
 
 export type Trust = Partial<Record<StepKind, Partial<Record<SchedulerEngineId, { adopt: number; total: number }>>>>;
 
-export type ExecutionBlocker = (id: SchedulerEngineId) => "not_installed" | "network_exit_required" | undefined;
+export type ExecutionBlocker = (id: SchedulerEngineId, direct?: boolean) => "not_installed" | "network_exit_required" | undefined;
 
 export type AllocInput = {
   executionBlocker?: ExecutionBlocker;

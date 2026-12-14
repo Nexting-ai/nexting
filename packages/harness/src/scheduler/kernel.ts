@@ -163,6 +163,8 @@ export type Work = {
   changes: Change[];
   planner?: { engine: SchedulerEngineId; why: string; usage?: Usage | null };
   used?: number;
+  /** Raw counters from unique run receipts, unlike the weighted token budget in used. */
+  usageBreakdown?: Usage & { calls: number; missing: number };
   budget?: number;
   followups?: Array<{ text: string; at: number; n?: number }>;
   acceptedDespiteCheck?: boolean;
@@ -181,6 +183,10 @@ export type Work = {
   /** Who named the owner when the work came in already decided: the user's own agent gives its name; absent = the user themselves. */
   decidedBy?: string;
   reviewPlanFirst?: boolean;
+  /** Only the named engine may execute owner steps. Planning and independent review are separate roles. */
+  strictOwner?: true;
+  /** One read-only answer. No model-generated plan, pledge, review, or automatic retries. */
+  direct?: true;
   order?: WorkOrder;
   promising?: SchedulerEngineId;
   pledge?: Pledge;
@@ -252,7 +258,7 @@ type BillingPause = {
 };
 type BillingResume = { engine: SchedulerEngineId; route?: BillingRoute };
 type PlanningDraft = {
-  planner: SchedulerEngineId;
+  planner?: SchedulerEngineId;
   proposal: Proposal;
   planUsage: Usage | null;
   owner?: { engine: SchedulerEngineId; why: string };
@@ -528,13 +534,21 @@ export class SchedulerKernel {
         this.pendingRunReceipts.set(receiptId, { receiptId, taskId, category, engine, stepId, countInWork, nativeSessionId, billing });
         break;
       }
+      case "budget.usage_missing":
       case "budget.receipt": {
         this.pendingRunReceipts.delete(data.receiptId);
         if (data.countInWork === true && typeof data.receiptId === "string" && !this.chargedRunReceipts.has(data.receiptId)) {
           const task = this.works.get(data.taskId);
           if (task) {
             this.chargedRunReceipts.add(data.receiptId);
-            task.used = clampCounter((task.used ?? 0) + clampCounter(data.tokens));
+            const received = ev.type === "budget.receipt";
+            if (received) task.used = clampCounter((task.used ?? 0) + clampCounter(data.tokens));
+            const counts = task.usageBreakdown ??= { calls: 0, missing: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+            counts.calls += 1;
+            const fields = ["input", "output", "cacheRead", "cacheWrite"] as const;
+            const usage = received ? data.usage : undefined;
+            if (data.usageIncomplete || !usage || fields.some(k => !Number.isFinite(usage[k]) || usage[k] < 0)) counts.missing += 1;
+            if (usage) for (const k of fields) counts[k] = clampCounter(counts[k] + clampCounter(usage[k]));
           }
         }
         break;
@@ -595,6 +609,8 @@ export class SchedulerKernel {
             ...(data.billing ? { billing: structuredClone(data.billing) } : {}),
             ...(typeof data.replaces === "string" && data.replaces ? { replaces: data.replaces } : {}),
             ...(data.reviewPlanFirst === true ? { reviewPlanFirst: true } : {}),
+            ...(data.strictOwner === true ? { strictOwner: true } : {}),
+            ...(data.direct === true ? { direct: true } : {}),
             ...(typeof data.decidedBy === "string" && data.decidedBy ? { decidedBy: data.decidedBy } : {}),
           });
         }
@@ -612,6 +628,7 @@ export class SchedulerKernel {
         if (work) {
           work.status = "planning";
           work.error = undefined;
+          if (work.strictOwner) work.cant = undefined;
           this.applyBillingResume(work, ev.at, data.resumeBilling);
         }
         break;
@@ -878,6 +895,7 @@ export class SchedulerKernel {
       }
       case "step.retry": {
         if (step && work) {
+          if (work.strictOwner && step.status === "failed" && step.kind !== "review") work.cant = undefined;
           step.status = "wait";
           step.error = undefined;
           work.status = "running";
@@ -1091,7 +1109,7 @@ export class SchedulerKernel {
    */
   async changeOwner(id: string, to: SchedulerEngineId): Promise<Work | null> {
     const work = this.works.get(id);
-    if (this.isStopped || !work || work.status === "cancelled" || work.owner === to || this.executionBlocked(to)) return null;
+    if (this.isStopped || !work || work.status === "cancelled" || work.owner === to || this.executionBlocked(to, work.direct)) return null;
     if (!this.withinBudget(work)) return null;
     const when = work.status === "done" ? "after" : work.status === "running" ? "during" : "before";
     if (work.status !== "done") {
@@ -1103,7 +1121,7 @@ export class SchedulerKernel {
         this.planHandles.get(id)?.done,
         ...[...this.activeDispatches.values()].filter(slot => slot.workId === id).map(slot => slot.done),
       ]);
-      if (this.isStopped || this.executionBlocked(to) || this.lingeringDirs.has(work.cwd || work.workdir)) return null;
+      if (this.isStopped || this.executionBlocked(to, work.direct) || this.lingeringDirs.has(work.cwd || work.workdir)) return null;
     }
     const budget = (work.budget ?? this.limits.budget) - (work.used ?? 0);
     if (!isWorkBudget(budget)) return null;
@@ -1119,7 +1137,9 @@ export class SchedulerKernel {
       by: "you",
       text: `你把这件事从 ${work.owner ? ENGINE_NAME[work.owner] : "还没定的人"} 换给了 ${ENGINE_NAME[to]}`,
     });
-    return this.create(work.text, work.cwd || undefined, [to], { budget, replaces: id, reviewPlanFirst: work.reviewPlanFirst });
+    return this.create(work.text, work.cwd || undefined, [to], {
+      budget, replaces: id, reviewPlanFirst: work.reviewPlanFirst, strictOwner: work.strictOwner, direct: work.direct,
+    });
   }
 
   verdict(id: string, value: "good" | "edit" | "redo"): void {
@@ -1170,12 +1190,20 @@ export class SchedulerKernel {
   async create(
     text: string,
     cwd?: string,
-    prefer: SchedulerEngineId[] = this.picked,
-    options: { budget?: number; replaces?: string; decidedBy?: string; reviewPlanFirst?: boolean } = {},
+    preferred: SchedulerEngineId[] | undefined = undefined,
+    options: {
+      budget?: number; replaces?: string; decidedBy?: string; reviewPlanFirst?: boolean;
+      strictOwner?: boolean; direct?: boolean;
+    } = {},
   ): Promise<Work> {
     if (this.isStopped) throw new Error("scheduler_stopped");
     if (this.countActiveWorks() >= MAX_ACTIVE_WORKS) throw new Error("too_many_active_works");
     if (options.budget !== undefined && !isWorkBudget(options.budget)) throw new RangeError("invalid_budget");
+
+    if ((options.strictOwner || options.direct) &&
+        (options.strictOwner !== true || preferred?.length !== 1 || !isSchedulerEngine(preferred[0]))) {
+      throw new RangeError("invalid_strict_owner");
+    }
 
     const scratchBase = path.join(this.opts.root, "scratch");
     const rawCwd = typeof cwd === "string" && cwd.trim().length > 0 ? cwd : "";
@@ -1193,11 +1221,13 @@ export class SchedulerKernel {
       text,
       cwd: resolvedCwd,
       workdir,
-      prefer,
+      prefer: preferred ?? this.picked,
       budget: options.budget ?? this.limits.budget,
       ...(this.opts.billingRoutes ? { billing: this.currentBillingRoutes() } : {}),
       ...(options.replaces ? { replaces: options.replaces } : {}),
       ...(options.reviewPlanFirst ? { reviewPlanFirst: true } : {}),
+      ...(options.strictOwner ? { strictOwner: true } : {}),
+      ...(options.direct ? { direct: true } : {}),
       ...(options.decidedBy ? { decidedBy: options.decidedBy.slice(0, 40) } : {}),
     });
     const created = this.works.get(workId)!;
@@ -1371,7 +1401,7 @@ export class SchedulerKernel {
     if (this.isStopped || this.countActiveWorks() >= MAX_ACTIVE_WORKS) return false;
     const work = this.works.get(id);
     const message = text.trim().slice(0, 2000);
-    if (!work || work.status !== "done" || !message || work.steps.length + 2 > MAX_WORK_STEPS) {
+    if (!work || work.direct || work.status !== "done" || !message || work.steps.length + 2 > MAX_WORK_STEPS) {
       return false;
     }
     const baseStep = [...work.steps]
@@ -1496,8 +1526,8 @@ export class SchedulerKernel {
     return true;
   }
 
-  private executionBlocked(engine: SchedulerEngineId) {
-    return this.prefs.off.includes(engine) ? "disabled" : this.opts.executionBlocker?.(engine);
+  private executionBlocked(engine: SchedulerEngineId, direct?: boolean) {
+    return this.prefs.off.includes(engine) ? "disabled" : this.opts.executionBlocker?.(engine, direct);
   }
 
   prefsFor(work: Work): Prefs {
@@ -1621,9 +1651,9 @@ export class SchedulerKernel {
       countInWork: true,
     };
     // Preparing the workdir or a previous review can outlive execution permission.
-    const blocked = this.executionBlocked(engine);
+    const blocked = this.executionBlocked(engine, work?.direct);
     if (blocked) return Promise.resolve({ kind: "blocked", text: blocked });
-    const handle = this.runner(
+    const start = () => this.runner(
       {
         engine,
         prompt,
@@ -1632,6 +1662,7 @@ export class SchedulerKernel {
         ...(options.model ? { model: options.model } : {}),
         ...(billing ? { billing } : {}),
         ...(options.readOnly ? { readOnly: true } : {}),
+        ...(work?.direct ? { direct: true } : {}),
         ...(options.scope !== undefined ? { scope: options.scope } : {}),
         ...(options.scratchDir ? { scratchDir: options.scratchDir } : {}),
       },
@@ -1648,6 +1679,14 @@ export class SchedulerKernel {
       },
     );
 
+    let handle: StepRunHandle;
+    try {
+      handle = start();
+    } catch (error) {
+      // Synchronous startup failures have the same accounting and terminal
+      // semantics as a runner that rejects before its first event.
+      handle = { done: Promise.reject(error), stop() {} };
+    }
     if (options.step) this.stepHandles.set(options.step.id, handle);
 
     let didTimeout = false;
@@ -1663,7 +1702,7 @@ export class SchedulerKernel {
           clearTimeout(deadlineTimer);
           const pending = receipt && this.pendingRunReceipts.get(receipt.receiptId);
           let usageBooked = false;
-          if (receipt && (result.kind === "done" || ("usage" in result && result.usage) || (tracksUsage && (pending || "nativeSessionId" in result)))) {
+          if (receipt) {
             const usage = "usage" in result || "nativeSessionId" in result || "usageIncomplete" in result ? result : {};
             this.recordRunReceipt(pending ?? receipt, usage);
             usageBooked = receipt.countInWork === true;
@@ -1682,7 +1721,7 @@ export class SchedulerKernel {
         (err): RunOutcome => {
           clearTimeout(deadlineTimer);
           const pending = receipt && this.pendingRunReceipts.get(receipt.receiptId);
-          if (pending) this.recordRunReceipt(pending, { usageIncomplete: true });
+          if (receipt) this.recordRunReceipt(pending ?? receipt, { usageIncomplete: true });
           const msg = String(err?.message ?? err);
           if (msg.includes("process_group_linger")) {
             this.lingerError = new Error(msg);
@@ -1713,23 +1752,41 @@ export class SchedulerKernel {
     const { nativeSessionId: startedSession, ...receipt } = run;
     const session = startedSession ?? result.nativeSessionId;
     const nativeSessionId = typeof session === "string" && session ? session : undefined;
-    if (!result.usage && !nativeSessionId) return;
+    // A completed runner with no usage source is not a zero-token charge.
+    const event = !result.usage && !nativeSessionId ? "budget.usage_missing" : "budget.receipt";
     const u = result.usage;
-    const tracksUsage = tracksSessionUsage(run.engine);
-    const usageIncomplete = result.usageIncomplete || (tracksUsage && !u);
+    const usageIncomplete = result.usageIncomplete || !u ||
+      [u.input, u.output, u.cacheRead, u.cacheWrite].some(v => !Number.isFinite(v) || v < 0);
     const data = {
       ...receipt,
-      tokens: tokens(u),
+      ...(event === "budget.receipt" ? { tokens: tokens(u) } : {}),
       ...(u ? { usage: { input: clampCounter(u.input), cacheRead: clampCounter(u.cacheRead), cacheWrite: clampCounter(u.cacheWrite), output: clampCounter(u.output) } } : {}),
       ...(nativeSessionId ? { nativeSessionId } : {}),
       ...(usageIncomplete ? { usageIncomplete: true } : {}),
     };
     if (this.isStopped) {
-      // Graceful shutdown still waits for usage from in-flight runs.
-      this.applyEvent(this.ledger.append("budget.receipt", data, this.clock()));
+      // Graceful shutdown still waits for billable usage from in-flight runs.
+      // A late answer with no receipt evidence must not mutate a stopped ledger.
+      if (event === "budget.usage_missing") return;
+      this.applyEvent(this.ledger.append(event, data, this.clock()));
     } else {
-      this.appendRecord("budget.receipt", data);
+      this.appendRecord(event, data);
     }
+  }
+
+  /** A required owner is a constraint. Preference bonuses, a warm folder and retry
+   * hints are never allowed to turn this work into somebody else's execution. */
+  private requiredOwner(work: Work, kind: StepKind, size: StepSize) {
+    const engine = work.prefer[0];
+    if (work.prefer.length !== 1 || !isSchedulerEngine(engine)) return { error: "invalid_strict_owner" };
+    const blocked = this.executionBlocked(engine, work.direct);
+    if (blocked) return { error: ENGINE_NAME[engine] + ": " + blocked };
+    const pick = allocate({
+      kind, size, available: [engine], tide: this.dispatchTide(work),
+      inUse: this.queryInUse(), prefs: this.prefsFor(work), down: this.down, now: this.clock(),
+    });
+    if (pick.decision === "wait") return { error: pick.candidates[0]?.why ?? "owner_unavailable" };
+    return { engine, why: "指定由 " + ENGINE_NAME[engine] + " 执行" };
   }
 
   private launchPlanTask(work: Work): Promise<void> {
@@ -1755,6 +1812,28 @@ export class SchedulerKernel {
         this.insertBudgetGate(work, work.steps.length);
         this.appendRecord("step.gate", { workId: work.id, stepId: work.steps.at(-1)!.id });
         return;
+      }
+      // Direct work is still a real order: the same plan/go barrier, workspace
+      // guards, billing binding, quota holds, ledger and cancellation apply.
+      if (work.direct) {
+        const title = shorten(work.text.trim(), 80);
+        const action = "只读回答";
+        await this.finishPlanning(work, {
+          proposal: {
+            title,
+            order: { goal: title, deliverable: action, done: ["返回非空答案且不改动工作目录"], scope: [], askWhen: [] },
+            steps: [{ kind: "research", size: "S", act: action, brief: "", acceptance: "", inputs: [], byCode: true }],
+          },
+          planUsage: null, pledgeUsage: null, declined: [],
+        });
+        return;
+      }
+      if (work.strictOwner) {
+        const target = this.requiredOwner(work, "research", "S");
+        if (target.error) {
+          this.appendRecord("work.plan_failed", { id: work.id, error: target.error });
+          return;
+        }
       }
       const draft = this.planningDrafts.get(work.id);
       if (draft) {
@@ -1802,6 +1881,11 @@ export class SchedulerKernel {
       );
       if (this.isStopped || isWorkCancelled(work)) return;
 
+      if (work.strictOwner && plannerPick.engine === work.prefer[0] &&
+          (planResult.kind === "blocked" || planResult.kind === "down" || planResult.kind === "flaky")) {
+        this.appendRecord("work.plan_failed", { id: work.id, error: planResult.text || "owner_unavailable" });
+        return;
+      }
       if (planResult.kind === "blocked" && !retryEngine && attempt < this.readOnlyPool.length) {
         await this.runPlanningFlow(work, attempt + 1);
         return;
@@ -1870,8 +1954,17 @@ export class SchedulerKernel {
     const { proposal } = draft;
     const primary = mainStep(proposal.steps);
     const declinedOwners = [...draft.declined];
-    let chosenOwner = draft.owner ?? (primary
-      ? this.selectWorkOwner(work, primary.kind, primary.size, this.dispatchTide(work), declinedOwners) : null);
+    let chosenOwner = draft.owner ?? null;
+    if (work.strictOwner) {
+      const target = primary ? this.requiredOwner(work, primary.kind, primary.size) : { error: "missing_owner_step" };
+      if (!target.engine || (chosenOwner && chosenOwner.engine !== target.engine)) {
+        this.appendRecord("work.plan_failed", { id: work.id, error: target.error ?? "owner_mismatch" });
+        return;
+      }
+      chosenOwner = target;
+    } else if (primary && !chosenOwner) {
+      chosenOwner = this.selectWorkOwner(work, primary.kind, primary.size, this.dispatchTide(work), declinedOwners);
+    }
     let acceptedDraft: PledgeDraft | null = null;
     let pledgeTokensUsed = draft.pledgeUsage;
 
@@ -1880,7 +1973,7 @@ export class SchedulerKernel {
       this.noteDecision(work.id, chosenOwner.engine, chosenOwner.why);
     }
 
-    while (chosenOwner && primary && !this.executionBlocked(chosenOwner.engine) &&
+    while (!work.direct && chosenOwner && primary && !this.executionBlocked(chosenOwner.engine) &&
            declinedOwners.length < 3 && this.withinBudget(work)) {
       this.appendRecord("work.promising", { id: work.id, engine: chosenOwner.engine });
       const pledgeResp = await this.requestPledgeFromEngine(work, chosenOwner.engine, proposal);
@@ -1892,12 +1985,20 @@ export class SchedulerKernel {
         });
         return;
       }
+      if (work.strictOwner && pledgeResp.failure) {
+        this.appendRecord("work.plan_failed", { id: work.id, error: ENGINE_NAME[chosenOwner.engine] + ": " + pledgeResp.failure });
+        return;
+      }
       pledgeTokensUsed = mergeUsage(pledgeTokensUsed, pledgeResp.usage);
 
       if (pledgeResp.answer && "cannot" in pledgeResp.answer) {
         const previousEngine = chosenOwner.engine;
         declinedOwners.push(previousEngine);
         this.appendRecord("work.cant", { id: work.id, engine: previousEngine, why: pledgeResp.answer.cannot });
+        if (work.strictOwner) {
+          this.appendRecord("work.plan_failed", { id: work.id, error: ENGINE_NAME[previousEngine] + ": " + pledgeResp.answer.cannot });
+          return;
+        }
         const replacement = this.selectWorkOwner(work, primary.kind, primary.size, this.dispatchTide(work), declinedOwners);
         if (!replacement) break;
         this.appendRecord("work.owner", {
@@ -2003,7 +2104,7 @@ export class SchedulerKernel {
   private buildInitialSteps(
     work: Work,
     proposal: Proposal,
-    plannerEngine: SchedulerEngineId,
+    plannerEngine: SchedulerEngineId | undefined,
     tideView: EngineTide[],
   ): Step[] {
     let seqNum = this.allocateStepNumber(work);
@@ -2037,7 +2138,7 @@ export class SchedulerKernel {
         inputs: [],
         acceptance: propStep.acceptance,
         status: "wait",
-        ...(propStep.byCode ? { origin: "next" } : { origin: "plan", proposedBy: plannerEngine }),
+        ...(propStep.byCode || !plannerEngine ? { origin: "next" } : { origin: "plan", proposedBy: plannerEngine }),
       };
       proposalDeps.set(created, propStep.inputs);
       materialized.push(created);
@@ -2057,7 +2158,7 @@ export class SchedulerKernel {
             ? [priorNonGate.i]
             : [];
 
-      if (step.kind !== "review" && work.owner && !this.executionBlocked(work.owner)) {
+      if (step.kind !== "review" && work.owner && (work.strictOwner || !this.executionBlocked(work.owner))) {
         step.proposed = work.owner;
         step.proposedWhy = `负责人：${work.ownerWhy ?? ENGINE_NAME[work.owner]}`;
         continue;
@@ -2154,7 +2255,7 @@ export class SchedulerKernel {
   }
 
   private canWorkDispatchMutatingNow(candidate: Work): boolean {
-    if (this.isBlockedFromAdvancing(candidate)) return false;
+    if (candidate.direct || this.isBlockedFromAdvancing(candidate)) return false;
     const nextStep = candidate.steps.find((item) => item.status === "wait" || item.status === "queued");
     if (!nextStep) return false;
     if (!Array.isArray(nextStep.inputs) || nextStep.inputs.some((depIdx) => candidate.steps[depIdx]?.status !== "done")) {
@@ -2196,6 +2297,7 @@ export class SchedulerKernel {
     ) {
       return false;
     }
+    if (candidate.strictOwner) return !!this.requiredOwner(candidate, nextStep.kind, nextStep.size).engine;
     const tideView = this.tide.view(true);
     const stepAvoid = [...(nextStep.avoid ?? []), ...(candidate.cant ?? [])];
     const baseAlloc = {
@@ -2444,6 +2546,16 @@ export class SchedulerKernel {
       return;
     }
 
+    if (isOwnerStep && work.strictOwner) {
+      const target = this.requiredOwner(work, nextStep.kind, nextStep.size);
+      if (!target.engine || target.engine !== work.owner || work.cant?.includes(target.engine)) {
+        this.markStepFailed(work, nextStep, target.error ?? "required_owner_unavailable");
+        return;
+      }
+      this.startSelectedStep(work, nextStep, target.engine, target.why);
+      return;
+    }
+
     const tideView = this.dispatchTide(work);
     const stepAvoid = [...(nextStep.avoid ?? []), ...(isOwnerStep ? work.cant ?? [] : [])];
     const excluded = [
@@ -2576,6 +2688,10 @@ export class SchedulerKernel {
       }
     }
 
+    this.startSelectedStep(work, nextStep, selectedEngine, dispatchReason);
+  }
+
+  private startSelectedStep(work: Work, nextStep: Step, selectedEngine: SchedulerEngineId, dispatchReason: string): void {
     const failure = this.billingError(work, selectedEngine);
     if (failure) {
       const issue = byokRunError(selectedEngine, failure, "step")!;
@@ -2729,7 +2845,11 @@ export class SchedulerKernel {
       if (!outcome.quotaAccountChanged) this.tide.markExhausted(engine, outcome.until);
     }
     if (outcome.kind !== "done") {
-      return { answer: null, usage: null, byokError: byokRunError(engine, outcome, "pledge") };
+      const detail = "text" in outcome && outcome.text ? shorten(outcome.text, 400) : outcome.kind;
+      // A scoped write can still execute when the runner only lacks support
+      // for a confined pledge. A read-only order would hit the same refusal.
+      const canUseLocalPledge = detail === "acp_readonly_unconfined" && Boolean(proposal.order?.scope.length);
+      return { answer: null, usage: null, byokError: byokRunError(engine, outcome, "pledge"), failure: canUseLocalPledge ? null : detail };
     }
     return { answer: parsePledge(outcome.text, work.workdir), usage: outcome.usage, byokError: null };
   }
@@ -2973,7 +3093,7 @@ export class SchedulerKernel {
       workId: work.id,
       cwd: targetDir,
       scope: work.order?.scope,
-      readOnly: step.kind === "review",
+      readOnly: work.direct || step.kind === "review",
       abort,
       done: Promise.resolve(),
     };
@@ -3012,6 +3132,10 @@ export class SchedulerKernel {
           this.markStepFailed(work, step, "Git 辅助进程组未能干净退出（process_group_linger），已隔离工作目录");
           return;
         }
+        if (work.direct && !beforeMark?.files) {
+          this.markStepFailed(work, step, "direct_workspace_unverified");
+          return;
+        }
         if (preRunRestrictedScope && beforeMark === null) {
           const msg = "步骤启动前无法建立目录改动基线（批准后放宽工单范围为 ** 继续）";
           this.recordPledgeBreach(work, "scope", `无法建立前置基线：${msg}`);
@@ -3036,7 +3160,7 @@ export class SchedulerKernel {
             .map((p) => pledgeLine(p, this.clock()))
             .join("\n") || undefined;
 
-        const prompt =
+        const prompt = work.direct ? work.text :
           step.kind === "review"
             ? reviewBrief({
                 workText: work.text,
@@ -3089,11 +3213,41 @@ export class SchedulerKernel {
           step, workId: work.id,
           account: { taskId: work.id, category: step.kind === "review" ? "verification" : "execution" },
           ...(!work.cwd ? { scratchDir: work.workdir } : {}),
-          ...(step.kind === "review" ? { readOnly: true } : work.order ? { scope: work.order.scope } : {}),
+          ...(work.direct ? { readOnly: true, scope: [] }
+            : step.kind === "review" ? { readOnly: true } : work.order ? { scope: work.order.scope } : {}),
         });
         if (this.isStopped || isWorkCancelled(work)) return;
 
+        if (work.direct) {
+          const changed = await changedFiles(work.workdir, useGit, beforeMark, gitCtx).catch(() => null);
+          await Promise.allSettled(stepAuxTasks);
+          if (this.isStopped || isWorkCancelled(work)) return;
+          if (gitHelperLingered || !changed || changed.length) {
+            const why = gitHelperLingered ? "process_group_linger" : changed ? "direct_workspace_changed" : "direct_workspace_unverified";
+            this.recordPledgeBreach(work, "scope", why);
+            this.markStepFailed(work, step, why);
+          } else if (outcome.kind !== "done") {
+            this.failRequiredRun(work, step, engine, outcome);
+          } else if (!outcome.text.trim()) {
+            this.markStepFailed(work, step, "empty_response");
+          } else {
+            // A direct answer is opaque, including text that looks like a pledge
+            // revision or a hand-back marker. Never parse it as another action.
+            this.appendRecord("step.done", {
+              workId: work.id, stepId: step.id, holdId: step.holdId,
+              out: shorten(outcome.text, 8000), usage: outcome.usage, costUsd: outcome.costUsd,
+              ...(outcome.usageBooked ? { unbookedTokens: 0 } : {}),
+              changed, verify: { ok: true, facts: ["答案非空，工作目录无改动"] },
+            });
+          }
+          return;
+        }
+
         if (outcome.kind === "blocked") {
+          if (work.strictOwner && step.kind !== "review") {
+            this.failRequiredRun(work, step, engine, outcome);
+            return;
+          }
           this.appendRecord("step.retry", { workId: work.id, stepId: step.id, holdId: step.holdId });
           return;
         }
@@ -3229,6 +3383,11 @@ export class SchedulerKernel {
             }
           }
 
+          if (!outcome.text.trim() && !escapedOutside.length) {
+            this.markStepFailed(work, step, "empty_response");
+            return;
+          }
+
           // Persist redo / scope gate BEFORE step.done so crash between writes can never bypass approval
           if (verification?.ok === false) {
             if (PERMISSION_DENIED_RE.test(summaryOut) && work.owner === engine && !work.cant?.includes(engine)) {
@@ -3334,6 +3493,11 @@ export class SchedulerKernel {
             }
           }
 
+          if (work.strictOwner && step.kind !== "review" &&
+              !(outcome.kind === "error" && outcome.text.startsWith("scope_violation:"))) {
+            this.failRequiredRun(work, step, engine, outcome);
+            return;
+          }
           const credentialError = byokRunError(engine, outcome, "step");
           if (credentialError) {
             this.markStepFailed(work, step, credentialError.message, credentialError);
@@ -3409,7 +3573,7 @@ export class SchedulerKernel {
               text: `「${step.act}」试图改范围外文件：${displayTarget}`,
             });
             this.appendRecord("step.retry", { workId: work.id, stepId: step.id, ...(step.holdId ? { holdId: step.holdId } : {}) });
-          } else if (!step.avoid?.length) {
+          } else if (!step.avoid?.length && !(work.strictOwner && step.kind !== "review")) {
             const errMsg = "text" in outcome ? outcome.text : "出错了";
             this.appendRecord("work.change", {
               workId: work.id,
@@ -3612,6 +3776,15 @@ export class SchedulerKernel {
       return false;
     }
     return inScope(unescaped, [...activeScope]);
+  }
+
+  private failRequiredRun(work: Work, step: Step, engine: SchedulerEngineId, outcome: RunOutcome): void {
+    if (outcome.kind === "limit" && !outcome.quotaAccountChanged) this.tide.markExhausted(engine, outcome.until);
+    // A refusal of one permission mode is not evidence that the entire engine is down.
+    if (!work.direct && outcome.kind === "down" && !outcome.text.includes("acp_readonly_unconfined")) this.recordEngineDown(engine, outcome.text);
+    const billing = byokRunError(engine, outcome, "step");
+    const detail = "text" in outcome && outcome.text.trim() ? shorten(outcome.text, 400) : outcome.kind;
+    this.markStepFailed(work, step, billing?.message ?? ENGINE_NAME[engine] + ": " + detail, billing ?? undefined);
   }
 
   private markStepFailed(work: Work, step: Step, errorText: string, billingPause?: BillingPause): void {

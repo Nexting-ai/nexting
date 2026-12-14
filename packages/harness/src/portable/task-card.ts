@@ -14,6 +14,7 @@ export type CardWork = {
   title: string;
   status: "planning" | "planned" | "running" | "queued" | "waiting_you" | "done" | "failed" | "cancelled";
   go: boolean;
+  direct?: boolean;
   owner?: SchedulerEngineId;
   ownerWhy?: string;
   error?: string;
@@ -93,7 +94,7 @@ export function taskCard(work: Work, state: { prefs: Prefs; mode: "dryrun" | "co
 
   if (work.status === "planned" && !work.go && mayRun) card.go = { type: "go", workId: work.id };
   if (LIVE.has(work.status) && state.canAct) card.cancel = { type: "cancel", workId: work.id };
-  if (done && mayRun) card.followUp = { type: "follow_up", workId: work.id };
+  if (done && mayRun && !work.direct) card.followUp = { type: "follow_up", workId: work.id };
   if (work.owner && mayRun && work.status !== "cancelled" && work.status !== "failed") {
     card.giveTo = others.map((a) => ({ ...a, command: { type: "give", workId: work.id, to: a.id } }));
   }

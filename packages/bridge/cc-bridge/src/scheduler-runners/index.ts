@@ -1,3 +1,5 @@
+import { tryLocalPiStep } from "./local-pi.js";
+import { runDirectOpenClaw } from "./direct-openclaw.js";
 import { runWithManagedByok, type ManagedByokLaunch } from "./managed-byok.js";
 import { runAcpStep } from "./acp-runner.js";
 import { runNativeCliStep } from "./cli-runner.js";
@@ -20,6 +22,14 @@ export function createPortableStepRunner(deps: StepRunnerDeps = {}): StepRunner 
     const launchDeps = managedByok ? { ...deps, managedByok } : deps;
     const emptyScope = options.scope !== undefined && options.scope.length === 0;
     const effectiveReadOnly = Boolean(options.readOnly || emptyScope);
+    if (options.direct && !effectiveReadOnly) {
+      return { done: Promise.resolve({ kind: "down" as const, text: "direct_read_only_required" }), stop() {} };
+    }
+    if (options.direct && options.engine === "openclaw") return runDirectOpenClaw(options, launchDeps);
+    if (options.direct && options.engine === "pi" && !managedByok) {
+      const local = tryLocalPiStep(options, onEvent, launchDeps);
+      if (local) return local;
+    }
     const winAcp = (launchDeps.platform ?? process.platform) === "win32" && (!launchDeps.spawnImpl || launchDeps.platform === "win32");
     if ((options.engine === "cursor" || options.engine === "grok") && (!effectiveReadOnly || winAcp)) {
       const acpDeps = effectiveReadOnly ? { ...launchDeps, allowReadOnlyAcp: true } : launchDeps;

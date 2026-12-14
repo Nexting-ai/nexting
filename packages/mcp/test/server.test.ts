@@ -6,6 +6,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterEach, describe, expect, it } from "vitest";
 import type { QuotaSource, StepRunner } from "../../bridge/cc-bridge/src/scheduler/index.js";
 import type { StepRunnerDeps } from "../../bridge/cc-bridge/src/scheduler-runners/index.js";
+import { WorkViewSchema } from "../../bridge/cc-bridge/src/selfhost/scheduler-protocol.js";
 import { serveSchedulerLocal } from "../../bridge/cc-bridge/src/selfhost/scheduler-local.js";
 import { createSchedulerRuntime } from "../../bridge/cc-bridge/src/selfhost/scheduler-runtime.js";
 import { observeSessions } from "../../harness/dist/observe/index.js";
@@ -62,7 +63,7 @@ const syntheticRunner = (askBeforeWrite: boolean, pledgeTouch: string[] = ["note
   return { done, stop() { lifetime.abort(); } };
 };
 
-async function setup(options: { askBeforeWrite?: boolean; clientName?: string; pledgeTouch?: string[] } = {}) {
+async function setup(options: { runner?: StepRunner; askBeforeWrite?: boolean; clientName?: string; pledgeTouch?: string[] } = {}) {
   const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "nexting-mcp-"));
   cleanups.push(() => fs.rmSync(root, { recursive: true, force: true }));
   const folder = path.join(root, "project");
@@ -70,7 +71,7 @@ async function setup(options: { askBeforeWrite?: boolean; clientName?: string; p
   const endpointFile = path.join(root, "home", "scheduler-endpoint.json");
   let door: ReturnType<typeof serveSchedulerLocal> | undefined;
   const runtime = createSchedulerRuntime(path.join(root, "state"), {
-    runnerFactory: syntheticRunner(options.askBeforeWrite ?? false, options.pledgeTouch), quotaSources: quotaSources(), allowedRoots: [folder],
+    runnerFactory: options.runner ? () => options.runner! : syntheticRunner(options.askBeforeWrite ?? false, options.pledgeTouch), quotaSources: quotaSources(), allowedRoots: [folder],
   }, { canAskForTools: () => door?.hasClients() ?? false });
   door = serveSchedulerLocal(runtime, {
     endpointFile, owner: "local",
@@ -191,6 +192,42 @@ describe("nexting MCP server", () => {
     expect((await call("nexting_rate", { work_id: workId, rating: "up" })).isError).toBe(false);
   });
 
+  it("hands one direct question to its exact owner and exposes weighted usage", async () => {
+    const runs: Array<Parameters<StepRunner>[0]> = [];
+    const { call, folder, runtime } = await setup({ runner: options => {
+      runs.push(options);
+      return { done: Promise.resolve({ kind: "done", text: "42", costUsd: null,
+        usage: { input: 120, output: 1, cacheRead: 40, cacheWrite: 0 } }), stop() {} };
+    } });
+    const reply = await call("nexting_dispatch", { task: "Compute 31 + 11", folder, owner: "codex", direct: true });
+    expect(reply.isError).toBe(false);
+    const { value } = await call("nexting_wait", { work_id: reply.value.work_id, seconds: 5 });
+    expect(value).toMatchObject({
+      status: "done", owner: "codex", strict_owner: true, direct: true,
+      dispatch: { completedBy: ["codex"], fallback: false }, result: { text: "42" },
+      tokens: { used: 125, accounting: "weighted_budget_units", breakdown: { calls: 1, missing: 0, input: 120, output: 1, cacheRead: 40 } },
+    });
+    const wire = runtime.buildSnapshot().works.find(w => w.id === value.work_id);
+    expect(WorkViewSchema.safeParse(wire).success).toBe(true);
+    expect(wire).not.toHaveProperty("usageBreakdown");
+    expect(wire?.dispatch).not.toHaveProperty("direct");
+    expect(runs).toHaveLength(1);
+    expect(runs[0]).toMatchObject({ engine: "codex", prompt: "Compute 31 + 11", readOnly: true, direct: true });
+  });
+
+  it("rejects ambiguous direct requests without contacting the scheduler", async () => {
+    const { call, connection } = await setup();
+    const calls: string[] = [];
+    connection.request = async op => { calls.push(op); return { ok: false, error: "unknown_op" }; };
+    for (const args of [{ direct: true }, { owner: "cc", consider: ["cc"] }]) {
+      expect((await call("nexting_dispatch", { task: "Question", ...args })).isError).toBe(true);
+    }
+    expect(calls).toEqual([]);
+    const blocked = await call("nexting_dispatch", { task: "Q", direct: true, owner: "cc" });
+    expect(blocked.value.error).toContain("No work was dispatched");
+    expect(calls).toEqual(["dispatch_named"]);
+  });
+
   it("never retries a plan review as ordinary work on an old host", async () => {
     const { call, folder, connection } = await setup();
     const operations: string[] = [];
@@ -201,7 +238,10 @@ describe("nexting MCP server", () => {
     const reply = await call("nexting_dispatch", { task: "Write notes", folder, owner: "codex", review_plan_first: true });
     expect(reply.isError).toBe(true);
     expect(reply.value.error).toContain("No work was dispatched");
-    expect(operations).toEqual(["dispatch_for_review"]);
+    expect(operations).toEqual(["dispatch_named"]);
+    const auto = await call("nexting_dispatch", { task: "Write notes", folder, review_plan_first: true });
+    expect(auto.isError).toBe(true);
+    expect(operations).toEqual(["dispatch_named", "dispatch_for_review"]);
   });
 
   it.each(["confirm", "auto"] as const)("waits for explicit go in %s mode when plan review was requested", async mode => {

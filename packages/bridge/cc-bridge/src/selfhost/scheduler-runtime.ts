@@ -1,10 +1,11 @@
 import { followUsage, localReserve } from "./usage-updates.js";
 import { installedSchedulerAgents, schedulerAgentInstalled } from "./scheduler-local.js";
+import { localPiAvailable } from "../scheduler-runners/local-pi.js";
 import { EGRESS_FOR_ENGINE } from "../scheduler-runners/cli-runner.js";
 import fs from "node:fs";
 import path from "node:path";
 import type { EgressEngine, EgressProbeDeps, EngineEgress, EngineEgressPolicy } from "../engine-egress.js";
-import { probeEngineEgress } from "../engine-egress.js";
+import { dispatchEgress, probeEngineEgress } from "../engine-egress.js";
 import {
   activeLocalSession, observeSessions, budgetProposal, workDispatch, type BudgetProposal, BYOK_ENGINES, byokProviderLabel, isByokEngine, Ledger, sameBillingRoute, SchedulerKernel, Tide,
   type BillingRoute, type ByokStore, type Limits, type QuotaSource, type StepRunHandle, type StepRunner,
@@ -161,10 +162,23 @@ export function createSchedulerRuntime(runtimeDir: string, options: SchedulerRun
     await reserve?.prepare();
     if (stopped) throw new Error("scheduler_stopped");
   };
+  // An isolated direct turn can pin Pi to its native loopback profile.
+  // This only checks configuration. Never contact or start the model here.
+  function directRoute(id: SchedulerEngineId) {
+    if (id !== "pi" || options.stepRunner || options.runnerFactory || !localPiAvailable()) return;
+    try { return byok?.selection("pi") ? undefined : "pi_loopback" as const; }
+    catch { return "billing_unknown" as const; }
+  }
+
   // A single allocation can visit the same candidate more than once.
   // Share probes only inside this synchronous turn. The real runner probes again.
   const blockers = new Map<SchedulerEngineId, "not_installed" | "network_exit_required" | undefined>();
-  function executionBlocker(id: SchedulerEngineId) {
+  function executionBlocker(id: SchedulerEngineId, direct?: boolean) {
+    if (direct) {
+      const route = directRoute(id);
+      if (route === "pi_loopback") return;
+      if (route === "billing_unknown") return "network_exit_required" as const;
+    }
     if (blockers.has(id)) return blockers.get(id);
     if (!blockers.size) queueMicrotask(() => blockers.clear());
     const reason = !schedulerAgentInstalled(id) ? "not_installed"
@@ -188,14 +202,14 @@ export function createSchedulerRuntime(runtimeDir: string, options: SchedulerRun
   function routeReady(id: SchedulerEngineId): boolean | undefined {
     const target = EGRESS_FOR_ENGINE[id];
     if (!target) return undefined;
-    try { return probeEgressImpl(target, {}).ok; }
+    try { return dispatchEgress(probeEgressImpl(target, {}), process.env).ok; }
     catch { return false; }
   }
 
-  function buildSnapshot(): SchedulerSnapshot {
+  function buildSnapshot(options: { localDetails?: boolean } = {}): SchedulerSnapshot {
     const core = kernel.snapshot();
     const current = kernel.currentBillingRoutes();
-    const works = core.works.map(({ billing, billingPause, reviewPlanFirst, ...view }) => {
+    const works = core.works.map(({ billing, billingPause, reviewPlanFirst, strictOwner, direct, usageBreakdown, ...view }) => {
       const work = kernel.works.get(view.id)!;
       const recovery = kernel.billingRecovery(work, current);
       const focused = new Set([view.planner?.engine, view.owner]);
@@ -206,9 +220,14 @@ export function createSchedulerRuntime(runtimeDir: string, options: SchedulerRun
         const route = engine && kernel.billingRouteFor(work, engine);
         return engine && route ? [projectBillingRoute(engine, route)] : [];
       });
+      // Paired clients validate the v1 wire shape strictly. Local MCP
+      // details must never invalidate an entire paired board on older clients.
+      const dispatch = workDispatch(work);
+      const { strictOwner: _, direct: __, ...pairedDispatch } = dispatch;
       return {
         ...view,
-        dispatch: workDispatch(work),
+        ...(options.localDetails ? { strictOwner, direct, usageBreakdown } : {}),
+        dispatch: options.localDetails ? dispatch : pairedDispatch,
         steps: view.steps.map(step => {
           if (step.reason !== "budget" || step.status !== "you") return step;
           const proposal = budgetProposal(work, step.id);
@@ -463,6 +482,7 @@ export function createSchedulerRuntime(runtimeDir: string, options: SchedulerRun
     executeCommand,
     prepareDispatch,
     routeReady,
+    directRoute,
     watchUsage: usage.add,
     /** Fires after anything a snapshot would show has changed. */
     onChange(listener: () => void): () => void {

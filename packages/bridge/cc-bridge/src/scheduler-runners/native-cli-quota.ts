@@ -3,7 +3,7 @@ import { open } from "node:fs/promises";
 import path from "node:path";
 import { Client } from "undici";
 import { resolveCliForLaunch } from "../cli-paths.js";
-import { applyEngineEgress, probeEngineEgress } from "../engine-egress.js";
+import { applyEngineEgress, constrainKimiProxy, loopbackHttpOrigin, probeEngineEgress } from "../engine-egress.js";
 import { engineEnvironment, spawnPortableChild, toEpochMs, waitForProcessGroupExit } from "./cli-runner.js";
 import { antigravityLogin, antigravityPlan, antigravityScope, antigravityStatusLine } from "./antigravity-account.js";
 import { kimiDataDir } from "./kimi-usage.js";
@@ -64,32 +64,12 @@ async function readCli<T>(
   }
 }
 
-function loopback(value: unknown): value is string {
-  if (typeof value !== "string") return false;
-  const match = /^http:\/\/127\.0\.0\.1:([1-9]\d{0,4})$/.exec(value);
-  return !!match && Number(match[1]) <= 65535;
-}
-
 function kimiEnvironment(deps: Dependencies, dir: string): NodeJS.ProcessEnv | null {
   const { home, env } = deps;
   const base = { ...engineEnvironment("kimi", env, false), HOME: home, USERPROFILE: home, KIMI_CODE_HOME: dir };
   const egress = (deps.probeEgressImpl ?? probeEngineEgress)("kimi", deps.egressPolicy?.kimi ?? {}, deps.egressDeps ?? { home });
-  const proxy = env.NEXTING_KIMI_USAGE_PROXY;
-  if (proxy === undefined) {
-    if (!egress.ok) return null;
-    const routed: NodeJS.ProcessEnv = applyEngineEgress(base, egress);
-    if (egress.category === "proxied") routed.NODE_USE_ENV_PROXY = "1";
-    return routed;
-  }
-  // Only a host-preflighted loopback proxy may fill the specific evidence gap
-  // of an unreadable Kimi process. Never resolve a conflict or enable dispatch.
-  if (!loopback(proxy)) return null;
-  if (egress.ok) {
-    const urls = Object.entries(egress.env).filter(([key]) => /^(https?|all)_proxy$/i.test(key));
-    if (egress.category !== "proxied" || !urls.length || urls.some(([, url]) => url !== proxy)) return null;
-  } else if (egress.evidence !== "live-agent" || egress.reason !== "unreadable") return null;
-  return { ...base, NEXTING_ENGINE_EGRESS: "proxied", NODE_USE_ENV_PROXY: "1",
-    HTTPS_PROXY: proxy, HTTP_PROXY: proxy, ALL_PROXY: proxy, https_proxy: proxy, http_proxy: proxy, all_proxy: proxy };
+  const route = constrainKimiProxy(egress, env.NEXTING_KIMI_USAGE_PROXY);
+  return route.ok ? applyEngineEgress(base, route) : null;
 }
 
 type Login = { token: string; scope: string; dir?: string };
@@ -140,7 +120,7 @@ function kimiWindows(quota: unknown): QuotaWindow[] {
 async function kimiWeb(deps: Dependencies, bin: string, dir: string, env: NodeJS.ProcessEnv): Promise<QuotaSnapshot> {
   return readCli(bin, ["web", "--port", "0", "--json"], deps.home, env, async (text, signal) => {
     const { origin, token } = record(JSON.parse(text));
-    if (!loopback(origin) || typeof token !== "string" || !/^[!-~]{1,2048}$/.test(token)) {
+    if (!loopbackHttpOrigin(origin) || typeof token !== "string" || !/^[!-~]{1,2048}$/.test(token)) {
       return empty("kimi", deps, "cli_invalid_origin");
     }
     // A private Client bypasses ambient proxy dispatchers. Never follow a
@@ -277,12 +257,18 @@ export function createAntigravityQuotaSource(deps: Dependencies): QuotaSource {
   const environment = () => ({ ...engineEnvironment("antigravity", deps.env, false), HOME: deps.home, USERPROFILE: deps.home });
   const login = (bin: string, env: NodeJS.ProcessEnv) => antigravityLogin(args =>
     readCli(bin, args, deps.home, env, async text => text, false, 3_500).catch(() => ""));
+  // The status line is opt-in. A board may follow usage for 15 minutes.
+  // Keep the verified tier through those polls, but never extend its hard
+  // lifetime or reuse it across a gap in login evidence.
+  const inactivityMs = 5 * 60_000, lifetimeMs = 15 * 60_000;
+  let previous: { scope: string; plan: string; verifiedAt: number; lastSeen: number } | undefined;
   const identifyAccount = async () => {
-    if (byok()) return null;
-    try { return await login(resolveCliForLaunch("antigravity", deps), environment()); }
-    catch { return null; }
+    let scope: string | null = null;
+    try { if (!byok()) scope = await login(resolveCliForLaunch("antigravity", deps), environment()); }
+    catch { /* A lost login also invalidates a tier during identity-only checks. */ }
+    if (previous?.scope !== scope) previous = undefined;
+    return scope;
   };
-  let previous: { scope: string; plan: string; expires: number } | undefined;
   const read = async (options?: { fresh?: boolean }): Promise<QuotaSnapshot> => {
     if (options?.fresh) previous = undefined;
     if (byok()) {
@@ -291,7 +277,7 @@ export function createAntigravityQuotaSource(deps: Dependencies): QuotaSource {
     }
     let bin: string;
     try { bin = resolveCliForLaunch("antigravity", deps); }
-    catch { return empty("antigravity", deps, "cli_unavailable"); }
+    catch { previous = undefined; return empty("antigravity", deps, "cli_unavailable"); }
     const env = environment();
     try {
       const scope = await login(bin, env);
@@ -316,16 +302,25 @@ export function createAntigravityQuotaSource(deps: Dependencies): QuotaSource {
       const snap = empty("antigravity", deps, windows.length ? undefined : error ?? "empty_payload", scope);
       if (scope) snap.identitySource = "cli";
       if (scope && options?.fresh && !plan) snap.subscriptionIssue = "unavailable";
+      const at = snap.observedAt;
       if (scope && plan) {
-        previous = { scope, plan, expires: deps.now() + 300_000 };
+        previous = { scope, plan, verifiedAt: at, lastSeen: at };
         snap.plan = plan;
         snap.planSource = "cli";
-      } else if (previous && previous.scope === scope && previous.expires > deps.now() && !options?.fresh) {
-        snap.plan = previous.plan;
-        snap.planSource = "cache";
+      } else if (previous && previous.scope === scope && !options?.fresh) {
+        const unrecognizedTier = data.plan_tier != null && data.plan_tier !== "";
+        if (unrecognizedTier || at < previous.lastSeen ||
+            at - previous.lastSeen >= inactivityMs || at - previous.verifiedAt >= lifetimeMs) {
+          previous = undefined;
+          snap.subscriptionIssue = "unavailable";
+        } else {
+          if (windows.length) previous.lastSeen = at;
+          snap.plan = previous.plan;
+          snap.planSource = "cache";
+        }
       }
       return windows.length ? { ...snap, windows, usageSource: "cli", sourceMode: "subscription", sourceAt: snap.observedAt } : snap;
-    } catch (e) { return empty("antigravity", deps, failure(e)); }
+    } catch (e) { previous = undefined; return empty("antigravity", deps, failure(e)); }
   };
   return Object.assign(read, { identifyAccount, displayOnly: true as const, sessionOnly: true as const });
 }

@@ -67,6 +67,8 @@ export function workSummary(work: Json, now: number): Json {
     started: work.go === true,
     owner: work.owner,
     dispatch: work.dispatch,
+    strict_owner: work.strictOwner,
+    direct: work.direct,
     folder: work.cwd || undefined,
     now_doing: running ? clip(running.live ?? running.act, 200) : undefined,
     waiting_for_you: waiting.length ? waiting.map(step => gateView(work, step)) : undefined,
@@ -92,7 +94,13 @@ export function workDetail(work: Json, now: number): Json {
     decided_by: work.decidedBy ?? (work.decided ? "scheduler" : undefined),
     cannot_take_it: work.cant,
     agreed: order ? compact({ goal: order.goal, deliverable: order.deliverable, done_when: order.done, may_touch: order.scope, ask_when: order.askWhen }) : undefined,
-    tokens: compact({ used: work.used, budget: work.budget }),
+    tokens: compact({
+      used: work.used, budget: work.budget,
+      ...(work.usageBreakdown ? {
+        accounting: "weighted_budget_units", cache_read_weight: 0.1,
+        breakdown: work.usageBreakdown,
+      } : {}),
+    }),
     steps: steps.map(step => compact({
       step_id: step.id,
       does: clip(step.act, 200),
@@ -226,6 +234,18 @@ export function boardView(
               : undefined,
           })
         : undefined;
+      const scheduling = candidateStatus({
+        engine: id as CandidateInput["engine"], now, installed: agent.installed === true,
+        disabled: off.has(id), dryRun: snapshot.mode === "dryrun", routeReady: agent.routeReady as boolean | undefined,
+        downUntil: down[id]?.until as number | undefined, quota,
+        busy: activeLocalSession(observed),
+      });
+      // The normal network gate remains in force for ACP. Only a host
+      // confirming Pi's isolated profile can advertise an alternative.
+      // "installed" describes pi-acp. The independently checked native CLI
+      // needs neither that adapter nor its outbound network configuration.
+      const localPi = id === "pi" && agent.directRoute === "pi_loopback";
+      const directBlockers = scheduling.blockers.filter(reason => reason !== "network_exit_required" && reason !== "not_installed");
       return compact({
         id,
         name: agent.name,
@@ -238,12 +258,11 @@ export function boardView(
         turned_off: off.has(id) ? true : undefined,
         unavailable_minutes: down[id] ? minutesFrom(down[id]!.until, now) : undefined,
         unavailable_why: down[id]?.why,
-        scheduling: candidateStatus({
-          engine: id as CandidateInput["engine"], now, installed: agent.installed === true,
-          disabled: off.has(id), dryRun: snapshot.mode === "dryrun", routeReady: agent.routeReady as boolean | undefined,
-          downUntil: down[id]?.until as number | undefined, quota,
-          busy: activeLocalSession(observed),
-        }),
+        scheduling,
+        direct: localPi ? {
+          route: "pi_loopback", status: directBlockers.length ? "blocked" : "needs_check",
+          blockers: directBlockers, checks: ["local_service_unverified"],
+        } : undefined,
         quota: quota ? list(quota.windows).map(window => compact({
           window: window.label,
           used_percent: window.refilled ? undefined : window.usedPercent,

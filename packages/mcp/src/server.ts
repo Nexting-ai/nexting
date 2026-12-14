@@ -54,7 +54,7 @@ export function createNextingMcpServer(options: NextingMcpOptions): McpServer {
       instructions: [
         "Nexting lets you hand work to the other coding agents installed on this computer and keeps a record of it.",
         "You stay in charge: read nexting_status, decide who does the work, and check what comes back before you tell the user it is done.",
-        "Whoever takes a piece of work states a pledge first (what will be true, in how many minutes, which files it touches). No news means the pledge holds.",
+        "For a short, self-contained question use direct=true and owner. Always check the result and actual executor. Standard tasks include planning and a pledge.",
         "Use these tools when the user asks for another agent or model, or when a separable piece of work would be better done elsewhere. Do not hand over work the user wants you to do yourself.",
       ].join(" "),
     },
@@ -66,6 +66,9 @@ export function createNextingMcpServer(options: NextingMcpOptions): McpServer {
 
   async function ask(op: string, fields: Json = {}): Promise<Json> {
     const reply = await connection.request(op, fields);
+    if (op === "dispatch_named" && reply.error === "unknown_op") {
+      throw new Error("This scheduler cannot guarantee the named owner. Update and restart the scheduler. No work was dispatched.");
+    }
     if (op === "dispatch_for_review" && reply.error === "unknown_op") {
       throw new Error("This scheduler cannot guarantee plan review. Update and restart the scheduler before trying again. No work was dispatched.");
     }
@@ -145,22 +148,27 @@ export function createNextingMcpServer(options: NextingMcpOptions): McpServer {
 
   server.registerTool("nexting_dispatch", {
     title: "Hand a piece of work to another agent",
-    description: `Give a self-contained task to another agent on this computer. Name the owner you chose (one of: ${AGENT_LIST}); leave it out to let the scheduler pick from quota and availability. The owner plans the work and states a pledge before it starts; the reply shows that plan and pledge. Write the task so it stands alone: the goal and why, what must not change, what has been ruled out, and how to tell it is done. The work runs in the background; use nexting_wait to collect the result, then check it yourself.`,
+    description: `Give a self-contained task to another agent on this computer. Name the owner you chose (one of: ${AGENT_LIST}); leave it out to let the scheduler pick from quota and availability. For a self-contained question use direct=true with owner: one read-only call, no model planning, pledge generation, or separate reviewer. Check the answer yourself. Otherwise the scheduler plans the work and shows its pledge. Write the task so it stands alone: the goal and why, what must not change, what has been ruled out, and how to tell it is done. The work runs in the background; use nexting_wait to collect the result, then check it yourself.`,
     inputSchema: {
       task: z.string().min(1).max(20_000).describe("The whole task, self-contained"),
       folder: z.string().max(4096).optional().describe("Absolute path of the project folder to work in. Without it the work happens in an empty scratch folder."),
-      owner: agentId.optional().describe("The agent you decided should do it"),
-      consider: z.array(agentId).max(11).optional().describe("Instead of one owner: the agents the scheduler may choose from"),
+      owner: agentId.optional().describe("Require this executor. No automatic substitution. Planning or review of normal work can use other agents."),
+      direct: z.boolean().optional().describe("One read-only answer from the named owner, without a separate model plan or review. Best for a short question. No edits or follow-ups."),
+      consider: z.array(agentId).max(11).optional().describe("Prefer these agents, allowing fallback to other eligible engines. Use owner to require one executor."),
       token_budget: z.number().int().positive().optional().describe("Stop and ask once the work has used this many tokens"),
       review_plan_first: z.boolean().optional().describe("True: stop after the plan and pledge so you (or the user) can look before it starts; start it with nexting_go. Default false: start as soon as it is planned."),
     },
-  }, guarded(async ({ task, folder, owner, consider, token_budget, review_plan_first }) => {
+  }, guarded(async ({ task, folder, owner, consider, direct, token_budget, review_plan_first }) => {
     if (connection.insideDispatchedStep()) {
       return fail("You were given this work by the scheduler, so you cannot hand it on. Do it yourself, and say in what you hand back if part of it should go to someone else.");
     }
+    if (owner && consider) return fail("Choose owner or consider, not both.");
+    if (direct && !owner) return fail("A direct question requires one named owner.");
     const prefer = owner ? [owner] : consider;
-    // A separate operation lets older hosts refuse the request instead of silently auto-starting it.
-    const created = await ask(review_plan_first ? "dispatch_for_review" : "dispatch", {
+    // Separate operations make older hosts refuse requirements they cannot enforce.
+    const operation = owner ? "dispatch_named" : review_plan_first ? "dispatch_for_review" : "dispatch";
+    const created = await ask(operation, {
+      ...(owner ? { direct: !!direct, reviewPlanFirst: !!review_plan_first } : {}),
       text: task, cwd: folder, prefer, budget: token_budget,
       // Only a named owner is this agent's decision; a pick among several is the scheduler's.
       ...(owner ? { decidedBy: signature() } : {}),

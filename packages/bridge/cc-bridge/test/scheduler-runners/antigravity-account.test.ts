@@ -30,6 +30,8 @@ function source(mode = "ok", now = Date.now) {
       if (mode === "outage") process.exit(2);
       console.log(JSON.stringify({ status: "SUCCESS", num_turns: 0, command: { name: "usage", data: {
         ...(mode === "wrong_user" ? { email: other } : {}),
+        ...(mode === "sparse" ? { plan_tier: null } : {}),
+        ...(mode === "unrecognized" ? { email: owner, plan_tier: "unknown" } : {}),
         ...(mode === "embedded" ? { plan_tier: "Google AI Pro", email: owner } : {}),
         groups: [{ name: "Gemini Models", buckets: [{ id: "weekly", window: "weekly", remaining_fraction: 0.5 }] }],
       } } }));
@@ -111,4 +113,49 @@ cli("regular reads never create an interactive session", async () => {
   expect(snap.identitySource).toBe("cli");
   expect(snap.plan).toBeUndefined();
   expect(existsSync(path.join(home, "checked.tty"))).toBe(false);
+});
+
+tty("keeps the verified plan on an open board, bounded by identity and a hard lifetime", async () => {
+  let now = 42;
+  const read = source("ok", () => now);
+  expect(await read({ fresh: true })).toMatchObject({ plan: "Google AI Ultra", planSource: "cli" });
+  rmSync(path.join(home, "checked.tty"));
+  for (const minutes of [4, 8, 12, 14]) {
+    now = 42 + minutes * 60_000;
+    expect(await read()).toMatchObject({ planSource: "cache", plan: "Google AI Ultra" });
+  }
+  now = 42 + 15 * 60_000;
+  expect((await read()).plan).toBeUndefined();
+  expect(existsSync(path.join(home, "checked.tty"))).toBe(false);
+});
+
+tty("a changed login or reversed clock invalidates the cached Antigravity plan", async () => {
+  let now = 500_000;
+  const read = source("ok", () => now);
+  expect((await read({ fresh: true })).plan).toBeDefined();
+  now -= 100;
+  expect((await read()).plan).toBeUndefined();
+  now += 200;
+  expect((await read()).plan).toBeUndefined();
+  expect((await read({ fresh: true })).plan).toBeDefined();
+  source("changed");
+  expect((await read()).plan).toBeUndefined();
+  source("ok");
+  expect((await read()).plan).toBeUndefined();
+});
+
+tty("a missing tier can reuse the same login, but an unknown tier or lost login evicts it", async () => {
+  const read = source();
+  const login = (await read({ fresh: true })).accountScope;
+  source("sparse");
+  expect(await read()).toMatchObject({ planSource: "cache", accountScope: login });
+  source("unrecognized");
+  expect((await read()).plan).toBeUndefined();
+  source();
+  expect((await read()).plan).toBeUndefined();
+  expect((await read({ fresh: true })).plan).toBeDefined();
+  source("revoked");
+  expect(await read.identifyAccount?.()).toBeNull();
+  source();
+  expect((await read()).plan).toBeUndefined();
 });

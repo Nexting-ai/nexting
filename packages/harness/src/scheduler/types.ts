@@ -6,7 +6,7 @@ export const tracksSessionUsage = (engine: unknown): boolean =>
   engine === "kimi" || engine === "pi" || engine === "opencode" || engine === "dsh";
 export type Usage = { input: number; cacheRead: number; cacheWrite: number; output: number };
 export type RunUsage = { usage?: Usage | null; nativeSessionId?: string | null; usageIncomplete?: true };
-export type StepRunOptions = { engine: SchedulerEngineId; prompt: string; cwd: string; model?: string; billing?: BillingRoute; readOnly?: boolean; scope?: string[]; scratchDir?: string; execution?: { workId: string; stepId: string } };
+export type StepRunOptions = { engine: SchedulerEngineId; prompt: string; cwd: string; model?: string; billing?: BillingRoute; readOnly?: boolean; direct?: boolean; scope?: string[]; scratchDir?: string; execution?: { workId: string; stepId: string } };
 export type StepRunEvent =
   | { kind: "text"; text: string } | { kind: "tool"; text: string }
   | { kind: "usage_started"; nativeSessionId: string }

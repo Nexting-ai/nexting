@@ -7,22 +7,22 @@ const DEFAULT_BYTES = 2 * 1024 * 1024;
 
 // Check the opened file too: journals may rotate between enumeration and reading.
 // A bounded positional read cannot chase a continuously appended transcript.
-async function read(file: string, maxBytes: number, tail: boolean): Promise<Buffer> {
+async function read(file: string, maxBytes: number, mode: "all" | "tail" | "head"): Promise<Buffer> {
   if (!(await fs.lstat(file)).isFile()) throw new Error("not_regular");
   const fd = await fs.open(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
   try {
     const stat = await fd.stat();
     if (!stat.isFile()) throw new Error("not_regular");
-    if (!tail && stat.size > maxBytes) throw new Error("oversize");
-    const start = Math.max(0, stat.size - maxBytes - (tail ? 1 : 0));
-    const buffer = Buffer.alloc(stat.size - start);
+    if (mode === "all" && stat.size > maxBytes) throw new Error("oversize");
+    const start = mode === "tail" ? Math.max(0, stat.size - maxBytes - 1) : 0;
+    const buffer = Buffer.alloc(mode === "head" ? Math.min(stat.size, maxBytes) : stat.size - start);
     let offset = 0;
     while (offset < buffer.length) {
       const { bytesRead } = await fd.read(buffer, offset, buffer.length - offset, start + offset);
       if (!bytesRead) throw new Error("rotated");
       offset += bytesRead;
     }
-    if (stat.size <= maxBytes) return buffer;
+    if (mode !== "tail" || stat.size <= maxBytes) return buffer;
     const newline = buffer.indexOf(10);
     if (newline < 0) throw new Error("oversize_line");
     return buffer.subarray(newline + 1);
@@ -31,9 +31,10 @@ async function read(file: string, maxBytes: number, tail: boolean): Promise<Buff
   }
 }
 
-export const readBytes = (file: string, maxBytes = DEFAULT_BYTES) => read(file, maxBytes, false);
+export const readBytes = (file: string, maxBytes = DEFAULT_BYTES) => read(file, maxBytes, "all");
 export const readText = async (file: string, maxBytes = DEFAULT_BYTES) => (await readBytes(file, maxBytes)).toString("utf8");
-export const readTail = async (file: string, maxBytes = DEFAULT_BYTES) => (await read(file, maxBytes, true)).toString("utf8");
+export const readHead = async (file: string, maxBytes: number) => (await read(file, maxBytes, "head")).toString("utf8");
+export const readTail = async (file: string, maxBytes = DEFAULT_BYTES) => (await read(file, maxBytes, "tail")).toString("utf8");
 
 type ListOptions = {
   depth: number;

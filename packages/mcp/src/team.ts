@@ -1,4 +1,4 @@
-import { observeSessions } from "../../harness/dist/observe/index.js";
+import { MAX_SESSION_LIMIT, observeSessions } from "../../harness/dist/observe/index.js";
 import { setupRequired } from "../../harness/dist/scheduler/evidence.js";
 import type { SchedulerEngineId } from "../../harness/dist/scheduler/types.js";
 import type { SchedulerConnection } from "./connection.js";
@@ -23,7 +23,9 @@ export async function teamBoard(connection: SchedulerConnection, options: BoardO
     if (!reply.ok) throw new Error(String(reply.error ?? "scheduler_refused"));
     return reply;
   }
-  const activity = delegated ? undefined : (options.observe ?? observeSessions)({ activeOnly: true }).catch(() => undefined);
+  // Match the active-only scan depth, retaining the latest model even after
+  // a session goes idle. The board projects counts and metadata in memory.
+  const activity = delegated ? undefined : (options.observe ?? observeSessions)({ limit: MAX_SESSION_LIMIT }).catch(() => undefined);
   const [{ agents }, board] = await Promise.all([
     ask("agents", { readiness: true, followUsage: !delegated && !options.refresh }),
     ask("snapshot", { verifyAccounts: !delegated }),
