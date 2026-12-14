@@ -21,19 +21,6 @@
   Basta una frase desde tu móvil o tu anillo: menos carga cognitiva, más atención para lo que importa.
 </p>
 
-<h3 align="center">
-  <a href="#inicio-rápido"><ins>Inicio rápido</ins></a> &nbsp;·&nbsp; <a href="https://nexting.ai/download"><ins>Nexting App →</ins></a>
-</h3>
-
-<p align="center">
-  <sub>
-    <a href="#cómo-se-mantiene-bajo-control">Salvaguardas</a> ·
-    <a href="#sigue-y-aprueba-desde-el-móvil">Panel móvil</a> ·
-    <a href="#agentes-compatibles">Agentes compatibles</a> ·
-    <a href="../../docs/README.md">Documentación</a>
-  </sub>
-</p>
-
 <p align="center">
   <img src="../../.github/assets/agent-scheduling.png" alt="Con Nexting, cualquier agente puede delegar en otro. Controla el trabajo desde el móvil y da instrucciones con Nexting Ring." width="100%">
 </p>

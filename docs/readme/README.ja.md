@@ -21,19 +21,6 @@
   スマホやリングからひと言で十分。認知負荷は小さく、注意は本当に大切なことへ。
 </p>
 
-<h3 align="center">
-  <a href="#クイックスタート"><ins>クイックスタート</ins></a> &nbsp;·&nbsp; <a href="https://nexting.ai/download"><ins>Nexting App →</ins></a>
-</h3>
-
-<p align="center">
-  <sub>
-    <a href="#暴走させない仕組み">ガードレール</a> ·
-    <a href="#スマホで進捗確認と承認">スマホボード</a> ·
-    <a href="#対応-agent">対応 Agent</a> ·
-    <a href="../../docs/README.md">ドキュメント</a>
-  </sub>
-</p>
-
 <p align="center">
   <img src="../../.github/assets/agent-scheduling.png" alt="Nexting ではどの Agent からでも別の Agent に作業を依頼できます。スマホでの遠隔操作と Nexting Ring からの入力にも対応しています。" width="100%">
 </p>

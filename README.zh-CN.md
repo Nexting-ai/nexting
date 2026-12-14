@@ -21,19 +21,6 @@
   手机或戒指上一句话即可：认知负载更低，注意力留给真正重要的事。
 </p>
 
-<h3 align="center">
-  <a href="#两分钟上手"><ins>两分钟上手</ins></a> &nbsp;·&nbsp; <a href="https://nexting.ai/download"><ins>下载官方 App →</ins></a>
-</h3>
-
-<p align="center">
-  <sub>
-    <a href="#它怎么防失控">防失控机制</a> ·
-    <a href="#离开电脑用手机盯进度">手机看板</a> ·
-    <a href="#支持的-agent">支持的 Agent</a> ·
-    <a href="docs/README.md">完整文档</a>
-  </sub>
-</p>
-
 <p align="center">
   <img src=".github/assets/agent-scheduling.zh-CN.png" alt="Nexting 让任意 Agent 调度其他 Agent，支持手机远程控制和 Nexting Ring 输入" width="100%">
 </p>
