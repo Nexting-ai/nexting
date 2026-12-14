@@ -9,3 +9,5 @@ export * from "./kernel.js";
 export * from "./decisions.js";
 export * from "../portable/agent-facts.js";
 export * from "./task-card.js";
+export { accountEvidence, planLabel, setupRequired } from "./evidence.js";
+export * from "./eligibility.js";

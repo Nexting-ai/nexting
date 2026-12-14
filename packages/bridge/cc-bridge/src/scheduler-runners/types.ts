@@ -55,22 +55,45 @@ export function quotaModel(provider: unknown, model: unknown, database?: unknown
   return { provider, model, ...(openCodeDatabase ? { openCodeDatabase } : {}) };
 }
 
-export type QuotaWindow = { id: string; label: string; usedPercent: number | null; resetsAt: number | null; lengthMinutes: number };
+export type QuotaWindow = { displayOnly?: boolean; id: string; label: string; usedPercent: number | null; resetsAt: number | null; lengthMinutes: number };
 export type QuotaBalance = { currency: string; amount: string };
 export type QuotaSnapshot = {
+  /** A native CLI can use its own API key. sourceMode alone does not identify a managed account. */
+  nativeAccount?: true;
   engine: SchedulerEngineId;
   windows: QuotaWindow[];
   balances?: QuotaBalance[];
   provider?: string;
   accountScope?: string | null;
   plan?: string;
+  planSource?: "account" | "cache" | "session" | "cli";
+  /** An account subject corroborated by the current login. A token alone does not qualify. */
+  identitySource?: "provider" | "cli" | "cache";
+  /** Provider-specific tier code. A numeric tier is not a product name. */
+  planTier?: number;
+  subscriptionIssue?: "rate_limited" | "unavailable" | "not_reported";
+  billingModel?: "unified" | "legacy" | "prepaid";
+  usageSource?: "provider" | "cli" | "session" | "event";
+  subscriptionStatus?: "active" | "trialing" | "past_due" | "expired" | "canceled";
+  renewsAt?: number;
+  autoRenew?: boolean;
+  purchaseChannel?: "web" | "apple" | "google" | "organization";
   sourceMode?: QuotaSourceMode;
   sourceAt: number | null;
   observedAt: number;
   error?: string;
   retryAfterMs?: number;
 };
-export type QuotaSource = (() => Promise<QuotaSnapshot>) & {
+export type QuotaVendorRequest = (
+  engine: EgressEngine | undefined,
+  url: string,
+  init: { method?: string; headers: Record<string, string>; body?: string },
+) => Promise<
+  | { ok: false; error: string; retryAfterMs?: number }
+  | { ok: true; body: unknown; headers: Pick<Headers, "get"> }
+>;
+export type QuotaSource = ((options?: { fresh?: boolean }) => Promise<QuotaSnapshot>) & {
+  sessionOnly?: true;
   identifyAccount?: () => Promise<string | null>;
   displayOnly?: true;
 };

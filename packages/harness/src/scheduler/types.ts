@@ -21,16 +21,36 @@ export type StepRunEvent =
 export type StepRunHandle = { done: Promise<StepRunEvent>; stop: () => void };
 export type StepRunner = (options: StepRunOptions, onEvent: (event: StepRunEvent) => void) => StepRunHandle;
 export type QuotaSourceMode = "subscription" | "byok" | "unknown";
-export type QuotaWindow = { id: string; label: string; usedPercent: number | null; resetsAt: number | null; lengthMinutes: number };
+export type QuotaWindow = { displayOnly?: boolean; id: string; label: string; usedPercent: number | null; resetsAt: number | null; lengthMinutes: number };
 export type QuotaBalance = { currency: string; amount: string };
-export type QuotaSnapshot = {
+/** Optional evidence from one account. A usage reset is never a renewal date. */
+export type AccountEvidence = {
+  plan?: string;
+  planSource?: "account" | "cache" | "session" | "cli";
+  /** An account subject corroborated by the current login. A token alone does not qualify. */
+  identitySource?: "provider" | "cli" | "cache";
+  /** Provider-specific tier code. A numeric tier is not a product name. */
+  planTier?: number;
+  subscriptionIssue?: "rate_limited" | "unavailable" | "not_reported";
+  billingModel?: "unified" | "legacy" | "prepaid";
+  subscriptionStatus?: "active" | "trialing" | "past_due" | "expired" | "canceled";
+  renewsAt?: number;
+  autoRenew?: boolean;
+  purchaseChannel?: "web" | "apple" | "google" | "organization";
+};
+export type QuotaSnapshot = AccountEvidence & {
+  usageSource?: "provider" | "cli" | "session" | "event";
+  /** A native CLI can use its own API key. sourceMode alone does not identify a managed account. */
+  nativeAccount?: true;
   engine: SchedulerEngineId; windows: QuotaWindow[]; balances?: QuotaBalance[];
-  provider?: string; plan?: string; sourceMode?: QuotaSourceMode;
+  provider?: string; sourceMode?: QuotaSourceMode;
   /** An opaque fingerprint, null for no verifiable account, or omitted by legacy readers. */
   accountScope?: string | null;
   sourceAt: number | null; observedAt: number; error?: string; retryAfterMs?: number;
 };
-export type QuotaSource = (() => Promise<QuotaSnapshot>) & {
+export type QuotaSource = ((request?: { fresh?: boolean }) => Promise<QuotaSnapshot>) & {
+  /** No durable identity. A value may only live until the next failed check or restart. */
+  sessionOnly?: true;
   /** Resolve the local account without querying the provider. */
   identifyAccount?: () => Promise<string | null>;
   /** A configured default may differ from the model selected by an individual work order. */

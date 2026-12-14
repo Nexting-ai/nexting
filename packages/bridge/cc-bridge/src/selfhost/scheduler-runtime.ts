@@ -1,9 +1,12 @@
+import { followUsage, localReserve } from "./usage-updates.js";
+import { installedSchedulerAgents, schedulerAgentInstalled } from "./scheduler-local.js";
+import { EGRESS_FOR_ENGINE } from "../scheduler-runners/cli-runner.js";
 import fs from "node:fs";
 import path from "node:path";
 import type { EgressEngine, EgressProbeDeps, EngineEgress, EngineEgressPolicy } from "../engine-egress.js";
 import { probeEngineEgress } from "../engine-egress.js";
 import {
-  BYOK_ENGINES, byokProviderLabel, isByokEngine, Ledger, sameBillingRoute, SchedulerKernel, Tide,
+  activeLocalSession, observeSessions, budgetProposal, workDispatch, type BudgetProposal, BYOK_ENGINES, byokProviderLabel, isByokEngine, Ledger, sameBillingRoute, SchedulerKernel, Tide,
   type BillingRoute, type ByokStore, type Limits, type QuotaSource, type StepRunHandle, type StepRunner,
 } from "../scheduler/index.js";
 import { createLocalQuotaSources, createPortableStepRunner, type StepRunnerDeps } from "../scheduler-runners/index.js";
@@ -43,7 +46,7 @@ export type SchedulerRuntimeHooks = {
 };
 
 export type SchedulerApproveCommand = Extract<SchedulerInboundPayload, { type: "scheduler_work_approve" }>;
-export type SchedulerGateExpectation = { reason?: string; outside?: readonly string[]; scope?: readonly string[]; toolBrief?: string };
+export type SchedulerGateExpectation = { budget?: BudgetProposal; reason?: string; outside?: readonly string[]; scope?: readonly string[]; toolBrief?: string };
 /** Proves the approver saw the gate as it stands now; each door checks it its own way. */
 export type SchedulerGateCheck = (command: SchedulerApproveCommand, live: SchedulerGateExpectation) => boolean;
 export type SchedulerCommandResult = { ok: boolean; error?: string; workId?: string };
@@ -97,7 +100,7 @@ export function createSchedulerRuntime(runtimeDir: string, options: SchedulerRun
     tide.invalidateAccount(engine);
     notify();
   });
-  const quotaSources = options.quotaSources ?? createLocalQuotaSources({ now, byok, probeEgressImpl, dispatchContexts: engine => dispatchAccounts.contexts(engine) });
+  const quotaSources = options.quotaSources ?? createLocalQuotaSources({ now, byok, codexDesktopLogin: true, probeEgressImpl, dispatchContexts: engine => dispatchAccounts.contexts(engine) });
   const tide = new Tide(ledger, quotaSources, now);
   let stopped = false;
   const toolApprovals = new SchedulerToolApprovals(notify);
@@ -149,16 +152,45 @@ export function createSchedulerRuntime(runtimeDir: string, options: SchedulerRun
     return handle;
   };
 
+  const reserve = options.inUse || options.stepRunner || options.runnerFactory ? undefined
+    : localReserve(async () => {
+      const report = await observeSessions({ activeOnly: true });
+      return report.engines.filter(row => activeLocalSession(row)).map(row => row.engine);
+    }, now);
+  const prepareDispatch = async () => {
+    await reserve?.prepare();
+    if (stopped) throw new Error("scheduler_stopped");
+  };
+  // A single allocation can visit the same candidate more than once.
+  // Share probes only inside this synchronous turn. The real runner probes again.
+  const blockers = new Map<SchedulerEngineId, "not_installed" | "network_exit_required" | undefined>();
+  function executionBlocker(id: SchedulerEngineId) {
+    if (blockers.has(id)) return blockers.get(id);
+    if (!blockers.size) queueMicrotask(() => blockers.clear());
+    const reason = !schedulerAgentInstalled(id) ? "not_installed"
+      : routeReady(id) === false ? "network_exit_required" : undefined;
+    blockers.set(id, reason);
+    return reason;
+  }
   const kernel = new SchedulerKernel(ledger, tide, {
     root: runtimeDir,
     run: trackedRunner,
     ...(byok ? { billingRoutes: () => byok.billingRoutes() } : {}),
-    inUse: options.inUse,
+    inUse: options.inUse ?? reserve?.current,
+    executionBlocker: options.stepRunner || options.runnerFactory ? undefined : executionBlocker,
     now,
     limits: options.limits,
     allowedRoots: options.allowedRoots,
   });
   const unsubscribeKernel = kernel.onChange(notify);
+
+  const usage = followUsage(tide, id => !kernel.prefs.off.includes(id), now, notify, options.quotaSources ? null : undefined);
+  function routeReady(id: SchedulerEngineId): boolean | undefined {
+    const target = EGRESS_FOR_ENGINE[id];
+    if (!target) return undefined;
+    try { return probeEgressImpl(target, {}).ok; }
+    catch { return false; }
+  }
 
   function buildSnapshot(): SchedulerSnapshot {
     const core = kernel.snapshot();
@@ -176,6 +208,12 @@ export function createSchedulerRuntime(runtimeDir: string, options: SchedulerRun
       });
       return {
         ...view,
+        dispatch: workDispatch(work),
+        steps: view.steps.map(step => {
+          if (step.reason !== "budget" || step.status !== "you") return step;
+          const proposal = budgetProposal(work, step.id);
+          return proposal ? { ...step, budgetProposal: proposal } : step;
+        }),
         ...(billingRoutes.length ? { billingRoutes } : {}),
         ...(recovery ? { billingRecovery: {
           engine: recovery.engine, phase: recovery.phase, code: recovery.code, canRetry: recovery.canRetry,
@@ -193,6 +231,7 @@ export function createSchedulerRuntime(runtimeDir: string, options: SchedulerRun
     });
     return {
       version: 1,
+      supportsUsageUpdates: true,
       now: now(),
       mode: core.mode,
       prefs: core.prefs,
@@ -205,12 +244,15 @@ export function createSchedulerRuntime(runtimeDir: string, options: SchedulerRun
       tide: tide.view().map(row => {
         if (!byok || !isByokEngine(row.engine)) return row;
         const withoutReading = {
-          ...row, plan: undefined, balances: undefined, windows: [], sourceAt: null, observedAt: null,
+          ...row, accountState: "unverified" as const, subscriptionState: "unknown" as const,
+          subscriptionIssue: undefined, accountRef: undefined, identitySource: undefined, planTier: undefined, billingModel: undefined,
+          plan: undefined, planSource: undefined, usageSource: undefined, subscriptionStatus: undefined,
+          purchaseChannel: undefined, autoRenew: undefined, renewsAt: undefined, lastAttemptAt: undefined, balances: undefined, windows: [], sourceAt: null, observedAt: null,
           holds: [], retryAt: null, exhaustedUntil: null, freshness: "unknown" as const,
         };
         const route = current[row.engine];
         if (!route) return { ...withoutReading, provider: undefined, error: "byok_state_unavailable" };
-        if (route.type === "native") return row.sourceMode === "byok"
+        if (route.type === "native") return row.sourceMode === "byok" && !tide.hasNativeAccount(row.engine)
           ? { ...withoutReading, sourceMode: undefined, provider: undefined, error: "account_changed" } : row;
         const hasReading = !route.missing && tide.accountScope(row.engine) === route.scope;
         return {
@@ -224,8 +266,17 @@ export function createSchedulerRuntime(runtimeDir: string, options: SchedulerRun
   }
 
   async function executeCommand(cmd: SchedulerInboundPayload, gateCheck: SchedulerGateCheck): Promise<SchedulerCommandResult> {
+    if (reserve && ["scheduler_work_create", "scheduler_work_go", "scheduler_work_give",
+      "scheduler_work_followup", "scheduler_work_retry", "scheduler_review_recheck"].includes(cmd.type)) {
+      await prepareDispatch();
+    }
     switch (cmd.type) {
       case "scheduler_get_snapshot":
+        if (cmd.followUsage) {
+          await tide.verifyAccounts();
+          const ids = options.quotaSources ? tide.ids() : installedSchedulerAgents().filter(row => row.installed).map(row => row.id);
+          usage.add(ids, true);
+        }
         return { ok: true };
       case "scheduler_work_create": {
         try {
@@ -262,7 +313,11 @@ export function createSchedulerRuntime(runtimeDir: string, options: SchedulerRun
         if (!work || work.status !== "waiting_you" || !gate || gate.status !== "you") {
           return { ok: false, error: "step_not_waiting_approval", workId: cmd.workId };
         }
-        if (!gateCheck(cmd, { reason: gate.reason, outside: gate.outside, scope: work.order?.scope })) {
+        const budget = budgetProposal(work, gate.id);
+        if (gate.reason === "budget" && !budget && cmd.decision !== "deny") {
+          return { ok: false, error: "budget_limit_reached", workId: cmd.workId };
+        }
+        if (!gateCheck(cmd, { budget, reason: gate.reason, outside: gate.outside, scope: work.order?.scope })) {
           return { ok: false, error: "approval_snapshot_stale_or_truncated", workId: cmd.workId };
         }
         // Reject only the gate the client actually saw. A denied task gate ends the work.
@@ -305,8 +360,11 @@ export function createSchedulerRuntime(runtimeDir: string, options: SchedulerRun
         if (work.status === "cancelled") return { ok: false, error: "work_cancelled", workId: cmd.workId };
         if (work.owner === cmd.to) return { ok: false, error: "work_already_theirs", workId: cmd.workId };
         try {
-          if (work.status !== "done") toolApprovals.cancel(cmd.workId);
           const next = await kernel.changeOwner(cmd.workId, cmd.to);
+          if (next && work.status !== "done") toolApprovals.cancel(cmd.workId);
+          if (!next && work.budget !== undefined && (work.used ?? 0) >= work.budget) {
+            return { ok: false, error: "budget_limit_reached", workId: cmd.workId };
+          }
           return next ? { ok: true, workId: next.id } : { ok: false, error: "work_give_failed", workId: cmd.workId };
         } catch (err) {
           return { ok: false, error: err instanceof Error ? err.message : "work_give_failed", workId: cmd.workId };
@@ -335,9 +393,14 @@ export function createSchedulerRuntime(runtimeDir: string, options: SchedulerRun
         kernel.setPicked(cmd.picked);
         return { ok: true };
       case "scheduler_tide_refresh": {
-        const targets = cmd.engines?.length ? cmd.engines : SCHEDULER_ENGINES;
-        tide.clearBackoff();
-        await Promise.all(targets.map(engine => tide.refresh(engine, true)));
+        const targets = [...new Set(cmd.engines?.length ? cmd.engines : SCHEDULER_ENGINES)]
+          .filter(engine => !kernel.prefs.off.includes(engine));
+        usage.add(targets);
+        tide.clearBackoff(targets);
+        await Promise.all(targets.map(async engine => {
+          await tide.refresh(engine, true, true);
+          if (!stopped) notify();
+        }));
         kernel.tick();
         return { ok: true };
       }
@@ -398,6 +461,9 @@ export function createSchedulerRuntime(runtimeDir: string, options: SchedulerRun
     toolApprovals,
     buildSnapshot,
     executeCommand,
+    prepareDispatch,
+    routeReady,
+    watchUsage: usage.add,
     /** Fires after anything a snapshot would show has changed. */
     onChange(listener: () => void): () => void {
       listeners.add(listener);
@@ -405,6 +471,7 @@ export function createSchedulerRuntime(runtimeDir: string, options: SchedulerRun
     },
     async stop(): Promise<void> {
       stopped = true;
+      usage.stop();
       stopWatchingByok?.();
       unsubscribeKernel();
       listeners.clear();

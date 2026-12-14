@@ -3,7 +3,7 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { ENGINE_NAME, isSchedulerEngine, SCHEDULER_ENGINES, type SchedulerEngineId } from "../scheduler/index.js";
+import { isWorkBudget, ENGINE_NAME, isSchedulerEngine, SCHEDULER_ENGINES, type SchedulerEngineId } from "../scheduler/index.js";
 import { CLI_FOR_ENGINE } from "../scheduler-runners/cli-runner.js";
 import { resolveCli } from "../cli-paths.js";
 import {
@@ -80,6 +80,7 @@ export function schedulerStamp(snapshot: SchedulerSnapshot, workId?: string): st
 
 function normalizedGate(gate: SchedulerGateExpectation): string {
   return JSON.stringify({
+    budget: gate.budget === undefined ? null : [gate.budget?.used, gate.budget?.current, gate.budget?.proposed],
     reason: gate.reason ?? null,
     outside: [...(gate.outside ?? [])],
     scope: [...(gate.scope ?? [])],
@@ -90,12 +91,12 @@ function normalizedGate(gate: SchedulerGateExpectation): string {
 export type SchedulerAgentFact = { id: SchedulerEngineId; name: string; installed: boolean };
 
 /** Which agent programs this computer has, found the same way a step would start them. */
+export function schedulerAgentInstalled(id: SchedulerEngineId): boolean {
+  try { resolveCli(CLI_FOR_ENGINE[id]); return true; } catch { return false; }
+}
+
 export function installedSchedulerAgents(): SchedulerAgentFact[] {
-  return SCHEDULER_ENGINES.map(id => {
-    let installed = true;
-    try { resolveCli(CLI_FOR_ENGINE[id]); } catch { installed = false; }
-    return { id, name: ENGINE_NAME[id], installed };
-  });
+  return SCHEDULER_ENGINES.map(id => ({ id, name: ENGINE_NAME[id], installed: schedulerAgentInstalled(id) }));
 }
 
 const text = (value: unknown, max: number): string | undefined =>
@@ -127,11 +128,27 @@ export function serveSchedulerLocal(runtime: SchedulerRuntime, options: Schedule
   async function handle(request: Record<string, unknown>, signal: AbortSignal): Promise<SchedulerLocalReply> {
     const op = request.op;
     if (op === "snapshot") {
+      if (request.verifyAccounts === true) await runtime.tide.verifyAccounts();
       const snapshot = runtime.buildSnapshot();
       return { ok: true, snapshot, stamp: schedulerStamp(snapshot, text(request.workId, 200)) };
     }
     if (op === "agents") {
-      return { ok: true, agents: (options.agents ?? installedSchedulerAgents)() };
+      const agents = (options.agents ?? installedSchedulerAgents)();
+      if (request.followUsage === true) runtime.watchUsage(agents.filter(a => a.installed).map(a => a.id));
+      return { ok: true, agents: request.readiness === true ? agents.map(agent =>
+        agent.installed ? { ...agent, routeReady: runtime.routeReady(agent.id) } : agent) : agents };
+    }
+    if (op === "refresh_due") {
+      const engines = request.engines;
+      if (!Array.isArray(engines) || !engines.length || engines.length > SCHEDULER_ENGINES.length ||
+          !engines.every((id): id is SchedulerEngineId => typeof id === "string" && isSchedulerEngine(id))) {
+        return { ok: false, error: "invalid_engines" };
+      }
+      // Automatic reads share the kernel's cooldowns and pending polls. Never clear backoff.
+      await Promise.all([...new Set(engines)].filter(id => !runtime.kernel.prefs.off.includes(id))
+        .map(engine => runtime.tide.refresh(engine)));
+      runtime.kernel.tick();
+      return { ok: true };
     }
     if (op === "wait") {
       const workId = text(request.workId, 200);
@@ -163,9 +180,11 @@ export function serveSchedulerLocal(runtime: SchedulerRuntime, options: Schedule
       const task = text(request.text, 20_000);
       if (!task) return { ok: false, error: "text_required" };
       const prefer = stringList(request.prefer, 16)?.filter(isSchedulerEngine) as SchedulerEngineId[] | undefined;
-      const budget = Number.isInteger(request.budget) && (request.budget as number) > 0 ? request.budget as number : undefined;
+      if (request.budget !== undefined && !isWorkBudget(request.budget)) return { ok: false, error: "invalid_budget" };
+      const budget = request.budget as number | undefined;
       const decidedBy = text(request.decidedBy, 40);
       try {
+        await runtime.prepareDispatch();
         const work = await runtime.kernel.create(task, text(request.cwd, 4096), prefer?.length ? prefer : undefined, {
           ...(op === "dispatch_for_review" ? { reviewPlanFirst: true } : {}),
           ...(budget !== undefined ? { budget } : {}),

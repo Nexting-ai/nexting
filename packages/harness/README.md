@@ -71,6 +71,8 @@ node packages/harness/dist/cli.js run \
 
 The CLI prints a structured JSON summary containing `status`, `finalText`, verified workspace `artifacts` (relative path, absolute path, byte size, and streaming SHA-256), `artifactsComplete`, `toolCalls`, `usage`, and `taskLedger`, exiting non-zero whenever `status !== "completed"`.
 
+To [observe recent local sessions](../../docs/reference/local-sessions.md) without starting a model, run `node packages/harness/dist/cli.js observe --limit 10 --json`. Pass `--engine codex` to select one source. The `observeSessions()` library function powers both the CLI and MCP.
+
 To spot-check cards for the newest local Claude Code and Codex sessions (read-only, prints to stdout):
 
 ```sh

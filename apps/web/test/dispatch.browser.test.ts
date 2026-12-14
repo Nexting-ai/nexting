@@ -50,7 +50,11 @@ test('paired Web delegates, reassigns, follows up, confirms a plan and answers t
   let external = false;
   let askTool = false;
   const decisions: boolean[] = [];
-  const quota = (engine: 'cc' | 'codex') => async () => ({ engine, sourceAt: now, observedAt: now, windows: [{ id: 'seven_day', label: 'Weekly', usedPercent: 20, resetsAt: now + 72 * 3_600_000, lengthMinutes: 10_080 }] });
+  let blockRefresh: Promise<void> | undefined;
+  const quota = (engine: 'cc' | 'codex') => async () => {
+    if (blockRefresh) await blockRefresh;
+    return { engine, sourceAt: now, observedAt: now, windows: [{ id: 'seven_day', label: 'Weekly', usedPercent: 20, resetsAt: now + 72 * 3_600_000, lengthMinutes: 10_080 }] };
+  };
   bridge = startSchedulerBridge(connection, profile, keys, {
     now: () => now, debounceMs: 5, allowedRoots: [project],
     quotaSources: { cc: quota('cc'), codex: quota('codex') },
@@ -73,7 +77,9 @@ test('paired Web delegates, reassigns, follows up, confirms a plan and answers t
       });
       else if (/写一张工单/.test(options.prompt)) text = JSON.stringify({ title: options.prompt.includes('second') ? 'Second task' : 'First task', steps: [{ act: '写', kind: 'write', size: 'S', brief: 'b', inputs: [], acceptance: 'a' }] });
       else if (/你是检查员/.test(options.prompt)) text = '结论：通过\n性质：新要求\n交回：好';
-      return { done: Promise.resolve({ kind: 'done' as const, text, usage: null, costUsd: null }), stop() {} };
+      const usage = /写一张工单/.test(options.prompt) && options.prompt.includes('budget case')
+        ? { input: 120, output: 0, cacheRead: 0, cacheWrite: 0 } : null;
+      return { done: Promise.resolve({ kind: 'done' as const, text, usage, costUsd: null }), stop() {} };
     },
   });
   await bridge.tide.refreshAll(true);
@@ -196,6 +202,28 @@ test('paired Web delegates, reassigns, follows up, confirms a plan and answers t
     assert.equal(kernel.works.get(task.id)?.status, 'done');
   }
   assert.deepEqual(decisions, [false, true]);
+
+  // A slow usage reader must not block the budget decision or take ownership of its receipt.
+  askTool = false;
+  const gated = await kernel.create('budget case', project, ['codex'], { budget: 100 });
+  const row = page.locator('.dispatch-card[data-work-id="' + gated.id + '"]');
+  await row.getByText('Used 120 tokens · Raise the limit from 100 to 170').waitFor({ timeout: 5_000 });
+  const allow = row.getByRole('button', { name: 'Increase budget' });
+  let release!: () => void;
+  blockRefresh = new Promise(resolve => { release = resolve; });
+  try {
+    await page.locator('#refresh-quotas').click();
+    await page.getByRole('button', { name: 'Refreshing…' }).waitFor({ timeout: 3_000 });
+    await allow.click({ timeout: 3_000 });
+    await row.getByText('Completed', { exact: true }).waitFor({ timeout: 5_000 });
+    assert.equal(gated.budget, 170);
+    assert.equal(gated.used, 120);
+    assert.equal(await page.locator('#refresh-quotas').isEnabled(), false);
+  } finally {
+    release();
+    blockRefresh = undefined;
+  }
+  await page.locator('#refresh-quotas:enabled').waitFor({ timeout: 5_000 });
 
   if (process.env.DISPATCH_SCREENSHOT) await page.screenshot({ path: process.env.DISPATCH_SCREENSHOT, fullPage: true });
   assert.deepEqual(browserErrors, []);

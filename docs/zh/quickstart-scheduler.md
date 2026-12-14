@@ -38,6 +38,27 @@ node ~/.nexting/mcp/nexting-mcp.mjs
 
 更多环境变量（`NEXTING_MCP_AGENT`、`NEXTING_MCP_APPROVALS`、`NEXTING_SCHEDULER_HOME`）见 [packages/mcp/README.md](../../packages/mcp/README.md)。
 
+## 查看本机工作
+
+新开一个对话，问“本机哪些会话还在工作，哪些在等我确认？把我自己启动的也算上”。主 Agent 可以调用 [`nexting_sessions`](../reference/local-sessions.md)，按引擎查看最近的会话状态。默认每种引擎最多 10 条，最多可指定 50 条。它只读本机记录，不发送消息，默认隐藏路径。
+
+`nexting_status` 分开显示调度任务和本机会话数量。两边可能有重叠，不要相加。读取额度时会联系服务商，缺少数据时显示原因。未知状态不能当作空闲。
+
+### 查套餐、剩余额度和续费
+
+可以直接让主 Agent “刷新 Kimi 的额度，告诉我套餐、购买渠道和续费日期”。它会调用 `nexting_status`，参数为 `{"refresh":true,"engine":"kimi"}`。省略 `engine` 就会查所有已安装、已启用的 Agent。查用量不需要发模型消息。服务商限流时，请等到提示的重试时间。
+
+也可以在编译后的仓库根目录运行下面的命令。
+
+```sh
+node packages/mcp/dist/nexting-mcp.mjs status --refresh
+node packages/mcp/dist/nexting-mcp.mjs status --refresh codex
+```
+
+- **先看来源和时间**。服务商、命令行和最近会话的读数可能不同。临时失败时，同一账号上次的读数会标为过期。切换账号或失去访问权限后，旧账号的信息会被隐藏。
+- **区分重置和扣款**。额度重置只代表某个用量窗口结束。购买渠道、自动续费和下次续费时间要分别有证据。缺少字段表示未核实。
+- **确认能否派活**。`candidate` 表示可以进入任务筛选，`needs_check` 表示还有条件待核实，`blocked` 会列出阻止派活的原因。仅供参考的读数不会给任务增加预算，也不能证明执行网络可用。查看[各家支持情况](../reference/local-sessions.md)。
+
 ## 2. 派出第一件带承诺的活
 
 安装完成后，在你的主力 Agent 里**新开一段对话**（旧对话不会重新加载 MCP 配置），直接用自然语言说：
@@ -62,6 +83,18 @@ node ~/.nexting/mcp/nexting-mcp.mjs
 | **Codex 在新目录第一次启动很慢** | Codex 在全新项目目录首次运行需要建立会话索引（实测可能需要 30–60 秒）。 | 调度器默认允许最长 180 秒的冷启动等待，同一目录后续运行会快很多。 |
 | **先在终端用 MCP 派活，之后再配对手机能看到吗？** | 独立 MCP 调度进程与配对电脑桥默认共用同一份本机账本（`~/.nexting-harness/scheduler`）。启动配对电脑桥时，如果独立 MCP 宿主正处于空闲状态，会自动平滑移交控制权，之前的任务记录与看板会自动出现在手机上。 | 如果独立 MCP 宿主里正有未结束的在办任务，等当前任务结束后再启动电脑桥即可无感接管同一份账本。 |
 | **装完后主力 Agent 说找不到 `nexting_*` 工具** | 已打开的旧会话不会热重载 MCP 列表。 | 重开一段新对话即可。 |
+
+## 4. 核对账号、订阅和额度
+
+在主 Agent 中调用 `nexting_status`，传入 `{"refresh":true}` 可以逐一检查已安装且启用的 Agent。只查一家时，可以用 `{"refresh":true,"engine":"grok"}` 或 `{"refresh":true,"engine":"antigravity"}`。查询不会发送模型消息。原生客户端可能会刷新登录。
+
+| 检查项 | 看板和 MCP 怎么读 |
+| --- | --- |
+| 账号 | `account_state` 显示识别结果。确认身份后才有临时编号 `account_ref`。编号只用于当前进程内区分同一引擎的登录，重启或更换凭证后可能变化。 |
+| 订阅 | `subscription_state` 区分已取得套餐名、只有档位、只有状态或计费信息等情况。Grok Build 核对实时账号接口。Antigravity 对照命令行登录和状态栏。只有明确的 `subscription_status`、购买渠道和续费字段才能说明有效状态、购买方式或续费安排。 |
+| 额度 | 结合 `quota_freshness`、`quota_error`、`quota_retry_at` 查看。API 余额不能证明购买了会员。额度重置时间不能当作续费日。仅供参考的数字不参与自动派工。 |
+
+若服务商不明确，先查看所选模型和付费来源。对本地模型，云端订阅不适用。若 `subscription_issue` 显示服务暂不可用或限流，已确认的额度仍可单独显示。详细来源见[各引擎支持范围](../reference/local-sessions.md)。
 
 ## 下一步
 

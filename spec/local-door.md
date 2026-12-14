@@ -31,9 +31,10 @@ There is one answering scheduler per user. When a bridge starts while a standalo
 
 | `op` | Fields | Reply |
 | --- | --- | --- |
-| `snapshot` | `workId?` | `snapshot`, `stamp` (a fingerprint of the board, or of that one piece of work) |
+| `snapshot` | `workId?`, `verifyAccounts?` | `snapshot`, `stamp` (a fingerprint of the board, or of that one piece of work) |
 | `wait` | `workId?`, `stamp`, `timeoutMs` (≤ 120000) | Holds until the fingerprint differs from `stamp` or time is up: `snapshot`, `stamp`, `changed` |
-| `agents` | none | `agents: [{ id, name, installed }]` |
+| `refresh_due` | `engines` (1–11 known engine IDs) | Refresh eligible quota readings, respecting cooldowns and backoff. Returns `ok`. Older hosts may return `unknown_op`. |
+| `agents` | `readiness?`, `followUsage?` | `agents: [{ id, name, installed, routeReady? }]` |
 | `dispatch` | `text`, `cwd?`, `prefer?` (agent ids), `budget?`, `decidedBy?` | `workId`. With one agent in `prefer` and `decidedBy`, the record shows that the caller chose the owner. |
 | `dispatch_for_review` | Same as `dispatch` | `workId`. Wait for explicit `scheduler_work_go` even in automatic mode. An older host returns `unknown_op`. Never retry as `dispatch`. |
 | `pledge_make` | `who`, `make`, `minutes`, `cwd?`, `touch?`, `given?` | `pledge`, `clashes` (live pledges touching the same files) |
@@ -42,14 +43,21 @@ There is one answering scheduler per user. When a bridge starts while a standalo
 
 `command` takes the same commands as the phone channel: `scheduler_work_go`, `scheduler_work_cancel`, `scheduler_work_followup`, `scheduler_work_give`, `scheduler_work_rate`, `scheduler_work_retry`, `scheduler_work_verdict`, `scheduler_review_recheck`, `scheduler_pledge_revise`, `scheduler_pledge_keep`, `scheduler_pledge_drop`, `scheduler_set_mode`, `scheduler_set_prefs`, `scheduler_set_picked`, `scheduler_tide_refresh`. Their fields are defined in `scheduler-protocol.ts`. An approval sent through `command` is refused (`use_approve`).
 
+## Account and usage requests
+
+`snapshot` with `verifyAccounts: true` rechecks locally selected accounts before returning cached readings. `agents` with `readiness: true` requests an execution route check for installed engines that use one. `followUsage: true` on `agents` starts or renews interest in usage updates for 15 minutes. Disabled engines are excluded. Account scope fingerprints and native credentials stay on the host.
+
+For a direct check send `command` with `{"type":"scheduler_tide_refresh","engines":["codex"]}`. The host still honors provider backoff. Older hosts can omit readiness and membership fields. On paired connections, send `followUsage` on `scheduler_get_snapshot` and `concurrent` on `scheduler_tide_refresh` only after the host advertises `supportsUsageUpdates`. A refresh may finish after an approval.
+
 ## Answering a waiting request
 
 Work stops for a person in two cases: a gate step the scheduler raised (budget, files outside the agreed scope, a dependency, a repeated failure), or a tool asking permission. Both appear in the snapshot as steps with status `you`.
 
 `approve` must repeat what the approver saw, in `expected`:
 
-- for a gate step: `{ "reason", "outside", "scope" }` as shown;
-- for a tool request: `{ "scope", "toolBrief" }` as shown.
+- For a gate step repeat `reason`, `outside` and `scope` as shown.
+- For a budget gate also repeat the full `budgetProposal` under `expected.budget`, with `used`, `current` and `proposed` in tokens. A missing, changed or truncated proposal cannot authorize a raise.
+- For a tool request repeat `scope` and `toolBrief` as shown.
 
 The server compares `expected` with the request as it stands at that moment and refuses when they differ (`approval_snapshot_stale_or_truncated`). An answer therefore applies only to the request that was shown.
 

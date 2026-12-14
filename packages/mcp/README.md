@@ -29,6 +29,7 @@ The build writes three files into `packages/mcp/dist/` that run with nothing but
 | Tool | What it does |
 | --- | --- |
 | `nexting_status` | The agents on this computer (installed, quota left, pledge record), work in hand, live pledges; or one piece of work in full |
+| `nexting_sessions` | [Read recent local session activity](../../docs/reference/local-sessions.md) across engines, including independently started work |
 | `nexting_dispatch` | Hand a self-contained task to another agent. The owner plans and pledges before it starts |
 | `nexting_go` | Start work that was planned with `review_plan_first` |
 | `nexting_wait` | Hold until work is done, failed, or waiting for a person |
@@ -42,6 +43,16 @@ The build writes three files into `packages/mcp/dist/` that run with nothing but
 The calling agent decides who does the work; the scheduler supplies the facts and keeps the record. An agent that was itself started by the scheduler cannot dispatch further.
 
 When a paired computer bridge is running, the MCP server uses its scheduler, so the phone shows the same work live. When no paired bridge is running, it starts the standalone host with its ledger in `~/.nexting-harness/scheduler`; when you pair a phone later on the same computer, the paired bridge takes over that same ledger so prior work and pledges appear on your phone automatically.
+
+## Check a subscription
+
+The lead can call `nexting_status` with `{"refresh":true}` or `{"refresh":true,"engine":"kimi"}`. From a built checkout, run `node packages/mcp/dist/nexting-mcp.mjs status --refresh kimi`. Omit the engine to request a check for every enabled, installed agent. Neither path sends a model prompt. A native CLI may renew its login. A provider cooldown still applies.
+
+Read `account_state`, `subscription_state` and `quota_freshness` separately. An identified login has a host-local `account_ref` and an evidence source. A numeric tier, a billing model or an API balance alone cannot establish a plan. An unavailable profile may set `subscription_issue` while usage remains current.
+
+Read the [account and usage fields](../../docs/reference/local-sessions.md) before treating a number as available for work. Missing plan, purchase channel, automatic renewal or renewal date means the source supplied no usable evidence. A window reset only applies to that allowance.
+
+Send back the complete `gate` from work details with `nexting_answer`. For a budget decision this includes the spend so far, current cap and proposed cap. When the gate changes, show the new request to the user before answering.
 
 ## Settings
 

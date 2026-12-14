@@ -176,6 +176,8 @@ export function startSchedulerBridge(
     keys.handleCloudFrame(msg);
     await channel.synchronize(signal);
     if (epoch !== generation || ws !== socket || stopped || signal.aborted) return;
+    await tide.verifyAccounts();
+    if (epoch !== generation || ws !== socket || stopped || signal.aborted) return;
     ready = true;
     emitSnapshot(ws, true, epoch);
     if (epoch !== generation || ws !== socket) return;
@@ -233,9 +235,9 @@ export function startSchedulerBridge(
           const command = channel.decrypt(msg);
           const epoch = generation;
           const peerRev = keys.peerRevision?.();
-          commandChain = commandChain
-            .catch(() => {})
-            .then(async () => {
+          // Older peers rely on strict ordering. An opted-in quota read can finish
+          // independently so that a time-sensitive approval has its own receipt.
+          const pending = commandChain.then(async () => {
               if (stopped || ws !== socket || !ready || epoch !== generation || !channel.readyForRevision(peerRev)) return;
               const result = await runtime.executeCommand(command, (request, live) => channel.canApproveGate(request, live));
               if (stopped || ws !== socket || !ready || epoch !== generation || !channel.readyForRevision(peerRev)) return;
@@ -245,6 +247,7 @@ export function startSchedulerBridge(
             .catch(() => {
               if (ws === socket) ws.terminate();
             });
+          if (command.type !== "scheduler_tide_refresh" || !command.concurrent) commandChain = pending;
         }
       } catch {
         ws.close(1008, "invalid_frame");

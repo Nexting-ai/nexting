@@ -83,7 +83,7 @@ sh nexting/skills/nexting/install.sh --uninstall
 
 ## How it stays under control
 
-- **Before delegation**, compare availability, remaining quota and performance on similar tasks.
+- **Before delegation**, use `nexting_status` to compare availability, quota and performance. [Inspect local activity](docs/reference/local-sessions.md) with `nexting_sessions` without querying providers.
 - **During edits**, Nexting flags file conflicts and pauses for approval if work exceeds the agreed scope or budget.
 - **Before handoff**, another model can review the changes read-only. The agent that assigned the task verifies the result.
 

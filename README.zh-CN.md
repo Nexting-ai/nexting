@@ -88,7 +88,8 @@ sh nexting/skills/nexting/install.sh
 
 ```text
 你 ──► 你常用的主力 Agent（Claude Code / Codex / ...）
-            │  nexting_status     查各家额度、忙碌状态、分类型通过率
+            │  nexting_status     查额度、调度任务和本机会话数量
+            │  nexting_sessions   查看各引擎的本机会话活动
             │  nexting_dispatch   派发独立任务 + 目录 + 执行方 + Token 上限
             ▼
       本机调度器（管范围、防文件冲突、记账本）

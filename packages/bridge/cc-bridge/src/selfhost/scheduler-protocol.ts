@@ -36,7 +36,12 @@ export const StepStatusSchema = z.enum(["wait", "queued", "run", "done", "failed
 export const StepOriginSchema = z.enum(["plan", "gate", "redo", "replan", "next"]);
 export const AskReasonSchema = z.enum(["redo_limit", "budget", "bad_check", "timeout", "scope", "dep"]);
 
+const TokenBudgetSchema = z.strictObject({
+  used: z.number().int().nonnegative(), current: z.number().int().positive(), proposed: z.number().int().positive(),
+});
+
 export const StepViewSchema = z.strictObject({
+  budgetProposal: TokenBudgetSchema.optional(),
   id: z.string(), i: z.number(), act: z.string(), kind: StepKindSchema, size: StepSizeSchema,
   brief: z.string(), inputs: z.array(z.number()), acceptance: z.string(), status: StepStatusSchema,
   proposed: SchedulerEngineIdSchema.optional(), proposedWhy: z.string().optional(),
@@ -122,7 +127,20 @@ export const TaskCardSchema = z.strictObject({
 });
 export type TaskCardView = z.infer<typeof TaskCardSchema>;
 
+const DispatchSchema = z.strictObject({
+  preferred: z.array(SchedulerEngineIdSchema),
+  planner: SchedulerEngineIdSchema.nullable(), owner: SchedulerEngineIdSchema.nullable(),
+  running: SchedulerEngineIdSchema.nullable(), completedBy: z.array(SchedulerEngineIdSchema),
+  reviewedBy: z.array(SchedulerEngineIdSchema), fallback: z.boolean(), attemptsTruncated: z.boolean(),
+  attempts: z.array(z.strictObject({
+    stepId: z.string(), engine: SchedulerEngineIdSchema, role: z.enum(["execution", "review"]),
+    status: z.enum(["running", "done", "failed", "retry", "cancelled"]),
+    startedAt: z.number(), endedAt: z.number().optional(),
+  })).max(32),
+});
+
 export const WorkViewSchema = z.strictObject({
+  dispatch: DispatchSchema.optional(),
   id: z.string(), text: z.string(), cwd: z.string(), workdir: z.string(), title: z.string(),
   status: WorkStatusSchema, createdAt: z.number(), prefer: z.array(SchedulerEngineIdSchema),
   planner: z.strictObject({ engine: SchedulerEngineIdSchema, why: z.string(), usage: UsageViewSchema.nullable().optional() }).optional(),
@@ -165,6 +183,7 @@ export const AgentFactsViewSchema = z.strictObject({
 export type AgentFactsView = z.infer<typeof AgentFactsViewSchema>;
 
 export const QuotaWindowViewSchema = z.strictObject({
+  displayOnly: z.boolean().optional(),
   id: z.string(), label: z.string(), usedPercent: z.number().nullable(), resetsAt: z.number().nullable(),
   lengthMinutes: z.number(), remaining: z.number().nullable(), held: z.number(), effective: z.number().nullable(),
   resetsInMs: z.number().nullable(), refilled: z.boolean(),
@@ -182,6 +201,19 @@ const QuotaBalanceViewSchema = z.strictObject({
 });
 
 export const EngineTideViewSchema = z.strictObject({
+  planSource: z.enum(["account", "session", "cache", "cli"]).optional(),
+  identitySource: z.enum(["provider", "cli", "cache"]).optional(),
+  accountRef: z.string().regex(/^acct-[0-9a-f]{8}$/).optional(),
+  accountState: z.enum(["identified", "credential_only", "signed_out", "login_expired", "unverified", "ambiguous", "local", "not_checked"]).optional(),
+  subscriptionState: z.enum(["plan_known", "tier_only", "status_only", "billing_only", "unknown", "not_applicable", "not_checked"]).optional(),
+  subscriptionIssue: z.enum(["rate_limited", "unavailable", "not_reported"]).optional(),
+  planTier: z.number().int().min(0).max(65535).optional(),
+  billingModel: z.enum(["unified", "legacy", "prepaid"]).optional(),
+  subscriptionStatus: z.enum(["active", "expired", "past_due", "trialing", "canceled"]).optional(),
+  purchaseChannel: z.enum(["web", "apple", "google", "organization"]).optional(),
+  autoRenew: z.boolean().optional(), renewsAt: z.number().optional(),
+  usageSource: z.enum(["event", "session", "cli", "provider"]).optional(),
+  displayOnly: z.literal(true).optional(), lastAttemptAt: z.number().optional(),
   engine: SchedulerEngineIdSchema, plan: z.string().optional(),
   provider: z.string().optional(),
   balances: z.array(QuotaBalanceViewSchema).max(16).optional(),
@@ -194,6 +226,7 @@ export const EngineTideViewSchema = z.strictObject({
 export type EngineTideView = z.infer<typeof EngineTideViewSchema>;
 
 export const SchedulerSnapshotSchema = z.strictObject({
+  supportsUsageUpdates: z.literal(true).optional(),
   version: z.literal(1), now: z.number(), mode: SchedulerModeSchema,
   prefs: SchedulerPrefsSchema, picked: z.array(SchedulerEngineIdSchema),
   down: z.partialRecord(SchedulerEngineIdSchema, z.strictObject({ until: z.number(), why: z.string() })),
@@ -224,7 +257,7 @@ export const SchedulerOutboundPayloadSchema = z.discriminatedUnion("type", [
 export type SchedulerOutboundPayload = z.infer<typeof SchedulerOutboundPayloadSchema>;
 
 export const SchedulerInboundPayloadSchema = z.discriminatedUnion("type", [
-  z.strictObject({ type: z.literal("scheduler_get_snapshot"), requestId: BoundedId }),
+  z.strictObject({ type: z.literal("scheduler_get_snapshot"), requestId: BoundedId, followUsage: z.literal(true).optional() }),
   z.strictObject({ type: z.literal("scheduler_work_create"), requestId: BoundedId, text: NonEmpty, cwd: z.string().optional(), prefer: z.array(SchedulerEngineIdSchema).optional(), budget: PositiveInt.optional() }),
   z.strictObject({ type: z.literal("scheduler_work_go"), requestId: BoundedId, workId: BoundedId }),
   z.strictObject({
@@ -233,6 +266,7 @@ export const SchedulerInboundPayloadSchema = z.discriminatedUnion("type", [
     workId: BoundedId,
     stepId: BoundedId,
     expectedRevision: z.number().int().nonnegative(),
+    expectedBudget: TokenBudgetSchema.optional(),
     expectedReason: AskReasonSchema.optional(),
     expectedToolBrief: z.string().max(16_384).optional(),
     decision: z.enum(["allow", "deny"]).optional(),
@@ -254,7 +288,7 @@ export const SchedulerInboundPayloadSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("scheduler_set_mode"), requestId: BoundedId, mode: SchedulerModeSchema }),
   z.strictObject({ type: z.literal("scheduler_set_prefs"), requestId: BoundedId, order: z.array(SchedulerEngineIdSchema).optional(), off: z.array(SchedulerEngineIdSchema).optional() }),
   z.strictObject({ type: z.literal("scheduler_set_picked"), requestId: BoundedId, picked: z.array(SchedulerEngineIdSchema) }),
-  z.strictObject({ type: z.literal("scheduler_tide_refresh"), requestId: BoundedId, engines: z.array(SchedulerEngineIdSchema).optional() }),
+  z.strictObject({ type: z.literal("scheduler_tide_refresh"), requestId: BoundedId, concurrent: z.literal(true).optional(), engines: z.array(SchedulerEngineIdSchema).optional() }),
   z.strictObject({ type: z.literal("scheduler_pledge_make"), requestId: BoundedId, who: NonEmpty, make: NonEmpty, minutes: PositiveInt, cwd: z.string().optional(), touch: z.array(z.string()).optional(), given: z.array(z.string()).optional() }),
   z.strictObject({ type: z.literal("scheduler_pledge_revise"), requestId: BoundedId, pledgeId: BoundedId, why: NonEmpty, minutes: PositiveInt.optional(), make: NonEmpty.optional(), touch: z.array(z.string()).optional(), given: z.array(z.string()).optional() }),
   z.strictObject({ type: z.literal("scheduler_pledge_keep"), requestId: BoundedId, pledgeId: BoundedId }),
@@ -455,6 +489,7 @@ export function compactSchedulerSnapshot(snapshot: SchedulerSnapshot, level = 0,
           acceptance: trimStr(s.acceptance, 80) ?? "",
           status: s.status,
           ...(s.reason ? { reason: s.reason } : {}),
+          ...(s.budgetProposal ? { budgetProposal: s.budgetProposal } : {}),
           ...(s.outside ? { outside: preserveGateOutside(s.outside) } : {}),
           ...(s.dep !== undefined ? { dep: trimStr(s.dep, 200) } : {}),
           ...(s.check ? {
@@ -475,6 +510,8 @@ export function compactSchedulerSnapshot(snapshot: SchedulerSnapshot, level = 0,
           status: w.status,
           createdAt: w.createdAt,
           prefer: [],
+          ...(w.dispatch ? { dispatch: { ...w.dispatch, attempts: [],
+            attemptsTruncated: w.dispatch.attemptsTruncated || w.dispatch.attempts.length > 0 } } : {}),
           go: w.go,
           ...(w.owner ? { owner: w.owner } : {}),
           ...(w.error !== undefined ? { error: trimStr(w.error, 40) } : {}),
@@ -605,9 +642,11 @@ export function boundOutboundPayload(payload: SchedulerOutboundPayload): Schedul
   return { ...sanitized, snapshot: undefined };
 }
 
-function gateSignature(reason?: string, outside?: readonly string[], scope?: readonly string[], toolBrief?: string): string {
+type TokenBudget = z.infer<typeof TokenBudgetSchema>;
+function gateSignature(reason?: string, outside?: readonly string[], scope?: readonly string[], toolBrief?: string, budget?: TokenBudget): string {
   return JSON.stringify({
     ...(toolBrief === undefined ? {} : { toolBrief }),
+    budget: budget ? [budget.used, budget.current, budget.proposed] : null,
     reason: reason ?? null,
     outside: outside ?? [],
     scope: scope ?? [],
@@ -661,20 +700,21 @@ export class SelfHostedSchedulerChannel {
       workId: string;
       stepId: string;
       expectedRevision: number;
+      expectedBudget?: TokenBudget;
       expectedReason?: string;
       expectedToolBrief?: string;
       expectedOutside?: readonly string[];
       expectedScope?: readonly string[];
     },
-    liveExpected: { reason?: string; outside?: readonly string[]; scope?: readonly string[]; toolBrief?: string },
+    liveExpected: { budget?: TokenBudget; reason?: string; outside?: readonly string[]; scope?: readonly string[]; toolBrief?: string },
   ): boolean {
     if (!this.ready) return false;
     const revGates = this.sentGatesByRevision.get(request.expectedRevision);
     if (!revGates) return false;
     const deliveredSig = revGates.get(`${request.workId}:${request.stepId}`);
     if (!deliveredSig) return false;
-    const clientSig = gateSignature(request.expectedReason, request.expectedOutside, request.expectedScope, request.expectedToolBrief);
-    const liveSig = gateSignature(liveExpected.reason, liveExpected.outside, liveExpected.scope, liveExpected.toolBrief);
+    const clientSig = gateSignature(request.expectedReason, request.expectedOutside, request.expectedScope, request.expectedToolBrief, request.expectedBudget);
+    const liveSig = gateSignature(liveExpected.reason, liveExpected.outside, liveExpected.scope, liveExpected.toolBrief, liveExpected.budget);
     return deliveredSig === clientSig && clientSig === liveSig;
   }
 
@@ -726,7 +766,7 @@ export class SelfHostedSchedulerChannel {
           if (w.status !== "waiting_you") continue;
           for (const s of w.steps) {
             if (s.status === "you") {
-              gateMap.set(`${w.id}:${s.id}`, gateSignature(s.reason, s.outside, w.order?.scope, s.id.startsWith("tool-") ? s.brief : undefined));
+              gateMap.set(`${w.id}:${s.id}`, gateSignature(s.reason, s.outside, w.order?.scope, s.id.startsWith("tool-") ? s.brief : undefined, s.budgetProposal));
             }
           }
         }

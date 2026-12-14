@@ -5,8 +5,10 @@ import {
   BYOK_ENGINES, byokProviderLabel, isByokEngine, NATIVE_BILLING_ROUTE, sameBillingRoute, type BillingRoute, type BillingRoutes,
 } from "../byok.js";
 import { summarizeAgentFacts } from "../portable/agent-facts.js";
-import { allocate, fmtDuration, TIGHT, type Trust } from "./allocate.js";
+import { allocate, fmtDuration, TIGHT, type ExecutionBlocker, type Trust } from "./allocate.js";
 import type { Ledger, LedgerEvent } from "./ledger.js";
+import { observeDispatch } from "./work-dispatch.js";
+export { workDispatch, type WorkDispatch } from "./work-dispatch.js";
 import {
   handBack,
   parseProposal,
@@ -203,6 +205,7 @@ export type SchedulerKernelOptions = {
   now?: () => number;
   limits?: Partial<Limits>;
   readOnlyEngines?: readonly SchedulerEngineId[];
+  executionBlocker?: ExecutionBlocker;
   allowedRoots?: readonly string[];
 };
 export type KernelOptions = SchedulerKernelOptions;
@@ -215,12 +218,32 @@ const MAX_ACTIVE_WORKS = 200;
 const MAX_WORK_STEPS = 1_000;
 const FLAKY_BACKOFF_MS = 20_000;
 const MAX_TIMER_DELAY_MS = 2 ** 31 - 1;
-const MAX_TOKEN_COUNT = 1_000_000_000;
+export const MAX_TOKEN_COUNT = 1_000_000_000;
+
+export function isWorkBudget(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0 && value <= MAX_TOKEN_COUNT;
+}
+
+export type BudgetProposal = { used: number; current: number; proposed: number };
+
+/** The exact increase shown to the approver and committed by the kernel. */
+export function budgetProposal(work: Work, stepId: string): BudgetProposal | undefined {
+  if (work.status !== "waiting_you") return;
+  const gate = work.steps.find(step => step.id === stepId);
+  if (gate?.kind !== "gate" || gate.status !== "you" || gate.reason !== "budget") return;
+  return workBudgetIncrease(work.budget, work.used ?? 0);
+}
+
+export function workBudgetIncrease(current: number | undefined, used: number): BudgetProposal | undefined {
+  if (!isWorkBudget(current) || !Number.isSafeInteger(used) || used < current || used >= MAX_TOKEN_COUNT) return;
+  return { used, current, proposed: clampCounter(used + current * 0.5) };
+}
+
 const PLANNER_DEFAULT_MODELS: Partial<Record<SchedulerEngineId, string>> = { cc: "sonnet" };
 const PERMISSION_DENIED_RE =
   /没有?(?:授权|权限)|没拿到(?:授权|权限)|不能联网|无法联网|没法联网|permission|not (?:allowed|permitted)|no access to (?:the )?(?:web|internet)/i;
 
-type RunOutcome = (StepRunEvent & { usageBooked?: true; quotaAccountChanged?: true }) | { kind: "timeout" };
+type RunOutcome = (StepRunEvent & { usageBooked?: true; quotaAccountChanged?: true }) | { kind: "timeout" } | { kind: "blocked"; text: string };
 
 type BillingPause = {
   engine: SchedulerEngineId;
@@ -398,7 +421,7 @@ export class SchedulerKernel {
   readonly limits: Limits;
 
   private stepHandles = new Map<string, StepRunHandle>();
-  private planHandles = new Map<string, StepRunHandle | null>();
+  private planHandles = new Map<string, { stop: () => void; done: Promise<RunOutcome> } | null>();
   private activeDispatches = new Map<string, DispatchSlot>();
   private activePlans = new Map<string, Promise<void>>();
   private planningDrafts = new Map<string, PlanningDraft>();
@@ -428,6 +451,7 @@ export class SchedulerKernel {
     this.queryInUse = opts.inUse ?? (() => []);
     this.clock = opts.now ?? Date.now;
     this.limits = { ...LIMITS, ...opts.limits };
+    if (!isWorkBudget(this.limits.budget)) throw new RangeError("invalid_budget");
     this.readOnlyPool = opts.readOnlyEngines ?? READONLY_CONFINED_ENGINES;
 
     for (const entry of ledger.all()) {
@@ -452,7 +476,12 @@ export class SchedulerKernel {
         }
       }
       if (work.status === "planning") {
-        this.appendRecord("work.plan_failed", { id: work.id, error: "调度器重启时规划中断，可以重试" });
+        const pending = work.steps.at(-1);
+        if (pending?.reason === "budget" && pending.status === "wait") {
+          this.appendRecord("step.gate", { workId: work.id, stepId: pending.id });
+        } else {
+          this.appendRecord("work.plan_failed", { id: work.id, error: "调度器重启时规划中断，可以重试" });
+        }
       } else if (work.promising) {
         this.appendRecord("work.promised", { id: work.id });
       }
@@ -489,6 +518,9 @@ export class SchedulerKernel {
     const work = this.works.get(data.workId ?? data.id);
     const step = work?.steps.find((item) => item.id === data.stepId);
     const pledge = this.pledges.get(data.id);
+    if (ev.type === "step.done" && (!step || step.status !== "run" || step.holdId !== data.holdId ||
+        (data.engine !== undefined && step.engine !== data.engine))) return;
+    if (work) observeDispatch(work, step, ev);
 
     switch (ev.type) {
       case "budget.run_started": {
@@ -545,8 +577,7 @@ export class SchedulerKernel {
             : data.prefer
               ? [data.prefer]
               : [];
-          const initialBudget =
-            typeof data.budget === "number" && Number.isFinite(data.budget) ? data.budget : this.limits.budget;
+          const initialBudget = data.budget === undefined ? this.limits.budget : clampCounter(data.budget);
           this.works.set(data.id, {
             id: data.id,
             text: data.text,
@@ -819,8 +850,9 @@ export class SchedulerKernel {
       }
       case "gate.approved": {
         if (step && work && !isWorkCancelled(work)) {
-          if (typeof data.budget === "number" && Number.isFinite(data.budget)) {
-            work.budget = clampCounter(data.budget);
+          if (step.reason === "budget" || data.budget !== undefined) {
+            if (data.budget === undefined || budgetProposal(work, step.id)?.proposed !== data.budget) break;
+            work.budget = data.budget;
           }
           if (Array.isArray(data.scopeAdd) && data.scopeAdd.length > 0 && work.order) {
             work.order.scope = data.scopeAdd.includes("**")
@@ -1059,10 +1091,25 @@ export class SchedulerKernel {
    */
   async changeOwner(id: string, to: SchedulerEngineId): Promise<Work | null> {
     const work = this.works.get(id);
-    if (this.isStopped || !work || work.status === "cancelled" || work.owner === to) return null;
+    if (this.isStopped || !work || work.status === "cancelled" || work.owner === to || this.executionBlocked(to)) return null;
+    if (!this.withinBudget(work)) return null;
+    const when = work.status === "done" ? "after" : work.status === "running" ? "during" : "before";
+    if (work.status !== "done") {
+      this.cancel(id);
+      // stop() requests cancellation. A runner can report usage only as it exits.
+      // Let synchronous runner setup finish, then wait for this work's receipts and cleanup.
+      await Promise.resolve();
+      await Promise.all([
+        this.planHandles.get(id)?.done,
+        ...[...this.activeDispatches.values()].filter(slot => slot.workId === id).map(slot => slot.done),
+      ]);
+      if (this.isStopped || this.executionBlocked(to) || this.lingeringDirs.has(work.cwd || work.workdir)) return null;
+    }
+    const budget = (work.budget ?? this.limits.budget) - (work.used ?? 0);
+    if (!isWorkBudget(budget)) return null;
     this.appendRecord("work.override", {
       id,
-      when: work.status === "done" ? "after" : work.status === "running" ? "during" : "before",
+      when,
       from: work.owner ?? null,
       to,
     });
@@ -1072,8 +1119,7 @@ export class SchedulerKernel {
       by: "you",
       text: `你把这件事从 ${work.owner ? ENGINE_NAME[work.owner] : "还没定的人"} 换给了 ${ENGINE_NAME[to]}`,
     });
-    if (work.status !== "done") this.cancel(id);
-    return this.create(work.text, work.cwd || undefined, [to], { replaces: id, reviewPlanFirst: work.reviewPlanFirst });
+    return this.create(work.text, work.cwd || undefined, [to], { budget, replaces: id, reviewPlanFirst: work.reviewPlanFirst });
   }
 
   verdict(id: string, value: "good" | "edit" | "redo"): void {
@@ -1108,7 +1154,7 @@ export class SchedulerKernel {
       ...[...this.activeDispatches.values()].map((slot) => slot.done),
       ...this.auxTasks.keys(),
       ...[...this.stepHandles.values()].map((h) => h.done),
-      ...[...this.planHandles.values()].filter((h): h is StepRunHandle => Boolean(h)).map((h) => h.done),
+      ...[...this.planHandles.values()].map(h => h?.done),
     ]);
     if (this.lingerError) throw this.lingerError;
   }
@@ -1129,6 +1175,7 @@ export class SchedulerKernel {
   ): Promise<Work> {
     if (this.isStopped) throw new Error("scheduler_stopped");
     if (this.countActiveWorks() >= MAX_ACTIVE_WORKS) throw new Error("too_many_active_works");
+    if (options.budget !== undefined && !isWorkBudget(options.budget)) throw new RangeError("invalid_budget");
 
     const scratchBase = path.join(this.opts.root, "scratch");
     const rawCwd = typeof cwd === "string" && cwd.trim().length > 0 ? cwd : "";
@@ -1165,10 +1212,8 @@ export class SchedulerKernel {
       return false;
     }
 
-    const expandedBudget =
-      gate.reason === "budget"
-        ? clampCounter(Math.max((work.budget ?? this.limits.budget) * 1.5, (work.used ?? 0) + (work.budget ?? this.limits.budget) * 0.5))
-        : undefined;
+    const expandedBudget = budgetProposal(work, stepId)?.proposed;
+    if (gate.reason === "budget" && expandedBudget === undefined) return false;
     const scopeAdd = gate.reason === "scope" && gate.outside?.length ? [...gate.outside] : undefined;
 
     // Persist gate closure + budget/scope expansion atomically in a single record
@@ -1225,7 +1270,7 @@ export class SchedulerKernel {
     if (work.status !== "failed" || !pause || !isByokEngine(pause.engine)) return undefined;
     const original = this.billingRouteFor(work, pause.engine);
     const next = current[pause.engine];
-    const canRetry = next !== undefined && (next.type === "native" || !next.missing);
+    const canRetry = !this.executionBlocked(pause.engine) && next !== undefined && (next.type === "native" || !next.missing);
     const replacement = canRetry && !sameBillingRoute(original, next) ? {
       route: next,
       confirmation: createHash("sha256").update(JSON.stringify([work.id, pause.generation, next])).digest("hex"),
@@ -1255,7 +1300,8 @@ export class SchedulerKernel {
     const failedStep = stepId !== undefined
       ? work.steps.find((item) => item.id === stepId && item.status === "failed" && !item.superseded)
       : work.steps.find((item) => item.status === "failed" && !item.superseded);
-    const replan = work.steps.length === 0 && stepId === undefined;
+    const replan = stepId === undefined && work.status === "failed" && !work.go &&
+      work.steps.every(step => step.reason === "budget" && step.status === "done");
     if (replan ? this.activePlans.has(work.id) : !failedStep) return false;
 
     let resumeBilling: BillingResume | undefined;
@@ -1286,7 +1332,7 @@ export class SchedulerKernel {
     const review = current();
     if (review?.id !== stepId || review.kind !== "review" || review.status !== "queued") return false;
 
-    await Promise.all(this.readOnlyPool.map(engine => this.tide.refresh(engine, true)));
+    await Promise.all(this.readOnlyPool.filter(engine => !this.executionBlocked(engine)).map(engine => this.tide.refresh(engine, true)));
     if (current() === review && review.status === "queued") await this.scheduleAdvance(work);
     return true;
   }
@@ -1302,11 +1348,8 @@ export class SchedulerKernel {
     }
 
     this.planHandles.get(id)?.stop();
-    for (const [stepId, slot] of this.activeDispatches.entries()) {
-      if (slot.workId === id) {
-        slot.abort.abort();
-        this.stepHandles.get(stepId)?.stop();
-      }
+    for (const slot of this.activeDispatches.values()) {
+      if (slot.workId === id) slot.abort.abort();
     }
     const activeHoldIds: string[] = [];
     for (const step of work.steps) {
@@ -1375,7 +1418,8 @@ export class SchedulerKernel {
       this.notifyPledgeDependents(work.pledge, `又打开了：你说「${shorten(message, 40)}」`);
     }
 
-    const askOwnerPledge = Boolean(work.pledge && work.owner && work.pledge.status === "live" && this.withinBudget(work));
+    const askOwnerPledge = Boolean(work.pledge && work.owner && !this.executionBlocked(work.owner) &&
+      work.pledge.status === "live" && this.withinBudget(work));
     if (askOwnerPledge && work.owner) {
       this.appendRecord("work.promising", { id: work.id, engine: work.owner });
     }
@@ -1452,6 +1496,10 @@ export class SchedulerKernel {
     return true;
   }
 
+  private executionBlocked(engine: SchedulerEngineId) {
+    return this.prefs.off.includes(engine) ? "disabled" : this.opts.executionBlocker?.(engine);
+  }
+
   prefsFor(work: Work): Prefs {
     if (work.prefer.length === 0) return this.prefs;
     return {
@@ -1459,7 +1507,7 @@ export class SchedulerKernel {
         ...this.prefs.order.filter((id) => work.prefer.includes(id)),
         ...this.prefs.order.filter((id) => !work.prefer.includes(id)),
       ],
-      off: this.prefs.off.filter((id) => !work.prefer.includes(id)),
+      off: this.prefs.off,
     };
   }
 
@@ -1556,6 +1604,7 @@ export class SchedulerKernel {
     if (this.isStopped) return Promise.resolve({ kind: "error", text: "stopped" });
 
     const work = options.account ? this.works.get(options.account.taskId) : undefined;
+    if (work && isWorkCancelled(work)) return Promise.resolve({ kind: "error", text: "cancelled" });
     const credentialError = work && this.billingError(work, engine);
     if (credentialError) return Promise.resolve(credentialError);
     const billing = work ? this.billingRouteFor(work, engine) : undefined;
@@ -1571,6 +1620,9 @@ export class SchedulerKernel {
       ...(options.step ? { stepId: options.step.id } : {}),
       countInWork: true,
     };
+    // Preparing the workdir or a previous review can outlive execution permission.
+    const blocked = this.executionBlocked(engine);
+    if (blocked) return Promise.resolve({ kind: "blocked", text: blocked });
     const handle = this.runner(
       {
         engine,
@@ -1597,7 +1649,6 @@ export class SchedulerKernel {
     );
 
     if (options.step) this.stepHandles.set(options.step.id, handle);
-    if (options.planWorkId) this.planHandles.set(options.planWorkId, handle);
 
     let didTimeout = false;
     const deadlineTimer = setTimeout(() => {
@@ -1606,7 +1657,7 @@ export class SchedulerKernel {
     }, timeoutMs);
     deadlineTimer.unref?.();
 
-    return handle.done
+    const settled: Promise<RunOutcome> = handle.done
       .then(
         (result): RunOutcome => {
           clearTimeout(deadlineTimer);
@@ -1645,10 +1696,13 @@ export class SchedulerKernel {
         if (options.step && this.stepHandles.get(options.step.id) === handle) {
           this.stepHandles.delete(options.step.id);
         }
-        if (options.planWorkId && this.planHandles.get(options.planWorkId) === handle) {
+        if (options.planWorkId && this.planHandles.get(options.planWorkId)?.done === settled) {
           this.planHandles.set(options.planWorkId, null);
         }
       });
+    if (options.planWorkId) this.planHandles.set(options.planWorkId, { stop: () => handle.stop(), done: settled });
+    if (work && isWorkCancelled(work)) handle.stop();
+    return settled;
   }
 
   /**
@@ -1697,6 +1751,11 @@ export class SchedulerKernel {
     }
 
     try {
+      if (!this.withinBudget(work)) {
+        this.insertBudgetGate(work, work.steps.length);
+        this.appendRecord("step.gate", { workId: work.id, stepId: work.steps.at(-1)!.id });
+        return;
+      }
       const draft = this.planningDrafts.get(work.id);
       if (draft) {
         await this.finishPlanning(work, draft);
@@ -1712,6 +1771,7 @@ export class SchedulerKernel {
         keep: this.keep(),
         inUse: this.queryInUse(),
         prefs: this.prefsFor(work),
+        executionBlocker: this.opts.executionBlocker,
         picked: work.prefer,
         down: this.down,
         available: retryEngine ? [retryEngine] : this.readOnlyPool,
@@ -1721,7 +1781,7 @@ export class SchedulerKernel {
       if (plannerPick.decision === "wait") {
         this.appendRecord("work.plan_failed", {
           id: work.id,
-          error: `现在没有 Agent 有额度来排计划：${plannerPick.why}`,
+          error: `现在没有可用的 Agent 来排计划：${plannerPick.why}`,
         });
         return;
       }
@@ -1742,10 +1802,15 @@ export class SchedulerKernel {
       );
       if (this.isStopped || isWorkCancelled(work)) return;
 
+      if (planResult.kind === "blocked" && !retryEngine && attempt < this.readOnlyPool.length) {
+        await this.runPlanningFlow(work, attempt + 1);
+        return;
+      }
       if (planResult.kind === "limit") {
         if (!planResult.quotaAccountChanged) this.tide.markExhausted(plannerPick.engine, planResult.until);
       }
       if (planResult.kind === "flaky" && attempt < 2) {
+        if (!this.withinBudget(work)) return await this.runPlanningFlow(work, attempt + 1);
         await new Promise<void>((res) => {
           const t = setTimeout(res, FLAKY_BACKOFF_MS);
           t.unref?.();
@@ -1815,7 +1880,8 @@ export class SchedulerKernel {
       this.noteDecision(work.id, chosenOwner.engine, chosenOwner.why);
     }
 
-    while (chosenOwner && primary && declinedOwners.length < 3 && this.withinBudget(work)) {
+    while (chosenOwner && primary && !this.executionBlocked(chosenOwner.engine) &&
+           declinedOwners.length < 3 && this.withinBudget(work)) {
       this.appendRecord("work.promising", { id: work.id, engine: chosenOwner.engine });
       const pledgeResp = await this.requestPledgeFromEngine(work, chosenOwner.engine, proposal);
       if (this.isStopped || isWorkCancelled(work)) return;
@@ -1991,7 +2057,7 @@ export class SchedulerKernel {
             ? [priorNonGate.i]
             : [];
 
-      if (step.kind !== "review" && work.owner) {
+      if (step.kind !== "review" && work.owner && !this.executionBlocked(work.owner)) {
         step.proposed = work.owner;
         step.proposedWhy = `负责人：${work.ownerWhy ?? ENGINE_NAME[work.owner]}`;
         continue;
@@ -2012,6 +2078,7 @@ export class SchedulerKernel {
         keep: this.keep(),
         inUse: this.queryInUse(),
         prefs: this.prefsFor(work),
+        executionBlocker: this.opts.executionBlocker,
         picked: work.prefer,
         down: this.down,
         exclude: excludedEngines,
@@ -2139,6 +2206,7 @@ export class SchedulerKernel {
       keep: this.keep(),
       inUse: this.queryInUse(),
       prefs: this.prefsFor(candidate),
+      executionBlocker: this.opts.executionBlocker,
       picked: candidate.prefer,
       down: this.down,
       exclude: stepAvoid,
@@ -2294,6 +2362,13 @@ export class SchedulerKernel {
   }
 
   private async evaluateWorkProgress(work: Work): Promise<void> {
+    // A pre-plan retry can itself hit the budget. Resume only planning after approval,
+    // including when replay ends immediately after the atomic gate.approved record.
+    if (!work.go && work.status === "running" && work.steps.length &&
+        work.steps.every(step => step.reason === "budget" && step.status === "done")) {
+      void this.launchPlanTask(work);
+      return;
+    }
     if (this.isBlockedFromAdvancing(work)) return;
 
     const nextStep = work.steps.find((item) => item.status === "wait" || item.status === "queued");
@@ -2327,14 +2402,8 @@ export class SchedulerKernel {
       return;
     }
 
-    const workBudget = work.budget ?? this.limits.budget;
     if (!this.withinBudget(work)) {
-      this.insertUserGate(work, nextStep.i, {
-        reason: "budget",
-        act: "预算用完了，要不要继续",
-        brief: `已用 ${fmtTokens(work.used ?? 0)} token，预算 ${fmtTokens(workBudget)}。`,
-        text: `用了 ${fmtTokens(work.used ?? 0)} token，到了预算 ${fmtTokens(workBudget)}`,
-      });
+      this.insertBudgetGate(work, nextStep.i);
       this.pendingReAdvance.add(work.id);
       return;
     }
@@ -2393,6 +2462,7 @@ export class SchedulerKernel {
       keep: this.keep(),
       inUse: this.queryInUse(),
       prefs: this.prefsFor(work),
+      executionBlocker: this.opts.executionBlocker,
       picked: work.prefer,
       down: this.down,
       exclude: excluded,
@@ -2533,6 +2603,7 @@ export class SchedulerKernel {
       keep: this.keep(),
       inUse: this.queryInUse(),
       prefs: this.prefsFor(work),
+      executionBlocker: this.opts.executionBlocker,
       picked: work.prefer,
       down: this.down,
       exclude,
@@ -3022,6 +3093,11 @@ export class SchedulerKernel {
         });
         if (this.isStopped || isWorkCancelled(work)) return;
 
+        if (outcome.kind === "blocked") {
+          this.appendRecord("step.retry", { workId: work.id, stepId: step.id, holdId: step.holdId });
+          return;
+        }
+
         if (outcome.kind === "done" && step.kind === "review") {
           let combinedText = outcome.text;
           let combinedUsage = outcome.usage;
@@ -3040,6 +3116,10 @@ export class SchedulerKernel {
               { readOnly: true, step, account: { taskId: work.id, category: "verification" }, ...(!work.cwd ? { scratchDir: work.workdir } : {}) },
             );
             if (this.isStopped || isWorkCancelled(work)) return;
+            if (retryOutcome.kind === "blocked") {
+              this.appendRecord("step.retry", { workId: work.id, stepId: step.id, holdId: step.holdId });
+              return;
+            }
             const credentialError = byokRunError(engine, retryOutcome, "step");
             if (credentialError) {
               this.markStepFailed(work, step, credentialError.message, credentialError);
@@ -3384,6 +3464,16 @@ export class SchedulerKernel {
           .map((id) => indexById.get(id))
           .filter((mapped): mapped is number => mapped !== undefined),
       };
+    });
+  }
+
+  private insertBudgetGate(work: Work, index: number): void {
+    const used = work.used ?? 0, current = work.budget ?? this.limits.budget;
+    this.insertUserGate(work, index, {
+      reason: "budget",
+      act: used >= MAX_TOKEN_COUNT ? "已到预算上限，不能继续" : "预算用完了，要不要继续",
+      brief: `已用 ${used} token，预算 ${current}。`,
+      text: `用了 ${fmtTokens(used)} token，到了预算 ${fmtTokens(current)}`,
     });
   }
 
