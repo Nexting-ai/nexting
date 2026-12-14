@@ -1232,35 +1232,35 @@
     },
     {
       "target": "docs/readme/README.de.md",
-      "sha256": "a0713ba452b379d8998cfc6dc916600d111f35564b6c7f99835b5b334eed9717"
+      "sha256": "fb369503bca1cbf619ff2ca865a8e44fe3a97c1a6a09e4440e84ede224a64c48"
     },
     {
       "target": "docs/readme/README.es.md",
-      "sha256": "c11e7ef937f3c0882f604e7197e4e27bd6e39319aa493c0a31458ebfb72439d4"
+      "sha256": "43cd3f419bea9055223c5290f3b3192995cec0ce2a526f9aac161d102f66a61f"
     },
     {
       "target": "docs/readme/README.fr.md",
-      "sha256": "2411186f6fe8d65bdac78b965c5c4d1719c1e3abd7cac78bb014192a6192e298"
+      "sha256": "82de75085a37c58e1078d3dc0b11ea0b7faead9ce6f130533ba55cd819320685"
     },
     {
       "target": "docs/readme/README.ja.md",
-      "sha256": "d0b6cc37cdcb40af295de190b497d1863015452be144d078878d65e479eace0d"
+      "sha256": "4109b797c87c37ab46e68a5a67d8099fc694f29785a1f115cf2a79a1912050ce"
     },
     {
       "target": "docs/readme/README.ko.md",
-      "sha256": "dbbeae3d228317537fe44708e68507ce10b06d2c042602190b5f8bfc93ea6d26"
+      "sha256": "526e8e12c58888f14c690b345d94e617fe50fafe864b005fef7b05beb733ac25"
     },
     {
       "target": "docs/readme/README.pt.md",
-      "sha256": "cae8cafc28125cc9414d81df9aef66958ef4e33eb76ffc5cb9246268db60a294"
+      "sha256": "84964719346860e106de28fced69fb6329072b94d049796e6639894d1dd15074"
     },
     {
       "target": "docs/readme/README.ru.md",
-      "sha256": "7f0f42a3603420a3407a9d614e386afd670a3a3ee90c2b799db68915dee94aef"
+      "sha256": "e0081d596321c43657aac776529e6864d4ac4f50fa70ae5f6b1e737cd9c205e8"
     },
     {
       "target": "docs/readme/README.tr.md",
-      "sha256": "788f4734aca990f924218714941c1fe7e752124e6a2c62b4e4cf95fe04aae057"
+      "sha256": "41d29b83c1c45fe76e8205c1800863d7569776c08ab64aa81dba85a51ce57764"
     },
     {
       "target": "docs/reference/architecture-and-security.md",
@@ -3948,11 +3948,11 @@
     },
     {
       "target": "README.md",
-      "sha256": "1575ade7722a262dc8077fbb9cc0308c8c8e413b59056e814b64bbcabce683d7"
+      "sha256": "4aebece53b190a833c13b5d2ed9cadc9db3d115083811ae71e14922aad75e96c"
     },
     {
       "target": "README.zh-CN.md",
-      "sha256": "c9fe758003cb44f3ed6023a7e36713ea218a8bf7f306ed3623f2c2ab956045c2"
+      "sha256": "b1c88162eda102457b9578355d5f5cd1045fe79bfe88bf10ecd25f8872bb59da"
     },
     {
       "target": "SECURITY.md",

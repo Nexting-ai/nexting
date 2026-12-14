@@ -21,6 +21,8 @@
   휴대폰이나 링으로 한마디면 충분합니다. 인지 부하는 줄이고, 주의는 정말 중요한 일에.
 </p>
 
+<p align="center"><strong>야심을 품은 Agent.</strong></p>
+
 <p align="center">
   <img src="../../.github/assets/agent-scheduling.png" alt="Nexting에서는 어떤 Agent든 다른 Agent에 작업을 맡길 수 있습니다. 휴대폰 원격 제어와 Nexting Ring 입력도 지원합니다." width="100%">
 </p>
@@ -36,23 +38,27 @@
 
 ## 빠른 시작
 
-Nexting은 기존 CLI 로그인 정보를 사용해 로컬에서 실행됩니다. Nexting 계정은 필요하지 않습니다.
-
-**필요 환경** · macOS 또는 Linux · Node.js `^22.13.0 || >=24.0.0` · 이 예제를 실행하려면 Claude Code와 Codex에 로그인하세요.
+**1. Nexting 설치**
 
 ```sh
 git clone --depth 1 https://github.com/Nexting-ai/nexting.git
 sh nexting/skills/nexting/install.sh
 ```
 
-연습용 Git 저장소에서 Claude Code의 **새 대화**를 열고 아래와 같이 요청하세요.
+**2. 새 대화 시작**
 
-> Codex에 글 제목을 URL 슬러그로 바꾸는 JavaScript 함수와 테스트를 작성하도록 맡겨 줘. 먼저 수정할 파일 목록을 보여 주고 내가 승인하면 편집을 시작해 줘. 커밋은 하지 마.
+평소 쓰는 지원 에이전트를 열고 일상적인 말로 다른 에이전트와 협업해 달라고 요청하세요.
 
-파일 목록을 검토한 뒤 Codex가 작업을 시작하도록 승인하세요.
+> 네가 변경한 내용을 Codex에게 검토해 달라고 해 줘.
 
 <details>
-<summary>설치 세부 정보, 다른 클라이언트 및 제거 방법</summary>
+<summary>시스템 요구 사항 및 설치 세부 정보</summary>
+
+macOS / Linux · Git · Node.js `^22.13.0 || >=24.0.0`
+
+지원되는 에이전트를 두 개 이상 설치하고 각각 로그인하세요. 위 예시에서는 Claude Code 같은 에이전트에서 Codex에 검토를 요청합니다.
+
+Nexting은 기존 CLI 로그인 정보를 사용해 로컬에서 실행됩니다. Nexting 계정은 필요하지 않습니다.
 
 설치 스크립트는 소스에서 로컬 MCP 서버를 빌드하고, 이미 설치된 Claude Code와 Codex에 서버를 등록한 뒤 Nexting 스킬을 설치합니다. 다른 클라이언트 설정과 문제 해결 방법은 [설치 가이드](../../docs/getting-started/quickstart-scheduler.md)를 참고하세요.
 
@@ -72,11 +78,27 @@ sh nexting/skills/nexting/install.sh --uninstall
 
 [작동 방식](../../docs/concepts/how-it-works.md) · [벤치마크](../../docs/reference/benchmarks.md) · [작업 계획](../../spec/pledge.md) · [로컬 제어](../../spec/local-door.md)
 
-## 휴대폰에서 진행 확인과 승인
+<a name="공식-앱과-하드웨어"></a>
 
-휴대폰이나 브라우저를 연결하면 진행 상황을 확인하고 요청을 승인하며 대화를 이어 갈 수 있습니다. Connect는 별도의 VPS 없이 종단 간 암호화를 지원합니다.
+## 앱과 하드웨어
+
+**[Nexting App](https://nexting.ai/download)** · 비공개 소스
+
+공식 앱에서 여러 컴퓨터의 에이전트를 관리하고 데스크톱을 원격으로 제어하세요.
+
+<a href="https://nexting.ai/download"><img src="../../.github/assets/download/desktop.png" alt="Mac 및 Windows용 다운로드" width="212" /></a> <a href="https://nexting.ai/ios"><img src="../../.github/assets/download/ios.png" alt="App Store에서 다운로드" width="124" /></a> <a href="https://nexting.ai/android"><img src="../../.github/assets/download/android.png" alt="Android APK 다운로드" width="124" /></a>
+
+<a name="휴대폰에서-진행-확인과-승인"></a>
+
+**오픈 소스** · [MIT](../../LICENSE)
+
+내 컴퓨터에서 에이전트에 작업을 배정하세요. 휴대폰 브라우저에서 요청을 승인하거나 모바일 앱을 직접 빌드할 수 있습니다.
+
+<a href="../../packages/harness/"><img src="../../.github/assets/source/scheduler.svg" alt="스케줄러" /></a> <a href="../../apps/web/"><img src="../../.github/assets/source/web.svg" alt="Web" /></a> <a href="../../apps/ios/"><img src="../../.github/assets/source/ios.svg" alt="iOS" /></a> <a href="../../apps/android/"><img src="../../.github/assets/source/android.svg" alt="Android (실험 버전)" /></a>
 
 [휴대폰 연결](../../docs/getting-started/connect-phone.md) · [릴레이 직접 운영](../../packages/relay/)
+
+**[Nexting Ring](https://nexting.ai/ring)** · 개발 중 — 휴대폰을 꺼내지 않고 에이전트와 대화하세요.
 
 <a name="지원-agent-및-플랫폼"></a>
 
@@ -127,16 +149,6 @@ Nexting은 CLI로 Agent를 실행하거나 **기존 세션의 대화 기록을 �
 - **하드웨어 및 생태계**: [devices/](../../devices/)(오픈 하드웨어 디바이스 SDK) · [hardware-opensource/](../../hardware-opensource/)(DIY 음성 PIN) · [plugin/](../../plugin/)(OpenClaw 채널 플러그인)
 
 </details>
-
-## 공식 앱과 하드웨어
-
-개발자 한 명이 자기 컴퓨터에서 Agent를 스케줄링하고 감독하는 데 필요한 모든 것은 이곳에 MIT 라이선스로 공개되어 있습니다. 서명된 공식 앱, 여러 컴퓨터의 클라우드 오케스트레이션, 원격 데스크톱 제어, 모델 요금 통합 관리, 웨어러블 음성 입력이 필요하다면:
-
-- **[Nexting App](https://nexting.ai/download)** (iPhone, Android, Mac, Windows): 계정, 관리형 동기화, 다중 컴퓨터 오케스트레이션, 원격 제어를 갖춘 서명된 공식 앱.
-
-  <a href="https://nexting.ai/download"><img src="../../.github/assets/download/desktop.png" alt="Mac 및 Windows용 다운로드" width="212" /></a> <a href="https://nexting.ai/ios"><img src="../../.github/assets/download/ios.png" alt="App Store에서 다운로드" width="124" /></a> <a href="https://nexting.ai/android"><img src="../../.github/assets/download/android.png" alt="Android APK 다운로드" width="124" /></a><br>오픈 소스 클라이언트 &nbsp; <a href="../../apps/ios/">iOS</a> · <a href="../../apps/android/">Android (실험 버전)</a> · <a href="../../apps/web/">Web</a>
-
-- **[Nexting Ring](https://nexting.ai/ring)**: 개발 중 — 휴대폰을 꺼내지 않고 메인 Agent와 대화할 수 있습니다.
 
 ## 기여 및 라이선스
 
