@@ -2440,11 +2440,11 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/scheduler-runners/acp-runner.ts",
-      "sha256": "2201d0e71bdaf3a80a17e184ce96c41cbe039289e2d3e8e848fc32f9335e546c"
+      "sha256": "c1ff4b1c272ba1f2e6c2c8e233779ba76efca6818a927a72ca2e6fa404b744c9"
     },
     {
       "target": "packages/bridge/cc-bridge/src/scheduler-runners/cli-runner.ts",
-      "sha256": "de13455c877f25895b5b793f944c6766a98acafd7f54488b908e411dd95a5ae8"
+      "sha256": "b31735d20fa87a0711d32bb17a8269a1dca5d862ee4ac032de6dc4bb63099640"
     },
     {
       "target": "packages/bridge/cc-bridge/src/scheduler-runners/dispatch-quota.ts",
@@ -2456,7 +2456,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/scheduler-runners/index.ts",
-      "sha256": "f20b46b78df2c6a8affeaa1d2936228b1e99e6859b8150319d9c215c71a37c8c"
+      "sha256": "29705bb13253f326d0466e61b4a513739344c4e1431213704a473ace6a9c15e2"
     },
     {
       "target": "packages/bridge/cc-bridge/src/scheduler-runners/kimi-usage.ts",
@@ -2469,6 +2469,30 @@
     {
       "target": "packages/bridge/cc-bridge/src/scheduler-runners/opencode-usage.ts",
       "sha256": "0a5acda450bad8d51e82d228a3c74161c328e4b0099f3db59cb02c28f3298dcd"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/src/scheduler-runners/os-sandbox/index.ts",
+      "sha256": "5e2cccdaf116b53958f54fda4e3780ee2314b86e8ccc1a8b00a38d08f0f8a504"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/src/scheduler-runners/os-sandbox/linux.ts",
+      "sha256": "98ce1c24a27f82e1b7b479db683921631fcba1b240e76c8b4402f6822045b8b9"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/src/scheduler-runners/os-sandbox/macos.ts",
+      "sha256": "8554d7bd643f30c7018715fea9828fca229abf471f039235896677ffa49ba24e"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/src/scheduler-runners/os-sandbox/smoke.ts",
+      "sha256": "bb0ed4687b35ffc5dbca4b7968c501af86d00d9dc5b4f4ebd76907454f5681ab"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/src/scheduler-runners/os-sandbox/types.ts",
+      "sha256": "25e0c17643b3031776287dbaad7e63db31fc1b02faf565262d5e10d0ffc81845"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/src/scheduler-runners/os-sandbox/windows.ts",
+      "sha256": "cf20be1e6fbf0a7c75cf504fd5f14d3c76bccf9706d3cebd0dce2c3de517a549"
     },
     {
       "target": "packages/bridge/cc-bridge/src/scheduler-runners/pi-usage.ts",
@@ -2488,7 +2512,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/scheduler-runners/types.ts",
-      "sha256": "36ff8f3f23447d6af66441cd5488574a6ca9f8fe646d680ca2e24bb2d6155290"
+      "sha256": "4e47e714169494c1524175f26ee192a96781f66ea98b2c38f509b96d7a02c0c6"
     },
     {
       "target": "packages/bridge/cc-bridge/src/scheduler/index.ts",
@@ -2576,7 +2600,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/selfhost/scheduler-runtime.ts",
-      "sha256": "3e0f6d1593350a658ccf62c8e452bf0ac513b9cd94dcc816843ad4154318ae28"
+      "sha256": "8d2e993fad9f32a35d5067039a88c3350043ae41c899881d925fc16650e445b1"
     },
     {
       "target": "packages/bridge/cc-bridge/src/selfhost/scheduler-tool-approvals.ts",
@@ -2793,6 +2817,10 @@
     {
       "target": "packages/bridge/cc-bridge/test/scheduler-runners/opencode-usage.test.ts",
       "sha256": "d47037707cb7a9205f001f83658e3267f42eb35466bd3114c89768db0806c715"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/test/scheduler-runners/os-sandbox.test.ts",
+      "sha256": "2ff539aec4f08fdd68718ebc64cc33516a337fcf40c123b2105d0078d43b31fc"
     },
     {
       "target": "packages/bridge/cc-bridge/test/scheduler-runners/pi-usage.test.ts",
