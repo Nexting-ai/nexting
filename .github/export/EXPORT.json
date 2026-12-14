@@ -3228,7 +3228,7 @@
     },
     {
       "target": "packages/harness/src/portable/case-redactor.ts",
-      "sha256": "f4eeb62c3b4cd787247a33f73841c0e3141c1d760662d671670420703ba63580"
+      "sha256": "6554f6de919987096e77e06f3465e4762505684ec904d2f5cdcdc139a5e8ff2f"
     },
     {
       "target": "packages/harness/src/portable/consent.ts",
@@ -3268,7 +3268,7 @@
     },
     {
       "target": "packages/harness/src/portable/stats-envelope.ts",
-      "sha256": "47b54bd7b05ac487cd6134c51b47fc695e3abff9159f4609b912c7d0480f6ef2"
+      "sha256": "abb4c348e7f6028c1e5cc4ddbac391f6c1a58643b56e6b29366e3f798953d154"
     },
     {
       "target": "packages/harness/src/portable/task-card.ts",
@@ -3396,7 +3396,7 @@
     },
     {
       "target": "packages/harness/test/evolution/ev-suite.test.ts",
-      "sha256": "3e62df0936d8f05c6a43a3471a01f0edeae274f47923b4b019e9a0400a41ec8e"
+      "sha256": "5505afd423bc21a393d27a6bbad6a1cfda0ca13584ce53a91c7b07ff97626e76"
     },
     {
       "target": "packages/harness/test/evolution/evo-syn-benchmark.test.ts",

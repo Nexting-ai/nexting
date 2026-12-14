@@ -691,7 +691,7 @@ describe("EV01-EV14 & X04-X06 local reproducible verification", () => {
 
     const draft = redactFailureCaseLocally(
       {
-        caseTitle: "Wrong session for FictionalCorp",
+        caseTitle: "Wrong session for FictionalCorp (alice@fictional.example)",
         taskPrompt: "Fix billing bug in /Users/developer/fictional-corp/src/billing/invoice.ts for ticket ACME-404 with api_key=synthetic-secret-token-value-1234",
         candidates: [
           { sessionId: "real-sess-991", label: "A", workspaceDir: "/Users/developer/fictional-corp", touchedFiles: ["src/billing/invoice.ts"], summarySnippet: "Edited invoice for FictionalCorp" },
@@ -707,9 +707,18 @@ describe("EV01-EV14 & X04-X06 local reproducible verification", () => {
     );
     expect(draft.externalModelCalled).toBe(false);
     expect(draft.hasResidualRisk).toBe(false);
+    expect(draft.syntheticTitle).toContain("[redacted-email]");
+    expect(JSON.stringify(draft)).not.toContain("alice@fictional.example");
     expect(JSON.stringify(draft)).not.toContain("FictionalCorp");
     expect(JSON.stringify(draft)).not.toContain("/Users/developer/");
     expect(JSON.stringify(draft)).not.toContain("real-sess-991");
+
+    // Provider key edited back in must be caught by residual risk scanner.
+    const providerKeyDraft = updateRedactedCaseDraft(draft, {
+      syntheticPrompt: "Leaked " + "sk-" + "proj-" + "1234567890abcdefghij",
+    });
+    expect(providerKeyDraft.hasResidualRisk).toBe(true);
+    expect(providerKeyDraft.residualRiskHits).toContain("provider_secret_key");
 
     expect(prepareCaseContributionSubmission({ draft, consentState: store.snapshot().consent, scope, userAction: "not_clicked" }).submitted).toBe(false);
     expect(prepareCaseContributionSubmission({ draft, consentState: store.snapshot().consent, scope, userAction: "preview_cancelled" }).submitted).toBe(false);

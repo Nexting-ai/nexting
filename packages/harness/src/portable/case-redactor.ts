@@ -128,8 +128,8 @@ function scrubText(
   out = out.replace(CODE_BLOCK_RE, () => { count += 1; return "[synthetic-code-block]"; });
   out = out.replace(INLINE_CODE_RE, () => { count += 1; return "[synthetic-code]"; });
   out = out.replace(KEY_ASSIGN_RE, () => { count += 1; return "credential=[redacted-secret]"; });
-  out = out.replace(URL_RE, () => { count += 1; return "https://example.invalid/resource"; });
-  out = out.replace(EMAIL_RE, () => { count += 1; return "user@example.invalid"; });
+  out = out.replace(URL_RE, () => { count += 1; return "[redacted-url]"; });
+  out = out.replace(EMAIL_RE, () => { count += 1; return "[redacted-email]"; });
   out = out.replace(UNIX_PATH_RE, m => { count += 1; return `/workspace/${mappers.path(m)}`; });
   out = out.replace(WIN_PATH_RE, m => { count += 1; return `/workspace/${mappers.path(m)}`; });
   out = out.replace(REL_FILE_RE, m => { count += 1; return `module/${mappers.file(m)}.ts`; });
@@ -167,7 +167,7 @@ export function scanRedactedCaseRisks(
   if (/\b(?:secret|apikey|api_key|token|passwd|password)\s*[:=]\s*(?!\[redacted-secret\])\S{6,}/i.test(combined)) {
     hits.push("inline_secret_marker");
   }
-  if (/example\.invalid/i.test(combined) === false && /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/.test(combined)) {
+  if (/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/.test(combined)) {
     hits.push("raw_email");
   }
   return Object.freeze([...new Set(hits)]);

@@ -108,6 +108,7 @@ const SENSITIVE_PATTERNS: readonly Readonly<{ code: string; re: RegExp }>[] = Ob
   { code: "email_address", re: /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/ },
   { code: "exact_iso_timestamp", re: /\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/ },
   { code: "auth_bearer", re: /\b(?:Bearer\s+[A-Za-z0-9._-]{12,}|api[_-]?key\s*[:=]\s*\S+)/i },
+  { code: "provider_secret_key", re: /\b(?:sk-(?:(?:proj|ant|live)-[A-Za-z0-9_-]{16,}|[A-Za-z0-9]{20,})|gh[pousr]_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{16,}|AKIA[0-9A-Z]{16})\b/ },
   { code: "hex_long_hash", re: /\b[0-9a-f]{40,}\b/i },
   { code: "code_snippet", re: /\b(?:function\s+\w+\(|import\s+.+\s+from\s+|SELECT\s+.+\s+FROM\s+)\b/i },
 ]);
