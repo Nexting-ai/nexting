@@ -36,23 +36,27 @@
 
 ## Быстрый старт
 
-Nexting работает на вашем компьютере и использует учётные записи, с которыми вы уже вошли в CLI. Аккаунт Nexting не нужен.
-
-**Требования** · macOS или Linux · Node.js `^22.13.0 || >=24.0.0` · Для этого примера войдите в Claude Code и Codex.
+**1. Установите Nexting**
 
 ```sh
 git clone --depth 1 https://github.com/Nexting-ai/nexting.git
 sh nexting/skills/nexting/install.sh
 ```
 
-В тестовом репозитории Git откройте **новый чат** в Claude Code и отправьте запрос.
+**2. Начните новый чат**
 
-> Попроси Codex написать функцию на JavaScript, которая преобразует заголовки статей в сегменты URL, и добавить тесты. Покажи список файлов и дождись моего согласия перед правкой. Не делай коммит.
+Откройте привычного вам агента из списка поддерживаемых и своими словами попросите его поработать с другими агентами.
 
-Проверьте список файлов и разрешите Codex приступить к работе.
+> Попроси Codex проверить твои изменения.
 
 <details>
-<summary>Установка, другие клиенты и удаление</summary>
+<summary>Требования и подробности установки</summary>
+
+macOS / Linux · Git · Node.js `^22.13.0 || >=24.0.0`
+
+Установите хотя бы два поддерживаемых агента и войдите в каждый из них. В этом примере можно попросить Claude Code поручить проверку Codex.
+
+Nexting работает на вашем компьютере и использует учётные записи, с которыми вы уже вошли в CLI. Аккаунт Nexting не нужен.
 
 Скрипт собирает локальный сервер MCP из исходного кода, регистрирует его в установленных Claude Code и Codex и добавляет навык Nexting. Настройка других клиентов и решение проблем описаны в [руководстве](../../docs/getting-started/quickstart-scheduler.md).
 
@@ -72,11 +76,27 @@ sh nexting/skills/nexting/install.sh --uninstall
 
 [Как это работает](../../docs/concepts/how-it-works.md) · [Бенчмарки](../../docs/reference/benchmarks.md) · [Планы задач](../../spec/pledge.md) · [Локальное управление](../../spec/local-door.md)
 
-## Следите и одобряйте с телефона
+<a name="официальные-приложения-и-устройства"></a>
 
-Подключите телефон или браузер, чтобы следить за работой, подтверждать запросы и продолжать диалог. Connect поддерживает сквозное шифрование без собственного VPS.
+## Приложения и устройства
+
+**[Nexting App](https://nexting.ai/download)** · Закрытый код
+
+Официальные приложения позволяют координировать агентов на нескольких компьютерах и удалённо управлять рабочим столом.
+
+<a href="https://nexting.ai/download"><img src="../../.github/assets/download/desktop.png" alt="Скачать для Mac и Windows" width="212" /></a> <a href="https://nexting.ai/ios"><img src="../../.github/assets/download/ios.png" alt="Загрузить в App Store" width="124" /></a> <a href="https://nexting.ai/android"><img src="../../.github/assets/download/android.png" alt="Скачать APK для Android" width="124" /></a>
+
+<a name="следите-и-одобряйте-с-телефона"></a>
+
+**Открытый код** · [MIT](../../LICENSE)
+
+Запустите планировщик локально. Одобряйте запросы в браузере или соберите своё мобильное приложение из исходного кода.
+
+<a href="../../packages/harness/"><img src="../../.github/assets/source/scheduler.svg" alt="Планировщик" /></a> <a href="../../apps/web/"><img src="../../.github/assets/source/web.svg" alt="Web" /></a> <a href="../../apps/ios/"><img src="../../.github/assets/source/ios.svg" alt="iOS" /></a> <a href="../../apps/android/"><img src="../../.github/assets/source/android.svg" alt="Android (экспериментальная версия)" /></a>
 
 [Подключить телефон](../../docs/getting-started/connect-phone.md) · [Развернуть свой ретранслятор](../../packages/relay/)
+
+**[Nexting Ring](https://nexting.ai/ring)** · В разработке — Общайтесь с агентом, не доставая телефон.
 
 <a name="поддерживаемые-агенты-и-платформы"></a>
 
@@ -127,16 +147,6 @@ Nexting может запускать агентов через CLI или **ч�
 - **Оборудование и экосистема**: [devices/](../../devices/) (открытый SDK для аппаратных устройств) · [hardware-opensource/](../../hardware-opensource/) (самодельный голосовой PIN) · [plugin/](../../plugin/) (плагин канала OpenClaw)
 
 </details>
-
-## Официальные приложения и устройства
-
-Всё, что нужно отдельному разработчику, чтобы планировать работу агентов на своём компьютере и следить за ней, доступно здесь под лицензией MIT. Если вам нужны подписанные официальные приложения, облачная оркестрация нескольких компьютеров, удалённое управление рабочим столом, управляемая оплата моделей или голосовой ввод с носимого устройства:
-
-- **[Nexting App](https://nexting.ai/download)** (iPhone, Android, Mac, Windows): официальные подписанные приложения с аккаунтами, управляемой синхронизацией, оркестрацией нескольких компьютеров и удалённым управлением.
-
-  <a href="https://nexting.ai/download"><img src="../../.github/assets/download/desktop.png" alt="Скачать для Mac и Windows" width="212" /></a> <a href="https://nexting.ai/ios"><img src="../../.github/assets/download/ios.png" alt="Загрузить в App Store" width="124" /></a> <a href="https://nexting.ai/android"><img src="../../.github/assets/download/android.png" alt="Скачать APK для Android" width="124" /></a><br>Клиенты с открытым исходным кодом &nbsp; <a href="../../apps/ios/">iOS</a> · <a href="../../apps/android/">Android (экспериментальная версия)</a> · <a href="../../apps/web/">Web</a>
-
-- **[Nexting Ring](https://nexting.ai/ring)**: в разработке — общайтесь с ведущим агентом, не доставая телефон.
 
 ## Участие и лицензия
 
