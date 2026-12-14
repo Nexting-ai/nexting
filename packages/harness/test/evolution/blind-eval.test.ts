@@ -109,8 +109,13 @@ describe("Phase 4 Blind Holdout Evaluation & Reporting Engine", () => {
     expect(report.ci95Pct).not.toBeNull();
     expect(report.ci95Pct!.low).toBeGreaterThan(0);
     expect(report.candidateTop5RecallPct).toBe(100);
-    expect(report.candidateFalseResumeRatePct).toBeLessThanOrEqual(3);
+    // Pure-resume stress dataset has 0 open_new cases, so open-new false-resume rate is honestly null (N/A)
+    expect(report.openNewLabeledCases).toBe(0);
+    expect(report.candidateFalseResumeRatePct).toBeNull();
     expect(report.candidateUserCorrectionRatePct).toBeLessThanOrEqual(5);
+    expect(report.selectionMetrics.status).toBe("improved");
+    expect(report.receiptCompleteness.pairedCompleteEvidencePct).toBe(100);
+    expect(report.deliveryMetrics.status).toBe("improved");
     expect(report.verdict).toBe("improved");
     // Synthetic stress test MUST NEVER claim production real-user readiness!
     expect(report.releaseRecommendation).toBe("synthetic_stress_passed_needs_real_holdout");
@@ -343,6 +348,204 @@ describe("Phase 4 Blind Holdout Evaluation & Reporting Engine", () => {
     const md = mdLines.join("\n");
     expect(md).toBe(formatBlindEvalReportMarkdown(parsed));
     expect(md).toContain("Blind Holdout Evaluation Report (cli-cal-12)");
+    expect(md).toContain("Window & Action Selection Accuracy");
+    expect(md).toContain("Receipt & Evidence Completeness");
+    expect(md).toContain("Delivery Effectiveness");
     expect(md).toContain("Separate Cost Summary");
+  });
+
+  test("regression (counterexample 3): 100 resume + 20 open_new (acceptedTargets: []) evaluates action first and divides false-resume rate ONLY by open_new count (0% vs 100%)", () => {
+    const make100Plus20 = (openNewCandAction: "open_new" | "resume_hot"): BlindHoldoutDataset => {
+      const cases: BlindHoldoutCase[] = [];
+      for (let i = 0; i < 100; i++) {
+        cases.push({
+          taskId: `res-${i}`,
+          clusterId: `c-${i}`,
+          subgroup: "resume",
+          capturedAtMs: TRAIN_CUTOFF + 10_000 + i,
+          acceptedTargets: ["slot-a"],
+          expectedAction: "resume",
+          baseline: makeExec("slot-a"),
+          candidate: makeExec("slot-a"),
+        });
+      }
+      for (let i = 0; i < 20; i++) {
+        const wrongResume = openNewCandAction !== "open_new";
+        cases.push({
+          taskId: `new-${i}`,
+          clusterId: `c-new-${i}`,
+          subgroup: "fresh_open_new",
+          capturedAtMs: TRAIN_CUTOFF + 20_000 + i,
+          acceptedTargets: [],
+          expectedAction: "open_new",
+          baseline: makeExec(null, { action: "open_new", top5Targets: [] }),
+          candidate: makeExec(wrongResume ? "slot-stale" : null, {
+            action: openNewCandAction,
+            top5Targets: wrongResume ? ["slot-stale"] : [],
+          }),
+        });
+      }
+      return buildDataset(cases, { datasetId: `ce3-${openNewCandAction}` });
+    };
+
+    // Round A: all 20 open_new correctly open new -> 0% false resume, 120/120 labeled
+    const roundA = evaluateBlindHoldout(make100Plus20("open_new"));
+    expect(roundA.labeledCases).toBe(120);
+    expect(roundA.unlabeledCases).toBe(0);
+    expect(roundA.resumeLabeledCases).toBe(100);
+    expect(roundA.openNewLabeledCases).toBe(20);
+    expect(roundA.candidateFalseResumeCount).toBe(0);
+    expect(roundA.candidateFalseResumeRatePct).toBe(0);
+    expect(roundA.candidateTop5RecallPct).toBe(100);
+    expect(roundA.selectionMetrics.candidateAccuracyPct).toBe(100);
+    expect(roundA.selectionMetrics.status).toBe("tied");
+    expect(roundA.guardrailFailures).toEqual([]);
+
+    // Round B: all 20 open_new wrongly resume -> 100% false resume (20/20), NOT diluted by 100 resume cases
+    const roundB = evaluateBlindHoldout(make100Plus20("resume_hot"));
+    expect(roundB.labeledCases).toBe(120);
+    expect(roundB.unlabeledCases).toBe(0);
+    expect(roundB.openNewLabeledCases).toBe(20);
+    expect(roundB.candidateFalseResumeCount).toBe(20);
+    expect(roundB.candidateFalseResumeRatePct).toBe(100);
+    expect(roundB.selectionMetrics.candidateAccuracyPct).toBe(83.33);
+    expect(roundB.selectionMetrics.status).toBe("regressed");
+    expect(roundB.guardrailFailures).toContain("false_resume_above_3");
+    expect(roundB.verdict).toBe("regressed");
+    expect(roundB.releaseRecommendation).toBe("reject_rollback");
+  });
+
+  test("regression (counterexample 4): 120 identical correct window selections with baseline receipt missing reports selection tied + insufficient delivery evidence (never +100pp gain)", () => {
+    const cases: BlindHoldoutCase[] = Array.from({ length: 120 }, (_, i) => ({
+      taskId: `rcpt-${i}`,
+      clusterId: `c-${i}`,
+      subgroup: i % 2 === 0 ? "billing" : "auth",
+      capturedAtMs: TRAIN_CUTOFF + 10_000 + i,
+      acceptedTargets: ["slot-a"],
+      expectedAction: "resume",
+      baseline: makeExec("slot-a", { nativeDeliveryVerified: null }),
+      candidate: makeExec("slot-a", { nativeDeliveryVerified: true }),
+    }));
+    const report = evaluateBlindHoldout(buildDataset(cases, { datasetId: "ce4-missing-baseline-receipt" }));
+
+    // 1. Window selection is tied (100% vs 100%, 0% net gain)
+    expect(report.selectionMetrics.baselineAccuracyPct).toBe(100);
+    expect(report.selectionMetrics.candidateAccuracyPct).toBe(100);
+    expect(report.selectionMetrics.netGainPct).toBe(0);
+    expect(report.selectionMetrics.ci95Pct).toEqual({ low: 0, high: 0 });
+    expect(report.selectionMetrics.status).toBe("tied");
+
+    // 2. Receipt completeness transparently shows 0% vs 100% and 0 paired complete cases
+    expect(report.receiptCompleteness.baselineReceiptCompletenessPct).toBe(0);
+    expect(report.receiptCompleteness.candidateReceiptCompletenessPct).toBe(100);
+    expect(report.receiptCompleteness.pairedCompleteEvidenceCases).toBe(0);
+    expect(report.receiptCompleteness.pairedCompleteEvidencePct).toBe(0);
+    expect(report.receiptCompleteness.asymmetricReceiptGapPct).toBe(100);
+
+    // 3. Delivery effectiveness is insufficient_evidence (NOT +100pp improved!)
+    expect(report.deliveryMetrics.pairedCompleteCases).toBe(0);
+    expect(report.deliveryMetrics.netGainPct).toBeNull();
+    expect(report.deliveryMetrics.ci95Pct).toBeNull();
+    expect(report.deliveryMetrics.evidenceSufficient).toBe(false);
+    expect(report.deliveryMetrics.status).toBe("insufficient_evidence");
+    expect(report.netGainPct).toBeNull();
+    expect(report.verdict).toBe("insufficient_evidence");
+    expect(report.releaseRecommendation).toBe("hold_insufficient_evidence");
+  });
+
+  test("unseen blind holdout edge cases: mixed unlabeled/open_new/clarify false-resume denominator, partial asymmetric missing receipts, and unmasked selection regression", () => {
+    // Blind A: 50 resume labeled + 5 resume unlabeled + 10 open_new (1 false resume = 10%, not 1/65) + 5 clarify
+    const blindACases: BlindHoldoutCase[] = [
+      ...Array.from({ length: 50 }, (_, i) => ({
+        taskId: `ba-res-${i}`,
+        clusterId: `ba-c-${i}`,
+        subgroup: "resume",
+        capturedAtMs: TRAIN_CUTOFF + 30_000 + i,
+        acceptedTargets: ["slot-a"],
+        expectedAction: "resume" as const,
+        baseline: makeExec("slot-a"),
+        candidate: makeExec("slot-a"),
+      })),
+      ...Array.from({ length: 5 }, (_, i) => ({
+        taskId: `ba-unlab-${i}`,
+        clusterId: `ba-u-${i}`,
+        subgroup: "resume",
+        capturedAtMs: TRAIN_CUTOFF + 31_000 + i,
+        acceptedTargets: null,
+        expectedAction: "resume" as const,
+        baseline: makeExec("slot-a"),
+        candidate: makeExec("slot-a"),
+      })),
+      ...Array.from({ length: 10 }, (_, i) => ({
+        taskId: `ba-new-${i}`,
+        clusterId: `ba-n-${i}`,
+        subgroup: "fresh",
+        capturedAtMs: TRAIN_CUTOFF + 32_000 + i,
+        acceptedTargets: [] as string[],
+        expectedAction: "open_new" as const,
+        baseline: makeExec(null, { action: "open_new", top5Targets: [] }),
+        candidate:
+          i === 0
+            ? makeExec("slot-wrong", { action: "resume_cold", top5Targets: ["slot-wrong"] })
+            : makeExec(null, { action: "open_new", top5Targets: [] }),
+      })),
+      ...Array.from({ length: 5 }, (_, i) => ({
+        taskId: `ba-clar-${i}`,
+        clusterId: `ba-cl-${i}`,
+        subgroup: "ambiguous",
+        capturedAtMs: TRAIN_CUTOFF + 33_000 + i,
+        acceptedTargets: [] as string[],
+        expectedAction: "clarify" as const,
+        baseline: makeExec(null, { action: "clarify", top5Targets: [] }),
+        candidate: makeExec(null, { action: "clarify", top5Targets: [] }),
+      })),
+    ];
+    const blindAReport = evaluateBlindHoldout(
+      buildDataset(blindACases, { datasetId: "blind-a-mixed", datasetKind: "calibration_holdout" }),
+    );
+    expect(blindAReport.totalCases).toBe(70);
+    expect(blindAReport.labeledCases).toBe(65);
+    expect(blindAReport.unlabeledCases).toBe(5);
+    expect(blindAReport.openNewLabeledCases).toBe(10);
+    expect(blindAReport.candidateFalseResumeCount).toBe(1);
+    expect(blindAReport.candidateFalseResumeRatePct).toBe(10);
+    expect(blindAReport.guardrailFailures).toContain("false_resume_above_3");
+
+    // Blind B: 50% baseline missing receipts (below 70% threshold) with tied selection -> insufficient_evidence
+    const blindBCases: BlindHoldoutCase[] = Array.from({ length: 120 }, (_, i) => ({
+      taskId: `bb-${i}`,
+      clusterId: `bb-c-${i}`,
+      subgroup: "core",
+      capturedAtMs: TRAIN_CUTOFF + 40_000 + i,
+      acceptedTargets: ["slot-a"],
+      expectedAction: "resume",
+      baseline: makeExec("slot-a", { nativeDeliveryVerified: i < 60 ? null : true }),
+      candidate: makeExec("slot-a", { nativeDeliveryVerified: true }),
+    }));
+    const blindBReport = evaluateBlindHoldout(buildDataset(blindBCases, { datasetId: "blind-b-partial-rcpt" }));
+    expect(blindBReport.selectionMetrics.status).toBe("tied");
+    expect(blindBReport.receiptCompleteness.baselineReceiptCompletenessPct).toBe(50);
+    expect(blindBReport.receiptCompleteness.pairedCompleteEvidencePct).toBe(50);
+    expect(blindBReport.deliveryMetrics.status).toBe("insufficient_evidence");
+    expect(blindBReport.verdict).toBe("insufficient_evidence");
+
+    // Blind C: Candidate provably regresses on window selection while baseline receipt is missing -> MUST still report regressed!
+    const blindCCases: BlindHoldoutCase[] = Array.from({ length: 120 }, (_, i) => ({
+      taskId: `bc-${i}`,
+      clusterId: `bc-c-${i}`,
+      subgroup: "core",
+      capturedAtMs: TRAIN_CUTOFF + 50_000 + i,
+      acceptedTargets: ["slot-a"],
+      expectedAction: "resume",
+      baseline: makeExec("slot-a", { nativeDeliveryVerified: null }),
+      candidate: makeExec("slot-wrong", { nativeDeliveryVerified: true, userReassigned: true }),
+    }));
+    const blindCReport = evaluateBlindHoldout(buildDataset(blindCCases, { datasetId: "blind-c-unmasked-reg" }));
+    expect(blindCReport.selectionMetrics.baselineAccuracyPct).toBe(100);
+    expect(blindCReport.selectionMetrics.candidateAccuracyPct).toBe(0);
+    expect(blindCReport.selectionMetrics.status).toBe("regressed");
+    expect(blindCReport.deliveryMetrics.status).toBe("insufficient_evidence");
+    expect(blindCReport.verdict).toBe("regressed");
+    expect(blindCReport.releaseRecommendation).toBe("reject_rollback");
   });
 });

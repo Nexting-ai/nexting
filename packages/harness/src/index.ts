@@ -19,5 +19,6 @@ export * from "./portable/stats-envelope.js";
 export * from "./portable/case-redactor.js";
 export * from "./portable/local-preference.js";
 export * from "./portable/shadow-eval.js";
+export * from "./portable/blind-eval.js";
 export * from "./evolution-store.js";
 export { EVOLUTION_CLI_HELP, runEvolutionCommand } from "./evolution-cli.js";

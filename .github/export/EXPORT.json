@@ -3184,7 +3184,7 @@
     },
     {
       "target": "packages/harness/src/index.ts",
-      "sha256": "d47ef10187e4231d135abd9f2ced41e1118c3fee43df0c642c473a28a8c1bcf5"
+      "sha256": "8da8524300c7b89800506440b8222f021e651f08e24f77428929b3a81096df72"
     },
     {
       "target": "packages/harness/src/lifecycle/claude-code.ts",
@@ -3236,7 +3236,7 @@
     },
     {
       "target": "packages/harness/src/portable/blind-eval.ts",
-      "sha256": "d1ec6eade9fa0c42fa42c8920eb639ff13e10a3d5eafd171487c00d1712b5caf"
+      "sha256": "1db399a86cdbc163316806b95e9f8a332678f0d2e45da7f2a884c31039b1bfa9"
     },
     {
       "target": "packages/harness/src/portable/case-redactor.ts",
@@ -3408,7 +3408,7 @@
     },
     {
       "target": "packages/harness/test/evolution/blind-eval.test.ts",
-      "sha256": "5a35132a1e470f33fdb23cee552bddf9593ddb71d9df13cdb454c5b54ee1e054"
+      "sha256": "e7aa59a163e7788f3080b522d085c305b38e17b0fc534a13f08cc2de51aae961"
     },
     {
       "target": "packages/harness/test/evolution/ev-suite.test.ts",
