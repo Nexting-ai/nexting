@@ -29,6 +29,18 @@ function assertInsideRoot(root: string, target: string): string {
   if (resolvedTarget !== resolvedRoot && !resolvedTarget.startsWith(`${resolvedRoot}${path.sep}`)) {
     throw new Error(`verifier copy target escapes workspace: ${target}`);
   }
+  let ancestor = resolvedTarget;
+  while (!fs.existsSync(ancestor)) {
+    const parent = path.dirname(ancestor);
+    if (parent === ancestor) break;
+    ancestor = parent;
+  }
+  if (fs.existsSync(ancestor)) {
+    const realAncestor = fs.realpathSync.native(ancestor);
+    if (realAncestor !== resolvedRoot && !realAncestor.startsWith(`${resolvedRoot}${path.sep}`)) {
+      throw new Error(`verifier copy target escapes workspace via symlink: ${target}`);
+    }
+  }
   return resolvedTarget;
 }
 

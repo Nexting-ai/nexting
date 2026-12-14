@@ -12,7 +12,7 @@ import { loadRunArtifacts, type ExecutionOutcome, type HumanInterventionKind } f
 import { probeRealCliVersions } from "./real-adapter.js";
 import { RunRecorder } from "./recorder.js";
 import { checkRedLines, type RedLineResult } from "./redlines.js";
-import { readGitHeadSha, ReplicaManager } from "./replica.js";
+import { formatBenchPreflight, preflightBenchRun, readGitHeadSha, ReplicaManager } from "./replica.js";
 import {
   BENCH_MODES, DEFAULT_BENCH_TASK_MAX_TOKENS, estimateBenchRun,
   type BenchMode, type BenchRunEstimate, type BenchTask, type BenchTaskCategory, type BenchTaskSet,
@@ -539,6 +539,8 @@ export const BENCH_SCORE_FILE = "score.json";
 
 export async function runBench(opts: RunBenchOptions): Promise<RunBenchResult> {
   const estimate = estimateBenchRun(opts.set, { multiStep: opts.adapter.createsNativeSessions || Boolean(opts.set.replica || opts.set.tasks.some(t => t.replica)) });
+  const preflight = preflightBenchRun(opts);
+  if (!preflight.ok) throw new Error(formatBenchPreflight(preflight).join("\n"));
   if (!opts.approve) return { executed: false, estimate };
   const outDir = path.resolve(opts.outDir);
   if (fs.existsSync(outDir) && fs.readdirSync(outDir).length > 0) throw new Error(`output directory is not empty: ${outDir} (scores are never overwritten)`);
@@ -550,6 +552,7 @@ export async function runBench(opts: RunBenchOptions): Promise<RunBenchResult> {
       replicasRoot: path.join(outDir, "replicas"),
       defaultRepoDir: opts.repoDir ?? null,
       defaultBaseRef: opts.baseRef ?? null,
+      resolvedGroupCommits: preflight.resolvedGroupCommits,
       keepReplicas: opts.keepReplicas ?? false,
     })
     : undefined;
@@ -567,11 +570,7 @@ export async function runBench(opts: RunBenchOptions): Promise<RunBenchResult> {
         ...(opts.now ? { now: opts.now } : {}), ...(opts.clock ? { clock: opts.clock } : {}),
       }));
     }
-    const firstRepo = replicaManager?.resolveRepoDir(opts.set.tasks[0]!, opts.set.replica, taskSetDir);
-    const firstRef = replicaManager?.resolveBaseRef(opts.set.tasks[0]!, opts.set.replica);
-    if (firstRepo) {
-      replicaBaseSha = firstRef ? readGitHeadSha(firstRepo) : readGitHeadSha(firstRepo);
-    }
+    replicaBaseSha = replicaManager?.resolvedBaseShaSummary() ?? null;
   } finally {
     replicaManager?.cleanup();
   }
@@ -579,7 +578,7 @@ export async function runBench(opts: RunBenchOptions): Promise<RunBenchResult> {
   const harnessRepoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../../../..");
   const environment: BenchEnvironment = {
     harnessGitSha: readGitHeadSha(harnessRepoRoot),
-    replicaBaseSha: opts.set.replica?.baseRef ?? opts.baseRef ?? replicaBaseSha,
+    replicaBaseSha,
     nodeVersion: process.version,
     platform: process.platform,
     arch: process.arch,

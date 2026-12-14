@@ -16,6 +16,8 @@ export type BenchReplicaConfig = Readonly<{
   group?: string;
   /** Repo-relative dependency directories (e.g. `packages/harness/node_modules`) symlinked into replicas. */
   sharedLinks?: readonly string[];
+  /** Give each group a standalone snapshot without benchmark answers or source history. */
+  redactBenchFixtures?: boolean;
 }>;
 
 export type BenchVerifyCopyFile = Readonly<{ from: string; to: string }>;
@@ -122,12 +124,16 @@ function parseReplica(raw: unknown, where: string, fail: (msg: string) => never)
     : Array.isArray(o.sharedLinks) && o.sharedLinks.every(s => typeof s === "string" && s.trim().length > 0)
       ? (o.sharedLinks as string[])
       : fail(`${where}.sharedLinks must be an array of non-empty strings`);
+  if (o.redactBenchFixtures !== undefined && typeof o.redactBenchFixtures !== "boolean") {
+    fail(`${where}.redactBenchFixtures must be a boolean`);
+  }
   const repoDir = optStr("repoDir"), baseRef = optStr("baseRef"), group = optStr("group");
   return {
     ...(repoDir ? { repoDir } : {}),
     ...(baseRef ? { baseRef } : {}),
     ...(group ? { group } : {}),
     ...(sharedLinks ? { sharedLinks } : {}),
+    ...(o.redactBenchFixtures !== undefined ? { redactBenchFixtures: o.redactBenchFixtures } : {}),
   };
 }
 

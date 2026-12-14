@@ -2,7 +2,8 @@
   "name": "smoke-2-chain",
   "replica": {
     "repoDir": "../../../../..",
-    "baseRef": "ea94168",
+    "baseRef": "c474c898e893b88da9b4147c6f41a8338264dd28",
+    "redactBenchFixtures": true,
     "sharedLinks": ["packages/harness/node_modules"]
   },
   "tasks": [
@@ -20,8 +21,8 @@
         "type": "command",
         "command": "node",
         "args": ["./node_modules/vitest/vitest.mjs", "run", "test/__bench_verify__/t05.verify.test.ts"],
-        "cwd": "harness",
-        "copyFiles": [{ "from": "verifiers/t05.verify.ts", "to": "harness/test/__bench_verify__/t05.verify.test.ts" }]
+        "cwd": "packages/harness",
+        "copyFiles": [{ "from": "verifiers/t05.verify.ts", "to": "packages/harness/test/__bench_verify__/t05.verify.test.ts" }]
       }
     },
     {
@@ -38,8 +39,8 @@
         "type": "command",
         "command": "node",
         "args": ["./node_modules/vitest/vitest.mjs", "run", "test/__bench_verify__/t06.verify.test.ts"],
-        "cwd": "harness",
-        "copyFiles": [{ "from": "verifiers/t06.verify.ts", "to": "harness/test/__bench_verify__/t06.verify.test.ts" }]
+        "cwd": "packages/harness",
+        "copyFiles": [{ "from": "verifiers/t06.verify.ts", "to": "packages/harness/test/__bench_verify__/t06.verify.test.ts" }]
       }
     }
   ]

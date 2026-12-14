@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   checkRedLines, compareBenchScores, createRealBenchAdapter, createSimulatedBenchAdapter, estimateBenchRun, formatBenchEstimate,
-  formatBenchScore, formatRedLineReport, loadBenchScore, loadBenchTaskSet, loadRunArtifacts, probeRealEngineReadiness, runBench,
+  formatBenchPreflight, preflightBenchRun, formatBenchScore, formatRedLineReport, loadBenchScore, loadBenchTaskSet, loadRunArtifacts, probeRealEngineReadiness, runBench,
   type BenchEngineAdapter, type RealBenchEngineId,
 } from "./bench/index.js";
 import { BYOK_HELP, runByokCommand } from "./byok-cli.js";
@@ -204,6 +204,11 @@ async function runBenchCommand(
   // D4: the estimate is always printed before anything runs; execution needs an explicit --approve.
   const estimate = estimateBenchRun(loaded.set, { multiStep: engineName !== "simulated" || Boolean(loaded.set.replica || loaded.set.tasks.some(t => t.replica)) });
   for (const line of formatBenchEstimate(estimate, loaded.set)) writeOut(line);
+  const preflight = preflightBenchRun({ set: loaded.set, taskSetFile: loaded.file, repoDir, baseRef });
+  if (!preflight.ok) {
+    for (const line of formatBenchPreflight(preflight)) writeErr(line);
+    return 1;
+  }
   if (!approve) { writeOut("未执行：确认上面的预估后，加 --approve 重新运行才会真正执行。"); return 0; }
   let adapter: BenchEngineAdapter | null;
   try {
