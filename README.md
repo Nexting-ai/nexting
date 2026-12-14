@@ -7,10 +7,6 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3DA639?style=flat" alt="License: MIT" /></a>
   <img src="https://img.shields.io/badge/Node.js-22.13%2B%20%2822.x%29%20%7C%2024%2B-5FA04E?style=flat&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js ^22.13.0 || >=24.0.0" />
   <img src="https://img.shields.io/badge/macOS%20%7C%20Linux-4493F8?style=flat&amp;logo=apple&amp;logoColor=white" alt="macOS and Linux" />
-  <img src="https://img.shields.io/badge/Claude%20Code-D97757?style=flat&amp;logo=claude&amp;logoColor=white" alt="Works with Claude Code" />
-  <img src="https://img.shields.io/badge/Codex-10A37F?style=flat" alt="Works with Codex" />
-  <img src="https://img.shields.io/badge/Cursor-000000?style=flat&amp;logo=cursor&amp;logoColor=white" alt="Works with Cursor" />
-  <img src="https://img.shields.io/badge/Grok-000000?style=flat&amp;logo=x&amp;logoColor=white" alt="Works with Grok" />
   <a href="https://nexting.ai"><img src="https://img.shields.io/badge/nexting.ai-E85D26?style=flat" alt="nexting.ai" /></a>
 </p>
 
@@ -33,7 +29,7 @@
   <sub>
     <a href="#how-it-stays-under-control">Guardrails</a> ·
     <a href="#watch-and-approve-from-your-phone">Phone board</a> ·
-    <a href="#supported-agents-and-platforms">Compatibility</a> ·
+    <a href="#supported-agents">Supported agents</a> ·
     <a href="docs/README.md">Docs</a>
   </sub>
 </p>
@@ -95,16 +91,36 @@ Pair your phone or browser to follow progress, approve requests and continue the
 
 [Connect a phone](docs/getting-started/connect-phone.md) · [Host your own relay](packages/relay/)
 
-## Supported agents and platforms
+<a name="supported-agents-and-platforms"></a>
 
-| Area | Status | Details |
-| --- | --- | --- |
-| **Coding agents** | **Supported** | Claude Code, Codex, Cursor, Grok Build, OpenCode, Kimi Code, Pi |
-| **Additional ACP / CLI agents** | **Discovery / in progress** | Antigravity, Hermes, OpenClaw, DeepSeek Harness, plus any ACP-compatible agent |
-| **Desktop & scheduler** | **macOS verified** | Linux and Windows support in progress |
-| **Companion clients** | **Web & iOS buildable** | Browser client and self-built iOS client; Android client is experimental |
+## Supported agents
 
-For detailed per-engine verification evidence and open qualification items, see the [Compatibility Matrix](docs/reference/compatibility.md). For how Nexting compares with `agent-cast`, Orca, T3 Code, and Autoloop, see [How it differs](docs/concepts/comparison.md).
+Nexting can launch agents from the CLI or **read and resume existing sessions** so you don’t have to start over.
+
+![Claude Code](.github/assets/agents/claude-code.svg)
+![Codex](.github/assets/agents/codex.svg)
+![Grok Build](.github/assets/agents/grok-build.svg)
+![OpenCode](.github/assets/agents/opencode.svg)
+![Kimi Code](.github/assets/agents/kimi-code.svg)
+![Cursor](.github/assets/agents/cursor.svg)
+![Pi](.github/assets/agents/pi.svg)
+
+**Early integrations**
+
+![Antigravity](.github/assets/agents/antigravity.svg)
+![DeepSeek Harness](.github/assets/agents/deepseek-harness.svg)
+![OpenClaw](.github/assets/agents/openclaw.svg)
+![Hermes](.github/assets/agents/hermes.svg)
+
+[Session support by agent](docs/reference/compatibility.md#3-agent-engine-matrix-bridge--phone-sessions) · [Compare tools](docs/concepts/comparison.md)
+
+<details>
+<summary>Platform support</summary>
+
+- **Desktop** · Verified on macOS. Linux and Windows support is in progress.
+- **Companion clients** · You can build the web and iOS clients. Android is experimental.
+
+</details>
 
 ## What is in this repository
 
