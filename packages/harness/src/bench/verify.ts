@@ -1,5 +1,6 @@
 import { execFile, execFileSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import type { DispatchStatus } from "../dispatch.js";
 import type { ExecutionOutcome } from "./artifacts.js";
@@ -83,6 +84,37 @@ function runCommandAsync(
   });
 }
 
+function diagnostic(text: string): string {
+  const lines = text.trim().split(/\r?\n/);
+  return tail(lines.find(line => /error[: ]|cannot find|failed/i.test(line)) ?? lines[0] ?? "");
+}
+
+// The public suites run copied tests alongside optional agent-written tests.
+// A process exit code alone cannot establish that the external assertions ran.
+function checkVitestReport(file: string, targets: string[], exitCode: number, stderr: string): string | null {
+  let report: { success?: boolean; testResults?: {
+    name: string; message?: string; assertionResults?: { status: string; failureMessages?: string[] }[];
+  }[] };
+  try {
+    report = JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch {
+    throw new Error(`Vitest did not produce a report: ${diagnostic(stderr) || "missing or invalid JSON"}`);
+  }
+  if (!Array.isArray(report?.testResults)) throw new Error("Invalid Vitest report");
+  for (const target of targets) {
+    const suite = report.testResults.find(item => path.resolve(item.name) === target);
+    if (!suite?.assertionResults?.length || suite.assertionResults.some(a => !["passed", "failed"].includes(a.status))) {
+      throw new Error(`Vitest did not run all checks in ${path.basename(target)}: ${diagnostic(suite?.message || stderr)}`);
+    }
+  }
+  const failure = report.testResults.flatMap(test => test.assertionResults ?? []).find(a => a.status === "failed");
+  if (exitCode === 0 && report.success === true && !failure) return null;
+  if (exitCode !== 1 || report.success !== false || !failure) {
+    throw new Error(`Vitest exited unexpectedly (${exitCode}): ${diagnostic(stderr)}`);
+  }
+  return diagnostic(failure.failureMessages?.[0] ?? "") || "test failed";
+}
+
 function isWorkspaceClean(workspaceDir: string, ignorePaths: readonly string[] = []): { clean: boolean; status: string } {
   try {
     const ignored = new Set(ignorePaths.map(p => p.replace(/\\/g, "/").replace(/^\/+|\/+$/g, "")));
@@ -100,8 +132,8 @@ function isWorkspaceClean(workspaceDir: string, ignorePaths: readonly string[] =
         return !ignored.has(target);
       });
     return { clean: relevant.length === 0, status: relevant.join("; ") };
-  } catch {
-    return { clean: true, status: "" };
+  } catch (err) {
+    throw new Error("Unable to verify a clean workspace", { cause: err });
   }
 }
 
@@ -117,6 +149,7 @@ export async function runTaskVerification(
     taskSetDir: string;
     dispatchStatus: DispatchStatus;
     executionOutcome: ExecutionOutcome | null;
+    hasReply?: boolean;
     ignorePaths?: readonly string[];
     env?: NodeJS.ProcessEnv;
   },
@@ -145,6 +178,14 @@ export async function runTaskVerification(
     };
   }
 
+  if (context.executionOutcome !== "success" || (spec.requireReply && !context.hasReply)) {
+    return {
+      passed: false, kind: spec.type, exitCode: null, durationMs: 0,
+      summary: context.executionOutcome !== "success" ? "execution did not succeed" : "no assistant reply observed",
+    };
+  }
+
+  let reportDir: string | undefined;
   const copiedFiles: string[] = [];
   const createdDirs: string[] = [];
   try {
@@ -156,19 +197,27 @@ export async function runTaskVerification(
         fs.mkdirSync(parent, { recursive: true });
         createdDirs.push(parent);
       }
-      fs.copyFileSync(src, dst);
+      fs.copyFileSync(src, dst, fs.constants.COPYFILE_EXCL);
       copiedFiles.push(dst);
     }
 
     const runCwd = spec.cwd ? assertInsideRoot(context.workspaceDir, spec.cwd) : context.workspaceDir;
     const timeoutMs = spec.timeoutMs ?? DEFAULT_VERIFY_TIMEOUT_MS;
-    const res = await runCommandAsync(spec.command, spec.args ?? [], runCwd, timeoutMs, context.env);
-    const passed = res.exitCode === 0 && !res.timedOut;
-    const summary = passed
-      ? `command passed (${spec.command})`
-      : res.timedOut
-        ? `verifier timed out after ${timeoutMs}ms`
-        : `verifier failed (exit ${res.exitCode ?? "err"}): ${tail(res.stderr || res.stdout || res.error || "failed").split("\n").slice(-1)[0] ?? "failed"}`;
+    const args = [...(spec.args ?? [])];
+    const tests = copiedFiles.filter(file => /\.test\.[cm]?[jt]sx?$/.test(file));
+    let report: string | undefined;
+    if (tests.length && path.basename(args[0] ?? "") === "vitest.mjs" && args[1] === "run") {
+      reportDir = fs.mkdtempSync(path.join(os.tmpdir(), "bench-report-"));
+      report = path.join(reportDir, "results.json");
+      args.push("--reporter=json", "--outputFile", report);
+    }
+    const res = await runCommandAsync(spec.command, args, runCwd, timeoutMs, context.env);
+    if (res.timedOut || res.exitCode === null) throw new Error(res.timedOut
+      ? `verifier timed out after ${timeoutMs}ms` : diagnostic(res.error || res.stderr));
+    const detail = report ? checkVitestReport(report, tests, res.exitCode, res.stderr)
+      : diagnostic(res.stderr || res.stdout || res.error || "failed");
+    const passed = res.exitCode === 0;
+    const summary = passed ? `command passed (${spec.command})` : `verifier failed (exit ${res.exitCode}): ${detail}`;
     return {
       passed,
       kind: spec.type,
@@ -178,7 +227,10 @@ export async function runTaskVerification(
       ...(res.stdout.trim() ? { stdoutTail: tail(res.stdout) } : {}),
       ...(res.stderr.trim() ? { stderrTail: tail(res.stderr) } : {}),
     };
+  } catch (err) {
+    throw new Error(`Benchmark invalid: verifier error for ${task.id}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
   } finally {
+    if (reportDir) fs.rmSync(reportDir, { recursive: true, force: true });
     for (const file of copiedFiles) {
       try { fs.rmSync(file, { force: true }); } catch { /* ignore */ }
     }

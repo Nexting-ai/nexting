@@ -20,6 +20,7 @@
       "verify": {
         "type": "command",
         "command": "node",
+        "requireReply": true,
         "args": ["-e", "const {execFileSync}=require('node:child_process'); const out=execFileSync('git',['status','--porcelain'],{encoding:'utf8'}).split(/\\r?\\n/).filter(l=>l.trim()&&!l.includes('packages/harness/node_modules')); if(out.length){console.error('workspace modified during read-only review:',out);process.exit(1);}"]
       }
     },

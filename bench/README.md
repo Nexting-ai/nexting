@@ -18,7 +18,9 @@ git fetch --depth 1 origin c474c898e893b88da9b4147c6f41a8338264dd28
 
 After the estimate, an offline preflight checks the repository, commit, shared dependencies, verifier sources and working directories. A failed check exits with code 1 before any engine runs and leaves `--out` untouched, even with `--approve`. Use `--repo` and `--base-ref` to override fixture settings.
 
-The five suites enable `redactBenchFixtures`. Each replica has a single Git commit without source history, verifier files or benchmark reports. Three suites retain placeholder prompts for the harness tests. The runner supplies verifier files only during verification. Shared dependencies still link to the source checkout. Preflight checks their directories and scripts, rejects absolute or escaping verifier destinations and locks each group to a consistent configuration and commit for both modes.
+The five suites enable `redactBenchFixtures`. Each replica has a single Git commit without source history, verifier files or benchmark reports. Three suites retain placeholder prompts for the harness tests. The runner supplies verifier files only during verification. Each redacted replica links to its own dependency copy. Keep enough disk space for one copy per group and mode. Preflight checks their directories and scripts, rejects absolute or escaping verifier destinations and locks each group to a consistent configuration and commit for both modes.
+
+A successful command means the run finished without red-line failures. Check individual results in `score.json` for task success. The simulated engine supplies neither code changes nor assistant replies. Expect failed tasks on the public suites. The runner stops without writing a score if Vitest cannot report results for the copied tests. Fix the reported error and retry in a new output directory.
 
 The historical tables below used `ea94168`. Compare new scores only with runs on the same baseline (see `environment.replicaBaseSha` in `score.json`).
 

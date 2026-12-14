@@ -29,6 +29,7 @@ export type BenchTaskVerify =
     args?: readonly string[];
     cwd?: string;
     timeoutMs?: number;
+    requireReply?: boolean;
     copyFiles?: readonly BenchVerifyCopyFile[];
   }>
   | Readonly<{
@@ -157,6 +158,7 @@ function parseVerify(raw: unknown, where: string, fail: (msg: string) => never):
       : typeof o.cwd === "string" && o.cwd.trim() ? o.cwd.trim() : fail(`${where}.cwd must be a non-empty string`);
     const timeoutMs = o.timeoutMs === undefined ? undefined
       : typeof o.timeoutMs === "number" && Number.isFinite(o.timeoutMs) && o.timeoutMs > 0 ? Math.round(o.timeoutMs) : fail(`${where}.timeoutMs must be a positive number`);
+    if (o.requireReply !== undefined && typeof o.requireReply !== "boolean") fail(`${where}.requireReply must be a boolean`);
     let copyFiles: BenchVerifyCopyFile[] | undefined;
     if (o.copyFiles !== undefined) {
       if (!Array.isArray(o.copyFiles)) fail(`${where}.copyFiles must be an array`);
@@ -170,6 +172,7 @@ function parseVerify(raw: unknown, where: string, fail: (msg: string) => never):
     }
     return {
       type: "command", command,
+      ...(o.requireReply === true ? { requireReply: true } : {}),
       ...(args ? { args } : {}), ...(cwd ? { cwd } : {}), ...(timeoutMs !== undefined ? { timeoutMs } : {}), ...(copyFiles ? { copyFiles } : {}),
     };
   }

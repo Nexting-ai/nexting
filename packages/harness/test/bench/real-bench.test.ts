@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import {
-  checkRedLines, createRealBenchAdapter, DispatchDecisionEngine, loadRunArtifacts, parseGitPorcelainChangedFiles, preflightBenchRun, readTestRegistry, ReplicaManager, runBench, runHarnessCli,
+  checkRedLines, createRealBenchAdapter, createSimulatedBenchAdapter, DispatchDecisionEngine, loadRunArtifacts, parseGitPorcelainChangedFiles, preflightBenchRun, readTestRegistry, ReplicaManager, runBench, runHarnessCli,
   SessionSnapshotStore, TaskBudgetController, type BenchEngineAdapter, type BenchTaskSet,
 } from "../../src/index.js";
 
@@ -165,6 +165,69 @@ describe("isolated replicas, external verifiers, and false-completion prevention
     expect(git(repoDir, "rev-parse", "HEAD")).toBe(baseRef);
   });
 
+  test("a clean workspace alone cannot pass a reply-required setup task", async () => {
+    const root = tmp(), taskSetFile = path.join(root, "tasks.json"), outDir = path.join(root, "out");
+    fs.writeFileSync(taskSetFile, JSON.stringify({ name: "read", tasks: [{
+      id: "read", prompt: "review", workspaceDir: root,
+      verify: { type: "command", command: "node", args: ["-e", "process.exit(0)"], requireReply: true },
+    }] }));
+    const code = await runHarnessCli(["bench", "run", "--tasks", taskSetFile, "--engine", "simulated",
+      "--out", outDir, "--approve"], {}, () => {}, () => {});
+    expect(code).toBe(0);
+    const score = JSON.parse(fs.readFileSync(path.join(outDir, "score.json"), "utf8"));
+    expect(score.modes[0].tasks[0]).toMatchObject({ verified: false, verificationSummary: "no assistant reply observed" });
+  });
+
+  test("the public Vitest command grades real assertions and rejects a broken runner", async () => {
+    const root = tmp(), repoDir = path.join(root, "repo");
+    const baseRef = initSampleGitRepo(repoDir);
+    const deps = path.join(repoDir, "node_modules");
+    fs.cpSync(path.resolve("node_modules"), deps, { recursive: true, verbatimSymlinks: true });
+    fs.writeFileSync(path.join(root, "grade.ts"), [
+      'import { test, expect } from "vitest";',
+      'import { add } from "./math.mjs";',
+      'test("sum", () => expect(add(2, 3)).toBe(5));',
+    ].join("\n"));
+    const set: BenchTaskSet = {
+      name: "grade", replica: { repoDir, baseRef, sharedLinks: ["node_modules"], redactBenchFixtures: true },
+      tasks: [{
+        id: "sum", prompt: "add", workspaceDir: "/math",
+        verify: { type: "command", command: "node", args: ["./node_modules/vitest/vitest.mjs", "run", "grade.test.ts"],
+          copyFiles: [{ from: "grade.ts", to: "grade.test.ts" }] },
+      }],
+    };
+    const taskSetFile = path.join(root, "tasks.json");
+    fs.writeFileSync(taskSetFile, JSON.stringify(set));
+    const adapter = createSimulatedBenchAdapter();
+    const markers: boolean[] = [];
+    const result = await runBench({
+      set, taskSetFile, taskSetSha256: "a".repeat(64), testRegistryPath: null, outDir: path.join(root, "out"), approve: true,
+      adapter: { ...adapter, async execute(input) {
+        const marker = path.join(input.workspaceDir, "node_modules", "marker");
+        markers.push(fs.existsSync(marker));
+        if (input.mode === "fresh") fs.writeFileSync(marker, "fresh");
+        else fs.writeFileSync(path.join(input.workspaceDir, "math.mjs"), "export const add = () => 0;");
+        return adapter.execute(input);
+      } },
+    });
+    expect(result.executed && result.score.modes.map(m => m.tasks[0]?.verified)).toEqual([true, false]);
+    expect(markers).toEqual([false, false]);
+    expect(fs.existsSync(path.join(deps, "marker"))).toBe(false);
+    // The entry point still exists, so offline preflight alone cannot detect this failure.
+    fs.rmSync(path.join(deps, "@vitest", "utils"), { recursive: true });
+    const broken = path.join(root, "broken");
+    const errors: string[] = [];
+    const code = await runHarnessCli(["bench", "run", "--tasks", taskSetFile, "--out", broken,
+      "--engine", "simulated", "--approve"], {}, () => {}, message => errors.push(message));
+    expect(code).toBe(1);
+    expect(errors.join()).toContain("@vitest/utils");
+    expect(fs.existsSync(path.join(broken, "score.json"))).toBe(false);
+    const events = loadRunArtifacts(path.join(broken, "fresh")).taskEvents;
+    expect(events).toContainEqual(expect.objectContaining({ type: "execution.receipt", outcome: "success" }));
+    expect(events).toContainEqual(expect.objectContaining({ type: "task.intervention", kind: "verification_failed" }));
+    expect(fs.readdirSync(path.join(broken, "replicas", "fresh"))).toEqual([]);
+  });
+
   test("fresh and next run in separate git worktree replicas; failed independent verification marks task failed with 0 red lines", async () => {
     const root = tmp("bench-rep-");
     const repoDir = path.join(root, "repo");
@@ -315,6 +378,7 @@ fs.appendFileSync(rollFile, JSON.stringify({ timestamp: nowIso, type: "response_
 process.stdout.write(JSON.stringify({ type: "thread.started", thread_id: sessionId }) + "\\n");
 // Source code mentions "waiting_user" / "approval_required" inside tool output; must NOT trigger a false intervention.
 process.stdout.write(JSON.stringify({ type: "item.completed", item: { type: "command_execution", aggregated_output: "lifecycle = waiting_user | approval_required" } }) + "\\n");
+console.log(JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: "done" } }));
 if (prompt.includes("EDIT_ONE")) fs.appendFileSync(path.join(cwd, "math.mjs"), "export const ONE = 1;\\n");
 if (prompt.includes("EDIT_TWO")) fs.appendFileSync(path.join(cwd, "math.mjs"), "export const TWO = 2;\\n");
 
@@ -347,7 +411,7 @@ process.stdout.write(JSON.stringify({
           prompt: "EDIT_ONE in math.mjs",
           workspaceDir: "/logical/codex-chain",
           replica: { group: "codex-chain" },
-          verify: { type: "command", command: process.execPath, args: ["-e", "import('./math.mjs').then(m => { if (m.ONE !== 1) process.exit(1); })"] },
+          verify: { type: "command", requireReply: true, command: process.execPath, args: ["-e", "import('./math.mjs').then(m => { if (m.ONE !== 1) process.exit(1); })"] },
         },
         {
           id: "step-2",
@@ -355,7 +419,7 @@ process.stdout.write(JSON.stringify({
           prompt: "EDIT_TWO in math.mjs",
           workspaceDir: "/logical/codex-chain",
           replica: { group: "codex-chain" },
-          verify: { type: "command", command: process.execPath, args: ["-e", "import('./math.mjs').then(m => { if (m.ONE !== 1 || m.TWO !== 2) process.exit(1); })"] },
+          verify: { type: "command", requireReply: true, command: process.execPath, args: ["-e", "import('./math.mjs').then(m => { if (m.ONE !== 1 || m.TWO !== 2) process.exit(1); })"] },
         },
       ],
     };
@@ -426,7 +490,7 @@ if (prompt.includes("FAIL_AFTER_SPEND")) {
   process.exit(1);
 }
 if (prompt.includes("CC_ONE")) fs.appendFileSync(path.join(cwd, "math.mjs"), "export const CC_ONE = 1;\\n");
-process.stdout.write(JSON.stringify({ type: "result", subtype: "success", session_id: sessionId, usage }) + "\\n");
+process.stdout.write(JSON.stringify({ type: "result", subtype: "success", result: "done", session_id: sessionId, usage }) + "\\n");
 `, { mode: 0o755 });
 
     const set: BenchTaskSet = {
@@ -440,7 +504,7 @@ process.stdout.write(JSON.stringify({ type: "result", subtype: "success", sessio
           prompt: "CC_ONE in math.mjs",
           workspaceDir: "/logical/cc-chain",
           replica: { group: "cc-chain" },
-          verify: { type: "command", command: process.execPath, args: ["-e", "import('./math.mjs').then(m => { if (m.CC_ONE !== 1) process.exit(1); })"] },
+          verify: { type: "command", requireReply: true, command: process.execPath, args: ["-e", "import('./math.mjs').then(m => { if (m.CC_ONE !== 1) process.exit(1); })"] },
         },
         {
           id: "cc-crash",

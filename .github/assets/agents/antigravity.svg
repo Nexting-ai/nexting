@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="121" height="28" viewBox="0 0 121 28" role="img" aria-label="Antigravity">
+  <rect x=".5" y=".5" width="120" height="27" rx="5" fill="#151b23" stroke="#3d444d"/>
+  <svg x="8" y="6" width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path d="M14.1452 14.6818C14.9937 15.3182 16.2664 14.894 15.0997 13.7273C11.5998 10.3333 12.3421 1 7.99366 1C3.64518 1 4.3876 10.3333 0.887603 13.7273C-0.385123 15 0.993664 15.3182 1.84215 14.6818C5.13002 12.4545 4.9179 8.5303 7.99366 8.5303C11.0694 8.5303 10.8573 12.4545 14.1452 14.6818Z" fill="#f0f6fc"/>
+</svg>
+  <text x="30" y="18" fill="#f0f6fc" font-family="Menlo, Consolas, Liberation Mono, monospace" font-size="12" font-weight="500">Antigravity</text>
+</svg>

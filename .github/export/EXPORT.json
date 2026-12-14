@@ -1124,7 +1124,7 @@
     },
     {
       "target": "bench/README.md",
-      "sha256": "db37b64b99a86544cc8183b5ef34f8b3dc49f86e5b1b8f12edfca23dc88452b9"
+      "sha256": "8edc8b2847c31c3c92324318ec4021d25401e085d45aa4ec94b57dd7723c6e80"
     },
     {
       "target": "CHANGELOG.md",
@@ -1232,35 +1232,35 @@
     },
     {
       "target": "docs/readme/README.de.md",
-      "sha256": "a1231cfaf09f4e69a31c049b18b39f0cd7ecb8967243f9e6d506227fe021254b"
+      "sha256": "35859d476bd76a21ef7433e952b92446cf44d67ff2a50458d4bde4405dfb5a56"
     },
     {
       "target": "docs/readme/README.es.md",
-      "sha256": "24a6777d4ada11292041f99f5959891aee8ecbde8e3090559271d3502196f46f"
+      "sha256": "3523ad2f05382a04cd99e2f8e9d1770aab3bb5d77ccb38ccf2c24aaa93554cf2"
     },
     {
       "target": "docs/readme/README.fr.md",
-      "sha256": "e0ffd7cc7476ee3ad4e2b65d6bf9dca3429738e21eaabcd1db484f348cbd182f"
+      "sha256": "5a415b54423a7ab4d3627a4fd653d76539df8527eb4fabb2522eaccb72ae39a6"
     },
     {
       "target": "docs/readme/README.ja.md",
-      "sha256": "29a9b8975ed65853a032a397b6db26393a593d1071c7cdbf8a5f35d9861957ab"
+      "sha256": "432f9cada3e36904460682ba1e1d6d79aed1004a0ac5eb71ae69288cf0ef7d70"
     },
     {
       "target": "docs/readme/README.ko.md",
-      "sha256": "dcb51254732ac9dcfc4f3b8268d44c5d18b12e282172fd672e94eda46e325585"
+      "sha256": "0601d28e54bac36d65722b722e988194f96497b2d78f324bed4eadea78f908c3"
     },
     {
       "target": "docs/readme/README.pt.md",
-      "sha256": "6b893012980428d725ba05f4e42546fc97ef491f06cd027eb1ddf234faae6d9c"
+      "sha256": "71fce57496934f7e209b0e59f4e7018152674c6c9b10223c4f73337a580d5a69"
     },
     {
       "target": "docs/readme/README.ru.md",
-      "sha256": "e485c0eca9e0da3c0d5b37378a53761c9fa03f9f8ed0ca88d6d9ba4e0a4bdaaa"
+      "sha256": "37851d584a30e7dc6913ea607202d4b7add35c8b81efa54239d64bfcf4144290"
     },
     {
       "target": "docs/readme/README.tr.md",
-      "sha256": "59742dd0249019eaeb50ea30d3ca00dfb69a2a1401b4f77efc89fde18b0eb37d"
+      "sha256": "232e5c0ca0254b085692831d7f8a212a564fef7b55846b49c28dcaa42f3cd157"
     },
     {
       "target": "docs/reference/architecture-and-security.md",
@@ -1268,7 +1268,7 @@
     },
     {
       "target": "docs/reference/benchmarks.md",
-      "sha256": "db6f51256e1327d2ce41dcad3ce56016fe8bce52b9db8773bfb6ae181fd30395"
+      "sha256": "6f11b8dd446ae8f116b868958641ac44197bf9e602ee24ecbae850927de61b40"
     },
     {
       "target": "docs/reference/compatibility.md",
@@ -3104,7 +3104,7 @@
     },
     {
       "target": "packages/harness/README.md",
-      "sha256": "83a55de147a5a089bbf278933099435336a86c8e605acf6148ec1f70ba1893d1"
+      "sha256": "744f3765de8de8982858cd42604a3ba1f56a8a3708e491c2e362713d513fce47"
     },
     {
       "target": "packages/harness/src/bench/artifacts.ts",
@@ -3116,7 +3116,7 @@
     },
     {
       "target": "packages/harness/src/bench/real-adapter.ts",
-      "sha256": "00c913c7975f41b77f9f3257d5b38888c76b974f44ff5bb1508c559ac5096348"
+      "sha256": "d4b3e2035d9acb8d95ed274f245d8b9e1b5f236459fb4f20ff91e0cdc0d1c126"
     },
     {
       "target": "packages/harness/src/bench/recorder.ts",
@@ -3124,23 +3124,23 @@
     },
     {
       "target": "packages/harness/src/bench/redlines.ts",
-      "sha256": "121e37569a80378b0eb34d6d292f3ee0d195d29b406454c495023cd09e6aa485"
+      "sha256": "c398798f8962236c2180763ec3d092c7c579169e34342d9784bd7ea88c577e7f"
     },
     {
       "target": "packages/harness/src/bench/replica.ts",
-      "sha256": "cd85398279f8c2c9f2d21f4bbed178f9ccb9ee553e30429e5a311d96cb12518c"
+      "sha256": "7bd422ba547b074d69c86d7e69d8c83514498e5e0c05004514558707dacd7d80"
     },
     {
       "target": "packages/harness/src/bench/runner.ts",
-      "sha256": "f14fe964515245705d6fea84d06a677029291a00f188e9630f067640a7eff37b"
+      "sha256": "585d9b181f736a9c5a6091b5c63e91f589c39e099b8ae4eb3b08b68d99fa3b4a"
     },
     {
       "target": "packages/harness/src/bench/tasks.ts",
-      "sha256": "0d06b6bb95d21352cf514177c7a2538b819c7905bb6c8710dec0bd733c3e8c49"
+      "sha256": "9ffa71309d8977493c0442acbdfa9af2d16a7322c644f5b8b15472b86f4eb1da"
     },
     {
       "target": "packages/harness/src/bench/verify.ts",
-      "sha256": "3dc1ea22fdbc16d469b377bc4ea3677475ff2a51ae26dab554f09b64138ab306"
+      "sha256": "851c7d40d24cd436f0ccaf067d83640b6451e3df48de9498e885b8f4d55cc4fd"
     },
     {
       "target": "packages/harness/src/budget.ts",
@@ -3328,11 +3328,11 @@
     },
     {
       "target": "packages/harness/test/bench/real-bench.test.ts",
-      "sha256": "43bd116bd964a661b53cacdde6ea9edaf01f7a2307ee7e09ef137a6ff3d8e1d7"
+      "sha256": "ba403b1f1dcdff29fc6e359b8f6a890cb105fa94b157c31bbe60daea78f02627"
     },
     {
       "target": "packages/harness/test/bench/redlines.test.ts",
-      "sha256": "0e5eada9e4f76b038699f036dcee7a5bd857938559395d67e8e25b7add1eb290"
+      "sha256": "afa9491289ef260b0a272a8e04649dcad94d68e3a3cf4187b929f3c04dc36783"
     },
     {
       "target": "packages/harness/test/bench/run-records.test.ts",
@@ -3340,7 +3340,7 @@
     },
     {
       "target": "packages/harness/test/bench/runner.test.ts",
-      "sha256": "38df25adec3d02b80d597f2dbe42f3ec9c5f627f66107cd69f2eaa7d61b1eedd"
+      "sha256": "76e23d2083489c47d50836d4771eaae3139b40c949701dd67f8bf609c75b93b9"
     },
     {
       "target": "packages/harness/test/byok.test.ts",
@@ -3360,7 +3360,7 @@
     },
     {
       "target": "packages/harness/test/fixtures/bench-tasks/acceptance-v2.json",
-      "sha256": "26a58003c9999d59a0877e9f0434837df8bede87864865112b357cee991a0021"
+      "sha256": "a2b1641c260727f92a1b391bae88b1db59ad73a0c39508ebcf3bcc1cfc053f0c"
     },
     {
       "target": "packages/harness/test/fixtures/bench-tasks/baseline-12.json",
@@ -3372,11 +3372,11 @@
     },
     {
       "target": "packages/harness/test/fixtures/bench-tasks/session-routing-cold-60m.json",
-      "sha256": "c790bce9dbecbcf28ed562d9532d69a6e515b3b6def8734b810a2c6e82829d3f"
+      "sha256": "e1dd6b92c05c33e1b59ef18a9caa17952de122af4ba5a3be78eb3187d157e5f3"
     },
     {
       "target": "packages/harness/test/fixtures/bench-tasks/session-routing-v2.json",
-      "sha256": "20f2743b7aee425d77fbcb9fd7cdb409bb81e7a2be7551cf35879113e1056a95"
+      "sha256": "03afbf721f4064644a73b73b30024c4e772e6c295cac80cccd262f09d0863703"
     },
     {
       "target": "packages/harness/test/fixtures/bench-tasks/smoke-2.json",
@@ -3948,11 +3948,11 @@
     },
     {
       "target": "README.md",
-      "sha256": "43e4fa352424fb8bd090b391f58d89ac58922fe25091723ef5ed56afa8e5efa6"
+      "sha256": "4fa2593f547b7d2a9268974e80e63287efa3cb0eee80ca9bd6340b53a499c876"
     },
     {
       "target": "README.zh-CN.md",
-      "sha256": "ca1e2b073c53f72a888ddc56150e487761bfe9b3319b6041d0eebad6725d0833"
+      "sha256": "6316ec5214413e3fc0b87fbc75c210eebc73047de0e37f12c85cdce87034658f"
     },
     {
       "target": "SECURITY.md",

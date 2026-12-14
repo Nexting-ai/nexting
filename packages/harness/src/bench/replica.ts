@@ -290,7 +290,7 @@ export class ReplicaManager {
   private readonly resolvedGroupCommits: ReadonlyMap<string, string>;
   private readonly created = new Map<string, { repoDir: string; worktreeDir: string; baseSha: string; standalone: boolean }>();
   private readonly isolatedDepsRoot: string;
-  private readonly isolatedLinks = new Map<string, string>();
+  private readonly dependencyCopies: string[] = [];
 
   constructor(options: {
     replicasRoot: string;
@@ -316,14 +316,13 @@ export class ReplicaManager {
       const src = path.join(repoDir, cleanRel);
       const dst = path.join(replicaDir, cleanRel);
       if (!fs.existsSync(src) || fs.existsSync(dst)) continue;
-      const cacheKey = `${repoDir}\0${cleanRel}`;
-      let cached = this.isolatedLinks.get(cacheKey);
-      if (!cached) {
-        fs.mkdirSync(this.isolatedDepsRoot, { recursive: true, mode: 0o700 });
-        cached = path.join(this.isolatedDepsRoot, `${safeSegment(cleanRel)}-${this.isolatedLinks.size + 1}`);
-        fs.cpSync(src, cached, { recursive: true, verbatimSymlinks: true });
-        this.isolatedLinks.set(cacheKey, cached);
-      }
+      // Node resolves packages from the real path. Preserve the node_modules basename,
+      // and never let a writable dependency tree cross replica groups or modes.
+      fs.mkdirSync(this.isolatedDepsRoot, { recursive: true, mode: 0o700 });
+      const copy = fs.mkdtempSync(path.join(this.isolatedDepsRoot, "replica-"));
+      this.dependencyCopies.push(copy);
+      const cached = path.join(copy, path.basename(cleanRel));
+      fs.cpSync(src, cached, { recursive: true, verbatimSymlinks: true, mode: fs.constants.COPYFILE_FICLONE });
       fs.mkdirSync(path.dirname(dst), { recursive: true });
       fs.symlinkSync(cached, dst, "dir");
     }
@@ -435,10 +434,11 @@ export class ReplicaManager {
       }
     }
     this.created.clear();
-    if (this.isolatedLinks.size > 0) {
-      fs.rmSync(this.isolatedDepsRoot, { recursive: true, force: true });
-      this.isolatedLinks.clear();
+    for (const copy of this.dependencyCopies) fs.rmSync(copy, { recursive: true, force: true });
+    if (this.dependencyCopies.length && fs.readdirSync(this.isolatedDepsRoot).length === 0) {
+      fs.rmdirSync(this.isolatedDepsRoot);
     }
+    this.dependencyCopies.length = 0;
   }
 }
 

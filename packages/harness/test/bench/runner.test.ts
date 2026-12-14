@@ -126,6 +126,19 @@ describe("D1 one command runs both modes", () => {
 });
 
 describe("D3 compare with the previous score", () => {
+  test("a changed replica baseline disables better/worse claims on identical tasks", async () => {
+    const root = tmp(), out = path.join(root, "out");
+    const r = await cli(["bench", "run", "--tasks", FIXTURE, "--out", out, "--engine", "simulated", "--approve"], path.join(root, "reg"));
+    expect(r.code).toBe(0);
+    const score = loadBenchScore(path.join(out, "score.json"));
+    const changed = structuredClone(score);
+    changed.environment!.replicaBaseSha = "a".repeat(40);
+    changed.modes[0]!.totalTokens++;
+    const comparison = compareBenchScores(score, changed).join("\n");
+    expect(comparison).toContain("基线不同");
+    expect(comparison).not.toMatch(/更好|更差|持平/);
+  });
+
   test("bench compare prints a side-by-side table per mode and metric with the change", async () => {
     const root = tmp(), reg = path.join(root, "reg.json");
     const a = path.join(root, "a"), b = path.join(root, "b");

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="99" height="28" viewBox="0 0 99 28" role="img" aria-label="OpenCode">
+  <rect x=".5" y=".5" width="98" height="27" rx="5" fill="#151b23" stroke="#3d444d"/>
+  <svg x="8" y="6" width="16" height="16" viewBox="0 0 32 32"><rect x="3" y="5" width="26" height="22" rx="4" fill="none" stroke="#f0f6fc" stroke-width="3"/><path d="m9 11 5 5-5 5m9 0h6" fill="none" stroke="#f0f6fc" stroke-width="3"/></svg>
+  <text x="30" y="18" fill="#f0f6fc" font-family="Menlo, Consolas, Liberation Mono, monospace" font-size="12" font-weight="500">OpenCode</text>
+</svg>

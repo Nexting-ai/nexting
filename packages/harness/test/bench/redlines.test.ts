@@ -110,6 +110,18 @@ describe("redlines CLI", () => {
     expect(strict.out).toContain("缺少厂商用量");
   });
 
+  test("strict reconciliation still requires usage when both sides are missing", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "missing-ledger-"));
+    tmpDirs.push(dir);
+    fs.cpSync(fixture("clean"), dir, { recursive: true });
+    fs.rmSync(path.join(dir, "vendor-usage.json"));
+    fs.writeFileSync(path.join(dir, "budget.jsonl"), "");
+    const strict = await cli(["redlines", "--run", dir, "--require-vendor-usage"]);
+    expect(strict.code).toBe(1);
+    expect(strict.out).toContain("task-a");
+    expect(strict.out).not.toContain("五条红线全部为 0");
+  });
+
   test("D2-CLI usage and artifact errors exit 2", async () => {
     expect((await cli(["redlines"])).code).toBe(2);
     expect((await cli(["redlines", "--run"])).code).toBe(2);

@@ -13,7 +13,7 @@ Detailed per-suite reports (Chinese, including per-task breakdowns and raw run n
 
 ## 1. Benchmark Design & The Five Red Lines
 
-The five public replica suites set `redactBenchFixtures: true`. For each mode and task group, `ReplicaManager` excludes the original replica suites, verifiers and reports from the pinned source. Three suites needed by harness tests keep their structure with equal-length placeholder prompts, no target files and no verifier arguments or copy instructions. It creates an independent Git repository with one root commit, then links shared dependencies. The runner copies verifier files into the replica after the agent finishes and removes them after verification. The score records the original source commit. For multiple baselines, `environment.replicaBaseSha` contains `mixed:` followed by the sorted, comma-separated source SHAs.
+The five public replica suites set `redactBenchFixtures: true`. For each mode and task group, `ReplicaManager` excludes the original replica suites, verifiers and reports from the pinned source. Three suites needed by harness tests keep their structure with equal-length placeholder prompts, no target files and no verifier arguments or copy instructions. It creates an independent Git repository with one root commit, then links a separate dependency copy for each replica. The copies isolate writes between modes and groups. Snapshot redaction alone does not restrict host filesystem access. The runner copies verifier files into the replica after the agent finishes and removes them after verification. The score records the original source commit. For multiple baselines, `environment.replicaBaseSha` contains `mixed:` followed by the sorted, comma-separated source SHAs.
 
 Both modes start with the same code and run the same tasks in separate replicas:
 
@@ -146,6 +146,8 @@ Available task fixtures in `packages/harness/test/fixtures/bench-tasks/`:
 - `session-routing-v2.json` — 7-task session routing suite (`--routing-policy shadow` vs. `codex_smart_v1`)
 - `session-routing-cold-60m.json` — optional 60-minute natural-cooling suite (`naturalWaitMs: 3600000`)
 - `acceptance-v2.json` — 15-task unified acceptance suite
+
+The five read-only setup tasks require a clean workspace and a nonempty assistant reply. These checks do not establish that the reply is accurate or that every requested file was read. Simulated runs do not generate replies or solve coding tasks. In the public coding suites, each copied Vitest test must report a pass or failure. If the runner cannot verify that the tests ran, it stops and leaves diagnostic artifacts without a score.
 
 ### Step 4: Execute with `--approve`, verify red lines, and compare two runs
 

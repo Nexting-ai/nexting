@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="55" height="28" viewBox="0 0 55 28" role="img" aria-label="Pi">
+  <rect x=".5" y=".5" width="54" height="27" rx="5" fill="#151b23" stroke="#3d444d"/>
+  <svg x="8" y="6" width="16" height="16" viewBox="130 130 540 540"><path fill="#F09082" d="M165.29 165.29H517.36V400H400V282.65H165.29Z"/>
+  <path fill="#4D9ABF" d="M165.29 282.65H282.65V400H400V517.36H282.65V634.72H165.29Z"/>
+  <path fill="#F1BE58" d="M517.36 400H634.72V634.72H517.36Z"/></svg>
+  <text x="30" y="18" fill="#f0f6fc" font-family="Menlo, Consolas, Liberation Mono, monospace" font-size="12" font-weight="500">Pi</text>
+</svg>
