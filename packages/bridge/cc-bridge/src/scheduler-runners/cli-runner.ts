@@ -9,7 +9,7 @@ import { cliInvocation, resolveCli, type CliEngine } from "../cli-paths.js";
 import { resolveBridgeCodexHome } from "../codex-daemon-transport.js";
 import { applyEngineEgress, egressUnknownReason, probeEngineEgress, type EgressEngine } from "../engine-egress.js";
 import { codexMcpAdmissionOverride } from "../selfhost/codex-mcp-isolation.js";
-import type { NativeStreamEngineId, SchedulerEngineId, StepRunEvent, StepRunHandle, StepRunOptions, StepRunResult, StepRunnerDeps, Usage } from "./types.js";
+import { quotaModel, type NativeStreamEngineId, type SchedulerEngineId, type StepRunEvent, type StepRunHandle, type StepRunOptions, type StepRunResult, type StepRunnerDeps, type Usage } from "./types.js";
 
 export const CLI_FOR_ENGINE: Record<SchedulerEngineId, CliEngine> = {
   cc: "claude", codex: "codex", cursor: "cursor", grok: "grok",
@@ -54,7 +54,7 @@ const FORBIDDEN_SYS_PREFIXES = [
 
 const LIMIT_RE = /usage limit|hit your limit|rate[ _-]?limit|limit reached|quota|\b429\b|\b402\b|insufficient[_ ]quota|balance exhausted|credit[s ]?(?:balance|exhausted)/i;
 const FLAKY_RE = /ECONNRESET|socket hang up|ETIMEDOUT|EPIPE|ENOTFOUND|EAI_AGAIN|proxy CONNECT failed|Bad Gateway|Service Unavailable|Gateway Timeout|\b50[234]\b|\[aborted\]|network error|fetch failed/i;
-const DOWN_RE = /ECONNREFUSED|MISSING_CREDENTIAL|no API key|invalid[_ ]api[_ ]key|not logged in|login required|please log ?in|authentication|auth_required|unauthori[sz]ed|\b401\b|command not found|ENOENT|EACCES|cli_not_found|preflight/i;
+const DOWN_RE = /ECONNREFUSED|MISSING_CREDENTIAL|no API key|invalid[_ ]api[_ ]key|not logged in|not signed in|login required|sign[ _-]?in required|please log ?in|please sign ?in|authentication|auth_required|unauthori[sz]ed|\b401\b|command not found|ENOENT|EACCES|cli_not_found|preflight/i;
 
 export const finiteInt = (v: unknown): number => {
   const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : 0;
@@ -653,10 +653,10 @@ export function engineEnvironment(engine: SchedulerEngineId, env: NodeJS.Process
   return baseEnv;
 }
 
-export function prepareEngineLaunch(engine: SchedulerEngineId, deps: StepRunnerDeps = {}): { ok: true; path: string; env: NodeJS.ProcessEnv } | { ok: false; event: StepRunEvent } {
+export function prepareEngineLaunch(engine: SchedulerEngineId, deps: StepRunnerDeps = {}, cliOverride?: CliEngine): { ok: true; path: string; env: NodeJS.ProcessEnv } | { ok: false; event: StepRunEvent } {
   let resolvedPath: string;
   try {
-    resolvedPath = (deps.resolveCliImpl ?? resolveCli)(CLI_FOR_ENGINE[engine], deps.cliContext ?? (deps.env ? { env: deps.env } : undefined)).path;
+    resolvedPath = (deps.resolveCliImpl ?? resolveCli)(cliOverride ?? CLI_FOR_ENGINE[engine], deps.cliContext ?? (deps.env ? { env: deps.env } : undefined)).path;
   } catch (error) {
     const msg = error instanceof Error ? error.message : "";
     return { ok: false, event: { kind: "down", text: !msg || msg === "cli_not_found" || msg === "cli_path_missing" ? "cli_not_found" : msg } };
@@ -1355,6 +1355,28 @@ function buildCliArgs(
     };
   }
   if (o.engine === "cursor") return { args: ["-p", "--output-format", "stream-json", "--trust", "--workspace", o.cwd, ...m("--model"), "--mode", "ask", o.prompt], stdinPrompt: false };
+  if (o.engine === "pi") {
+    const tools = effectiveReadOnly
+      ? "read,grep,find,ls"
+      : restrictedScope
+        ? "read,grep,find,ls,edit,write"
+        : "read,grep,find,ls,edit,write,bash";
+    const piModelArgs = managedByok ? [] : m("--model");
+    return {
+      args: [
+        "--mode", "json",
+        "--no-session",
+        "--no-extensions",
+        "--no-mcp",
+        "--no-skills",
+        "--no-context-files",
+        "--tools", tools,
+        ...piModelArgs,
+        "-p", o.prompt,
+      ],
+      stdinPrompt: false,
+    };
+  }
   return {
     args: [
       "-p",
@@ -1393,7 +1415,7 @@ export function runNativeCliStep(options: StepRunOptions & { engine: NativeStrea
     return { done: Promise.resolve({ kind: "down", text: `${options.engine}_scope_requires_acp` }), stop: () => {} };
   }
 
-  const launch = prepareEngineLaunch(options.engine, deps);
+  const launch = prepareEngineLaunch(options.engine, deps, options.engine === "pi" ? "pi" : undefined);
   if (!launch.ok) return { done: Promise.resolve(launch.event), stop: () => {} };
   const normalized = { ...options, cwd };
 
@@ -1474,6 +1496,8 @@ function launchValidatedNativeCli(
 
   let buf = "", stderr = "", lastText = "", streamed = "", stopped = false, scopeViolated = false;
   let final: StepRunEvent | null = null, usage: Usage | null = null;
+  let piUsage: Usage | null = null, piCostUsd: number | null = null, piError: string | null = null;
+  const seenPiModels = new Set<string>();
   // Native session the run used (Claude Code session_id, Codex thread_id); booked with the usage so the ledger can be reconciled.
   let nativeSessionId: string | null = null;
   const sessionRef = () => (nativeSessionId ? { nativeSessionId } : {});
@@ -1645,6 +1669,67 @@ function launchValidatedNativeCli(
         usage = u ? { input: finiteInt(u.inputTokens), cacheRead: finiteInt(u.cacheReadTokens), cacheWrite: finiteInt(u.cacheWriteTokens), output: finiteInt(u.outputTokens) } : null;
         final = rec.is_error ? classifyStepFailure(rec.result ?? "error") : { kind: "done", text: typeof rec.result === "string" && rec.result ? rec.result : lastText, usage, costUsd: finiteCost(rec.total_cost_usd) };
       }
+    } else if (options.engine === "pi") {
+      if (rec.type === "session" && !nativeSessionId && typeof rec.id === "string" && rec.id) {
+        nativeSessionId = rec.id;
+      } else if (rec.type === "tool_execution_start") {
+        emitTool(rec.toolName ?? rec.name, rec.args ?? rec.input);
+      } else if (rec.type === "turn_end" && rec.message && typeof rec.message === "object" && rec.message.role === "assistant") {
+        const msg = rec.message as Record<string, any>;
+        const textParts = Array.isArray(msg.content)
+          ? msg.content
+              .filter((c: any) => c && c.type === "text" && typeof c.text === "string")
+              .map((c: any) => c.text as string)
+          : [];
+        if (textParts.length) emitText(textParts.join("\n"));
+        const u = msg.usage;
+        if (u && typeof u === "object") {
+          piUsage = {
+            input: finiteInt((piUsage?.input ?? 0) + finiteInt(u.input)),
+            cacheRead: finiteInt((piUsage?.cacheRead ?? 0) + finiteInt(u.cacheRead)),
+            cacheWrite: finiteInt((piUsage?.cacheWrite ?? 0) + finiteInt(u.cacheWrite)),
+            output: finiteInt((piUsage?.output ?? 0) + finiteInt(u.output)),
+          };
+          usage = piUsage;
+          const turnCost = finiteCost(u.cost?.total);
+          if (turnCost !== null && (turnCost > 0 || u.cost?.totalFromProvider === true)) {
+            piCostUsd = finiteCost((piCostUsd ?? 0) + turnCost);
+          }
+        }
+        const qm = quotaModel(msg.provider, msg.model);
+        if (qm) {
+          const key = `${qm.provider}\0${qm.model}`;
+          if (!seenPiModels.has(key)) {
+            seenPiModels.add(key);
+            deps.observeQuotaModels?.([qm]);
+          }
+        }
+        if (msg.stopReason === "error" || msg.stopReason === "aborted") {
+          piError = typeof msg.errorMessage === "string" && msg.errorMessage.trim()
+            ? msg.errorMessage
+            : String(msg.stopReason);
+        }
+      } else if (rec.type === "agent_end") {
+        if (!lastText && Array.isArray(rec.messages)) {
+          const lastAssistant = [...rec.messages].reverse().find((m: any) => m && m.role === "assistant");
+          if (lastAssistant && Array.isArray(lastAssistant.content)) {
+            const parts = lastAssistant.content
+              .filter((c: any) => c && c.type === "text" && typeof c.text === "string")
+              .map((c: any) => c.text as string);
+            if (parts.length) emitText(parts.join("\n"));
+          }
+          if (!piError && lastAssistant && (lastAssistant.stopReason === "error" || lastAssistant.stopReason === "aborted")) {
+            piError = typeof lastAssistant.errorMessage === "string" && lastAssistant.errorMessage.trim()
+              ? lastAssistant.errorMessage
+              : String(lastAssistant.stopReason);
+          }
+        }
+        final = piError
+          ? classifyStepFailure(piError)
+          : { kind: "done", text: lastText, usage, costUsd: piCostUsd, ...sessionRef() };
+      } else if (rec.type === "error") {
+        final = classifyStepFailure(rec.message ?? rec.error ?? rec.data ?? "error");
+      }
     } else if (rec.type === "text" && typeof rec.data === "string") {
       streamed += rec.data; lastText = streamed;
       if (rec.data.trim()) onEvent({ kind: "text", text: shortText(deps.managedByok?.redact(streamed) ?? streamed) });
@@ -1691,7 +1776,7 @@ function launchValidatedNativeCli(
       if (final) return finish(final);
       const lastLines = stderr.split("\n").filter(Boolean).slice(-3).join(" ");
       const tail = shortText(deps.managedByok?.redact(lastLines) ?? lastLines, 240);
-      finish(code === 0 && lastText ? { kind: "done", text: lastText, usage, costUsd: null, ...sessionRef() } : classifyStepFailure(tail || `exit_${code ?? "unknown"}`));
+      finish(code === 0 && lastText ? { kind: "done", text: lastText, usage, costUsd: piCostUsd, ...sessionRef() } : classifyStepFailure(tail || `exit_${code ?? "unknown"}`));
     };
     child.once("close", onChildTerminated);
     child.once("exit", code => {

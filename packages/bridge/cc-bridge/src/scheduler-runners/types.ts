@@ -11,8 +11,8 @@ export const SCHEDULER_ENGINES = [
   "opencode", "kimi", "hermes", "openclaw", "dsh", "pi", "antigravity",
 ] as const;
 export type SchedulerEngineId = typeof SCHEDULER_ENGINES[number];
-export type NativeStreamEngineId = "cc" | "codex" | "cursor" | "grok";
-export type AcpStepEngineId = Exclude<SchedulerEngineId, NativeStreamEngineId>;
+export type NativeStreamEngineId = "cc" | "codex" | "cursor" | "grok" | "pi";
+export type AcpStepEngineId = Exclude<SchedulerEngineId, "cc" | "codex" | "cursor" | "grok">;
 export type Usage = { input: number; cacheRead: number; cacheWrite: number; output: number };
 type RunUsage = { usage?: Usage | null; nativeSessionId?: string | null; usageIncomplete?: true };
 export type StepRunResult = RunUsage & (

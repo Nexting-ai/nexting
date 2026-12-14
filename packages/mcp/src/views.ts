@@ -82,6 +82,8 @@ export function workDetail(work: Json, now: number): Json {
   return compact({
     ...workSummary(work, now),
     request: clip(work.text, 2_000),
+    model: clip(work.model, 192),
+    review_model: clip(work.reviewModel, 192),
     owner_why: clip(work.ownerWhy, 400),
     decided_by: work.decidedBy ?? (work.decided ? "scheduler" : undefined),
     cannot_take_it: work.cant,
@@ -93,6 +95,7 @@ export function workDetail(work: Json, now: number): Json {
       kind: step.kind,
       status: step.status,
       by: step.engine ?? step.proposed,
+      model: clip(step.model, 192),
       handed_back: clip(step.out, 4_000),
       review: step.check ? compact({ passed: (step.check as Json).pass, problems: (step.check as Json).problems }) : undefined,
       checked_facts: (step.verify as Json | undefined)?.facts,

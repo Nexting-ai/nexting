@@ -72,6 +72,35 @@ describe("nexting-mcp install / uninstall", () => {
     expect(existsSync(path.join(fakeHome, ".nexting", "mcp"))).toBe(false);
     expect(existsSync(installed.skillPath)).toBe(false);
   });
+
+  it("installs and uninstalls the optional ephemeral Pi extension without touching ~/.pi/agent/mcp.json", () => {
+    const fakeBundle = makeTempDir("nexting-mcp-pi-bundle-");
+    for (const file of ["nexting-mcp.mjs", "nexting-scheduler-host.mjs", "nexting-scheduler-core.mjs", "nexting-pi-mcp.mjs"]) {
+      writeFileSync(path.join(fakeBundle, file), `// ${file}\n`);
+    }
+    const skillSrc = path.join(fakeBundle, "skill");
+    mkdirSync(skillSrc, { recursive: true });
+    writeFileSync(path.join(skillSrc, "SKILL.md"), "# Nexting Skill\n");
+
+    const fakeHome = makeTempDir("nexting-mcp-pi-home-");
+    const env = {
+      ...process.env,
+      HOME: fakeHome,
+      NEXTING_INSTALL_HOME: path.join(fakeHome, ".nexting"),
+      NEXTING_SKIP_CLI_REGISTER: "1",
+    };
+
+    const logs: string[] = [];
+    runInstallCommand({ mode: "install", dryRun: false, env, bundleDir: fakeBundle, stdout: line => logs.push(line) });
+    const extPath = path.join(fakeHome, ".nexting", "mcp", "nexting-pi-mcp.mjs");
+    expect(existsSync(extPath)).toBe(true);
+    expect(existsSync(path.join(fakeHome, ".pi"))).toBe(false);
+    expect(logs.some(line => line.includes("pi -e " + extPath) && line.includes("--skill"))).toBe(true);
+
+    runInstallCommand({ mode: "uninstall", dryRun: false, env, stdout: () => {} });
+    expect(existsSync(extPath)).toBe(false);
+    expect(existsSync(path.join(fakeHome, ".nexting", "mcp"))).toBe(false);
+  });
 });
 
 function fixture() {

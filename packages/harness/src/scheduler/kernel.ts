@@ -69,7 +69,7 @@ import {
   type GitVerifyContext,
 } from "./verify.js";
 
-export const READONLY_CONFINED_ENGINES: readonly SchedulerEngineId[] = ["cc", "codex", "cursor", "grok"];
+export const READONLY_CONFINED_ENGINES: readonly SchedulerEngineId[] = ["cc", "codex", "cursor", "grok", "pi"];
 
 export type StepStatus = "wait" | "queued" | "run" | "done" | "failed" | "you";
 export type StepOrigin = "plan" | "gate" | "redo" | "replan" | "next";
@@ -109,6 +109,7 @@ export type Step = {
   proposed?: SchedulerEngineId;
   proposedWhy?: string;
   engine?: SchedulerEngineId;
+  model?: string;
   why?: string;
   live?: string;
   out?: string;
@@ -178,6 +179,12 @@ export type Work = {
   replaces?: string;
   /** Who named the owner when the work came in already decided: the user's own agent gives its name; absent = the user themselves. */
   decidedBy?: string;
+  /** Caller explicitly locked this work to one owner; never silently fall back to another agent. */
+  lockedOwner?: SchedulerEngineId;
+  /** Optional explicit model identifier for owner planning, pledge, and execution. */
+  model?: string;
+  /** Optional explicit model identifier for the read-only review step; enables same-agent cross-model review when distinct from `model`. */
+  reviewModel?: string;
   reviewPlanFirst?: boolean;
   order?: WorkOrder;
   promising?: SchedulerEngineId;
@@ -217,6 +224,19 @@ const FLAKY_BACKOFF_MS = 20_000;
 const MAX_TIMER_DELAY_MS = 2 ** 31 - 1;
 const MAX_TOKEN_COUNT = 1_000_000_000;
 const PLANNER_DEFAULT_MODELS: Partial<Record<SchedulerEngineId, string>> = { cc: "sonnet" };
+const MODEL_ID_RE = /^[a-zA-Z0-9@][a-zA-Z0-9._:/@+~-]{0,191}$/;
+function normalizeModelId(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  if (!MODEL_ID_RE.test(trimmed)) throw new Error("invalid_model_id");
+  return trimmed;
+}
+function parseStoredModelId(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim();
+  return trimmed && MODEL_ID_RE.test(trimmed) ? trimmed : undefined;
+}
 const PERMISSION_DENIED_RE =
   /没有?(?:授权|权限)|没拿到(?:授权|权限)|不能联网|无法联网|没法联网|permission|not (?:allowed|permitted)|no access to (?:the )?(?:web|internet)/i;
 
@@ -565,6 +585,9 @@ export class SchedulerKernel {
             ...(typeof data.replaces === "string" && data.replaces ? { replaces: data.replaces } : {}),
             ...(data.reviewPlanFirst === true ? { reviewPlanFirst: true } : {}),
             ...(typeof data.decidedBy === "string" && data.decidedBy ? { decidedBy: data.decidedBy } : {}),
+            ...(typeof data.lockedOwner === "string" && isSchedulerEngine(data.lockedOwner) ? { lockedOwner: data.lockedOwner } : {}),
+            ...(parseStoredModelId(data.model) ? { model: parseStoredModelId(data.model) } : {}),
+            ...(parseStoredModelId(data.reviewModel) ? { reviewModel: parseStoredModelId(data.reviewModel) } : {}),
           });
         }
         break;
@@ -727,6 +750,7 @@ export class SchedulerKernel {
           step.status = "run";
           if (this.billingRetries.get(work.id)?.stepId === step.id) this.billingRetries.delete(work.id);
           step.engine = data.engine;
+          step.model = parseStoredModelId(data.model);
           step.why = typeof data.why === "string" ? data.why : undefined;
           step.startedAt = ev.at;
           step.holdId = typeof data.holdId === "string" ? data.holdId : undefined;
@@ -1033,6 +1057,7 @@ export class SchedulerKernel {
       engine,
       by,
       why,
+      ...(work.model ? { model: work.model } : {}),
       ...(work.replaces ? { replaces: work.replaces } : {}),
     });
   }
@@ -1073,7 +1098,11 @@ export class SchedulerKernel {
       text: `你把这件事从 ${work.owner ? ENGINE_NAME[work.owner] : "还没定的人"} 换给了 ${ENGINE_NAME[to]}`,
     });
     if (work.status !== "done") this.cancel(id);
-    return this.create(work.text, work.cwd || undefined, [to], { replaces: id, reviewPlanFirst: work.reviewPlanFirst });
+    return this.create(work.text, work.cwd || undefined, [to], {
+      replaces: id,
+      reviewPlanFirst: work.reviewPlanFirst,
+      ...(work.lockedOwner ? { lockedOwner: to } : {}),
+    });
   }
 
   verdict(id: string, value: "good" | "edit" | "redo"): void {
@@ -1125,10 +1154,26 @@ export class SchedulerKernel {
     text: string,
     cwd?: string,
     prefer: SchedulerEngineId[] = this.picked,
-    options: { budget?: number; replaces?: string; decidedBy?: string; reviewPlanFirst?: boolean } = {},
+    options: {
+      budget?: number;
+      replaces?: string;
+      decidedBy?: string;
+      reviewPlanFirst?: boolean;
+      lockedOwner?: SchedulerEngineId;
+      model?: string;
+      reviewModel?: string;
+    } = {},
   ): Promise<Work> {
     if (this.isStopped) throw new Error("scheduler_stopped");
     if (this.countActiveWorks() >= MAX_ACTIVE_WORKS) throw new Error("too_many_active_works");
+
+    const lockedOwner = options.lockedOwner;
+    if (lockedOwner !== undefined && !isSchedulerEngine(lockedOwner)) throw new Error("invalid_owner");
+    const model = normalizeModelId(options.model);
+    const reviewModel = normalizeModelId(options.reviewModel);
+    const effectivePrefer = lockedOwner
+      ? (prefer.includes(lockedOwner) ? prefer : [lockedOwner, ...prefer])
+      : prefer;
 
     const scratchBase = path.join(this.opts.root, "scratch");
     const rawCwd = typeof cwd === "string" && cwd.trim().length > 0 ? cwd : "";
@@ -1146,12 +1191,15 @@ export class SchedulerKernel {
       text,
       cwd: resolvedCwd,
       workdir,
-      prefer,
+      prefer: effectivePrefer,
       budget: options.budget ?? this.limits.budget,
       ...(this.opts.billingRoutes ? { billing: this.currentBillingRoutes() } : {}),
       ...(options.replaces ? { replaces: options.replaces } : {}),
       ...(options.reviewPlanFirst ? { reviewPlanFirst: true } : {}),
       ...(options.decidedBy ? { decidedBy: options.decidedBy.slice(0, 40) } : {}),
+      ...(lockedOwner ? { lockedOwner } : {}),
+      ...(model ? { model } : {}),
+      ...(reviewModel ? { reviewModel } : {}),
     });
     const created = this.works.get(workId)!;
     void this.launchPlanTask(created);
@@ -1468,7 +1516,7 @@ export class SchedulerKernel {
       ? "连不上它用的模型服务"
       : /CREDENTIAL|API key/i.test(errorText)
         ? "没有配置模型密钥"
-        : /log ?in|unauthori/i.test(errorText)
+        : /log ?in|sign ?in|signed in|unauthori/i.test(errorText)
           ? "没登录"
           : /proxy|preflight/i.test(errorText)
             ? "网络出口不通"
@@ -1689,6 +1737,16 @@ export class SchedulerKernel {
     return task;
   }
 
+  private allowsCrossModelSameEngineReview(work: Work): boolean {
+    return Boolean(
+      work.owner &&
+      work.model &&
+      work.reviewModel &&
+      work.reviewModel !== work.model &&
+      this.readOnlyPool.includes(work.owner),
+    );
+  }
+
   private async runPlanningFlow(work: Work, attempt = 0): Promise<void> {
     if (this.isStopped || isWorkCancelled(work)) return;
     if (attempt === 0) {
@@ -1703,7 +1761,20 @@ export class SchedulerKernel {
         return;
       }
 
+      if (work.lockedOwner && !this.readOnlyPool.includes(work.lockedOwner)) {
+        this.appendRecord("work.plan_failed", {
+          id: work.id,
+          error: `${ENGINE_NAME[work.lockedOwner]} 当前不支持只读规划，已按指定负责人停止派发（未自动切换其他 Agent）`,
+        });
+        return;
+      }
+
       const retryEngine = this.billingRetries.get(work.id)?.engine;
+      const plannerPool = retryEngine
+        ? [retryEngine]
+        : work.lockedOwner
+          ? [work.lockedOwner]
+          : this.readOnlyPool;
       const plannerPick = allocate({
         kind: "plan",
         size: "S",
@@ -1714,26 +1785,32 @@ export class SchedulerKernel {
         prefs: this.prefsFor(work),
         picked: work.prefer,
         down: this.down,
-        available: retryEngine ? [retryEngine] : this.readOnlyPool,
+        available: plannerPool,
         now: this.clock(),
       });
 
       if (plannerPick.decision === "wait") {
         this.appendRecord("work.plan_failed", {
           id: work.id,
-          error: `现在没有 Agent 有额度来排计划：${plannerPick.why}`,
+          error: work.lockedOwner
+            ? `${ENGINE_NAME[work.lockedOwner]} 当前无法排计划（${plannerPick.why}），未自动切换其他 Agent`
+            : `现在没有 Agent 有额度来排计划：${plannerPick.why}`,
         });
         return;
       }
 
       this.appendRecord("work.planning", { id: work.id, engine: plannerPick.engine, why: plannerPick.why });
+      const planModel =
+        work.model && (!work.lockedOwner || plannerPick.engine === work.lockedOwner)
+          ? work.model
+          : PLANNER_DEFAULT_MODELS[plannerPick.engine];
       const planResult = await this.invokeRunner(
         plannerPick.engine,
         planPrompt(work.text, work.workdir),
         work.workdir,
         this.limits.planMs,
         {
-          model: PLANNER_DEFAULT_MODELS[plannerPick.engine],
+          model: planModel,
           readOnly: true,
           planWorkId: work.id,
           account: { taskId: work.id, category: "scheduler" },
@@ -1754,16 +1831,25 @@ export class SchedulerKernel {
         await this.runPlanningFlow(work, attempt + 1);
         return;
       }
-      if (planResult.kind === "down" && !retryEngine && attempt < this.readOnlyPool.length) {
+      if (planResult.kind === "down") {
         this.recordEngineDown(plannerPick.engine, planResult.text);
-        this.appendRecord("work.change", {
-          workId: work.id,
-          kind: "down",
-          by: "next",
-          text: `${ENGINE_NAME[plannerPick.engine]} 现在用不了（${this.down[plannerPick.engine]!.why}），换人排计划`,
-        });
-        await this.runPlanningFlow(work, attempt + 1);
-        return;
+        if (work.lockedOwner) {
+          this.appendRecord("work.plan_failed", {
+            id: work.id,
+            error: `${ENGINE_NAME[plannerPick.engine]} 现在用不了（${this.down[plannerPick.engine]!.why}），已按指定负责人停止派发（未自动切换其他 Agent）`,
+          });
+          return;
+        }
+        if (!retryEngine && attempt < this.readOnlyPool.length) {
+          this.appendRecord("work.change", {
+            workId: work.id,
+            kind: "down",
+            by: "next",
+            text: `${ENGINE_NAME[plannerPick.engine]} 现在用不了（${this.down[plannerPick.engine]!.why}），换人排计划`,
+          });
+          await this.runPlanningFlow(work, attempt + 1);
+          return;
+        }
       }
       if (planResult.kind === "timeout") {
         this.appendRecord("work.change", {
@@ -1832,6 +1918,13 @@ export class SchedulerKernel {
         const previousEngine = chosenOwner.engine;
         declinedOwners.push(previousEngine);
         this.appendRecord("work.cant", { id: work.id, engine: previousEngine, why: pledgeResp.answer.cannot });
+        if (work.lockedOwner) {
+          this.appendRecord("work.plan_failed", {
+            id: work.id,
+            error: `${ENGINE_NAME[previousEngine]} 表示无法承接该任务（${shorten(pledgeResp.answer.cannot, 120)}），已按指定负责人停止派发（未自动切换其他 Agent）`,
+          });
+          return;
+        }
         const replacement = this.selectWorkOwner(work, primary.kind, primary.size, this.dispatchTide(work), declinedOwners);
         if (!replacement) break;
         this.appendRecord("work.owner", {
@@ -1997,8 +2090,10 @@ export class SchedulerKernel {
         continue;
       }
 
+      const standaloneLockedReview = step.kind === "review" && !work.owner && Boolean(work.lockedOwner);
+      const crossModelSameEngine = step.kind === "review" && this.allowsCrossModelSameEngineReview(work);
       const excludedEngines =
-        step.kind === "review"
+        step.kind === "review" && !crossModelSameEngine && !standaloneLockedReview
           ? [
               ...step.inputs.map((idx) => materialized[idx]?.engine ?? materialized[idx]?.proposed),
               work.owner,
@@ -2015,7 +2110,16 @@ export class SchedulerKernel {
         picked: work.prefer,
         down: this.down,
         exclude: excludedEngines,
-        ...(step.kind === "review" ? { available: this.readOnlyPool } : {}),
+        ...(step.kind === "review"
+          ? {
+              available:
+                standaloneLockedReview && work.lockedOwner
+                  ? [work.lockedOwner]
+                  : crossModelSameEngine && work.owner
+                    ? [work.owner]
+                    : this.readOnlyPool,
+            }
+          : {}),
         now: this.clock(),
       });
       if (pick.decision === "dispatch") {
@@ -2142,6 +2246,7 @@ export class SchedulerKernel {
       picked: candidate.prefer,
       down: this.down,
       exclude: stepAvoid,
+      ...(candidate.lockedOwner ? { available: [candidate.lockedOwner] } : {}),
       now: this.clock(),
     };
     const pinnedRetry = nextStep.retryOn ? allocate({ ...baseAlloc, available: [nextStep.retryOn] }) : null;
@@ -2376,9 +2481,11 @@ export class SchedulerKernel {
     }
 
     const tideView = this.dispatchTide(work);
+    const standaloneLockedReview = !isOwnerStep && !work.owner && Boolean(work.lockedOwner);
+    const crossModelSameEngine = !isOwnerStep && this.allowsCrossModelSameEngineReview(work);
     const stepAvoid = [...(nextStep.avoid ?? []), ...(isOwnerStep ? work.cant ?? [] : [])];
     const excluded = [
-      ...(isOwnerStep
+      ...(isOwnerStep || crossModelSameEngine || standaloneLockedReview
         ? []
         : [...nextStep.inputs.map((idx) => work.steps[idx]?.engine), work.owner].filter(
             (eng): eng is SchedulerEngineId => Boolean(eng),
@@ -2396,7 +2503,16 @@ export class SchedulerKernel {
       picked: work.prefer,
       down: this.down,
       exclude: excluded,
-      ...(!isOwnerStep ? { available: this.readOnlyPool } : {}),
+      ...(isOwnerStep
+        ? (work.lockedOwner ? { available: [work.lockedOwner] } : {})
+        : {
+            available:
+              standaloneLockedReview && work.lockedOwner
+                ? [work.lockedOwner]
+                : crossModelSameEngine && work.owner
+                  ? [work.owner]
+                  : this.readOnlyPool,
+          }),
       now: this.clock(),
     };
 
@@ -2426,6 +2542,22 @@ export class SchedulerKernel {
             ? allocResult.why
             : ownerCandidate.why;
         dispatchReason = `负责这件事；${suffix}`;
+      } else if (work.lockedOwner) {
+        const locked = work.lockedOwner;
+        const lockedCand = allocResult.candidates.find((c) => c.engine === locked);
+        if (work.cant?.includes(locked)) {
+          this.markStepFailed(work, nextStep, `${ENGINE_NAME[locked]} 表示无法执行该步骤，已停止执行（未自动切换其他 Agent）`);
+          return;
+        }
+        const downInfo = this.down[locked];
+        if (downInfo && downInfo.until > this.clock()) {
+          this.markStepFailed(work, nextStep, `${ENGINE_NAME[locked]} 现在用不了（${downInfo.why}），已停止执行（未自动切换其他 Agent）`);
+          return;
+        }
+        const resumeAt = allocResult.decision === "wait" ? allocResult.until : lockedCand?.blockedUntil ?? null;
+        this.enqueueStepWait(work, nextStep, resumeAt, lockedCand?.why ?? allocResult.why);
+        this.scheduleWakeTimer(work, resumeAt);
+        return;
       } else {
         const nextOwner = this.selectWorkOwner(
           work,
@@ -2490,6 +2622,18 @@ export class SchedulerKernel {
     } else {
       const reviewAlloc = allocate(baseAlloc);
       if (reviewAlloc.decision === "wait") {
+        const pinnedReviewEngine = standaloneLockedReview ? work.lockedOwner : crossModelSameEngine ? work.owner : undefined;
+        if (pinnedReviewEngine) {
+          const downInfo = this.down[pinnedReviewEngine];
+          if (downInfo && downInfo.until > this.clock()) {
+            this.markStepFailed(
+              work,
+              nextStep,
+              `${ENGINE_NAME[pinnedReviewEngine]} 现在用不了（${downInfo.why}），已停止审查（未自动切换其他 Agent）`,
+            );
+            return;
+          }
+        }
         this.enqueueStepWait(work, nextStep, reviewAlloc.until, reviewAlloc.why);
         this.scheduleWakeTimer(work, reviewAlloc.until);
         return;
@@ -2536,6 +2680,7 @@ export class SchedulerKernel {
       picked: work.prefer,
       down: this.down,
       exclude,
+      ...(work.lockedOwner ? { available: [work.lockedOwner] } : {}),
       now: this.clock(),
     });
     if (allocResult.decision === "wait") return null;
@@ -2557,6 +2702,7 @@ export class SchedulerKernel {
     let pickedEngine = allocResult.engine;
     let usedWarmOwner = warmContext?.owner === pickedEngine;
     if (
+      !work.lockedOwner &&
       warmContext &&
       warmContext.owner !== pickedEngine &&
       (work.prefer.length === 0 || work.prefer.includes(warmContext.owner)) &&
@@ -2650,6 +2796,7 @@ export class SchedulerKernel {
     });
     const outcome = await this.invokeRunner(engine, prompt, work.workdir, this.limits.planMs, {
       readOnly: true,
+      ...(work.model ? { model: work.model } : {}),
       planWorkId: work.id,
       account: { taskId: work.id, category: "scheduler" },
       ...(!work.cwd ? { scratchDir: work.workdir } : {}),
@@ -2908,6 +3055,17 @@ export class SchedulerKernel {
     };
     this.activeDispatches.set(step.id, slot);
 
+    const standaloneLockedReview = step.kind === "review" && !work.owner && Boolean(work.lockedOwner);
+    const stepModel =
+      step.kind === "review"
+        ? (work.reviewModel ?? (standaloneLockedReview ? work.model : undefined))
+        : work.model;
+    const pinnedToEngine =
+      (step.kind !== "review" && work.lockedOwner === engine) ||
+      (step.kind === "review" &&
+        ((this.allowsCrossModelSameEngineReview(work) && work.owner === engine) ||
+          (standaloneLockedReview && work.lockedOwner === engine)));
+
     let quotaHold: { id: string } | null = null;
     try {
       const preparedHold = this.tide.prepareHold(engine, step.id, step.size);
@@ -2915,6 +3073,7 @@ export class SchedulerKernel {
         workId: work.id,
         stepId: step.id,
         engine,
+        ...(stepModel ? { model: stepModel } : {}),
         why,
         holdId: preparedHold.id,
         hold: { ...preparedHold },
@@ -3016,6 +3175,7 @@ export class SchedulerKernel {
 
         const outcome = await this.invokeRunner(engine, prompt, work.workdir, this.limits.stepMs, {
           step, workId: work.id,
+          ...(stepModel ? { model: stepModel } : {}),
           account: { taskId: work.id, category: step.kind === "review" ? "verification" : "execution" },
           ...(!work.cwd ? { scratchDir: work.workdir } : {}),
           ...(step.kind === "review" ? { readOnly: true } : work.order ? { scope: work.order.scope } : {}),
@@ -3037,7 +3197,7 @@ export class SchedulerKernel {
               verdictRetryPrompt(combinedText),
               work.workdir,
               this.limits.stepMs,
-              { readOnly: true, step, account: { taskId: work.id, category: "verification" }, ...(!work.cwd ? { scratchDir: work.workdir } : {}) },
+              { readOnly: true, ...(stepModel ? { model: stepModel } : {}), step, account: { taskId: work.id, category: "verification" }, ...(!work.cwd ? { scratchDir: work.workdir } : {}) },
             );
             if (this.isStopped || isWorkCancelled(work)) return;
             const credentialError = byokRunError(engine, retryOutcome, "step");
@@ -3266,8 +3426,14 @@ export class SchedulerKernel {
               by: "next",
               text: `${ENGINE_NAME[engine]} 做「${step.act}」超时停掉了`,
             });
-            if (step.avoid?.length) {
-              this.markStepFailed(work, step, `「${step.act}」换人后又超时了，先停下，可以重试`);
+            if (pinnedToEngine || step.avoid?.length) {
+              this.markStepFailed(
+                work,
+                step,
+                pinnedToEngine
+                  ? `${ENGINE_NAME[engine]} 做「${step.act}」超时停掉了，先停下，可以重试`
+                  : `「${step.act}」换人后又超时了，先停下，可以重试`,
+              );
               return;
             }
             this.appendRecord("step.timeout", { workId: work.id, stepId: step.id, engine, ...(step.holdId ? { holdId: step.holdId } : {}) });
@@ -3285,6 +3451,10 @@ export class SchedulerKernel {
             return;
           } else if (outcome.kind === "down") {
             this.recordEngineDown(engine, outcome.text);
+            if (pinnedToEngine) {
+              this.markStepFailed(work, step, `${ENGINE_NAME[engine]} 现在用不了（${this.down[engine]!.why}），已停止执行（未自动切换其他 Agent）`);
+              return;
+            }
             this.appendRecord("work.change", {
               workId: work.id,
               kind: "down",
@@ -3329,7 +3499,7 @@ export class SchedulerKernel {
               text: `「${step.act}」试图改范围外文件：${displayTarget}`,
             });
             this.appendRecord("step.retry", { workId: work.id, stepId: step.id, ...(step.holdId ? { holdId: step.holdId } : {}) });
-          } else if (!step.avoid?.length) {
+          } else if (!pinnedToEngine && !step.avoid?.length) {
             const errMsg = "text" in outcome ? outcome.text : "出错了";
             this.appendRecord("work.change", {
               workId: work.id,
