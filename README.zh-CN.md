@@ -22,7 +22,7 @@
 </p>
 
 <h3 align="center">
-  <a href="#两分钟上手"><ins>两分钟上手</ins></a> &nbsp;·&nbsp; <a href="https://nexting.ai"><ins>下载官方 App →</ins></a>
+  <a href="#两分钟上手"><ins>两分钟上手</ins></a> &nbsp;·&nbsp; <a href="https://nexting.ai/download"><ins>下载官方 App →</ins></a>
 </h3>
 
 <p align="center">
@@ -145,7 +145,10 @@ Nexting 既能通过 CLI 启动 Agent，也能**读取已有会话，接着上�
 
 单人在自己电脑上调度和监管多 Agent 所需的全部核心代码都在本仓库以 MIT 开源。如果你不想自己编译运维，或需要多台电脑云端协同、远程桌面、统一托管模型账单与可穿戴语音交互：
 
-- **[Nexting App](https://nexting.ai)**（iPhone、Android、Mac、Windows）：官方签名全端应用，开箱即用。
+- **[Nexting App](https://nexting.ai/download)**（iPhone、Android、Mac、Windows）：官方签名全端应用，开箱即用。
+
+  <a href="https://nexting.ai/download"><img src=".github/assets/download/desktop.png" alt="下载 Mac 和 Windows 版" width="212" /></a> <a href="https://nexting.ai/ios"><img src=".github/assets/download/ios.png" alt="在 App Store 下载" width="124" /></a> <a href="https://nexting.ai/android"><img src=".github/assets/download/android.png" alt="下载 Android APK" width="124" /></a><br>开源客户端 &nbsp; <a href="apps/ios/">iOS</a> · <a href="apps/android/">Android（实验版）</a> · <a href="apps/web/">Web</a>
+
 - **[Nexting Ring](https://nexting.ai/ring)**：开发中——不掏手机就能直接和你的主力 Agent 对话。
 
 ## 参与贡献与许可

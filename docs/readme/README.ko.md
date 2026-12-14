@@ -22,7 +22,7 @@
 </p>
 
 <h3 align="center">
-  <a href="#빠른-시작"><ins>빠른 시작</ins></a> &nbsp;·&nbsp; <a href="https://nexting.ai"><ins>Nexting App →</ins></a>
+  <a href="#빠른-시작"><ins>빠른 시작</ins></a> &nbsp;·&nbsp; <a href="https://nexting.ai/download"><ins>Nexting App →</ins></a>
 </h3>
 
 <p align="center">
@@ -145,7 +145,10 @@ Nexting은 CLI로 Agent를 실행하거나 **기존 세션의 대화 기록을 �
 
 개발자 한 명이 자기 컴퓨터에서 Agent를 스케줄링하고 감독하는 데 필요한 모든 것은 이곳에 MIT 라이선스로 공개되어 있습니다. 서명된 공식 앱, 여러 컴퓨터의 클라우드 오케스트레이션, 원격 데스크톱 제어, 모델 요금 통합 관리, 웨어러블 음성 입력이 필요하다면:
 
-- **[Nexting App](https://nexting.ai)** (iPhone, Android, Mac, Windows): 계정, 관리형 동기화, 다중 컴퓨터 오케스트레이션, 원격 제어를 갖춘 서명된 공식 앱.
+- **[Nexting App](https://nexting.ai/download)** (iPhone, Android, Mac, Windows): 계정, 관리형 동기화, 다중 컴퓨터 오케스트레이션, 원격 제어를 갖춘 서명된 공식 앱.
+
+  <a href="https://nexting.ai/download"><img src="../../.github/assets/download/desktop.png" alt="Mac 및 Windows용 다운로드" width="212" /></a> <a href="https://nexting.ai/ios"><img src="../../.github/assets/download/ios.png" alt="App Store에서 다운로드" width="124" /></a> <a href="https://nexting.ai/android"><img src="../../.github/assets/download/android.png" alt="Android APK 다운로드" width="124" /></a><br>오픈 소스 클라이언트 &nbsp; <a href="../../apps/ios/">iOS</a> · <a href="../../apps/android/">Android (실험 버전)</a> · <a href="../../apps/web/">Web</a>
+
 - **[Nexting Ring](https://nexting.ai/ring)**: 개발 중 — 휴대폰을 꺼내지 않고 메인 Agent와 대화할 수 있습니다.
 
 ## 기여 및 라이선스

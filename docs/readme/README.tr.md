@@ -22,7 +22,7 @@
 </p>
 
 <h3 align="center">
-  <a href="#hızlı-başlangıç"><ins>Hızlı başlangıç</ins></a> &nbsp;·&nbsp; <a href="https://nexting.ai"><ins>Nexting App →</ins></a>
+  <a href="#hızlı-başlangıç"><ins>Hızlı başlangıç</ins></a> &nbsp;·&nbsp; <a href="https://nexting.ai/download"><ins>Nexting App →</ins></a>
 </h3>
 
 <p align="center">
@@ -145,7 +145,10 @@ Nexting, ajanları CLI üzerinden başlatabilir veya **mevcut oturumların geçm
 
 Tek bir geliştiricinin kendi bilgisayarında ajanları planlaması ve denetlemesi için gereken her şey burada MIT lisansıyla sunuluyor. İmzalı resmî uygulamaları, birden çok bilgisayar arasında bulut orkestrasyonunu, uzak masaüstü kontrolünü, yönetilen model faturalandırmasını ya da giyilebilir cihazla sesli girişi tercih ediyorsanız:
 
-- **[Nexting App](https://nexting.ai)** (iPhone, Android, Mac, Windows): hesaplar, yönetilen senkronizasyon, çoklu bilgisayar orkestrasyonu ve uzaktan kontrol sunan resmî imzalı uygulamalar.
+- **[Nexting App](https://nexting.ai/download)** (iPhone, Android, Mac, Windows): hesaplar, yönetilen senkronizasyon, çoklu bilgisayar orkestrasyonu ve uzaktan kontrol sunan resmî imzalı uygulamalar.
+
+  <a href="https://nexting.ai/download"><img src="../../.github/assets/download/desktop.png" alt="Mac ve Windows için indir" width="212" /></a> <a href="https://nexting.ai/ios"><img src="../../.github/assets/download/ios.png" alt="App Store’dan indir" width="124" /></a> <a href="https://nexting.ai/android"><img src="../../.github/assets/download/android.png" alt="Android APK indir" width="124" /></a><br>Açık kaynaklı istemciler &nbsp; <a href="../../apps/ios/">iOS</a> · <a href="../../apps/android/">Android (deneysel)</a> · <a href="../../apps/web/">Web</a>
+
 - **[Nexting Ring](https://nexting.ai/ring)**: geliştirme aşamasında — telefonunuzu çıkarmadan ana ajanınızla konuşun.
 
 ## Katkı ve lisans
