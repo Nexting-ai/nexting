@@ -13,7 +13,9 @@ Detailed per-suite reports (Chinese, including per-task breakdowns and raw run n
 
 ## 1. Benchmark Design & The Five Red Lines
 
-Every benchmark runs the exact same task set twice on **isolated detached git worktree replicas** checked out at a pinned `baseRef` (`ReplicaManager`), so the two modes never contaminate each other or touch your working tree:
+The five public replica suites set `redactBenchFixtures: true`. For each mode and task group, `ReplicaManager` excludes the original replica suites, verifiers and reports from the pinned source. Three suites needed by harness tests keep their structure with equal-length placeholder prompts, no target files and no verifier arguments or copy instructions. It creates an independent Git repository with one root commit, then links a separate dependency copy for each replica. The copies isolate writes between modes and groups. Snapshot redaction alone does not restrict host filesystem access. The runner copies verifier files into the replica after the agent finishes and removes them after verification. The score records the original source commit. For multiple baselines, `environment.replicaBaseSha` contains `mixed:` followed by the sorted, comma-separated source SHAs.
+
+Both modes start with the same code and run the same tasks in separate replicas:
 
 - **`fresh` mode:** Opens a brand-new native session for every task (no session reuse, no automatic engine fallback).
 - **`next` mode:** Uses `DispatchDecisionEngine` to reuse warm/cold sessions opened earlier in the same run, evaluates Codex shadow / `codex_smart_v1` whitelist routing (`v4_whitelist` / `verified_60m`), generates optional end-of-turn hot handoff briefs (`<=150` tokens), respects `unreliable_handoff` guardrails, and transparently switches away from quota-pressured engines only when fallback is explicitly allowed.
@@ -105,6 +107,14 @@ npm --prefix packages/harness ci
 npm --prefix packages/harness run build
 ```
 
+The five replica suites pin public commit `c474c898e893b88da9b4147c6f41a8338264dd28`. A full clone includes it. If your shallow clone lacks it, run:
+
+```sh
+git fetch --depth 1 origin c474c898e893b88da9b4147c6f41a8338264dd28
+```
+
+The recorded tables used the earlier `ea94168` baseline. Compare new runs only when their resolved commits match. Check `environment.replicaBaseSha` in each `score.json`. Explicit `--repo <dir>` and `--base-ref <ref>` take precedence over both task and suite settings.
+
 ### Step 2: Run the 30-second offline demo and 5 red-line check (no model or network)
 
 ```sh
@@ -119,7 +129,7 @@ node packages/harness/dist/cli.js redlines --run "$HOME/.nexting-harness/bench-d
 
 ### Step 3: Estimate a real benchmark before spending any tokens
 
-`bench run` always prints an upper-bound token estimate and exits without running or writing anything until you pass `--approve`:
+`bench run` always prints an upper-bound token estimate and exits without running or writing anything until you pass `--approve`. After the estimate it checks the local Git repository and commit, shared dependencies, verifier source files and verifier working directories in the pinned tree. Shared links must point to directories and relative verifier scripts under them must exist. Verifier working directories and copy destinations must stay relative to the replica and cannot contain `..`. Tasks in a group must agree on repository, ref, shared links and redaction. Preflight locks the resolved commit per group for both modes. This offline preflight also runs with `--approve`. Failure exits with code 1 and leaves `--out` untouched. No model calls or automatic fetches occur during preflight.
 
 ```sh
 node packages/harness/dist/cli.js bench run \
@@ -137,10 +147,12 @@ Available task fixtures in `packages/harness/test/fixtures/bench-tasks/`:
 - `session-routing-cold-60m.json` — optional 60-minute natural-cooling suite (`naturalWaitMs: 3600000`)
 - `acceptance-v2.json` — 15-task unified acceptance suite
 
+The five read-only setup tasks require a clean workspace and a nonempty assistant reply. These checks do not establish that the reply is accurate or that every requested file was read. Simulated runs do not generate replies or solve coding tasks. In the public coding suites, each copied Vitest test must report a pass or failure. If the runner cannot verify that the tests ran, it stops and leaves diagnostic artifacts without a score.
+
 ### Step 4: Execute with `--approve`, verify red lines, and compare two runs
 
 ```sh
-# Run the full suite on isolated detached git worktree replicas (use --engine cc or --engine auto when signed in)
+# Run the full suite on independent snapshots (use --engine cc or --engine auto when signed in)
 node packages/harness/dist/cli.js bench run \
   --tasks packages/harness/test/fixtures/bench-tasks/acceptance-v2.json \
   --out "$HOME/.nexting-harness/bench-runs/acceptance-local-1" \

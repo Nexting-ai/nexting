@@ -12,7 +12,7 @@ import { loadRunArtifacts, type ExecutionOutcome, type HumanInterventionKind } f
 import { probeRealCliVersions } from "./real-adapter.js";
 import { RunRecorder } from "./recorder.js";
 import { checkRedLines, type RedLineResult } from "./redlines.js";
-import { readGitHeadSha, ReplicaManager } from "./replica.js";
+import { formatBenchPreflight, preflightBenchRun, readGitHeadSha, ReplicaManager } from "./replica.js";
 import {
   BENCH_MODES, DEFAULT_BENCH_TASK_MAX_TOKENS, estimateBenchRun,
   type BenchMode, type BenchRunEstimate, type BenchTask, type BenchTaskCategory, type BenchTaskSet,
@@ -21,6 +21,8 @@ import { runTaskVerification, type BenchVerificationResult } from "./verify.js";
 
 export type BenchExecution = {
   outcome: ExecutionOutcome; usage: Usage;
+  /** Only presence is retained, never the reply text. */
+  hasReply?: boolean;
   /** Engine / computer that actually ran the turn, when it differs from what was dispatched (red line 3 catches it). */
   engine?: SchedulerEngineId; computerId?: string;
   /** Native model name observed for this turn (e.g. gpt-6.2-sol), fed into SessionCard for Codex shadow advice. */
@@ -348,6 +350,10 @@ export async function runBenchMode(opts: RunBenchModeOptions): Promise<BenchMode
         fs.writeFileSync(path.join(diffDir, `${task.id}.patch`), `${diff.diffText}\n`, { mode: 0o600 });
       }
 
+      recorder.executionReceipt({
+        taskId: task.id, dispatchId, sessionId: got.sessionId, engine: ranOn, computerId: exec.computerId ?? got.computerId, outcome: exec.outcome,
+      });
+
       let verification: BenchVerificationResult | null = null;
       if (task.verify) {
         verification = await runTaskVerification(task, {
@@ -355,15 +361,17 @@ export async function runBenchMode(opts: RunBenchModeOptions): Promise<BenchMode
           taskSetDir,
           dispatchStatus: decision.status,
           executionOutcome: exec.outcome,
+          hasReply: exec.hasReply,
+        }).catch((err: unknown) => {
+          noteIntervention("verification_failed", err instanceof Error ? err.message : String(err));
+          recorder.taskStatus(task.id, "failed");
+          throw err;
         });
         if (exec.outcome === "success" && verification && !verification.passed) {
           noteIntervention("verification_failed", verification.summary);
         }
       }
 
-      recorder.executionReceipt({
-        taskId: task.id, dispatchId, sessionId: got.sessionId, engine: ranOn, computerId: exec.computerId ?? got.computerId, outcome: exec.outcome,
-      });
       const verifiedOk = verification ? verification.passed : true;
       const status: "completed" | "failed" = exec.outcome === "success" && verifiedOk ? "completed" : "failed";
 
@@ -539,6 +547,8 @@ export const BENCH_SCORE_FILE = "score.json";
 
 export async function runBench(opts: RunBenchOptions): Promise<RunBenchResult> {
   const estimate = estimateBenchRun(opts.set, { multiStep: opts.adapter.createsNativeSessions || Boolean(opts.set.replica || opts.set.tasks.some(t => t.replica)) });
+  const preflight = preflightBenchRun(opts);
+  if (!preflight.ok) throw new Error(formatBenchPreflight(preflight).join("\n"));
   if (!opts.approve) return { executed: false, estimate };
   const outDir = path.resolve(opts.outDir);
   if (fs.existsSync(outDir) && fs.readdirSync(outDir).length > 0) throw new Error(`output directory is not empty: ${outDir} (scores are never overwritten)`);
@@ -550,6 +560,7 @@ export async function runBench(opts: RunBenchOptions): Promise<RunBenchResult> {
       replicasRoot: path.join(outDir, "replicas"),
       defaultRepoDir: opts.repoDir ?? null,
       defaultBaseRef: opts.baseRef ?? null,
+      resolvedGroupCommits: preflight.resolvedGroupCommits,
       keepReplicas: opts.keepReplicas ?? false,
     })
     : undefined;
@@ -567,11 +578,7 @@ export async function runBench(opts: RunBenchOptions): Promise<RunBenchResult> {
         ...(opts.now ? { now: opts.now } : {}), ...(opts.clock ? { clock: opts.clock } : {}),
       }));
     }
-    const firstRepo = replicaManager?.resolveRepoDir(opts.set.tasks[0]!, opts.set.replica, taskSetDir);
-    const firstRef = replicaManager?.resolveBaseRef(opts.set.tasks[0]!, opts.set.replica);
-    if (firstRepo) {
-      replicaBaseSha = firstRef ? readGitHeadSha(firstRepo) : readGitHeadSha(firstRepo);
-    }
+    replicaBaseSha = replicaManager?.resolvedBaseShaSummary() ?? null;
   } finally {
     replicaManager?.cleanup();
   }
@@ -579,7 +586,7 @@ export async function runBench(opts: RunBenchOptions): Promise<RunBenchResult> {
   const harnessRepoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../../../..");
   const environment: BenchEnvironment = {
     harnessGitSha: readGitHeadSha(harnessRepoRoot),
-    replicaBaseSha: opts.set.replica?.baseRef ?? opts.baseRef ?? replicaBaseSha,
+    replicaBaseSha,
     nodeVersion: process.version,
     platform: process.platform,
     arch: process.arch,
@@ -734,6 +741,11 @@ export function compareBenchScores(prev: BenchScore, next: BenchScore, names: { 
   const lines: string[] = [];
   if (prev.taskSet.sha256 !== next.taskSet.sha256) lines.push(`注意：两次的任务集不同（${prev.taskSet.name} ${prev.taskSet.sha256.slice(0, 12)} vs ${next.taskSet.name} ${next.taskSet.sha256.slice(0, 12)}），数字不能直接比较`);
   if (prev.adapter !== next.adapter) lines.push(`注意：两次的执行引擎不同（${prev.adapter} vs ${next.adapter}）`);
+  const before = prev.environment?.replicaBaseSha, after = next.environment?.replicaBaseSha;
+  const sameBaseline = before === after && !before?.startsWith("mixed:");
+  const comparable = sameBaseline && prev.taskSet.sha256 === next.taskSet.sha256 && prev.adapter === next.adapter;
+  if (before !== after) lines.push(`注意：副本基线不同（${before ?? "未知"} vs ${after ?? "未知"}），数字不能直接比较`);
+  else if (!sameBaseline) lines.push("注意：包含多个副本基线，无法确认逐题可比性");
   const hasBilling = prev.modes.some(m => readBillingTotal(m) !== null) || next.modes.some(m => readBillingTotal(m) !== null);
   const metrics = hasBilling ? [...METRICS, ...BILLING_METRICS] : METRICS;
   const rows: string[][] = [["模式", "指标", names.prev, names.next, "变化"]];
@@ -742,7 +754,7 @@ export function compareBenchScores(prev: BenchScore, next: BenchScore, names: { 
     for (const metric of metrics) {
       const va = a ? metric.read(a) : null, vb = b ? metric.read(b) : null;
       let change = "—";
-      if (va !== null && vb !== null) {
+      if (comparable && va !== null && vb !== null) {
         const d = vb - va;
         change = d === 0 ? "持平" : `${d > 0 ? "+" : ""}${d.toLocaleString("en-US")}${va !== 0 && metric.percentDelta ? ` (${d > 0 ? "+" : ""}${((d / va) * 100).toFixed(1)}%)` : ""} ${(metric.better === "lower") === (d < 0) ? "更好" : "更差"}`;
       }

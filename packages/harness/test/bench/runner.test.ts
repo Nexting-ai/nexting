@@ -126,6 +126,19 @@ describe("D1 one command runs both modes", () => {
 });
 
 describe("D3 compare with the previous score", () => {
+  test("a changed replica baseline disables better/worse claims on identical tasks", async () => {
+    const root = tmp(), out = path.join(root, "out");
+    const r = await cli(["bench", "run", "--tasks", FIXTURE, "--out", out, "--engine", "simulated", "--approve"], path.join(root, "reg"));
+    expect(r.code).toBe(0);
+    const score = loadBenchScore(path.join(out, "score.json"));
+    const changed = structuredClone(score);
+    changed.environment!.replicaBaseSha = "a".repeat(40);
+    changed.modes[0]!.totalTokens++;
+    const comparison = compareBenchScores(score, changed).join("\n");
+    expect(comparison).toContain("基线不同");
+    expect(comparison).not.toMatch(/更好|更差|持平/);
+  });
+
   test("bench compare prints a side-by-side table per mode and metric with the change", async () => {
     const root = tmp(), reg = path.join(root, "reg.json");
     const a = path.join(root, "a"), b = path.join(root, "b");
@@ -218,4 +231,47 @@ describe("D3 compare with the previous score", () => {
     expect(freshEst.tasks.find(t => t.taskId === refuseTask.id)?.estimatedTokens).toBe(0);
     expect(nextEst.totalTokens).toBeLessThan(freshEst.totalTokens);
   });
+});
+
+describe("public replica suites", () => {
+  test("rejects non-boolean fixture redaction flags", () => {
+    const { set } = loadBenchTaskSet(FIXTURE);
+    expect(() => parseBenchTaskSet({ ...set, replica: { redactBenchFixtures: "false" } }))
+      .toThrow("redactBenchFixtures must be a boolean");
+  });
+
+  test("runBench preflights before creating the output or invoking the adapter", async () => {
+    const { set, file, sha256 } = loadBenchTaskSet(FIXTURE);
+    const root = tmp(), outDir = path.join(root, "out");
+    const spy = spyAdapter();
+    await expect(runBench({
+      set: { ...set, replica: { repoDir: path.join(root, "missing"), sharedLinks: [] } },
+      taskSetFile: file, taskSetSha256: sha256, adapter: spy.adapter, outDir, approve: true, testRegistryPath: null,
+    })).rejects.toThrow("Git repository");
+    expect(spy.calls).toEqual([]);
+    expect(fs.existsSync(outDir)).toBe(false);
+  });
+
+  const hasFullPublicFixtures = fs.existsSync(path.join(path.dirname(FIXTURE), "verifiers"));
+
+  test.skipIf(!hasFullPublicFixtures).each(["acceptance-v2", "baseline-12", "session-routing-v2", "session-routing-cold-60m", "smoke-2"])(
+    "%s pins the public baseline and uses package paths", name => {
+      const dir = path.dirname(FIXTURE);
+      const file = path.join(dir, name + ".json");
+      const { set } = loadBenchTaskSet(file);
+      expect(fs.readFileSync(file, "utf8")).not.toContain("ea94168");
+      expect(set.replica?.redactBenchFixtures).toBe(true);
+      expect(set.replica?.baseRef).toBe("c474c898e893b88da9b4147c6f41a8338264dd28");
+      for (const task of set.tasks) {
+        expect(task.prompt).not.toMatch(/(?<!packages\/)\bharness\//);
+        for (const target of task.targetFiles ?? []) expect(target).not.toMatch(/^harness\//);
+        if (task.verify?.type !== "command") continue;
+        if (task.verify.cwd) expect(task.verify.cwd).toBe("packages/harness");
+        for (const copy of task.verify.copyFiles ?? []) {
+          expect(copy.to).toMatch(/^packages\/harness\//);
+          expect(fs.statSync(path.resolve(dir, copy.from)).isFile()).toBe(true);
+        }
+      }
+    },
+  );
 });

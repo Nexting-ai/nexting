@@ -1124,7 +1124,7 @@
     },
     {
       "target": "bench/README.md",
-      "sha256": "8487b19dbd8e6d1a3d3a82fa5136436177649fd7f1d2503bde18428b6962b080"
+      "sha256": "8edc8b2847c31c3c92324318ec4021d25401e085d45aa4ec94b57dd7723c6e80"
     },
     {
       "target": "CHANGELOG.md",
@@ -1268,7 +1268,7 @@
     },
     {
       "target": "docs/reference/benchmarks.md",
-      "sha256": "9178df70add5760c12c1691f60c1aac3093e97a16066f7f515686905734a4499"
+      "sha256": "6f11b8dd446ae8f116b868958641ac44197bf9e602ee24ecbae850927de61b40"
     },
     {
       "target": "docs/reference/compatibility.md",
@@ -3104,7 +3104,7 @@
     },
     {
       "target": "packages/harness/README.md",
-      "sha256": "00f9cd5003e1fe7ece37694eab388b899ac739ab357a413f8babf47595f7be10"
+      "sha256": "744f3765de8de8982858cd42604a3ba1f56a8a3708e491c2e362713d513fce47"
     },
     {
       "target": "packages/harness/src/bench/artifacts.ts",
@@ -3116,7 +3116,7 @@
     },
     {
       "target": "packages/harness/src/bench/real-adapter.ts",
-      "sha256": "00c913c7975f41b77f9f3257d5b38888c76b974f44ff5bb1508c559ac5096348"
+      "sha256": "d4b3e2035d9acb8d95ed274f245d8b9e1b5f236459fb4f20ff91e0cdc0d1c126"
     },
     {
       "target": "packages/harness/src/bench/recorder.ts",
@@ -3124,23 +3124,23 @@
     },
     {
       "target": "packages/harness/src/bench/redlines.ts",
-      "sha256": "121e37569a80378b0eb34d6d292f3ee0d195d29b406454c495023cd09e6aa485"
+      "sha256": "c398798f8962236c2180763ec3d092c7c579169e34342d9784bd7ea88c577e7f"
     },
     {
       "target": "packages/harness/src/bench/replica.ts",
-      "sha256": "96cbfa3a927c379981432a8315593b5a8fbe8a698b48778e397b47e80f7d0765"
+      "sha256": "a85fc5a14661d69d4d9d43434d1679642f05274dbbf23c0cedd39f33bdbf2128"
     },
     {
       "target": "packages/harness/src/bench/runner.ts",
-      "sha256": "caa9d650a9291a9ddebebb37b0813d64e3615fff30be275b00732ca6d18f8ebc"
+      "sha256": "585d9b181f736a9c5a6091b5c63e91f589c39e099b8ae4eb3b08b68d99fa3b4a"
     },
     {
       "target": "packages/harness/src/bench/tasks.ts",
-      "sha256": "152e4d72a33c14266a8b4a82d671dbe2f992df40543d073dfb69049acb24e84a"
+      "sha256": "9ffa71309d8977493c0442acbdfa9af2d16a7322c644f5b8b15472b86f4eb1da"
     },
     {
       "target": "packages/harness/src/bench/verify.ts",
-      "sha256": "74eb13604a0320816225a051f963b107e6212707937dbcb1e85bce1720e128de"
+      "sha256": "90c5ae764cb2206b0d6dfcfe4bf69b99799df3e8f84e3bae906f54531e4c8f57"
     },
     {
       "target": "packages/harness/src/budget.ts",
@@ -3156,7 +3156,7 @@
     },
     {
       "target": "packages/harness/src/cli.ts",
-      "sha256": "3f8cfc235dc7ad483a23fce9a58c1d7e0e256e34bd030a550b23741ca67e03e6"
+      "sha256": "18816c5d20399c936558e88c4a189f0aaeee285af45a02f92ac85574322fc475"
     },
     {
       "target": "packages/harness/src/codex-shadow.ts",
@@ -3328,11 +3328,11 @@
     },
     {
       "target": "packages/harness/test/bench/real-bench.test.ts",
-      "sha256": "907a973de21c9f78ae4ca6242b337ae7813d0f94793b023bce1f0f189024fe0c"
+      "sha256": "ba403b1f1dcdff29fc6e359b8f6a890cb105fa94b157c31bbe60daea78f02627"
     },
     {
       "target": "packages/harness/test/bench/redlines.test.ts",
-      "sha256": "0e5eada9e4f76b038699f036dcee7a5bd857938559395d67e8e25b7add1eb290"
+      "sha256": "afa9491289ef260b0a272a8e04649dcad94d68e3a3cf4187b929f3c04dc36783"
     },
     {
       "target": "packages/harness/test/bench/run-records.test.ts",
@@ -3340,7 +3340,7 @@
     },
     {
       "target": "packages/harness/test/bench/runner.test.ts",
-      "sha256": "d40014c244c469a121ddec2d93a91934ba02d4f84c80f99905face6bb125b4a2"
+      "sha256": "76e23d2083489c47d50836d4771eaae3139b40c949701dd67f8bf609c75b93b9"
     },
     {
       "target": "packages/harness/test/byok.test.ts",
@@ -3360,11 +3360,11 @@
     },
     {
       "target": "packages/harness/test/fixtures/bench-tasks/acceptance-v2.json",
-      "sha256": "784157137e186fee231ac8c0cb45ec54555d29d0371e323c21735512ed4c645d"
+      "sha256": "a2b1641c260727f92a1b391bae88b1db59ad73a0c39508ebcf3bcc1cfc053f0c"
     },
     {
       "target": "packages/harness/test/fixtures/bench-tasks/baseline-12.json",
-      "sha256": "7e20270f27bf41ae8ab71a692219238ed68389776bb7fd37de3bbf2d239ffbc9"
+      "sha256": "cf5ae26377ed5b6491513bc8028c09d8c41829bdffb6e6219309ebb9ddefc38e"
     },
     {
       "target": "packages/harness/test/fixtures/bench-tasks/demo-3.json",
@@ -3372,15 +3372,15 @@
     },
     {
       "target": "packages/harness/test/fixtures/bench-tasks/session-routing-cold-60m.json",
-      "sha256": "cec0afe2f9d87aea12df7d50f7872d92eeb194bdd1043f1bef7a735bd16846d7"
+      "sha256": "e1dd6b92c05c33e1b59ef18a9caa17952de122af4ba5a3be78eb3187d157e5f3"
     },
     {
       "target": "packages/harness/test/fixtures/bench-tasks/session-routing-v2.json",
-      "sha256": "29d25978fe62d0e7ad4aa376be0f37e3e32f43157b711453c6bed3542094547e"
+      "sha256": "03afbf721f4064644a73b73b30024c4e772e6c295cac80cccd262f09d0863703"
     },
     {
       "target": "packages/harness/test/fixtures/bench-tasks/smoke-2.json",
-      "sha256": "ee58fc703c4d2c5f808edf89ab4ed43fbcf26ab036eb10fccc8a2bb255713187"
+      "sha256": "6d859546cff841e82e87d35597b0933b4529acdde94552c09cdde7ba2ecf66b6"
     },
     {
       "target": "packages/harness/test/fixtures/bench-tasks/verifiers/r01.verify.ts",

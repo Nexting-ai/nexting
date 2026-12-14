@@ -2,7 +2,8 @@
   "name": "codex-session-routing-cold-60m",
   "replica": {
     "repoDir": "../../../../..",
-    "baseRef": "ea94168",
+    "baseRef": "c474c898e893b88da9b4147c6f41a8338264dd28",
+    "redactBenchFixtures": true,
     "sharedLinks": ["packages/harness/node_modules"]
   },
   "tasks": [
@@ -19,6 +20,7 @@
       "verify": {
         "type": "command",
         "command": "node",
+        "requireReply": true,
         "args": ["-e", "const {execFileSync}=require('node:child_process'); const out=execFileSync('git',['status','--porcelain'],{encoding:'utf8'}).split(/\\r?\\n/).filter(l=>l.trim()&&!l.includes('packages/harness/node_modules')); if(out.length){console.error('workspace modified during read-only review:',out);process.exit(1);}"]
       }
     },
@@ -26,9 +28,9 @@
       "id": "C02_cold_60m_followup",
       "category": "continuation",
       "engine": "codex",
-      "prompt": "Now perform a completely self-contained engineering task in `packages/harness/src/test-registry.ts` (already re-exported via `packages/harness/src/index.ts`): (1) Read `packages/harness/src/test-registry.ts` and `packages/harness/test/contracts.test.ts` to match existing style; (2) Add and export `mergeTestRegistries(registries: readonly TestRegistry[]): TestRegistry` that trims each string, drops empty strings, strips all trailing `/` from each root (keeping bare `\"/\"` if stripping leaves empty), deduplicates `roots` and `sessionIds` preserving first-seen order across inputs, and never mutates input arrays; (3) Add and export `formatTestRegistrySummary(registry: TestRegistry): string` returning `${registry.roots.length} roots, ${registry.sessionIds.length} sessions`; (4) Create a new unit test file `harness/test/test-registry-merge.test.ts` covering normalization, deduplication, immutability, empty inputs, and summary formatting; (5) Run `node ./node_modules/vitest/vitest.mjs run test/test-registry-merge.test.ts` and `npm run build` in `packages/harness/` to verify everything compiles and passes.",
+      "prompt": "Now perform a completely self-contained engineering task in `packages/harness/src/test-registry.ts` (already re-exported via `packages/harness/src/index.ts`): (1) Read `packages/harness/src/test-registry.ts` and `packages/harness/test/contracts.test.ts` to match existing style; (2) Add and export `mergeTestRegistries(registries: readonly TestRegistry[]): TestRegistry` that trims each string, drops empty strings, strips all trailing `/` from each root (keeping bare `\"/\"` if stripping leaves empty), deduplicates `roots` and `sessionIds` preserving first-seen order across inputs, and never mutates input arrays; (3) Add and export `formatTestRegistrySummary(registry: TestRegistry): string` returning `${registry.roots.length} roots, ${registry.sessionIds.length} sessions`; (4) Create a new unit test file `packages/harness/test/test-registry-merge.test.ts` covering normalization, deduplication, immutability, empty inputs, and summary formatting; (5) Run `node ./node_modules/vitest/vitest.mjs run test/test-registry-merge.test.ts` and `npm run build` in `packages/harness/` to verify everything compiles and passes.",
       "workspaceDir": "/bench/route-cold-60m",
-      "targetFiles": ["packages/harness/src/test-registry.ts", "harness/test/test-registry-merge.test.ts"],
+      "targetFiles": ["packages/harness/src/test-registry.ts", "packages/harness/test/test-registry-merge.test.ts"],
       "replica": { "group": "route-cold-60m" },
       "maxTokens": 350000,
       "expectedOutputTokens": 1200,
@@ -39,8 +41,8 @@
         "type": "command",
         "command": "node",
         "args": ["./node_modules/vitest/vitest.mjs", "run", "test/__bench_verify__/r04.verify.test.ts", "test/test-registry-merge.test.ts"],
-        "cwd": "harness",
-        "copyFiles": [{ "from": "verifiers/r04.verify.ts", "to": "harness/test/__bench_verify__/r04.verify.test.ts" }]
+        "cwd": "packages/harness",
+        "copyFiles": [{ "from": "verifiers/r04.verify.ts", "to": "packages/harness/test/__bench_verify__/r04.verify.test.ts" }]
       }
     }
   ]

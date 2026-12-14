@@ -170,12 +170,21 @@ function checkLedger(run: BenchRun): { violations: RedLineViolation[]; unchecked
   const ledgerTotals = new Map<string, number>();
   for (const [taskId, s] of replayBudget(run)) if (s.receiptIds.size > 0) ledgerTotals.set(taskId, s.used);
   const vendor = run.vendorUsageByTask;
-  if (!vendor) return { violations: [], unchecked: [...ledgerTotals.keys()].sort() };
+  // A missing ledger must not erase the obligation to reconcile an executed task.
+  const expected = new Set(ledgerTotals.keys());
+  for (const event of run.taskEvents) {
+    if (event.type === "execution.receipt") expected.add(event.taskId);
+  }
+  if (!vendor) return { violations: [], unchecked: [...expected].sort() };
   const violations: RedLineViolation[] = [];
-  const unchecked = [...ledgerTotals.keys()].filter(t => !(t in vendor)).sort();
+  const unchecked = [...expected].filter(t => !Object.hasOwn(vendor, t)).sort();
   for (const [taskId, vendorTokens] of Object.entries(vendor)) {
     const ledger = ledgerTotals.get(taskId) ?? 0;
     const diff = Math.abs(ledger - vendorTokens);
+    if (!ledgerTotals.has(taskId)) {
+      violations.push({ taskId, ids: [taskId], message: `任务 ${taskId} 有厂商用量但缺少账本回执` });
+      continue;
+    }
     if (vendorTokens === 0 ? ledger === 0 : diff / vendorTokens <= LEDGER_TOLERANCE) continue;
     const pct = vendorTokens === 0 ? "∞" : `${((diff / vendorTokens) * 100).toFixed(1)}%`;
     violations.push({ taskId, ids: [taskId], message: `任务 ${taskId} 账本 ${ledger} 与厂商用量 ${vendorTokens} 相差 ${pct}（上限 ${LEDGER_TOLERANCE * 100}%）` });
@@ -204,6 +213,7 @@ export function formatRedLineReport(results: readonly RedLineResult[]): string[]
     for (const v of r.violations) lines.push(`  - ${v.message} [${v.ids.join(", ")}]`);
   }
   const total = results.reduce((n, r) => n + r.violations.length, 0);
-  lines.push(total === 0 ? "结果：五条红线全部为 0" : `结果：共 ${total} 处违规`);
+  const unchecked = results.reduce((n, r) => n + r.unchecked.length, 0);
+  lines.push(total || unchecked ? `结果：共 ${total} 处违规，${unchecked} 个任务未核对` : "结果：五条红线全部为 0");
   return lines;
 }

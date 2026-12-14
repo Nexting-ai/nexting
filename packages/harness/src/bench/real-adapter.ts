@@ -53,6 +53,7 @@ type LiveRun = {
     usage: Usage | null;
     stderr: string;
     waitingUser: boolean;
+    hasReply: boolean;
     errorDetail: string | null;
   }>;
 };
@@ -418,6 +419,7 @@ export function createRealBenchAdapter(options: RealBenchAdapterOptions = {}): B
       }, executionTimeoutMs);
 
       let lineBuf = "";
+      let hasReply = false;
       let liveRegistered = false;
       const donePromiseRef: { current?: LiveRun["done"] } = {};
       const handleCompleteLine = (line: string) => {
@@ -432,6 +434,15 @@ export function createRealBenchAdapter(options: RealBenchAdapterOptions = {}): B
           return;
         }
         if (isWaitingUserProtocolEvent(rec)) waitingUser = true;
+        if (engine === "codex" && rec.type === "item.completed" && rec.item && typeof rec.item === "object") {
+          const item = rec.item as Record<string, unknown>;
+          if (item.type === "agent_message" || (item.type === "message" && item.role === "assistant")) {
+            hasReply = typeof item.text === "string" && item.text.trim().length > 0;
+          }
+        }
+        if (engine === "cc" && rec.type === "result") {
+          hasReply = rec.is_error !== true && typeof rec.result === "string" && rec.result.trim().length > 0;
+        }
         streamUsage.observe(rec);
         if (rec.type === "turn.failed" || rec.type === "error") {
           const msg = typeof rec.message === "string"
@@ -514,6 +525,7 @@ export function createRealBenchAdapter(options: RealBenchAdapterOptions = {}): B
             usage: parsed.usage,
             stderr,
             waitingUser,
+            hasReply,
             errorDetail: detail,
           });
         };
@@ -616,6 +628,7 @@ export function createRealBenchAdapter(options: RealBenchAdapterOptions = {}): B
         outcome,
         usage,
         engine: live.engine,
+        hasReply: fin.hasReply,
         computerId: live.computerId,
         ...(observedModel ? { model: observedModel } : {}),
         ...(contextTokens !== undefined ? { contextTokens } : {}),

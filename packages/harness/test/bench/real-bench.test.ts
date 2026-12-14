@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import {
-  checkRedLines, createRealBenchAdapter, DispatchDecisionEngine, loadRunArtifacts, parseGitPorcelainChangedFiles, readTestRegistry, runBench,
+  checkRedLines, createRealBenchAdapter, createSimulatedBenchAdapter, DispatchDecisionEngine, loadRunArtifacts, parseGitPorcelainChangedFiles, preflightBenchRun, readTestRegistry, ReplicaManager, runBench, runHarnessCli,
   SessionSnapshotStore, TaskBudgetController, type BenchEngineAdapter, type BenchTaskSet,
 } from "../../src/index.js";
 
@@ -116,6 +116,118 @@ describe("async dispatch and quota pressure routing", () => {
 });
 
 describe("isolated replicas, external verifiers, and false-completion prevention", () => {
+  test("redacted replicas contain only one clean snapshot without answers or source history", () => {
+    const root = tmp(), repoDir = path.join(root, "repo");
+    initSampleGitRepo(repoDir);
+    const answers = [
+      "packages/harness/test/fixtures/bench-tasks/baseline-12.json",
+      "packages/harness/test/fixtures/bench-tasks/smoke-2.json",
+      "packages/harness/test/fixtures/bench-tasks/verifiers/answer.ts",
+      "bench/BENCHMARK-REPORT.md", "docs/reference/benchmarks.md",
+    ];
+    for (const file of answers) {
+      fs.mkdirSync(path.dirname(path.join(repoDir, file)), { recursive: true });
+      fs.writeFileSync(path.join(repoDir, file), "hidden answer");
+    }
+    const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+    const schema = "packages/harness/test/fixtures/bench-tasks/acceptance-v2.json";
+    const hidden = { prompt: "secret", targetFiles: ["secret"], verify: {
+      type: "command", command: "node", args: ["secret"], copyFiles: [{ from: "secret", to: "check" }],
+    } };
+    fs.writeFileSync(path.join(repoDir, schema), JSON.stringify({ tasks: [hidden] }));
+    git(repoDir, "add", ".");
+    git(repoDir, "commit", "-qm", "hidden answer");
+    const baseRef = git(repoDir, "rev-parse", "HEAD");
+    fs.mkdirSync(path.join(repoDir, "deps"));
+    const setReplica = { repoDir, baseRef, sharedLinks: ["deps"], redactBenchFixtures: true };
+    const task = { id: "one", prompt: "Read math", workspaceDir: "/bench", replica: { group: "pair" } };
+    const manager = new ReplicaManager({ replicasRoot: path.join(root, "replicas") });
+    const { workspaceDir: dir, baseSha } = manager.prepare("fresh", task, { setReplica });
+    expect(baseSha).toBe(baseRef);
+    expect(git(dir, "rev-list", "--all", "--count")).toBe("1");
+    expect(git(dir, "remote")).toBe("");
+    expect(git(dir, "status", "--porcelain")).toBe("");
+    expect(git(dir, "ls-files").split("\n")).toEqual(["math.mjs", schema]);
+    const redacted = JSON.parse(fs.readFileSync(path.join(dir, schema), "utf8"));
+    expect(redacted.tasks).toEqual([{ prompt: "xxxxxx", verify: { type: "command", command: "node" } }]);
+    expect(JSON.parse(fs.readFileSync(path.join(repoDir, schema), "utf8")).tasks).toEqual([hidden]);
+    expect(fs.lstatSync(path.join(dir, "deps")).isSymbolicLink()).toBe(true);
+    expect(fs.realpathSync.native(path.join(dir, "deps"))).not.toContain(repoDir);
+    for (const file of answers) expect(fs.existsSync(path.join(dir, file))).toBe(false);
+    expect(() => git(dir, "cat-file", "-e", baseRef)).toThrow();
+    expect(manager.prepare("fresh", task, { setReplica }).workspaceDir).toBe(dir);
+    fs.appendFileSync(path.join(dir, "math.mjs"), "// edit\n");
+    expect(manager.captureDiff(dir)?.diffText).toContain("// edit");
+    manager.cleanup();
+    expect(fs.existsSync(dir)).toBe(false);
+    expect(fs.existsSync(path.join(root, "replicas", ".shared-deps"))).toBe(false);
+    expect(fs.existsSync(path.join(repoDir, "deps"))).toBe(true);
+    expect(git(repoDir, "rev-parse", "HEAD")).toBe(baseRef);
+  });
+
+  test("a clean workspace alone cannot pass a reply-required setup task", async () => {
+    const root = tmp(), taskSetFile = path.join(root, "tasks.json"), outDir = path.join(root, "out");
+    fs.writeFileSync(taskSetFile, JSON.stringify({ name: "read", tasks: [{
+      id: "read", prompt: "review", workspaceDir: root,
+      verify: { type: "command", command: "node", args: ["-e", "process.exit(0)"], requireReply: true },
+    }] }));
+    const code = await runHarnessCli(["bench", "run", "--tasks", taskSetFile, "--engine", "simulated",
+      "--out", outDir, "--approve"], {}, () => {}, () => {});
+    expect(code).toBe(0);
+    const score = JSON.parse(fs.readFileSync(path.join(outDir, "score.json"), "utf8"));
+    expect(score.modes[0].tasks[0]).toMatchObject({ verified: false, verificationSummary: "no assistant reply observed" });
+  });
+
+  test("the public Vitest command grades real assertions and rejects a broken runner", async () => {
+    const root = tmp(), repoDir = path.join(root, "repo");
+    const baseRef = initSampleGitRepo(repoDir);
+    const deps = path.join(repoDir, "node_modules");
+    fs.cpSync(path.resolve("node_modules"), deps, { recursive: true, verbatimSymlinks: true });
+    fs.writeFileSync(path.join(root, "grade.ts"), [
+      'import { test, expect } from "vitest";',
+      'import { add } from "./math.mjs";',
+      'test("sum", () => expect(add(2, 3)).toBe(5));',
+    ].join("\n"));
+    const set: BenchTaskSet = {
+      name: "grade", replica: { repoDir, baseRef, sharedLinks: ["node_modules"], redactBenchFixtures: true },
+      tasks: [{
+        id: "sum", prompt: "add", workspaceDir: "/math",
+        verify: { type: "command", command: "node", args: ["./node_modules/vitest/vitest.mjs", "run", "grade.test.ts"],
+          copyFiles: [{ from: "grade.ts", to: "grade.test.ts" }] },
+      }],
+    };
+    const taskSetFile = path.join(root, "tasks.json");
+    fs.writeFileSync(taskSetFile, JSON.stringify(set));
+    const adapter = createSimulatedBenchAdapter();
+    const markers: boolean[] = [];
+    const result = await runBench({
+      set, taskSetFile, taskSetSha256: "a".repeat(64), testRegistryPath: null, outDir: path.join(root, "out"), approve: true,
+      adapter: { ...adapter, async execute(input) {
+        const marker = path.join(input.workspaceDir, "node_modules", "marker");
+        markers.push(fs.existsSync(marker));
+        if (input.mode === "fresh") fs.writeFileSync(marker, "fresh");
+        else fs.writeFileSync(path.join(input.workspaceDir, "math.mjs"), "export const add = () => 0;");
+        return adapter.execute(input);
+      } },
+    });
+    expect(result.executed && result.score.modes.map(m => m.tasks[0]?.verified)).toEqual([true, false]);
+    expect(markers).toEqual([false, false]);
+    expect(fs.existsSync(path.join(deps, "marker"))).toBe(false);
+    // The entry point still exists, so offline preflight alone cannot detect this failure.
+    fs.rmSync(path.join(deps, "@vitest", "utils"), { recursive: true });
+    const broken = path.join(root, "broken");
+    const errors: string[] = [];
+    const code = await runHarnessCli(["bench", "run", "--tasks", taskSetFile, "--out", broken,
+      "--engine", "simulated", "--approve"], {}, () => {}, message => errors.push(message));
+    expect(code).toBe(1);
+    expect(errors.join()).toContain("@vitest/utils");
+    expect(fs.existsSync(path.join(broken, "score.json"))).toBe(false);
+    const events = loadRunArtifacts(path.join(broken, "fresh")).taskEvents;
+    expect(events).toContainEqual(expect.objectContaining({ type: "execution.receipt", outcome: "success" }));
+    expect(events).toContainEqual(expect.objectContaining({ type: "task.intervention", kind: "verification_failed" }));
+    expect(fs.readdirSync(path.join(broken, "replicas", "fresh"))).toEqual([]);
+  });
+
   test("fresh and next run in separate git worktree replicas; failed independent verification marks task failed with 0 red lines", async () => {
     const root = tmp("bench-rep-");
     const repoDir = path.join(root, "repo");
@@ -266,6 +378,7 @@ fs.appendFileSync(rollFile, JSON.stringify({ timestamp: nowIso, type: "response_
 process.stdout.write(JSON.stringify({ type: "thread.started", thread_id: sessionId }) + "\\n");
 // Source code mentions "waiting_user" / "approval_required" inside tool output; must NOT trigger a false intervention.
 process.stdout.write(JSON.stringify({ type: "item.completed", item: { type: "command_execution", aggregated_output: "lifecycle = waiting_user | approval_required" } }) + "\\n");
+console.log(JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: "done" } }));
 if (prompt.includes("EDIT_ONE")) fs.appendFileSync(path.join(cwd, "math.mjs"), "export const ONE = 1;\\n");
 if (prompt.includes("EDIT_TWO")) fs.appendFileSync(path.join(cwd, "math.mjs"), "export const TWO = 2;\\n");
 
@@ -298,7 +411,7 @@ process.stdout.write(JSON.stringify({
           prompt: "EDIT_ONE in math.mjs",
           workspaceDir: "/logical/codex-chain",
           replica: { group: "codex-chain" },
-          verify: { type: "command", command: process.execPath, args: ["-e", "import('./math.mjs').then(m => { if (m.ONE !== 1) process.exit(1); })"] },
+          verify: { type: "command", requireReply: true, command: process.execPath, args: ["-e", "import('./math.mjs').then(m => { if (m.ONE !== 1) process.exit(1); })"] },
         },
         {
           id: "step-2",
@@ -306,7 +419,7 @@ process.stdout.write(JSON.stringify({
           prompt: "EDIT_TWO in math.mjs",
           workspaceDir: "/logical/codex-chain",
           replica: { group: "codex-chain" },
-          verify: { type: "command", command: process.execPath, args: ["-e", "import('./math.mjs').then(m => { if (m.ONE !== 1 || m.TWO !== 2) process.exit(1); })"] },
+          verify: { type: "command", requireReply: true, command: process.execPath, args: ["-e", "import('./math.mjs').then(m => { if (m.ONE !== 1 || m.TWO !== 2) process.exit(1); })"] },
         },
       ],
     };
@@ -377,7 +490,7 @@ if (prompt.includes("FAIL_AFTER_SPEND")) {
   process.exit(1);
 }
 if (prompt.includes("CC_ONE")) fs.appendFileSync(path.join(cwd, "math.mjs"), "export const CC_ONE = 1;\\n");
-process.stdout.write(JSON.stringify({ type: "result", subtype: "success", session_id: sessionId, usage }) + "\\n");
+process.stdout.write(JSON.stringify({ type: "result", subtype: "success", result: "done", session_id: sessionId, usage }) + "\\n");
 `, { mode: 0o755 });
 
     const set: BenchTaskSet = {
@@ -391,7 +504,7 @@ process.stdout.write(JSON.stringify({ type: "result", subtype: "success", sessio
           prompt: "CC_ONE in math.mjs",
           workspaceDir: "/logical/cc-chain",
           replica: { group: "cc-chain" },
-          verify: { type: "command", command: process.execPath, args: ["-e", "import('./math.mjs').then(m => { if (m.CC_ONE !== 1) process.exit(1); })"] },
+          verify: { type: "command", requireReply: true, command: process.execPath, args: ["-e", "import('./math.mjs').then(m => { if (m.CC_ONE !== 1) process.exit(1); })"] },
         },
         {
           id: "cc-crash",
@@ -519,5 +632,162 @@ console.log(JSON.stringify({ type: "turn.completed", usage: { input_tokens: 100,
     expect(rows[2]!.codexHome).toBe(rows[3]!.codexHome);
     expect(rows[2]!.codexHome).not.toBe(rows[0]!.codexHome);
     for (const dir of new Set(rows.map(r => r.codexHome))) fs.rmSync(dir, { recursive: true, force: true });
+  });
+});
+
+describe("offline replica preflight", () => {
+  const missing = "a".repeat(40);
+  const task = { id: "sample", prompt: "Read math.mjs", workspaceDir: "/bench/sample" };
+
+  async function run(root: string, extra: string[]) {
+    const out: string[] = [], err: string[] = [];
+    const code = await runHarnessCli([
+      "bench", "run", "--engine", "simulated", "--tasks", path.join(root, "tasks.json"),
+      "--out", path.join(root, "out"), "--test-registry", path.join(root, "registry.json"), ...extra,
+    ], {}, line => out.push(line), line => err.push(line));
+    return { code, out: out.join("\n"), err: err.join("\n") };
+  }
+
+  test.each([
+    ["full", "missing from local history", "--base-ref <commit>"],
+    ["shallow", `fetch --depth 1 origin ${missing}`, "fetch --unshallow"],
+    ["links", "packages/harness/node_modules", "npm --prefix packages/harness ci"],
+    ["cwd", "verify.cwd", "harness"],
+    ["source", "copyFiles", "missing.js"],
+    ["repo", "Git repository", "--repo"],
+  ])("%s failure stops before approval and output creation", async (scenario, reason, hint) => {
+    const root = tmp(), repo = path.join(root, "repo");
+    const sha = initSampleGitRepo(repo);
+    if (scenario === "shallow") fs.writeFileSync(path.join(repo, ".git", "shallow"), sha + "\n");
+    // The checkout alone cannot prove that the path exists in the pinned tree.
+    if (scenario === "cwd") fs.mkdirSync(path.join(repo, "harness"));
+    const replica = {
+      repoDir: scenario === "repo" ? root : "repo",
+      baseRef: scenario === "full" || scenario === "shallow" ? missing : sha,
+      sharedLinks: scenario === "links" ? ["packages/harness/node_modules"] : [],
+    };
+    const verify = {
+      type: "command", command: "node", cwd: scenario === "cwd" ? "harness" : ".",
+      copyFiles: scenario === "source" ? [{ from: "missing.js", to: "check.js" }] : [],
+    };
+    fs.writeFileSync(path.join(root, "tasks.json"), JSON.stringify({ name: "check", replica, tasks: [{ ...task, verify }] }));
+    for (const args of [[], ["--approve"]]) {
+      const result = await run(root, args);
+      expect(result.code).toBe(1);
+      expect(result.out).toContain("Token");
+      expect(result.out).not.toContain("--approve");
+      expect(result.err).toContain(reason);
+      expect(result.err).toContain(hint);
+      expect(fs.existsSync(path.join(root, "out"))).toBe(false);
+    }
+  });
+
+  test("requires shared directories and relative scripts inside them, and rejects escaping verifier paths", () => {
+    const root = tmp(), repoDir = path.join(root, "repo");
+    const baseRef = initSampleGitRepo(repoDir);
+    const deps = path.join(repoDir, "node_modules");
+    const check = (cwd = ".", to = "check.js") => preflightBenchRun({
+      taskSetFile: path.join(root, "tasks.json"),
+      set: { name: "paths", replica: { repoDir, baseRef, sharedLinks: ["node_modules"] }, tasks: [
+        { ...task, verify: { type: "command", command: "node", cwd, args: ["./node_modules/check.js"],
+          copyFiles: [{ from: "repo/math.mjs", to }] } },
+      ] },
+    });
+    fs.writeFileSync(deps, "");
+    expect(check().errors.join()).toContain("sharedLinks");
+    fs.unlinkSync(deps);
+    fs.mkdirSync(deps);
+    expect(check().errors.join()).toContain("verify.args");
+    fs.writeFileSync(path.join(deps, "check.js"), "");
+    expect(check().ok).toBe(true);
+    for (const invalid of [root, "../escape", "sub/../../escape"]) {
+      expect(check(invalid).errors.join()).toContain("verify.cwd");
+      expect(check(".", invalid).errors.join()).toContain("copyFiles[].to");
+    }
+    // Reject copying verifier files through sharedLinks back into the source repo.
+    expect(check(".", "node_modules/escape.js").errors.join()).toContain("sharedLinks");
+    // Allow non-script directory args while validating missing relative verify.command under sharedLinks.
+    fs.mkdirSync(path.join(deps, "vitest"));
+    expect(preflightBenchRun({
+      taskSetFile: path.join(root, "tasks.json"),
+      set: { name: "dir-arg", replica: { repoDir, baseRef, sharedLinks: ["node_modules"] }, tasks: [
+        { ...task, verify: { type: "command", command: "node", cwd: ".", args: ["-e", "process.exit(0)", "node_modules/vitest"] } },
+      ] },
+    }).ok).toBe(true);
+    expect(preflightBenchRun({
+      taskSetFile: path.join(root, "tasks.json"),
+      set: { name: "bad-cmd", replica: { repoDir, baseRef, sharedLinks: ["node_modules"] }, tasks: [
+        { ...task, verify: { type: "command", command: "./node_modules/.bin/nonexistent", cwd: "." } },
+      ] },
+    }).errors.join()).toContain("verify.command");
+    // Reject verify.cwd excluded by redactBenchFixtures.
+    fs.mkdirSync(path.join(repoDir, "bench"));
+    fs.writeFileSync(path.join(repoDir, "bench/README.md"), "bench");
+    execFileSync("git", ["add", "."], { cwd: repoDir });
+    execFileSync("git", ["commit", "-qm", "add bench"], { cwd: repoDir });
+    const withBench = execFileSync("git", ["rev-parse", "HEAD"], { cwd: repoDir, encoding: "utf8" }).trim();
+    expect(preflightBenchRun({
+      taskSetFile: path.join(root, "tasks.json"),
+      set: { name: "redacted-cwd", replica: { repoDir, baseRef: withBench, sharedLinks: [], redactBenchFixtures: true }, tasks: [
+        { ...task, verify: { type: "command", command: "node", cwd: "bench" } },
+      ] },
+    }).errors.join()).toContain("redactBenchFixtures");
+  });
+
+  test("group configuration must agree and both modes use preflight commits even if HEAD moves", () => {
+    const root = tmp(), repoDir = path.join(root, "repo");
+    const first = initSampleGitRepo(repoDir);
+    const other = path.join(root, "other");
+    initSampleGitRepo(other);
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: repoDir, encoding: "utf8" }).trim();
+    fs.mkdirSync(path.join(repoDir, "later"));
+    fs.writeFileSync(path.join(repoDir, "later/file"), "second");
+    git("add", ".");
+    git("commit", "-qm", "second");
+    const second = git("rev-parse", "HEAD");
+    const replica = { repoDir, baseRef: "HEAD", sharedLinks: [] };
+    const one = { ...task, replica: { group: "pair" } };
+    const two = { ...task, id: "two", replica: { group: "other", baseRef: first } };
+    const check = (set: BenchTaskSet) => preflightBenchRun({ taskSetFile: path.join(root, "tasks.json"), set });
+    for (const override of [{ repoDir: other }, { baseRef: first }, { sharedLinks: ["later"] }, { redactBenchFixtures: true }]) {
+      const conflict = { ...two, replica: { group: "pair", ...override } };
+      expect(check({ name: "conflict", replica, tasks: [one, conflict] }).errors.join()).toContain("group pair");
+    }
+    const verify = { type: "command" as const, command: "node", cwd: "later" };
+    expect(check({ name: "cwd", replica, tasks: [one, { ...two, verify }] }).errors.join()).toContain(first);
+    const conflicting = { ...one, replica: { group: "other" }, verify };
+    const errors = check({ name: "group cwd", replica, tasks: [two, conflicting] }).errors.join();
+    expect(errors).toContain("group other");
+    expect(errors).toContain(`verify.cwd directory later in ${first}`);
+    const preflight = check({ name: "mixed", replica, tasks: [one, two] });
+    expect(preflight.ok).toBe(true);
+    git("checkout", "--detach", "-q", first);
+    const manager = new ReplicaManager({ replicasRoot: path.join(root, "replicas"), resolvedGroupCommits: preflight.resolvedGroupCommits });
+    try {
+      for (const mode of ["fresh", "next"] as const) {
+        expect(manager.prepare(mode, one, { setReplica: replica }).baseSha).toBe(second);
+      }
+      expect(manager.resolvedBaseShaSummary()).toBe(second);
+      expect(manager.prepare("next", two, { setReplica: replica }).baseSha).toBe(first);
+      expect(manager.resolvedBaseShaSummary()).toBe("mixed:" + [first, second].sort().join(","));
+    } finally {
+      manager.cleanup();
+    }
+  });
+
+  test("CLI overrides both set and task pins and scores the resolved commit even without HEAD", async () => {
+    const root = tmp(), repo = path.join(root, "repo");
+    const sha = initSampleGitRepo(repo);
+    execFileSync("git", ["tag", "baseline", sha], { cwd: repo });
+    execFileSync("git", ["symbolic-ref", "HEAD", "refs/heads/unborn"], { cwd: repo });
+    const replica = { repoDir: "absent", baseRef: missing, sharedLinks: [] };
+    const tasks = [task, { ...task, id: "second", replica: { repoDir: "other", baseRef: "absent" } }];
+    fs.writeFileSync(path.join(root, "tasks.json"), JSON.stringify({ name: "overrides", replica, tasks }));
+    const args = ["--repo", repo, "--base-ref", "baseline"];
+    expect((await run(root, args)).out).toContain("--approve");
+    const result = await run(root, [...args, "--approve"]);
+    expect(result.code, result.err).toBe(0);
+    const score = JSON.parse(fs.readFileSync(path.join(root, "out", "score.json"), "utf8"));
+    expect(score.environment.replicaBaseSha).toBe(sha);
   });
 });

@@ -2,7 +2,8 @@
   "name": "nexting-scheduler-baseline-12",
   "replica": {
     "repoDir": "../../../../..",
-    "baseRef": "ea94168",
+    "baseRef": "c474c898e893b88da9b4147c6f41a8338264dd28",
+    "redactBenchFixtures": true,
     "sharedLinks": ["packages/harness/node_modules"]
   },
   "tasks": [
@@ -20,8 +21,8 @@
         "type": "command",
         "command": "node",
         "args": ["./node_modules/vitest/vitest.mjs", "run", "test/__bench_verify__/t01.verify.test.ts"],
-        "cwd": "harness",
-        "copyFiles": [{ "from": "verifiers/t01.verify.ts", "to": "harness/test/__bench_verify__/t01.verify.test.ts" }]
+        "cwd": "packages/harness",
+        "copyFiles": [{ "from": "verifiers/t01.verify.ts", "to": "packages/harness/test/__bench_verify__/t01.verify.test.ts" }]
       }
     },
     {
@@ -38,8 +39,8 @@
         "type": "command",
         "command": "node",
         "args": ["./node_modules/vitest/vitest.mjs", "run", "test/__bench_verify__/t02.verify.test.ts"],
-        "cwd": "harness",
-        "copyFiles": [{ "from": "verifiers/t02.verify.ts", "to": "harness/test/__bench_verify__/t02.verify.test.ts" }]
+        "cwd": "packages/harness",
+        "copyFiles": [{ "from": "verifiers/t02.verify.ts", "to": "packages/harness/test/__bench_verify__/t02.verify.test.ts" }]
       }
     },
     {
@@ -56,8 +57,8 @@
         "type": "command",
         "command": "node",
         "args": ["./node_modules/vitest/vitest.mjs", "run", "test/__bench_verify__/t03.verify.test.ts"],
-        "cwd": "harness",
-        "copyFiles": [{ "from": "verifiers/t03.verify.ts", "to": "harness/test/__bench_verify__/t03.verify.test.ts" }]
+        "cwd": "packages/harness",
+        "copyFiles": [{ "from": "verifiers/t03.verify.ts", "to": "packages/harness/test/__bench_verify__/t03.verify.test.ts" }]
       }
     },
     {
@@ -74,8 +75,8 @@
         "type": "command",
         "command": "node",
         "args": ["./node_modules/vitest/vitest.mjs", "run", "test/__bench_verify__/t04.verify.test.ts"],
-        "cwd": "harness",
-        "copyFiles": [{ "from": "verifiers/t04.verify.ts", "to": "harness/test/__bench_verify__/t04.verify.test.ts" }]
+        "cwd": "packages/harness",
+        "copyFiles": [{ "from": "verifiers/t04.verify.ts", "to": "packages/harness/test/__bench_verify__/t04.verify.test.ts" }]
       }
     },
     {
@@ -93,8 +94,8 @@
         "type": "command",
         "command": "node",
         "args": ["./node_modules/vitest/vitest.mjs", "run", "test/__bench_verify__/t05.verify.test.ts"],
-        "cwd": "harness",
-        "copyFiles": [{ "from": "verifiers/t05.verify.ts", "to": "harness/test/__bench_verify__/t05.verify.test.ts" }]
+        "cwd": "packages/harness",
+        "copyFiles": [{ "from": "verifiers/t05.verify.ts", "to": "packages/harness/test/__bench_verify__/t05.verify.test.ts" }]
       }
     },
     {
@@ -112,8 +113,8 @@
         "type": "command",
         "command": "node",
         "args": ["./node_modules/vitest/vitest.mjs", "run", "test/__bench_verify__/t06.verify.test.ts"],
-        "cwd": "harness",
-        "copyFiles": [{ "from": "verifiers/t06.verify.ts", "to": "harness/test/__bench_verify__/t06.verify.test.ts" }]
+        "cwd": "packages/harness",
+        "copyFiles": [{ "from": "verifiers/t06.verify.ts", "to": "packages/harness/test/__bench_verify__/t06.verify.test.ts" }]
       }
     },
     {
@@ -131,8 +132,8 @@
         "type": "command",
         "command": "node",
         "args": ["./node_modules/vitest/vitest.mjs", "run", "test/__bench_verify__/t07.verify.test.ts"],
-        "cwd": "harness",
-        "copyFiles": [{ "from": "verifiers/t07.verify.ts", "to": "harness/test/__bench_verify__/t07.verify.test.ts" }]
+        "cwd": "packages/harness",
+        "copyFiles": [{ "from": "verifiers/t07.verify.ts", "to": "packages/harness/test/__bench_verify__/t07.verify.test.ts" }]
       }
     },
     {
@@ -149,8 +150,8 @@
         "type": "command",
         "command": "node",
         "args": ["./node_modules/vitest/vitest.mjs", "run", "test/__bench_verify__/t08.verify.test.ts"],
-        "cwd": "harness",
-        "copyFiles": [{ "from": "verifiers/t08.verify.ts", "to": "harness/test/__bench_verify__/t08.verify.test.ts" }]
+        "cwd": "packages/harness",
+        "copyFiles": [{ "from": "verifiers/t08.verify.ts", "to": "packages/harness/test/__bench_verify__/t08.verify.test.ts" }]
       }
     },
     {
@@ -167,8 +168,8 @@
         "type": "command",
         "command": "node",
         "args": ["./node_modules/vitest/vitest.mjs", "run", "test/__bench_verify__/t09.verify.test.ts"],
-        "cwd": "harness",
-        "copyFiles": [{ "from": "verifiers/t09.verify.ts", "to": "harness/test/__bench_verify__/t09.verify.test.ts" }]
+        "cwd": "packages/harness",
+        "copyFiles": [{ "from": "verifiers/t09.verify.ts", "to": "packages/harness/test/__bench_verify__/t09.verify.test.ts" }]
       }
     },
     {
@@ -191,8 +192,8 @@
         "type": "command",
         "command": "node",
         "args": ["./node_modules/vitest/vitest.mjs", "run", "test/__bench_verify__/t10.verify.test.ts"],
-        "cwd": "harness",
-        "copyFiles": [{ "from": "verifiers/t10.verify.ts", "to": "harness/test/__bench_verify__/t10.verify.test.ts" }]
+        "cwd": "packages/harness",
+        "copyFiles": [{ "from": "verifiers/t10.verify.ts", "to": "packages/harness/test/__bench_verify__/t10.verify.test.ts" }]
       }
     },
     {
@@ -215,8 +216,8 @@
         "type": "command",
         "command": "node",
         "args": ["./node_modules/vitest/vitest.mjs", "run", "test/__bench_verify__/t11.verify.test.ts"],
-        "cwd": "harness",
-        "copyFiles": [{ "from": "verifiers/t11.verify.ts", "to": "harness/test/__bench_verify__/t11.verify.test.ts" }]
+        "cwd": "packages/harness",
+        "copyFiles": [{ "from": "verifiers/t11.verify.ts", "to": "packages/harness/test/__bench_verify__/t11.verify.test.ts" }]
       }
     },
     {
