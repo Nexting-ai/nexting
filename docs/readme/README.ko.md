@@ -7,10 +7,6 @@
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-3DA639?style=flat" alt="License: MIT" /></a>
   <img src="https://img.shields.io/badge/Node.js-22.13%2B%20%2822.x%29%20%7C%2024%2B-5FA04E?style=flat&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js ^22.13.0 || >=24.0.0" />
   <img src="https://img.shields.io/badge/macOS%20%7C%20Linux-4493F8?style=flat&amp;logo=apple&amp;logoColor=white" alt="macOS 및 Linux" />
-  <img src="https://img.shields.io/badge/Claude%20Code-D97757?style=flat&amp;logo=claude&amp;logoColor=white" alt="Claude Code 지원" />
-  <img src="https://img.shields.io/badge/Codex-10A37F?style=flat" alt="Codex 지원" />
-  <img src="https://img.shields.io/badge/Cursor-000000?style=flat&amp;logo=cursor&amp;logoColor=white" alt="Cursor 지원" />
-  <img src="https://img.shields.io/badge/Grok-000000?style=flat&amp;logo=x&amp;logoColor=white" alt="Grok 지원" />
   <a href="https://nexting.ai"><img src="https://img.shields.io/badge/nexting.ai-E85D26?style=flat" alt="nexting.ai" /></a>
 </p>
 
@@ -33,96 +29,98 @@
   <sub>
     <a href="#통제를-유지하는-방법">가드레일</a> ·
     <a href="#휴대폰에서-진행-확인과-승인">휴대폰 보드</a> ·
-    <a href="#지원-agent-및-플랫폼">호환성</a> ·
+    <a href="#지원-agent">지원 Agent</a> ·
     <a href="../../docs/README.md">문서</a>
   </sub>
 </p>
 
 <p align="center">
-  <img src="../../.github/assets/remote-control-agent-dark.png" alt="Nexting — 컴퓨터에서의 멀티 Agent 스케줄링, 휴대폰 제어, 웨어러블 입력" width="100%">
+  <img src="../../.github/assets/agent-scheduling.png" alt="Nexting에서는 어떤 Agent든 다른 Agent에 작업을 맡길 수 있습니다. 휴대폰 원격 제어와 Nexting Ring 입력도 지원합니다." width="100%">
 </p>
 
 <details>
-<summary>편집 없는 45초 Claude Code 터미널 녹화 보기</summary>
-<p align="center">
-  <img src="../../.github/assets/demo/hand-over.gif" alt="Claude Code 무편집 터미널 녹화: Codex에 작업을 넘기고, 작업 약속을 확인한 뒤, 다른 모델이 리뷰한 결과를 돌려받는 과정" width="100%">
-</p>
-<p align="center"><sub>실제 프로젝트에서 녹화(4분 대기 구간만 14배속): Codex가 파일 2개의 작업 범위를 밝히고 기능과 테스트를 구현하면, Grok Build가 읽기 전용으로 리뷰하고, Claude가 테스트 7/7 통과를 확인합니다.</sub></p>
+<summary>Agent 세 개가 한 작업을 나누는 과정 · 12초</summary>
+
+![Codex에 작업을 맡깁니다 · Codex가 slugify 함수와 테스트를 작성합니다 · Grok이 변경 사항을 검토합니다 · 테스트 7개가 모두 통과했습니다](../../.github/assets/demo/agent-handoff.ko.gif)
+
+[원본 터미널 녹화 보기(대기 시간은 빠르게 재생)](../../.github/assets/demo/hand-over.gif)
+
 </details>
-
----
-
-코딩 Agent를 두 개 이상 구독하고 있다면, 매주 이런 불편을 겪고 있을 겁니다.
-
-- **남아도는 쿼터**: 수요일이면 Claude는 한도에 걸리는데 Codex나 Grok은 아직 대부분 남아 있습니다. 터미널 사이에서 컨텍스트를 복사·붙여넣기하는 것도 금방 지칩니다.
-- **병렬 작업 충돌**: 한 저장소에서 여러 Agent를 돌리면, 서로 어떤 파일을 건드리는지 아무도 모릅니다.
-- **자리를 비울 수 없음**: 긴 작업은 5~10분이 걸리고, 잠깐 자리를 뜨면 승인 요청을 놓치거나 수정 방향이 어긋납니다.
-
-**Nexting**은 오픈 소스 로컬 스케줄링 레이어입니다(MIT, **Nexting 계정 불필요 — 내 컴퓨터에서 내 CLI 로그인 그대로 실행**). 평소 쓰는 Agent에 설치하면 다음 기능이 생깁니다.
-
-- **팀 쿼터와 실제 성과를 실시간으로**: 설치된 Agent, 각각의 5시간/주간 쿼터 잔량, 작업 중인지 여부, 작업 유형별 1회 통과율과 총비용을 확인할 수 있습니다. 모두 로컬에서 계산하며 추가 모델 호출은 없습니다.
-- **범위가 정해진 위임과 교차 모델 리뷰**: 파일을 수정하기 전에 작업 Agent가 목표, 예상 소요 시간, 정확한 파일 목록을 밝힙니다. 파일 충돌은 자동으로 표시되고, 범위를 벗어나거나 예산을 넘는 수정은 승인할 때까지 일시 정지됩니다. 결과를 돌려주기 전에 다른 모델이 diff를 읽기 전용으로 리뷰합니다.
-- **휴대폰 보드와 원격 승인**: 오픈 소스 모바일/웹 클라이언트를 종단 간 암호화로 페어링하면(VPS 불필요), 자리를 비워도 진행 상황을 실시간으로 보고 승인할 수 있습니다.
 
 ## 빠른 시작
 
-**요구 사항**: macOS 또는 Linux · Node.js `^22.13.0 || >=24.0.0` · 본인 계정으로 로그인한 지원 코딩 Agent CLI 2개 이상(예: Claude Code와 Codex).
+Nexting은 기존 CLI 로그인 정보를 사용해 로컬에서 실행됩니다. Nexting 계정은 필요하지 않습니다.
+
+**필요 환경** · macOS 또는 Linux · Node.js `^22.13.0 || >=24.0.0` · 이 예제를 실행하려면 Claude Code와 Codex에 로그인하세요.
 
 ```sh
 git clone --depth 1 https://github.com/Nexting-ai/nexting.git
 sh nexting/skills/nexting/install.sh
 ```
 
-설치 스크립트는 로컬 MCP 서버를 빌드해 Claude Code와 Codex에 등록하고 Nexting Skill을 설치합니다(빌드된 CLI는 `nexting-mcp install` / `uninstall`도 지원하며, 제거하려면 `sh nexting/skills/nexting/install.sh --uninstall`을 실행하세요).
+연습용 Git 저장소에서 Claude Code의 **새 대화**를 열고 아래와 같이 요청하세요.
 
-연습용 Git 프로젝트에서 Claude Code의 **새 대화**를 열고 순서대로 시도해 보세요. 두 번째 요청 후 파일 목록을 확인하고 계획을 승인하세요. 테스트가 끝나면 세 번째 요청을 보내세요.
+> Codex에 글 제목을 URL 슬러그로 바꾸는 JavaScript 함수와 테스트를 작성하도록 맡겨 줘. 먼저 수정할 파일 목록을 보여 주고 내가 승인하면 편집을 시작해 줘. 커밋은 하지 마.
 
-- *“아직 쿼터가 남은 Agent는 누구야? Nexting에서 작업을 배정받은 Agent는 누구야?”*
-- *“Codex에게 JavaScript로 slugify 함수와 node:test 테스트를 작성하게 해 줘. 먼저 변경할 파일 목록을 보여 주고 내 승인을 기다렸다가 작성해. 커밋은 하지 마.”*
-- *“다른 모델에게 새 파일을 포함한 slugify 변경 사항을 읽기 전용으로 검토해 달라고 해 줘.”*
-- *“다른 Agent에게 slugify에서 유니코드를 처리할 방안을 독립적으로 설계해 달라고 해 줘. 파일은 수정하지 말고 설계를 비교해 줘.”*
+파일 목록을 검토한 뒤 Codex가 작업을 시작하도록 승인하세요.
 
-> 다른 MCP 클라이언트의 수동 설정과 프록시/콜드 스타트 문제 해결: [Scheduler Quickstart](../../docs/getting-started/quickstart-scheduler.md) ([中文](../../docs/zh/quickstart-scheduler.md)).
+<details>
+<summary>설치 세부 정보, 다른 클라이언트 및 제거 방법</summary>
+
+설치 스크립트는 소스에서 로컬 MCP 서버를 빌드하고, 이미 설치된 Claude Code와 Codex에 서버를 등록한 뒤 Nexting 스킬을 설치합니다. 다른 클라이언트 설정과 문제 해결 방법은 [설치 가이드](../../docs/getting-started/quickstart-scheduler.md)를 참고하세요.
+
+설치 스크립트가 관리하는 파일과 등록 정보를 삭제하려면 설치 명령을 실행했던 디렉터리에서 아래 명령을 실행하세요.
+
+```sh
+sh nexting/skills/nexting/install.sh --uninstall
+```
+
+</details>
 
 ## 통제를 유지하는 방법
 
-```text
-나 ──► 메인 Agent (Claude Code / Codex / ...)
-             │  nexting_status     실시간 쿼터, 작업 상태, 유형별 정확도
-             │  nexting_dispatch   독립 작업 + 저장소 + 담당자 + 토큰 예산
-             ▼
-       로컬 스케줄러 (범위 검사, 파일 충돌 감지, 로컬 장부)
-             │
-    ┌────────┼─────────┐
-    ▼        ▼         ▼
-  Codex    Cursor    Grok Build …     각자 자기 로그인으로 로컬 실행
-    │
-    └─ 범위 선언 ► 구현 ► 독립 리뷰 ► 검증된 결과를 메인으로 반환
-```
+- **작업을 맡기기 전**에 각 Agent의 작업 상태, 남은 할당량, 유사한 작업에서의 성과를 비교하세요.
+- **편집 중**에 파일 충돌이 생기면 Nexting이 알려 줍니다. 정한 범위나 예산을 넘어가면 작업을 멈추고 승인을 기다립니다.
+- **결과를 전달하기 전**에 다른 모델이 읽기 전용으로 검토할 수 있습니다. 작업을 맡긴 Agent가 결과를 확인합니다.
 
-> **위임할 때와 직접 할 때:**
-> 2분이면 끝나는 간단한 수정은 지금 쓰는 Agent에게 바로 맡기세요. 멀티 Agent 위임이 빛나는 건 **독립된 모듈, 병렬 작업 흐름, 여러 구독의 쿼터 분산, 독립적인 교차 모델 리뷰**입니다(가벼운 읽기 전용 조회는 자동으로 단일 단계 빠른 경로를 탑니다).
-> 약속(pledge) 형식과 로컬 제어 소켓은 공개 사양입니다([spec/pledge.md](../../spec/pledge.md) · [spec/local-door.md](../../spec/local-door.md)). 자세한 내용은 [How it works](../../docs/concepts/how-it-works.md)와 [Benchmarks](../../docs/reference/benchmarks.md)를 참고하세요.
+[작동 방식](../../docs/concepts/how-it-works.md) · [벤치마크](../../docs/reference/benchmarks.md) · [작업 계획](../../spec/pledge.md) · [로컬 제어](../../spec/local-door.md)
 
 ## 휴대폰에서 진행 확인과 승인
 
-오픈 소스 모바일 또는 브라우저 클라이언트를 페어링하면, 터미널의 MCP가 작업을 배분하는 것과 **완전히 같은 로컬 장부**(`~/.nexting-harness/scheduler`)를 볼 수 있습니다. 어디서든 진행 상황을 확인하고, 승인 요청에 답하고, 세션을 이어 갈 수 있습니다.
+휴대폰이나 브라우저를 연결하면 진행 상황을 확인하고 요청을 승인하며 대화를 이어 갈 수 있습니다. Connect는 별도의 VPS 없이 종단 간 암호화를 지원합니다.
 
-- **VPS 불필요 (Connect 부트스트랩)**: 릴레이는 내 컴퓨터에서 실행되고, 가벼운 Cloudflare Worker(`packages/connect/`)가 고정 HTTPS 터널 URL을 제공합니다. 프롬프트, diff, 약속은 종단 간 암호화된 상태를 유지하며 부트스트랩 계층에서 복호화되지 않습니다. 재시작해도 다시 스캔할 필요 없이 재연결됩니다.
-- **자체 호스팅 VPS / Tailscale**: `packages/relay/`를 내 Docker 호스트에서 실행하거나, `tailscale serve`로 비공개 노출해 제3자 개입 없이 운영할 수 있습니다.
+[휴대폰 연결](../../docs/getting-started/connect-phone.md) · [릴레이 직접 운영](../../packages/relay/)
 
-설정 방법과 iOS/Android 빌드 안내: [Connect a Phone](../../docs/getting-started/connect-phone.md) ([中文](../../docs/zh/connect-phone.md)).
+<a name="지원-agent-및-플랫폼"></a>
 
-## 지원 Agent 및 플랫폼
+## 지원 Agent
 
-| 영역 | 상태 | 세부 정보 |
-| --- | --- | --- |
-| **코딩 Agent** | **지원** | Claude Code, Codex, Cursor, Grok Build, OpenCode, Kimi Code, Pi |
-| **기타 ACP / CLI Agent** | **탐지 지원 / 진행 중** | Antigravity, Hermes, OpenClaw, DeepSeek Harness 및 ACP 호환 Agent 전반 |
-| **데스크톱 및 스케줄러** | **macOS 검증 완료** | Linux와 Windows 지원 진행 중 |
-| **컴패니언 클라이언트** | **Web 및 iOS 빌드 가능** | 브라우저 클라이언트와 직접 빌드하는 iOS 클라이언트, Android 클라이언트는 실험 단계 |
+Nexting은 CLI로 Agent를 실행하거나 **기존 세션의 대화 기록을 읽고 이전 작업을 이어 갈 수 있습니다**.
 
-엔진별 상세 검증 근거와 남은 검증 항목은 [Compatibility Matrix](../../docs/reference/compatibility.md)를 참고하세요. `agent-cast`, Orca, T3 Code, Autoloop과의 차이는 [How it differs](../../docs/concepts/comparison.md)에 정리되어 있습니다.
+![Claude Code](../../.github/assets/agents/claude-code.svg)
+![Codex](../../.github/assets/agents/codex.svg)
+![Grok Build](../../.github/assets/agents/grok-build.svg)
+![OpenCode](../../.github/assets/agents/opencode.svg)
+![Kimi Code](../../.github/assets/agents/kimi-code.svg)
+![Cursor](../../.github/assets/agents/cursor.svg)
+![Pi](../../.github/assets/agents/pi.svg)
+
+**초기 연동 단계**
+
+![Antigravity](../../.github/assets/agents/antigravity.svg)
+![DeepSeek Harness](../../.github/assets/agents/deepseek-harness.svg)
+![OpenClaw](../../.github/assets/agents/openclaw.svg)
+![Hermes](../../.github/assets/agents/hermes.svg)
+
+[Agent별 세션 지원 범위](../../docs/reference/compatibility.md#3-agent-engine-matrix-bridge--phone-sessions) · [도구 비교](../../docs/concepts/comparison.md)
+
+<details>
+<summary>지원 플랫폼</summary>
+
+- **데스크톱** · macOS에서 검증했습니다. Linux와 Windows 지원은 개발 중입니다.
+- **클라이언트** · 웹과 iOS 버전은 직접 빌드할 수 있습니다. Android 버전은 실험 단계입니다.
+
+</details>
 
 ## 저장소 구성
 

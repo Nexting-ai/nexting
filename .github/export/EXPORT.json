@@ -1232,35 +1232,35 @@
     },
     {
       "target": "docs/readme/README.de.md",
-      "sha256": "a1231cfaf09f4e69a31c049b18b39f0cd7ecb8967243f9e6d506227fe021254b"
+      "sha256": "35859d476bd76a21ef7433e952b92446cf44d67ff2a50458d4bde4405dfb5a56"
     },
     {
       "target": "docs/readme/README.es.md",
-      "sha256": "24a6777d4ada11292041f99f5959891aee8ecbde8e3090559271d3502196f46f"
+      "sha256": "3523ad2f05382a04cd99e2f8e9d1770aab3bb5d77ccb38ccf2c24aaa93554cf2"
     },
     {
       "target": "docs/readme/README.fr.md",
-      "sha256": "e0ffd7cc7476ee3ad4e2b65d6bf9dca3429738e21eaabcd1db484f348cbd182f"
+      "sha256": "5a415b54423a7ab4d3627a4fd653d76539df8527eb4fabb2522eaccb72ae39a6"
     },
     {
       "target": "docs/readme/README.ja.md",
-      "sha256": "29a9b8975ed65853a032a397b6db26393a593d1071c7cdbf8a5f35d9861957ab"
+      "sha256": "432f9cada3e36904460682ba1e1d6d79aed1004a0ac5eb71ae69288cf0ef7d70"
     },
     {
       "target": "docs/readme/README.ko.md",
-      "sha256": "dcb51254732ac9dcfc4f3b8268d44c5d18b12e282172fd672e94eda46e325585"
+      "sha256": "0601d28e54bac36d65722b722e988194f96497b2d78f324bed4eadea78f908c3"
     },
     {
       "target": "docs/readme/README.pt.md",
-      "sha256": "6b893012980428d725ba05f4e42546fc97ef491f06cd027eb1ddf234faae6d9c"
+      "sha256": "71fce57496934f7e209b0e59f4e7018152674c6c9b10223c4f73337a580d5a69"
     },
     {
       "target": "docs/readme/README.ru.md",
-      "sha256": "e485c0eca9e0da3c0d5b37378a53761c9fa03f9f8ed0ca88d6d9ba4e0a4bdaaa"
+      "sha256": "37851d584a30e7dc6913ea607202d4b7add35c8b81efa54239d64bfcf4144290"
     },
     {
       "target": "docs/readme/README.tr.md",
-      "sha256": "59742dd0249019eaeb50ea30d3ca00dfb69a2a1401b4f77efc89fde18b0eb37d"
+      "sha256": "232e5c0ca0254b085692831d7f8a212a564fef7b55846b49c28dcaa42f3cd157"
     },
     {
       "target": "docs/reference/architecture-and-security.md",
@@ -3952,7 +3952,7 @@
     },
     {
       "target": "README.zh-CN.md",
-      "sha256": "ca1e2b073c53f72a888ddc56150e487761bfe9b3319b6041d0eebad6725d0833"
+      "sha256": "6316ec5214413e3fc0b87fbc75c210eebc73047de0e37f12c85cdce87034658f"
     },
     {
       "target": "SECURITY.md",

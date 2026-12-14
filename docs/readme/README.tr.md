@@ -7,10 +7,6 @@
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-3DA639?style=flat" alt="Lisans: MIT" /></a>
   <img src="https://img.shields.io/badge/Node.js-22.13%2B%20%2822.x%29%20%7C%2024%2B-5FA04E?style=flat&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js ^22.13.0 || >=24.0.0" />
   <img src="https://img.shields.io/badge/macOS%20%7C%20Linux-4493F8?style=flat&amp;logo=apple&amp;logoColor=white" alt="macOS ve Linux" />
-  <img src="https://img.shields.io/badge/Claude%20Code-D97757?style=flat&amp;logo=claude&amp;logoColor=white" alt="Claude Code ile çalışır" />
-  <img src="https://img.shields.io/badge/Codex-10A37F?style=flat" alt="Codex ile çalışır" />
-  <img src="https://img.shields.io/badge/Cursor-000000?style=flat&amp;logo=cursor&amp;logoColor=white" alt="Cursor ile çalışır" />
-  <img src="https://img.shields.io/badge/Grok-000000?style=flat&amp;logo=x&amp;logoColor=white" alt="Grok ile çalışır" />
   <a href="https://nexting.ai"><img src="https://img.shields.io/badge/nexting.ai-E85D26?style=flat" alt="nexting.ai" /></a>
 </p>
 
@@ -33,96 +29,98 @@
   <sub>
     <a href="#kontrol-nasıl-korunur">Güvenlik önlemleri</a> ·
     <a href="#telefondan-izleyin-ve-onaylayın">Telefon panosu</a> ·
-    <a href="#desteklenen-ajanlar-ve-platformlar">Uyumluluk</a> ·
+    <a href="#desteklenen-ajanlar">Desteklenen ajanlar</a> ·
     <a href="../../docs/README.md">Belgeler</a>
   </sub>
 </p>
 
 <p align="center">
-  <img src="../../.github/assets/remote-control-agent-dark.png" alt="Nexting — bilgisayarda çoklu ajan planlaması, telefondan kontrol ve giyilebilir cihazla giriş" width="100%">
+  <img src="../../.github/assets/agent-scheduling.png" alt="Nexting ile her ajan başka bir ajana görev verebilir. Telefondan çalışmayı yönetin ve Nexting Ring ile komut verin." width="100%">
 </p>
 
 <details>
-<summary>Claude Code terminalinin 45 saniyelik kurgusuz ham kaydını izleyin</summary>
-<p align="center">
-  <img src="../../.github/assets/demo/hand-over.gif" alt="Claude Code'da kurgusuz terminal kaydı: işi Codex'e devretme, verdiği taahhüdü inceleme ve başka bir modelin incelediği sonucu geri alma" width="100%">
-</p>
-<p align="center"><sub>Gerçek bir projede kaydedildi (4 dakikalık bekleme 14× hızlandırıldı): Codex 2 dosyalık bir kapsam bildiriyor, özelliği ve testleri yazıyor, Grok Build salt okunur inceleme yapıyor ve Claude 7/7 testin geçtiğini doğruluyor.</sub></p>
+<summary>Üç ajanın bir görevi nasıl paylaştığını izleyin · 12 saniye</summary>
+
+![Görev Codex’e devrediliyor · Codex, slugify işlevini ve testleri yazıyor · Grok değişiklikleri inceliyor · 7 testin tümü geçti](../../.github/assets/demo/agent-handoff.tr.gif)
+
+[Bekleme süreleri hızlandırılmış orijinal terminal kaydını izleyin](../../.github/assets/demo/hand-over.gif)
+
 </details>
-
----
-
-Birden fazla kodlama ajanına para ödüyorsanız, muhtemelen her hafta aynı üç sorunla karşılaşıyorsunuz:
-
-- **Boşa giden kota**: Claude çarşamba günü limite dayanırken Codex ya da Grok'un penceresinin büyük kısmı hâlâ duruyor — ve bağlamı terminaller arasında kopyalayıp yapıştırmak çabucak bıktırıyor.
-- **Paralel düzenlemeler çakışıyor**: Aynı repoda birden fazla ajan çalıştığında hiçbiri diğerlerinin hangi dosyalara dokunduğunu bilmiyor.
-- **Masaya bağlı kalmak**: Uzun görevler 5–10 dakika sürüyor; masadan kalkınca bir onay adımını kaçırıyor ya da bir düzenlemenin rotadan çıkmasına göz yumuyorsunuz.
-
-**Nexting**, açık kaynaklı ve yerel çalışan bir planlama katmanıdır (MIT, **Nexting hesabı gerekmez — kendi makinenizde, kendi CLI oturumlarınızla çalışır**). Zaten kullandığınız ajana kurun ve şunları elde edin:
-
-- **Ekibin canlı kotası ve gerçek performans geçmişi**: Hangi ajanların kurulu olduğunu, her birinin 5 saatlik ve haftalık kotasından ne kadar kaldığını, kimin meşgul olduğunu, ayrıca her ajanın görev türüne göre ilk denemede başarı oranını ve toplam maliyetini görün — hepsi yerelde, tek bir ek model çağrısı yapılmadan hesaplanır.
-- **Kapsamlı görev devri ve modeller arası inceleme**: Bir dosyayı düzenlemeden önce işi alan ajan hedefini, süre tahminini ve tam dosya listesini bildirir. Dosya çakışmaları otomatik olarak işaretlenir; kapsam dışı ya da bütçeyi aşan düzenlemeler onayınızı bekler; sonuç teslim edilmeden önce başka bir model diff'i salt okunur olarak inceler.
-- **Telefon panosu ve uzaktan onay**: Açık kaynaklı mobil veya web istemcisini uçtan uca şifrelemeyle eşleyin — VPS gerekmez — ve masadan uzaktayken ilerlemeyi canlı izleyip onay adımlarını yanıtlayın.
 
 ## Hızlı başlangıç
 
-**Gereksinimler**: macOS veya Linux · Node.js `^22.13.0 || >=24.0.0` · kendi hesaplarınızla oturum açılmış en az iki desteklenen kodlama ajanı CLI'ı (ör. Claude Code ve Codex).
+Nexting, mevcut CLI oturumlarınızı kullanarak bilgisayarınızda çalışır. Nexting hesabı gerekmez.
+
+**Gereksinimler** · macOS veya Linux · Node.js `^22.13.0 || >=24.0.0` · Bu örnek için Claude Code ve Codex’te oturum açın.
 
 ```sh
 git clone --depth 1 https://github.com/Nexting-ai/nexting.git
 sh nexting/skills/nexting/install.sh
 ```
 
-Kurulum betiği yerel MCP sunucusunu derler, Claude Code ve Codex'e kaydeder ve Nexting Skill'ini kurar (derlenen CLI ayrıca `nexting-mcp install` / `uninstall` komutlarını destekler; kaldırmak için `sh nexting/skills/nexting/install.sh --uninstall` çalıştırın).
+Bir deneme Git deposunda Claude Code ile **yeni bir sohbet** açıp şu isteği gönderin.
 
-Deneme amaçlı bir Git projesinde Claude Code ile **yeni bir sohbet** başlatın. İkinci istekten sonra dosya listesini kontrol edin, planı onaylayın ve üçüncü istekten önce testlerin bitmesini bekleyin.
+> Codex’ten makale başlıklarını URL yoluna dönüştüren bir JavaScript işlevi yazmasını ve testler eklemesini iste. Önce dosya listesini göster ve düzenlemeye başlamadan önce onayımı bekle. Commit oluşturma.
 
-- *“Hangi ajanların kotası kaldı? Nexting kimlere görev atadı?”*
-- *“Codex’ten JavaScript ile bir slugify işlevi ve node:test ile testler yazmasını iste. Önce dosya listesini göster, yazmaya başlamadan onayımı bekle. Commit yapma.”*
-- *“Yeni dosyalar dahil slugify değişikliklerini başka bir modele salt okunur olarak incelet.”*
-- *“Başka bir ajandan slugify için bağımsız bir Unicode destek planı iste. Dosyaları değiştirmeden tasarımları karşılaştır.”*
+Dosya listesini kontrol ettikten sonra Codex’in çalışmaya başlamasını onaylayın.
 
-> Diğer MCP istemcileri için elle kurulum ve proxy/soğuk başlatma sorunlarının giderilmesi: [Planlayıcı hızlı başlangıç](../../docs/getting-started/quickstart-scheduler.md) ([中文](../../docs/zh/quickstart-scheduler.md)).
+<details>
+<summary>Kurulum ayrıntıları, diğer istemciler ve kaldırma</summary>
+
+Kurulum betiği yerel MCP sunucusunu kaynak koddan derler, kurulu olan Claude Code ve Codex’e kaydeder ve Nexting becerisini yükler. Diğer istemciler ve sorun giderme için [kurulum kılavuzuna](../../docs/getting-started/quickstart-scheduler.md) bakın.
+
+Betiğin yönettiği dosyaları ve kayıtları kaldırmak için kurulum komutunu çalıştırdığınız dizinde şu komutu çalıştırın.
+
+```sh
+sh nexting/skills/nexting/install.sh --uninstall
+```
+
+</details>
 
 ## Kontrol nasıl korunur
 
-```text
-you ──► your lead agent (Claude Code / Codex / ...)
-             │  nexting_status     live quota, busy state, per-kind accuracy
-             │  nexting_dispatch   self-contained task + repo + owner + token budget
-             ▼
-       local scheduler (scope checks, file-clash detection, local ledger)
-             │
-    ┌────────┼─────────┐
-    ▼        ▼         ▼
-  Codex    Cursor    Grok Build …     each runs locally under its own login
-    │
-    └─ state scope ► implement ► independent review ► verified result back to lead
-```
+- **Görevi devretmeden önce** ajanların müsaitlik durumunu, kalan kotalarını ve benzer görevlerdeki performanslarını karşılaştırın.
+- **Düzenleme sırasında** Nexting dosya çakışmalarını bildirir. Görev belirlenen kapsamı veya bütçeyi aşarsa durur ve onayınızı bekler.
+- **Teslimden önce** başka bir model, dosyaları değiştirmeden inceleme yapabilir. Görevi veren ajan sonucu doğrular.
 
-> **Ne zaman devretmeli, ne zaman doğrudan yapmalı:**
-> 2 dakikalık hızlı bir düzenlemeyi doğrudan aktif ajanınıza bırakın. Çoklu ajan devri asıl gücünü **kendi içinde bütün modüllerde, paralel iş kollarında, birden fazla aboneliğin kotasını dengelemede ve modeller arası bağımsız incelemelerde** gösterir (hafif, salt okunur sorgular otomatik olarak tek adımlı hızlı yoldan gider).
-> Taahhüt biçimi ve yerel kontrol soketi açık spesifikasyonlardır ([spec/pledge.md](../../spec/pledge.md) · [spec/local-door.md](../../spec/local-door.md)). Ayrıntılar için [Nasıl çalışır](../../docs/concepts/how-it-works.md) ve [Benchmark'lar](../../docs/reference/benchmarks.md) sayfalarına bakın.
+[Nasıl çalışır](../../docs/concepts/how-it-works.md) · [Performans ölçümleri](../../docs/reference/benchmarks.md) · [Görev planları](../../spec/pledge.md) · [Yerel denetim](../../spec/local-door.md)
 
 ## Telefondan izleyin ve onaylayın
 
-Açık kaynaklı mobil veya tarayıcı istemcisini eşleyerek terminalinizdeki MCP görevlerinin yazdığı **yerel kayıt defterinin birebir aynısını** (`~/.nexting-harness/scheduler`) görün — ilerlemeyi kontrol edin, onay adımlarını yanıtlayın ve oturumlara her yerden devam edin:
+İlerlemeyi izlemek, istekleri onaylamak ve sohbete devam etmek için telefonunuzu veya tarayıcınızı eşleştirin. Connect, VPS gerektirmeden uçtan uca şifreleme sağlar.
 
-- **Sıfır VPS (Connect bootstrap)**: Relay kendi bilgisayarınızda çalışır; hafif bir Cloudflare Worker (`packages/connect/`) ise sabit bir HTTPS tünel URL'si sağlar. Prompt'lar, diff'ler ve taahhütler uçtan uca şifreli kalır ve bootstrap katmanında asla çözülmez; yeniden başlatmalardan sonra tekrar tarama gerekmeden bağlantı kurulur.
-- **Kendi VPS'iniz / Tailscale**: `packages/relay/` paketini kendi Docker sunucunuzda çalıştırın ya da hiçbir üçüncü taraf olmadan `tailscale serve` ile özel olarak erişime açın.
+[Telefon bağlama](../../docs/getting-started/connect-phone.md) · [Kendi aktarma sunucunuzu kurma](../../packages/relay/)
 
-Kurulum adımları ve iOS/Android derleme talimatları: [Telefon bağlama](../../docs/getting-started/connect-phone.md) ([中文](../../docs/zh/connect-phone.md)).
+<a name="desteklenen-ajanlar-ve-platformlar"></a>
 
-## Desteklenen ajanlar ve platformlar
+## Desteklenen ajanlar
 
-| Alan | Durum | Ayrıntılar |
-| --- | --- | --- |
-| **Kodlama ajanları** | **Destekleniyor** | Claude Code, Codex, Cursor, Grok Build, OpenCode, Kimi Code, Pi |
-| **Diğer ACP / CLI ajanları** | **Keşif / geliştiriliyor** | Antigravity, Hermes, OpenClaw, DeepSeek Harness ve ACP uyumlu her ajan |
-| **Masaüstü ve planlayıcı** | **macOS'ta doğrulandı** | Linux ve Windows desteği geliştiriliyor |
-| **Yardımcı istemciler** | **Web ve iOS derlenebilir** | Tarayıcı istemcisi ve kendiniz derlediğiniz iOS istemcisi; Android istemcisi deneysel |
+Nexting, ajanları CLI üzerinden başlatabilir veya **mevcut oturumların geçmişini okuyup kaldığınız yerden devam edebilir**.
 
-Motor bazında ayrıntılı doğrulama kanıtları ve açık yeterlilik maddeleri için [Uyumluluk matrisine](../../docs/reference/compatibility.md) bakın. Nexting'in `agent-cast`, Orca, T3 Code ve Autoloop ile karşılaştırması için [Farkı ne](../../docs/concepts/comparison.md) sayfasına göz atın.
+![Claude Code](../../.github/assets/agents/claude-code.svg)
+![Codex](../../.github/assets/agents/codex.svg)
+![Grok Build](../../.github/assets/agents/grok-build.svg)
+![OpenCode](../../.github/assets/agents/opencode.svg)
+![Kimi Code](../../.github/assets/agents/kimi-code.svg)
+![Cursor](../../.github/assets/agents/cursor.svg)
+![Pi](../../.github/assets/agents/pi.svg)
+
+**Erken aşamadaki entegrasyonlar**
+
+![Antigravity](../../.github/assets/agents/antigravity.svg)
+![DeepSeek Harness](../../.github/assets/agents/deepseek-harness.svg)
+![OpenClaw](../../.github/assets/agents/openclaw.svg)
+![Hermes](../../.github/assets/agents/hermes.svg)
+
+[Ajanlara göre oturum desteği](../../docs/reference/compatibility.md#3-agent-engine-matrix-bridge--phone-sessions) · [Araçları karşılaştır](../../docs/concepts/comparison.md)
+
+<details>
+<summary>Platform desteği</summary>
+
+- **Masaüstü** · macOS’te doğrulandı. Linux ve Windows desteği geliştiriliyor.
+- **İstemciler** · Web ve iOS istemcilerini kendiniz derleyebilirsiniz. Android istemcisi deneme aşamasındadır.
+
+</details>
 
 ## Bu repoda neler var
 

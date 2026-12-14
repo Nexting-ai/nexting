@@ -7,10 +7,6 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3DA639?style=flat" alt="License: MIT" /></a>
   <img src="https://img.shields.io/badge/Node.js-22.13%2B%20%2822.x%29%20%7C%2024%2B-5FA04E?style=flat&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js ^22.13.0 || >=24.0.0" />
   <img src="https://img.shields.io/badge/macOS%20%7C%20Linux-4493F8?style=flat&amp;logo=apple&amp;logoColor=white" alt="macOS and Linux" />
-  <img src="https://img.shields.io/badge/Claude%20Code-D97757?style=flat&amp;logo=claude&amp;logoColor=white" alt="Works with Claude Code" />
-  <img src="https://img.shields.io/badge/Codex-10A37F?style=flat" alt="Works with Codex" />
-  <img src="https://img.shields.io/badge/Cursor-000000?style=flat&amp;logo=cursor&amp;logoColor=white" alt="Works with Cursor" />
-  <img src="https://img.shields.io/badge/Grok-000000?style=flat&amp;logo=x&amp;logoColor=white" alt="Works with Grok" />
   <a href="https://nexting.ai"><img src="https://img.shields.io/badge/nexting.ai-E85D26?style=flat" alt="nexting.ai" /></a>
 </p>
 
@@ -33,96 +29,98 @@
   <sub>
     <a href="#它怎么防失控">防失控机制</a> ·
     <a href="#离开电脑用手机盯进度">手机看板</a> ·
-    <a href="#支持的-agent-与平台">支持矩阵</a> ·
+    <a href="#支持的-agent">支持的 Agent</a> ·
     <a href="docs/README.md">完整文档</a>
   </sub>
 </p>
 
 <p align="center">
-  <img src=".github/assets/agent-scheduling.zh-CN.png" alt="Nexting — 任意 Agent 都能调度其他 Agent，支持手机远程控制和 Nexting Ring 输入" width="100%">
+  <img src=".github/assets/agent-scheduling.zh-CN.png" alt="Nexting 让任意 Agent 调度其他 Agent，支持手机远程控制和 Nexting Ring 输入" width="100%">
 </p>
 
 <details>
-<summary>查看 45 秒真实未剪辑的 Claude Code 终端录屏</summary>
-<p align="center">
-  <img src=".github/assets/demo/hand-over.gif" alt="真实终端录屏：Claude Code 派任务给 Codex，先看计划范围，再拿回跨模型审查后的结果" width="100%">
-</p>
-<p align="center"><sub>在真实项目中录制（仅对中间等待过程做 14× 加速）：Codex 先报 2 个文件的修改范围并实现功能与单测，Grok 只读审查通过，Claude 最终复核 7/7 测试全部通过。</sub></p>
+<summary>看 3 个 Agent 如何分工 · 12 秒</summary>
+
+![Claude Code 把任务交给 Codex · Codex 编写 slugify 函数和测试 · Grok 独立审查改动 · Claude Code 复核，7 项测试全部通过](.github/assets/demo/agent-handoff.zh-CN.gif)
+
+[查看原始终端录屏（等待已加速）](.github/assets/demo/hand-over.gif)
+
 </details>
-
----
-
-如果你同时订阅了两三家 AI 编程工具，下面这些事大概率天天发生：
-
-- **额度浪费**：Claude 周三就限流了，Codex 或 Grok 的额度还剩一大半，手动切窗口、粘上下文太麻烦。
-- **并行容易撞车**：同时开几个终端干活，它们互相不知道对方在改什么文件，稍不留神就互相覆盖。
-- **离桌心里没底**：一个大任务跑 5 到 10 分钟，离开工位就不知道是不是卡在权限确认或改偏了。
-
-**Nexting** 是跑在你自己电脑上的开源多 Agent 调度层（MIT 许可，**无需 Nexting 账号，直接用你自己的 CLI 登录**）。装进你平时用的主力 Agent 后，它直接多出三项能力：
-
-- **打通多订阅额度与实战表现**：无需额外消耗模型调用，实时汇总本机各家 Agent 的剩余额度、忙碌状态，以及写代码 / 调研 / Review 分开统计的一次通过率与总耗时。
-- **大活先定范围再动手，干完换一家 Review**：派出去的任务会先报目标、时限和准备改哪些文件。撞文件自动提醒，试图改范围外的文件或超预算立刻暂停问你，做完后交给另一家模型独立只读审查。
-- **出门也能在手机上看进度和点审批**：连上开源手机端或浏览器，后台跑的任务实时同步，端到端加密，不用自己买 VPS。
 
 ## 两分钟上手
 
-**环境要求**：macOS 或 Linux · Node.js `^22.13.0 || >=24.0.0` · 电脑上已登录至少 2 个编程 Agent CLI（如 Claude Code、Codex、Cursor、Grok Build 等）。
+Nexting 在本机运行，直接使用你已登录的 Agent，无需注册 Nexting 账号。
+
+**环境要求** · macOS 或 Linux · Node.js `^22.13.0 || >=24.0.0` · 本例需要先登录 Claude Code 和 Codex。
 
 ```sh
 git clone --depth 1 https://github.com/Nexting-ai/nexting.git
 sh nexting/skills/nexting/install.sh
 ```
 
-脚本会从当前源码构建本机 MCP 服务，自动登记到已安装的 Claude Code / Codex，并装好 Skill（也支持用构建好的单文件包运行 `nexting-mcp install` / `uninstall`，卸载可执行 `sh nexting/skills/nexting/install.sh --uninstall`）。
+在临时 Git 仓库里，用 Claude Code **新建对话**，发送下面的请求。
 
-第一次试用可以在一个临时 Git 项目里打开 Claude Code，**新开一段对话**，依次试这四句。第二步先核对文件清单，再确认执行。等测试跑完再发第三句。
+> 让 Codex 用 JavaScript 写一个把文章标题转成网址路径的函数，补上测试。先列出要改的文件，等我确认再动手，不要提交。
 
-- 「哪些 Agent 还有额度？谁手上有 Nexting 分配的任务？」
-- 「让 Codex 用 JavaScript 写一个 slugify 函数，用 node:test 补测试。先列出准备改的文件，等我确认再写，写完别提交。」
-- 「让另一个模型只读审查刚才的 slugify 改动，包括新增文件。」
-- 「让另一个 Agent 独立设计一份 slugify 处理 Unicode 的方案，对比一下，别改文件。」
+核对文件清单，再确认执行。
 
-> 手动接入其他 MCP 客户端、常见代理/冷启动排坑见 [中文调度上手指南](docs/zh/quickstart-scheduler.md)。
+<details>
+<summary>安装详情、其他客户端与卸载</summary>
+
+安装脚本从源码构建本机 MCP 服务，为已安装的 Claude Code 和 Codex 注册服务并安装 Nexting Skill。其他客户端配置和常见问题见[上手指南](docs/zh/quickstart-scheduler.md)。
+
+在运行安装命令的目录里执行以下命令，移除脚本管理的文件和注册项。
+
+```sh
+sh nexting/skills/nexting/install.sh --uninstall
+```
+
+</details>
 
 ## 它怎么防失控
 
-```text
-你 ──► 你常用的主力 Agent（Claude Code / Codex / ...）
-            │  nexting_status     查各家额度、忙碌状态、分类型通过率
-            │  nexting_dispatch   派发独立任务 + 目录 + 执行方 + Token 上限
-            ▼
-      本机调度器（管范围、防文件冲突、记账本）
-            │
-   ┌────────┼─────────┐
-   ▼        ▼         ▼
- Codex    Cursor    Grok Build …     用你自己的登录在项目目录里运行
-   │
-   └─ 先报计划与文件范围 ► 干活 ► 另一家只读 Review ► 交回主力 Agent 核实
-```
+- **分配任务前**，查看各个 Agent 的忙碌状态、剩余额度和同类任务表现。
+- **修改文件时**，Nexting 会提醒文件冲突。如果超出约定范围或预算，任务会暂停，等你确认。
+- **交付前**，可请另一个模型只读审查，再由发起任务的 Agent 核实结果。
 
-> **什么时候该派活，什么时候直接做？**
-> 几分钟能直接搞定的小改动，让当前 Agent 自己写最快；跨模型调度最适合**独立模块开发、并行分工、均衡多订阅额度、或者需要换一家模型独立 Review** 的场景（纯只读调研会自动走轻量单步路径）。
-> 底层的任务承诺与本机控制入口都是开放规范（[spec/pledge.md](spec/pledge.md) · [spec/local-door.md](spec/local-door.md)），更多原理与评测数据见 [工作原理](docs/concepts/how-it-works.md) 和 [实测基准](docs/reference/benchmarks.md)。
+[工作原理](docs/concepts/how-it-works.md) · [实测基准](docs/reference/benchmarks.md) · [任务计划规范](spec/pledge.md) · [本机控制接口](spec/local-door.md)
 
 ## 离开电脑用手机盯进度
 
-配对开源手机端或浏览器后，你在终端里派出的任务会**自动同步到同一份本机账本**（`~/.nexting-harness/scheduler`），离桌也能看进度、点审批、接着聊：
+用手机或浏览器配对电脑，就能查看进度、批准请求、继续对话。Connect 支持端到端加密，无需自备服务器。
 
-- **免 VPS（Connect 隧道）**：中转跑在你自己电脑上，轻量 Cloudflare Worker（`packages/connect/`）只给电脑提供固定 HTTPS 入口。对话内容全程端到端加密、不经拉起服务解密，重启或切网不用重新扫码。
-- **自有服务器 / Tailscale**：把 `packages/relay/` 跑在自己的 Docker VPS 上，或走私有 `tailscale serve`，零第三方参与。
+[连接手机](docs/zh/connect-phone.md) · [自建中转](packages/relay/)
 
-详细配置与 iOS / Android 自编译见 [手机连接指南](docs/zh/connect-phone.md)。
+<a name="支持的-agent-与平台"></a>
 
-## 支持的 Agent 与平台
+## 支持的 Agent
 
-| 类别 | 当前状态 | 说明 |
-| --- | --- | --- |
-| **主力编程 Agent** | **已支持** | Claude Code、Codex、Cursor、Grok Build、OpenCode、Kimi Code、Pi |
-| **更多 ACP / CLI Agent** | **基础接入 / 推进中** | Antigravity、Hermes、OpenClaw、DeepSeek Harness，以及任意兼容 ACP 协议的 Agent |
-| **桌面与调度平台** | **macOS 已实测** | Linux / Windows 持续完善中 |
-| **随身客户端** | **Web / iOS 可自建** | 浏览器客户端与 iOS 开源版可编译运行；Android 开源版为实验阶段 |
+Nexting 既能通过 CLI 启动 Agent，也能**读取已有会话，接着上次的进度继续工作**。
 
-详细的逐引擎验证记录、未完成项与测试证据见 [兼容性矩阵](docs/reference/compatibility.md)；与 `agent-cast`、Orca、T3 Code、Autoloop 的定位取舍见 [和同类的区别](docs/zh/comparison.md)。
+![Claude Code](.github/assets/agents/claude-code.svg)
+![Codex](.github/assets/agents/codex.svg)
+![Grok Build](.github/assets/agents/grok-build.svg)
+![OpenCode](.github/assets/agents/opencode.svg)
+![Kimi Code](.github/assets/agents/kimi-code.svg)
+![Cursor](.github/assets/agents/cursor.svg)
+![Pi](.github/assets/agents/pi.svg)
+
+**初步接入**
+
+![Antigravity](.github/assets/agents/antigravity.svg)
+![DeepSeek Harness](.github/assets/agents/deepseek-harness.svg)
+![OpenClaw](.github/assets/agents/openclaw.svg)
+![Hermes](.github/assets/agents/hermes.svg)
+
+[各 Agent 的会话支持情况](docs/reference/compatibility.md#3-agent-engine-matrix-bridge--phone-sessions) · [工具对比](docs/zh/comparison.md)
+
+<details>
+<summary>平台支持</summary>
+
+- **桌面端** · macOS 已验证，Linux 和 Windows 支持仍在完善。
+- **随身客户端** · Web 和 iOS 版可自行构建，Android 版处于实验阶段。
+
+</details>
 
 ## 仓库结构
 
