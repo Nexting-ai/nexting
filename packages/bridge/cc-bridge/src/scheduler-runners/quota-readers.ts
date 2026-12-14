@@ -13,6 +13,7 @@ import { BYOK_ENGINES, ByokError, FRESH_MS, byokProviderLabel, byokScope, type B
 import { EGRESS_FOR_ENGINE, engineEnvironment, toEpochMs } from "./cli-runner.js";
 import { createKimiQuotaSource, createAntigravityQuotaSource } from "./native-cli-quota.js";
 import { claudeLogin, codexLogin, cursorLogin, grokLogin, matchesCodexLogin } from "./quota-login.js";
+import { grokMembership } from "./grok-account.js";
 import { membership, record, type Membership } from "./quota-membership.js";
 import { vendorReader } from "./quota-vendor.js";
 import { bindingScope, endpointFor, parseQuotaReading, quotaAccountScope, resolveDispatchQuotaBinding, resolveQuotaBinding } from "./quota-accounts.js";
@@ -232,6 +233,10 @@ export function createLocalQuotaSources(deps: QuotaReadersDeps = {}): Record<Sch
     return { engine, windows, nativeAccount: true, sourceMode, sourceAt: hasUsage ? extra.sourceAt ?? observedAt : null, observedAt,
       ...(hasUsage ? { usageSource: extra.usageSource ?? "provider" } : {}),
       ...(extra.plan ? { plan: extra.plan } : {}), ...(extra.provider ? { provider: extra.provider } : {}),
+      ...(extra.subscriptionIssue ? { subscriptionIssue: extra.subscriptionIssue } : {}),
+      ...(extra.identitySource ? { identitySource: extra.identitySource } : {}),
+      ...(extra.planTier != null ? { planTier: extra.planTier } : {}),
+      ...(extra.billingModel ? { billingModel: extra.billingModel } : {}),
       ...(extra.planSource ? { planSource: extra.planSource } : {}),
       ...(extra.subscriptionStatus ? { subscriptionStatus: extra.subscriptionStatus } : {}),
       ...(extra.purchaseChannel ? { purchaseChannel: extra.purchaseChannel } : {}),
@@ -327,6 +332,9 @@ export function createLocalQuotaSources(deps: QuotaReadersDeps = {}): Record<Sch
 
   sources.cursor = scopedSource("cursor", async () => {
     const observedAt = now();
+    if (env.CURSOR_AUTH_TOKEN?.trim()) {
+      return { scope: null, read: async () => finalize("cursor", [], observedAt, { error: "account_ambiguous" }) };
+    }
     const { token, info, error } = detectByokSignal("cursor", { home, env }) ? {} : await cursorLogin(deps, home, env);
     return { scope: quotaAccountScope("Cursor", token), read: async () => {
       if (!token) return finalize("cursor", [], observedAt, { error: error ?? "no_credentials" });
@@ -349,13 +357,15 @@ export function createLocalQuotaSources(deps: QuotaReadersDeps = {}): Record<Sch
 
   sources.grok = scopedSource("grok", async () => {
     const observedAt = now();
-    const { token, error } = detectByokSignal("grok", { home, env }) ? {} : await grokLogin(env.GROK_HOME || path.join(home, ".grok"));
+    const login = detectByokSignal("grok", { home, env }) ? {} : await grokLogin(env.GROK_HOME || path.join(home, ".grok"), observedAt, env);
+    const { token, error } = login;
     return { scope: quotaAccountScope("Grok", token), read: async () => {
       if (!token) return finalize("grok", [], observedAt, { error: error ?? "no_credentials" });
       const res = await requestVendor("grok", GROK_CREDITS_URL, { headers: { Authorization: "Bearer " + token, Accept: "application/json", "User-Agent": "grok-cli" } });
       if (!res.ok) return finalize("grok", [], observedAt, res);
       const root = record(res.body), config = record(root.config ?? root);
-      const evidence = { ...membership(root), ...membership(config) };
+      const evidence = await grokMembership(login, res.body, requestVendor);
+      if (evidence.error) return finalize("grok", [], observedAt, evidence);
       const product = Array.isArray(config.productUsage) ? config.productUsage.find(row => row?.product === "GrokBuild") : null;
       const used = product?.usagePercent ?? config.creditUsagePercent;
       const parsed = parseGrokCreditsConfig(res.body);

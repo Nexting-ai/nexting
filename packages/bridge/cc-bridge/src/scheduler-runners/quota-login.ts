@@ -6,11 +6,13 @@ import { parse as parseToml } from "smol-toml";
 import { codexAppAccountScope } from "../engine/codex-app-account-scope.js";
 import { keychainSubprocessDisabledForTests } from "../keychain-test-seam.js";
 import { cursorAuthAccessToken } from "../cursor/cursor-official-usage.js";
+import { grokCredentials, type GrokLogin } from "./grok-account.js";
 import { quotaAccountScope, readQuotaDatabase } from "./quota-accounts.js";
 import { membership, record, type Membership } from "./quota-membership.js";
 
 type Login = { token?: string; info?: Membership; error?: string };
 type LoginDeps = {
+  now?: () => number;
   home?: string;
   platform?: NodeJS.Platform;
   readKeychain?: (service: string) => Promise<string | null>;
@@ -47,6 +49,11 @@ function tokenString(value: unknown): string | undefined {
   return typeof value === "string" && /^[!-~]{1,32768}$/.test(value.trim()) ? value.trim() : undefined;
 }
 
+function hasUuid(value: unknown): boolean {
+  return typeof value === "string" && /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(value) &&
+    value !== "00000000-0000-0000-0000-000000000000";
+}
+
 export async function claudeLogin(deps: LoginDeps, home: string, env: NodeJS.ProcessEnv, now: number): Promise<Login> {
   if (deps.claudeToken) return { token: tokenString(await deps.claudeToken()) };
   if (env.CLAUDE_CODE_OAUTH_TOKEN) return { token: tokenString(env.CLAUDE_CODE_OAUTH_TOKEN) };
@@ -59,7 +66,11 @@ export async function claudeLogin(deps: LoginDeps, home: string, env: NodeJS.Pro
   const token = tokenString(oauth.accessToken);
   if (!token) return { error: "no_credentials" };
   if (typeof oauth.expiresAt === "number" && oauth.expiresAt <= now) return { error: "token_expired" };
-  return { token, info: membership(oauth, "cache") };
+  // Only use identity from the credential itself. The separate profile cache
+  // can still describe the previous user after a change of login.
+  const info = membership(oauth, "cache");
+  if (hasUuid(oauth.accountUuid) && hasUuid(oauth.organizationUuid)) info.identitySource = "cache";
+  return { token, info };
 }
 
 async function cursorDesktop(home: string, platform: NodeJS.Platform, env: NodeJS.ProcessEnv) {
@@ -87,22 +98,23 @@ async function cursorDesktop(home: string, platform: NodeJS.Platform, env: NodeJ
   });
 }
 
-function sameCursorOwner(token: string, owner: unknown): boolean {
-  if (typeof owner !== "string" || !/^[A-Za-z0-9_-]{1,200}(?:[|][A-Za-z0-9_-]{1,200})?$/.test(owner)) return false;
+function cursorClaims(token: string): { subject?: string; expiresAt?: number } {
   const parts = token.split(".");
-  if (parts.length !== 3 || !parts.every(part => /^[A-Za-z0-9_-]+$/.test(part))) return false;
+  if (parts.length !== 3 || !parts.every(part => /^[A-Za-z0-9_-]+$/.test(part))) return {};
   try {
     // The token is still validated at the usage endpoint. Its subject is
     // used only to correlate the provider's local membership cache.
-    const { sub } = record(JSON.parse(Buffer.from(parts[1]!, "base64url").toString("utf8")));
-    return sub === owner;
-  } catch { return false; }
+    const { sub, exp } = record(JSON.parse(Buffer.from(parts[1]!, "base64url").toString("utf8")));
+    const subject = typeof sub === "string" && /^[A-Za-z0-9_-]{1,200}(?:[|][A-Za-z0-9_-]{1,200})?$/.test(sub)
+      ? sub : undefined;
+    return { subject, expiresAt: typeof exp === "number" ? exp * 1000 : undefined };
+  } catch { return {}; }
 }
 
 export async function cursorLogin(deps: LoginDeps, home: string, env: NodeJS.ProcessEnv): Promise<Login> {
   const selected = deps.cursorToken ? await deps.cursorToken() : await keychain(deps, "cursor-access-token");
   let token = tokenString(selected);
-  let info: Membership | undefined;
+  let file: Record<string, unknown> | undefined;
   if ((deps.cursorToken || selected != null) && !token) return {};
   if (!token) {
     for (const dir of [".cursor", ".cursor-agent"]) {
@@ -110,7 +122,7 @@ export async function cursorLogin(deps: LoginDeps, home: string, env: NodeJS.Pro
       if (raw === undefined) continue;
       token = tokenString(cursorAuthAccessToken(raw));
       if (!token) return { error: "no_credentials" };
-      info = membership(JSON.parse(raw), "cache");
+      file = record(JSON.parse(raw));
       break;
     }
   }
@@ -121,18 +133,36 @@ export async function cursorLogin(deps: LoginDeps, home: string, env: NodeJS.Pro
   catch (err) { if (!token) throw err; }
   token ??= desktop?.token;
   if (!token) return {};
-  const matches = desktop && (desktop.owner !== undefined
-    ? sameCursorOwner(token, desktop.owner) : desktop.token === token);
-  return { token, info: matches && desktop ? { ...desktop.info, ...info } : info };
+  const { subject, expiresAt } = cursorClaims(token);
+  if (expiresAt !== undefined && expiresAt <= (deps.now ?? Date.now)()) return { error: "token_expired" };
+  const fileMatch = !!subject && file?.authId === subject;
+  const desktopMatch = !!subject && desktop?.owner === subject;
+  let info = file && (file.authId === undefined || fileMatch) ? membership(file, "cache") : undefined;
+  if (desktop && (desktop.owner === undefined ? desktop.token === token : desktopMatch)) {
+    info = { ...desktop.info, ...info };
+  }
+  // A legacy token match is enough for cached plan data but supplies no account identifier.
+  if (info && (desktopMatch || fileMatch)) info.identitySource = "cache";
+  return { token, info };
 }
 
-export async function grokLogin(root: string): Promise<Login> {
+export async function grokLogin(root: string, now = Date.now(), env: NodeJS.ProcessEnv = {}): Promise<GrokLogin> {
   if (!path.isAbsolute(root)) return { error: "quota_config_unreadable" };
+  // These overrides can select a different CLI login. Never execute an auth
+  // helper, read an alternate credential path or silently use the default.
+  const overrides = ["GROK_AUTH", "GROK_AUTH_PATH", "GROK_AUTH_PROVIDER_COMMAND", "GROK_CODE_XAI_API_KEY"];
+  if (overrides.some(key => env[key]?.trim())) return { error: "account_ambiguous" };
   const raw = await localText(path.join(root, "auth.json"));
   if (!raw) return {};
-  const entries = Object.values(record(JSON.parse(raw))).map(record).filter(row => tokenString(row.key));
+  const config = parseToml(await localText(path.join(root, "config.toml")) ?? "");
+  const auth = record(config.auth);
+  const store = record(JSON.parse(raw));
+  if (auth.auth_provider_command || record(config.grok_com_config).auth_provider_command ||
+      auth.preferred_method === "api_key" || store["xai::api_key"]) return { error: "account_ambiguous" };
+  const entries = Object.values(store).map(record).filter(row => tokenString(row.key));
   if (entries.length > 1) return { error: "account_ambiguous" };
-  return { token: tokenString(entries[0]?.key) };
+  const token = tokenString(entries[0]?.key);
+  return token ? grokCredentials(entries[0], token, now) : {};
 }
 
 type CodexLogin = Login & { scope?: string | null; account?: string; user?: string; since?: number };
@@ -174,8 +204,11 @@ export async function codexLogin(root: string, desktop: boolean, now: number): P
   // two users of a team workspace share a cached balance or plan.
   if (desktop && (!scope || !account || !user || typeof claims.exp !== "number")) return { error: "codex_account_unverified" };
   if (typeof claims.exp === "number" && claims.exp * 1000 <= now + 1000) return { error: "token_expired" };
-  return { token, account, user, since: meta.mtimeMs, scope: scope ?? quotaAccountScope("Codex", token),
-    info: membership({ plan_type: identity.chatgpt_plan_type }, "cache") };
+  // Access-token claims bind the current user and workspace. A separately
+  // cached ID token can contain an expired subscription period.
+  const info = membership({ plan_type: identity.chatgpt_plan_type }, "cache");
+  if (scope && account && user && typeof claims.exp === "number") info.identitySource = "cache";
+  return { token, account, user, since: meta.mtimeMs, scope: scope ?? quotaAccountScope("Codex", token), info };
 }
 
 export function matchesCodexLogin(login: CodexLogin, payload: unknown): boolean {

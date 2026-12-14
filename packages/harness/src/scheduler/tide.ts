@@ -1,4 +1,5 @@
-import { accountEvidence, cleanReading, setupRequired } from "./evidence.js";
+import { createHmac, randomBytes } from "node:crypto";
+import { accountEvidence, accountView, cleanReading, setupRequired, type AccountView } from "./evidence.js";
 import type { AccountEvidence } from "./types.js";
 import type { Ledger } from "./ledger.js";
 import type { QuotaBalance, QuotaSnapshot, QuotaSource, QuotaSourceMode, QuotaWindow, SchedulerEngineId, StepSize } from "./types.js";
@@ -34,7 +35,7 @@ export type WindowView = QuotaWindow & {
   resetsInMs: number | null;
   refilled: boolean;
 };
-export type EngineTide = AccountEvidence & {
+export type EngineTide = AccountEvidence & AccountView & {
   displayOnly?: true;
   usageSource?: QuotaSnapshot["usageSource"];
   lastAttemptAt?: number;
@@ -104,6 +105,8 @@ function waitForRefresh(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 export class Tide {
+  // A board can correlate readings within this process, never across hosts or restarts.
+  private readonly refKey = randomBytes(32);
   private readonly latestSnap = new Map<SchedulerEngineId, QuotaSnapshot>();
   private readonly accountScopes = new Map<SchedulerEngineId, string | null>();
   private readonly accountsToConfirm = new Set<SchedulerEngineId>();
@@ -201,6 +204,18 @@ export class Tide {
     return true;
   }
 
+  // A usage request can succeed while a separate account request asks us
+  // to wait. Keep the valid reading and honor that deadline on replay too.
+  private applyReadingWait(engine: SchedulerEngineId, at: number, delay?: number): void {
+    if (delay && delay > 0 && Number.isSafeInteger(at + delay)) {
+      this.providerWaits.set(engine, at + delay);
+      this.errorBackoffUntil.set(engine, at + delay);
+    } else {
+      this.providerWaits.delete(engine);
+      this.errorBackoffUntil.delete(engine);
+    }
+  }
+
   private replayEntry(entry: Record<string, unknown>): void {
     const kind = entry.type;
     if (kind === "tide.observed" && typeof entry.engine === "string" && entry.snapshot && typeof entry.snapshot === "object") {
@@ -210,10 +225,9 @@ export class Tide {
       if (!Array.isArray(snap.windows)) return;
       this.acceptAccount(engine, snap.accountScope);
       if (entry.via !== "engine" && typeof entry.at === "number") {
-        this.providerWaits.delete(engine);
-        this.errorBackoffUntil.delete(engine);
+        this.applyReadingWait(engine, entry.at, snap.retryAfterMs);
+        this.checkedAt.set(engine, entry.at);
       }
-      if (entry.via !== "engine" && typeof entry.at === "number") this.checkedAt.set(engine, entry.at);
       const validWins = snap.windows.filter(isValidQuotaWindow);
       const balances = validBalances(snap.balances);
       if (!snap.error && (validWins.length > 0 || balances.length > 0 || snap.sourceMode === "byok")) {
@@ -399,12 +413,13 @@ export class Tide {
     await Promise.all(this.ids().map(async engine => {
       const scope = this.accountScopes.get(engine);
       const identify = this.sources[engine]?.identifyAccount;
-      if (this.isStopped || !scope || !identify) return;
+      const anonymousSession = this.sources[engine]?.sessionOnly && this.latestSnap.has(engine);
+      if (this.isStopped || (!scope && !anonymousSession) || !identify) return;
       const generation = this.accountChecks.get(engine);
       const current = await identify().catch(() => null);
       if (this.isStopped || generation !== this.accountChecks.get(engine) || scope !== this.accountScopes.get(engine)) return;
       if (current && validAccountScope(current)) this.acceptAccount(engine, current);
-      else this.invalidateAccount(engine);
+      else if (scope) this.invalidateAccount(engine);
     }));
   }
 
@@ -477,8 +492,10 @@ export class Tide {
     }));
     if (this.isStopped) return;
     const balances = validBalances(rawResult.balances);
+    const bound = !!reader.identifyAccount && !!rawResult.accountScope && validAccountScope(rawResult.accountScope)
+      && !!accountEvidence(rawResult).identitySource;
     const sanitized: QuotaSnapshot = {
-      ...cleanReading(rawResult, reader.sessionOnly === true),
+      ...cleanReading(rawResult, reader.sessionOnly === true && !bound),
       engine,
       windows: Array.isArray(rawResult.windows) ? rawResult.windows.filter(isValidQuotaWindow) : [],
       balances,
@@ -506,8 +523,7 @@ export class Tide {
       }
     }
     if (!sanitized.error && (sanitized.windows.length > 0 || balances.length > 0 || sanitized.sourceMode === "byok")) {
-      this.providerWaits.delete(engine);
-      this.errorBackoffUntil.delete(engine);
+      this.applyReadingWait(engine, stampNow, sanitized.retryAfterMs);
       this.pollCooldownUntil.set(engine, stampNow + (ENGINE_MIN_POLL_MS[engine] ?? DEFAULT_POLL_MS));
       this.latestSnap.set(engine, sanitized);
       this.errorByEngine.delete(engine);
@@ -529,7 +545,7 @@ export class Tide {
     } else {
       const errMsg = sanitized.error && /^[a-z0-9_]{1,64}$/.test(sanitized.error) ? sanitized.error : "unknown";
       if (reader.sessionOnly || IDENTITY_LOST.has(errMsg)) this.latestSnap.delete(engine);
-      else if (sanitized.accountScope && Object.keys(accountEvidence(sanitized)).length) {
+      if (!IDENTITY_LOST.has(errMsg) && sanitized.accountScope && Object.keys(accountEvidence(sanitized)).length) {
         this.accountOnly.set(engine, accountEvidence(sanitized));
       }
       const requested = Number.isFinite(sanitized.retryAfterMs) && (sanitized.retryAfterMs ?? 0) > 0
@@ -537,7 +553,7 @@ export class Tide {
       const retryAt = stampNow + Math.max(requested, ERROR_RETRY_MS);
       this.errorBackoffUntil.set(engine, retryAt);
       if (requested) this.providerWaits.set(engine, retryAt);
-      if (changedAccount || requested || this.errorByEngine.get(engine) !== errMsg) {
+      if (!reader.sessionOnly && (changedAccount || requested || this.errorByEngine.get(engine) !== errMsg)) {
         this.ledger.append("tide.read_failed", {
           engine, error: errMsg, accountScope: sanitized.accountScope, retryAt: requested ? retryAt : undefined,
         }, stampNow);
@@ -685,11 +701,21 @@ export class Tide {
         this.errorByEngine.has(engine) || nowTs - (sourceStamp ?? 0) > FRESH_MS;
       const freshness = !snap ? "unknown" : needsReading ? "stale" : "fresh";
       const backoffAt = this.errorBackoffUntil.get(engine) ?? 0;
+      const error = pending ? "account_unconfirmed" : this.errorByEngine.get(engine);
+      const info = accountEvidence(account);
+      const scope = pending || (error && IDENTITY_LOST.has(error)) ? null : this.accountScopes.get(engine);
+      if (!scope) delete info.identitySource;
+      const states = accountView(info, this.checkedAt.has(engine) || !!snap, error,
+        !!scope || snap?.sourceMode === "byok", !!snap?.balances?.length);
+      const accountRef = scope && states.accountState === "identified"
+        ? "acct-" + createHmac("sha256", this.refKey).update(engine + ":" + scope).digest("hex").slice(0, 8) : undefined;
       out.push({
         engine,
         ...(snap?.provider ? { provider: snap.provider } : {}),
         ...(snap?.balances?.length ? { balances: snap.balances.map(balance => ({ ...balance })) } : {}),
-        ...accountEvidence(account),
+        ...info,
+        ...(!forDispatch ? states : {}),
+        ...(accountRef ? { accountRef } : {}),
         ...(reference ? { displayOnly: true as const } : {}),
         ...(snap?.usageSource ? { usageSource: snap.usageSource } : {}),
         ...(!pending && this.checkedAt.has(engine) ? { lastAttemptAt: this.checkedAt.get(engine) } : {}),
@@ -697,7 +723,7 @@ export class Tide {
         freshness,
         observedAt: snap?.observedAt ?? null,
         sourceAt: snap?.sourceAt ?? null,
-        ...(pending ? { error: "account_unconfirmed" } : this.errorByEngine.has(engine) ? { error: this.errorByEngine.get(engine) } : {}),
+        ...(error ? { error } : {}),
         retryAt: backoffAt > nowTs && (!setupRequired(this.errorByEngine.get(engine)) ||
           this.providerWaits.get(engine) === backoffAt) ? backoffAt : null,
         windows: windowViews,

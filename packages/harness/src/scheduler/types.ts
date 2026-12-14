@@ -26,7 +26,13 @@ export type QuotaBalance = { currency: string; amount: string };
 /** Optional evidence from one account. A usage reset is never a renewal date. */
 export type AccountEvidence = {
   plan?: string;
-  planSource?: "account" | "cache" | "session";
+  planSource?: "account" | "cache" | "session" | "cli";
+  /** An account subject corroborated by the current login. A token alone does not qualify. */
+  identitySource?: "provider" | "cli" | "cache";
+  /** Provider-specific tier code. A numeric tier is not a product name. */
+  planTier?: number;
+  subscriptionIssue?: "rate_limited" | "unavailable" | "not_reported";
+  billingModel?: "unified" | "legacy" | "prepaid";
   subscriptionStatus?: "active" | "trialing" | "past_due" | "expired" | "canceled";
   renewsAt?: number;
   autoRenew?: boolean;

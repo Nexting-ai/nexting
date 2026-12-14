@@ -5,6 +5,7 @@ import { Client } from "undici";
 import { resolveCliForLaunch } from "../cli-paths.js";
 import { applyEngineEgress, probeEngineEgress } from "../engine-egress.js";
 import { engineEnvironment, spawnPortableChild, toEpochMs, waitForProcessGroupExit } from "./cli-runner.js";
+import { antigravityLogin, antigravityPlan, antigravityScope, antigravityStatusLine } from "./antigravity-account.js";
 import { kimiDataDir } from "./kimi-usage.js";
 import { parseQuotaReading, quotaAccountScope } from "./quota-accounts.js";
 import { record } from "./quota-membership.js";
@@ -30,11 +31,11 @@ function empty(engine: Engine, deps: Dependencies, error?: string, accountScope:
 // and stays alive while we use its ephemeral, process-local API.
 async function readCli<T>(
   bin: string, args: string[], cwd: string, env: NodeJS.ProcessEnv,
-  read: (value: Record<string, unknown>, signal: AbortSignal) => Promise<T>, server = false,
+  read: (text: string, signal: AbortSignal) => Promise<T>, server = false, timeout = 18_000,
 ): Promise<T> {
   const { child, detachedGroup } = spawnPortableChild(bin, args, cwd, env);
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(new UsageError("fetch_timeout")), 18_000);
+  const timer = setTimeout(() => controller.abort(new UsageError("fetch_timeout")), timeout);
   try {
     const text = await new Promise<string>((resolve, reject) => {
       let data = "";
@@ -51,7 +52,7 @@ async function readCli<T>(
         if (server && data.includes("\n")) resolve(data.slice(0, data.indexOf("\n")));
       });
     });
-    return await read(record(JSON.parse(text)), controller.signal);
+    return await read(text, controller.signal);
   } catch (error) {
     if (controller.signal.reason instanceof UsageError) throw controller.signal.reason;
     throw error;
@@ -137,7 +138,8 @@ function kimiWindows(quota: unknown): QuotaWindow[] {
 }
 
 async function kimiWeb(deps: Dependencies, bin: string, dir: string, env: NodeJS.ProcessEnv): Promise<QuotaSnapshot> {
-  return readCli(bin, ["web", "--port", "0", "--json"], deps.home, env, async ({ origin, token }, signal) => {
+  return readCli(bin, ["web", "--port", "0", "--json"], deps.home, env, async (text, signal) => {
+    const { origin, token } = record(JSON.parse(text));
     if (!loopback(origin) || typeof token !== "string" || !/^[!-~]{1,2048}$/.test(token)) {
       return empty("kimi", deps, "cli_invalid_origin");
     }
@@ -184,7 +186,7 @@ async function kimiWeb(deps: Dependencies, bin: string, dir: string, env: NodeJS
       const level = typeof last.userLevelName === "string" ? last.userLevelName.trim().replace(/^Kimi (?:Code )?/i, "") : "";
       const plan = kimiPlans.find(name => name.toLowerCase() === level.toLowerCase());
       const snap = empty("kimi", deps, windows.length ? undefined : "empty_payload", active.scope);
-      return { ...snap, windows, usageSource: "cli" as const, sourceMode: "subscription" as const,
+      return { ...snap, windows, identitySource: "provider" as const, usageSource: "cli" as const, sourceMode: "subscription" as const,
         sourceAt: windows.length ? snap.observedAt : null, ...(plan ? { plan, planSource: "account" as const } : {}) };
     } catch (e) {
       // Preserve backoff for the same account, including after an OAuth
@@ -271,19 +273,59 @@ function antigravityWindows(doc: Record<string, unknown>): QuotaWindow[] {
 }
 
 export function createAntigravityQuotaSource(deps: Dependencies): QuotaSource {
-  const read = async (): Promise<QuotaSnapshot> => {
-    if (deps.env.GEMINI_API_KEY?.trim() || deps.env.GOOGLE_API_KEY?.trim()) {
+  const byok = () => deps.env.GEMINI_API_KEY?.trim() || deps.env.GOOGLE_API_KEY?.trim();
+  const environment = () => ({ ...engineEnvironment("antigravity", deps.env, false), HOME: deps.home, USERPROFILE: deps.home });
+  const login = (bin: string, env: NodeJS.ProcessEnv) => antigravityLogin(args =>
+    readCli(bin, args, deps.home, env, async text => text, false, 3_500).catch(() => ""));
+  const identifyAccount = async () => {
+    if (byok()) return null;
+    try { return await login(resolveCliForLaunch("antigravity", deps), environment()); }
+    catch { return null; }
+  };
+  let previous: { scope: string; plan: string; expires: number } | undefined;
+  const read = async (options?: { fresh?: boolean }): Promise<QuotaSnapshot> => {
+    if (options?.fresh) previous = undefined;
+    if (byok()) {
+      previous = undefined;
       return { ...empty("antigravity", deps, "quota_unsupported"), sourceMode: "byok" };
     }
     let bin: string;
     try { bin = resolveCliForLaunch("antigravity", deps); }
     catch { return empty("antigravity", deps, "cli_unavailable"); }
-    const env = { ...engineEnvironment("antigravity", deps.env, false), HOME: deps.home, USERPROFILE: deps.home };
+    const env = environment();
     try {
-      const windows = await readCli(bin, ["usage", "--json"], deps.home, env, async doc => antigravityWindows(doc));
-      const snap = empty("antigravity", deps, windows.length ? undefined : "empty_payload");
+      const scope = await login(bin, env);
+      if (previous?.scope !== scope) previous = undefined;
+      // A quota outage need not erase independently verified identity and tier.
+      let error: string | undefined;
+      const doc = await readCli(bin, ["usage", "--json"], deps.home, env, async text => record(JSON.parse(text)))
+        .catch(e => { error = failure(e); return record(null); });
+      const windows = antigravityWindows(doc);
+      const data = record(record(doc.command).data);
+      let plan = scope && windows.length && data.email !== undefined ? antigravityPlan(data.plan_tier) : undefined;
+      let conflict = !!scope && data.email !== undefined && antigravityScope(data.email) !== scope;
+      if (scope && !conflict && !plan && options?.fresh) {
+        const status = await antigravityStatusLine(bin, env, scope).catch(() => undefined);
+        conflict = status?.conflict === true;
+        plan = status?.plan;
+      }
+      if (conflict || scope !== await login(bin, env)) {
+        previous = undefined;
+        return empty("antigravity", deps, "account_changed");
+      }
+      const snap = empty("antigravity", deps, windows.length ? undefined : error ?? "empty_payload", scope);
+      if (scope) snap.identitySource = "cli";
+      if (scope && options?.fresh && !plan) snap.subscriptionIssue = "unavailable";
+      if (scope && plan) {
+        previous = { scope, plan, expires: deps.now() + 300_000 };
+        snap.plan = plan;
+        snap.planSource = "cli";
+      } else if (previous && previous.scope === scope && previous.expires > deps.now() && !options?.fresh) {
+        snap.plan = previous.plan;
+        snap.planSource = "cache";
+      }
       return windows.length ? { ...snap, windows, usageSource: "cli", sourceMode: "subscription", sourceAt: snap.observedAt } : snap;
     } catch (e) { return empty("antigravity", deps, failure(e)); }
   };
-  return Object.assign(read, { displayOnly: true as const, sessionOnly: true as const });
+  return Object.assign(read, { identifyAccount, displayOnly: true as const, sessionOnly: true as const });
 }

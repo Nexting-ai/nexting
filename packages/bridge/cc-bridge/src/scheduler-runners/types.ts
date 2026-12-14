@@ -66,7 +66,13 @@ export type QuotaSnapshot = {
   provider?: string;
   accountScope?: string | null;
   plan?: string;
-  planSource?: "account" | "cache" | "session";
+  planSource?: "account" | "cache" | "session" | "cli";
+  /** An account subject corroborated by the current login. A token alone does not qualify. */
+  identitySource?: "provider" | "cli" | "cache";
+  /** Provider-specific tier code. A numeric tier is not a product name. */
+  planTier?: number;
+  subscriptionIssue?: "rate_limited" | "unavailable" | "not_reported";
+  billingModel?: "unified" | "legacy" | "prepaid";
   usageSource?: "provider" | "cli" | "session" | "event";
   subscriptionStatus?: "active" | "trialing" | "past_due" | "expired" | "canceled";
   renewsAt?: number;

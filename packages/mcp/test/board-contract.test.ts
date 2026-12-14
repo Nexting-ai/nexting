@@ -307,3 +307,24 @@ test("a failed attempt, a running replacement and a cancelled turn never count a
     },
   });
 });
+
+test("status keeps account, plan and quota distinct and sends only a host-local account reference", async () => {
+  const scope = "a".repeat(64);
+  const { call } = await setup({
+    cc: Object.assign(async (): Promise<QuotaSnapshot> => ({
+      ...reading("cc"), accountScope: scope, identitySource: "cli", plan: "Pro", planSource: "cli",
+      planTier: 0, billingModel: "unified", autoRenew: false,
+    }), { identifyAccount: async () => scope, sessionOnly: true as const, displayOnly: true as const }),
+    codex: async () => ({ ...reading("codex"), accountScope: scope }),
+  });
+  const board = await call("nexting_status", { refresh: true });
+  expect(board.agents[0]).toMatchObject({
+    account_state: "identified", account_source: "cli", account_ref: expect.stringMatching(/^acct-[0-9a-f]{8}$/),
+    plan: "Pro", plan_source: "cli", subscription_state: "plan_known", plan_tier: 0,
+    billing_model: "unified", auto_renew: false, quota_freshness: "fresh",
+  });
+  expect(board.agents[1]).toMatchObject({ account_state: "credential_only", subscription_state: "unknown" });
+  expect(board.agents[1]).not.toHaveProperty("account_ref");
+  expect(board.agents[3]).toMatchObject({ account_state: "not_checked", subscription_state: "not_checked" });
+  expect(JSON.stringify(board)).not.toContain(scope);
+});

@@ -93,7 +93,7 @@ cli("Kimi lets the CLI renew its login, reads the selected profile and reaps the
   const old = await source.identifyAccount!();
   const snap = await source();
   expect(snap).toMatchObject({
-    plan: "Moderato", planSource: "account", usageSource: "cli", sourceMode: "subscription",
+    plan: "Moderato", planSource: "account", identitySource: "provider", usageSource: "cli", sourceMode: "subscription",
     windows: [
       { id: "five_hour", usedPercent: 35, resetsAt: Date.parse("2030-01-01T00:00:00Z") },
       { id: "month_total", usedPercent: 50 },
@@ -135,6 +135,7 @@ cli.each(["different", "switched", "mismatch", "anonymous", "remote", "redirect"
   expect(JSON.stringify(snapshot)).not.toMatch(/local-only|after-|private/);
   expect(requestVendor).not.toHaveBeenCalled();
   if (mode === "throttled") {
+    expect(snapshot.identitySource).toBeUndefined();
     expect(snapshot.error).toBe("http_429");
     expect(snapshot.accountScope).toBe(await source.identifyAccount!());
   }

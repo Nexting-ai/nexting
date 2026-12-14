@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium, type Browser } from 'playwright';
 import { build } from 'esbuild';
@@ -156,7 +156,7 @@ test('paired Web shows quotas and resumes the exact paused work over the encrypt
   assert.equal(await page.locator('#quota-rows h4').count(), 11);
   const codex = page.locator('#quota-rows article').filter({ has: page.getByRole('heading', { name: 'Codex', exact: true }) });
   await codex.getByText('Plan from account · Usage from provider').waitFor();
-  await codex.getByText(/Subscription · Active · Purchased through App Store · Auto-renewal on · Renewal date/).waitFor();
+  await codex.getByText(/Subscription · Plus · Active · Purchased through App Store · Auto-renewal on · Renewal date/).waitFor();
   await codex.getByText(/For reference only/).waitFor();
   const reading = await codex.getByText(/^Last reading/).textContent();
   const check = await codex.getByText(/^Last check/).textContent();
@@ -170,7 +170,7 @@ test('paired Web shows quotas and resumes the exact paused work over the encrypt
   await page.locator('#refresh-quotas').click();
   await page.locator('#refresh-quotas:enabled').waitFor();
   assert.ok(quotaReads > before);
-  await codex.getByText(/Subscription · Active · Purchased through App Store · Auto-renewal off$/).waitFor();
+  await codex.getByText(/Subscription · Plus · Active · Purchased through App Store · Auto-renewal off$/).waitFor();
   assert.equal(await codex.getByText(/Renewal date/).count(), 0);
   await page.getByText('Choose agents to display').click();
   await page.getByRole('checkbox', { name: 'OpenCode' }).uncheck();
@@ -240,7 +240,7 @@ test('paired Web shows quotas and resumes the exact paused work over the encrypt
   assert.deepEqual(browserErrors, []);
 });
 
-test('the visible scheduler renews usage only for a capable, connected execution grant', { timeout: 20_000 }, async t => {
+async function syntheticScheduler(t: TestContext) {
   // Isolate the panel clock from encrypted session deadlines and replay counters.
   const panel = await build({
     entryPoints: [fileURLToPath(new URL('../src/scheduler-panel.ts', import.meta.url))],
@@ -267,6 +267,7 @@ test('the visible scheduler renews usage only for a capable, connected execution
     contentType: 'text/html', body: html.replace(/<script[^>]*>.*?<\/script>/gs, '').replace(/<link[^>]*>/g, ''),
   }));
   await page.goto('http://127.0.0.1/');
+  await page.addStyleTag({ content: await readFile(new URL('../style.css', import.meta.url), 'utf8') });
   await page.clock.install();
   await page.addScriptTag({ content: panel.outputFiles[0]!.text });
   await page.evaluate(`
@@ -284,6 +285,89 @@ test('the visible scheduler renews usage only for a capable, connected execution
     };
     ready(true); snapshot();
   `);
+  return page;
+}
+
+test('each agent reports account, subscription and quota separately on narrow and wide screens', { timeout: 20_000 }, async t => {
+  const page = await syntheticScheduler(t);
+  const cards = page.locator('#quota-rows article');
+  const card = (engine: typeof ENGINES[number]) => cards.filter({
+    has: page.getByRole('heading', { name: ENGINE_LABELS[engine], exact: true }),
+  });
+  const snapshot = (rows: Record<string, unknown>[]) => page.evaluate(`
+    peer.events.frame({ type: 'scheduler_snapshot', revision: 2, snapshot: {
+      version: 1, prefs: { off: [] }, tide: ${JSON.stringify(rows.map(row => ({ windows: [], freshness: 'fresh', ...row })))}, works: []
+    } });
+  `);
+  assert.match(await card('grok').innerText(), /Waiting for quota data/);
+  await snapshot([
+    { engine: 'grok', accountState: 'identified', identitySource: 'provider', accountRef: 'acct-00f9beef',
+      subscriptionState: 'tier_only', planTier: 0, billingModel: 'unified', subscriptionIssue: 'rate_limited',
+      windows: [{ label: '本周', remaining: 87 }], usageSource: 'provider' },
+    { engine: 'antigravity', accountState: 'identified', identitySource: 'cli', accountRef: 'acct-12ab34cd',
+      subscriptionState: 'plan_known', plan: 'Google AI Pro', planSource: 'cli', usageSource: 'cli',
+      windows: [{ label: 'Model group · 5 小时', remaining: 97.2 }], displayOnly: true },
+    { engine: 'cc', accountState: 'login_expired', subscriptionState: 'unknown', error: 'token_expired' },
+    { engine: 'codex', accountState: 'identified', identitySource: 'cache', subscriptionState: 'status_only',
+      subscriptionStatus: 'trialing', accountRef: 'acct-bad00000@example.test', error: 'network_error' },
+    { engine: 'cursor', accountState: 'unverified', accountRef: 'acct-12345678', subscriptionState: 'billing_only', billingModel: 'legacy' },
+    { engine: 'dsh', accountState: 'credential_only', billingModel: 'prepaid', subscriptionState: 'not_applicable',
+      balances: [{ amount: '0.00', currency: 'USD' }] },
+    { engine: 'opencode', accountState: 'ambiguous', subscriptionState: 'not_checked', error: 'account_ambiguous' },
+    { engine: 'pi', accountState: 'local', subscriptionState: 'not_applicable', error: 'local_model_no_quota' },
+    { engine: 'kimi', accountState: 'signed_out', subscriptionState: 'unknown', error: 'no_credentials' },
+    { engine: 'openclaw', accountState: 'not_checked', subscriptionState: 'not_checked' },
+    { engine: 'hermes', plan: 'Pro', freshness: 'stale', windows: [{ label: 'Week', remaining: 0 }] },
+  ]);
+  for (const label of ['Account', 'Subscription', 'Quota']) {
+    assert.equal(await cards.locator('strong').filter({ hasText: new RegExp('^' + label + '$') }).count(), ENGINES.length);
+  }
+  const grok = await card('grok').innerText();
+  assert.match(grok, /Account · Identified · acct-00f9beef · From provider/);
+  assert.match(grok, /Subscription · Tier 0 · Plan name unavailable · Unified billing/);
+  assert.match(grok, /Plan lookup rate limited/);
+  assert.match(grok, /Weekly · 87% remaining/);
+  assert.doesNotMatch(grok, /SuperGrok|Free|Active/);
+  const antigravity = await card('antigravity').innerText();
+  assert.match(antigravity, /Account · Identified · acct-12ab34cd · From CLI/);
+  assert.match(antigravity, /Subscription · Google AI Pro/);
+  assert.match(antigravity, /Plan from CLI · Usage from CLI/);
+  assert.match(antigravity, /Model group · 5 hours · 97.2% remaining/);
+  assert.equal(await card('antigravity').getByRole('progressbar', { name: 'Model group · 5 hours quota remaining' }).count(), 1);
+  assert.match(antigravity, /For reference only/);
+  assert.match(await card('cc').innerText(), /Account · Login expired/);
+  assert.match(await card('cc').innerText(), /Subscription · Plan not reported/);
+  assert.match(await card('cc').innerText(), /Quota · Sign in again on the computer/);
+  assert.match(await card('codex').innerText(), /Account · Identified · From local cache/);
+  assert.match(await card('codex').innerText(), /Subscription · Trial · Plan name unavailable/);
+  assert.match(await card('cursor').innerText(), /Subscription · Legacy billing · Plan name unavailable/);
+  assert.match(await card('dsh').innerText(), /Account · Credential found, identity unconfirmed/);
+  assert.match(await card('dsh').innerText(), /Subscription · Not applicable · Prepaid billing/);
+  assert.match(await card('dsh').innerText(), /USD 0.00/);
+  assert.match(await card('opencode').innerText(), /Account · Multiple possible accounts/);
+  assert.match(await card('pi').innerText(), /Account · Local model/);
+  assert.match(await card('kimi').innerText(), /Account · Signed out/);
+  assert.match(await card('openclaw').innerText(), /Subscription · Not checked/);
+  assert.match(await card('openclaw').innerText(), /Quota · No reading available/);
+  assert.match(await card('hermes').innerText(), /Account · Identity not reported/);
+  assert.match(await card('hermes').innerText(), /Quota · Last known reading/);
+  assert.match(await card('hermes').innerText(), /Week · 0% remaining/);
+  assert.doesNotMatch(await page.locator('#quota-rows').innerText(), /acct-12345678|bad00000|example\.test|undefined/);
+  for (const width of [320, 390, 1024]) {
+    await page.setViewportSize({ width, height: 844 });
+    assert.ok(await cards.evaluateAll(nodes => nodes.every(el => el.scrollWidth <= el.clientWidth &&
+      el.getBoundingClientRect().right <= window.innerWidth)), 'quota rows fit ' + width + 'px');
+  }
+  const badRefs = ['acct-ABCDEF12', 'acct-0000000', 'acct-012345678', 'acct-00f9beef\n', ['acct-12345678']];
+  for (const [index, accountRef] of badRefs.entries()) {
+    const planTier = [-1, 0.5, 65536, '0', null][index];
+    await snapshot([{ engine: 'grok', accountState: 'identified', accountRef, planTier, billingModel: 'other' }]);
+    assert.doesNotMatch(await card('grok').innerText(), /acct-|Tier|undefined|other/);
+  }
+});
+
+test('the visible scheduler renews usage only for a capable, connected execution grant', { timeout: 20_000 }, async t => {
+  const page = await syntheticScheduler(t);
   const count = () => page.evaluate<number>("sent.filter(f => f.followUsage).length");
   const period = 5 * 60_000;
   assert.equal(await page.getByRole('button', { name: 'Increase budget' }).isDisabled(), true);

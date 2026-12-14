@@ -244,7 +244,9 @@ export function createSchedulerRuntime(runtimeDir: string, options: SchedulerRun
       tide: tide.view().map(row => {
         if (!byok || !isByokEngine(row.engine)) return row;
         const withoutReading = {
-          ...row, plan: undefined, planSource: undefined, usageSource: undefined, subscriptionStatus: undefined,
+          ...row, accountState: "unverified" as const, subscriptionState: "unknown" as const,
+          subscriptionIssue: undefined, accountRef: undefined, identitySource: undefined, planTier: undefined, billingModel: undefined,
+          plan: undefined, planSource: undefined, usageSource: undefined, subscriptionStatus: undefined,
           purchaseChannel: undefined, autoRenew: undefined, renewsAt: undefined, lastAttemptAt: undefined, balances: undefined, windows: [], sourceAt: null, observedAt: null,
           holds: [], retryAt: null, exhaustedUntil: null, freshness: "unknown" as const,
         };

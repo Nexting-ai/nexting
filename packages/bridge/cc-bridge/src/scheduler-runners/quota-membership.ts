@@ -1,7 +1,7 @@
 import type { QuotaSnapshot } from "./types.js";
 
 export type Membership = Pick<QuotaSnapshot,
-  "plan" | "planSource" | "subscriptionStatus" | "renewsAt" | "autoRenew" | "purchaseChannel"
+  "subscriptionIssue" | "identitySource" | "billingModel" | "planTier" | "plan" | "planSource" | "subscriptionStatus" | "renewsAt" | "autoRenew" | "purchaseChannel"
 >;
 
 export function record(value: unknown): Record<string, unknown> {

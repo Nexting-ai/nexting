@@ -10,6 +10,9 @@ const errorLabels = new Map([
   ['token_expired', 'Sign in again on the computer'],
   ['login_expired', 'Sign in again on the computer'],
   ['quota_config_unreadable', 'Could not read the local account settings'],
+  ['cli_not_found', 'Agent CLI not found on the computer'],
+  ['cli_unavailable', 'Agent CLI unavailable on the computer'],
+  ['cli_invalid_origin', 'Could not verify the local CLI service'],
   ['quota_unsupported', 'No quota reader for this provider'],
   ['free_tier_no_quota', 'This free model has no published quota'],
   ['local_model_no_quota', 'Local model with no provider quota'],
@@ -60,54 +63,103 @@ function timeLabel(ms: number | null | undefined): string {
   return new Date(ms).toLocaleString();
 }
 
-const planSources = { account: 'account', session: 'session', cache: 'local cache' };
+const accountStates = {
+  identified: 'Identified', credential_only: 'Credential found, identity unconfirmed',
+  signed_out: 'Signed out', login_expired: 'Login expired', unverified: 'Identity unverified',
+  ambiguous: 'Multiple possible accounts', local: 'Local model', not_checked: 'Not checked',
+};
+const identitySources = { provider: 'provider', cli: 'CLI', cache: 'local cache' };
+const planSources = { account: 'account', session: 'session', cache: 'local cache', cli: 'CLI' };
 const usageSources = { event: 'agent event', session: 'session', cli: 'CLI', provider: 'provider' };
 const subscriptions = { active: 'Active', past_due: 'Past due', trialing: 'Trial', expired: 'Expired', canceled: 'Canceled' };
 const channels = { web: 'Web', google: 'Google Play', apple: 'App Store', organization: 'Organization' };
+const billingModels = { unified: 'Unified billing', legacy: 'Legacy billing', prepaid: 'Prepaid billing' };
+const windowLabels = {
+  '5 小时': '5 hours', '本周': 'Weekly', '本月': 'Monthly', '点数': 'Credits', '总额度': 'Total',
+  '本期': 'Current period', '本周期（7 天）': 'Current period (7 days)',
+};
+
+function knownLabel(labels: Record<string, string>, value?: string): string | undefined {
+  return typeof value === 'string' && Object.hasOwn(labels, value) ? labels[value] : undefined;
+}
+
+function quotaDetail(label: string, ...values: (string | undefined)[]) {
+  const line = element('p');
+  line.append(element('strong', label));
+  for (const value of values) if (value) line.append(' · ' + value);
+  return line;
+}
+
+function accountDetail(row?: EngineTideView) {
+  const state = knownLabel(accountStates, row?.accountState) ?? (row ? 'Identity not reported' : 'Not checked');
+  if (row?.accountState !== 'identified') return quotaDetail('Account', state);
+  // The paired client can receive a snapshot from a different bridge version.
+  // Only a short, anonymized reference may leave the transport for display.
+  const ref = typeof row.accountRef === 'string' && /^acct-[a-f0-9]{8}$/.test(row.accountRef) ? row.accountRef : undefined;
+  const source = knownLabel(identitySources, row.identitySource);
+  return quotaDetail('Account', state, ref, source && 'From ' + source);
+}
+
+function subscriptionDetail(row?: EngineTideView) {
+  if (!row || row.subscriptionState === 'not_checked') return quotaDetail('Subscription', 'Not checked');
+  const billing = knownLabel(billingModels, row.billingModel);
+  if (row.subscriptionState === 'not_applicable') return quotaDetail('Subscription', 'Not applicable', billing);
+  const tier = typeof row.planTier === 'number' && Number.isInteger(row.planTier) && row.planTier >= 0 && row.planTier <= 65535
+    ? 'Tier ' + row.planTier : undefined;
+  const status = knownLabel(subscriptions, row.subscriptionStatus);
+  const channel = knownLabel(channels, row.purchaseChannel);
+  const renewal = row.autoRenew === false || row.subscriptionStatus === 'canceled' || row.subscriptionStatus === 'expired'
+    ? '' : timeLabel(row.renewsAt);
+  // A tier, a payment method or a quota window alone does not identify a plan.
+  const missing = row.plan ? undefined : tier || status || billing ? 'Plan name unavailable' : 'Plan not reported';
+  const details = row.plan || tier || status ? [row.plan, tier, status, missing, billing] : [billing, missing];
+  const issue = knownLabel({ rate_limited: 'Plan lookup rate limited', unavailable: 'Plan lookup unavailable',
+    not_reported: 'No recognized plan in profile' }, row.subscriptionIssue);
+  return quotaDetail('Subscription', ...details, issue,
+    channel && 'Purchased through ' + channel,
+    typeof row.autoRenew === 'boolean' ? 'Auto-renewal ' + (row.autoRenew ? 'on' : 'off') : undefined,
+    renewal && 'Renewal date ' + renewal);
+}
 
 function quotaRow(engine: QuotaEngine, row?: EngineTideView, off = false): HTMLElement {
   const item = element('article');
   item.className = 'scheduler-row';
   item.append(element('h4', ENGINE_LABELS[engine]));
   if (off) item.append(element('small', 'Disabled for scheduling'));
+  const source = [row?.provider, row?.sourceMode === 'byok' ? 'BYOK' : ''].filter(Boolean).join(' · ');
+  if (source) item.append(element('p', source));
+  item.append(accountDetail(row), subscriptionDetail(row));
   if (!row) {
-    item.append(element('p', 'Waiting for quota data'));
+    item.append(quotaDetail('Quota', 'Waiting for quota data'));
     return item;
   }
-  const source = [...new Set([row.provider, row.plan, row.sourceMode === 'byok' ? 'BYOK' : ''].filter(Boolean))].join(' · ');
-  if (source) item.append(element('p', source));
-  const renewal = timeLabel(row.renewsAt);
-  const membership = [
-    row.subscriptionStatus && 'Subscription · ' + subscriptions[row.subscriptionStatus],
-    row.purchaseChannel && 'Purchased through ' + channels[row.purchaseChannel],
-    typeof row.autoRenew === 'boolean' && 'Auto-renewal ' + (row.autoRenew ? 'on' : 'off'),
-    renewal && 'Renewal date ' + renewal,
-  ].filter(Boolean);
-  if (membership.length) item.append(element('p', membership.join(' · ')));
+  const planSource = knownLabel(planSources, row.planSource);
+  const usageSource = knownLabel(usageSources, row.usageSource);
   const evidence = [
-    row.plan && row.planSource && 'Plan from ' + planSources[row.planSource],
-    row.usageSource && 'Usage from ' + usageSources[row.usageSource],
+    row.plan && planSource && 'Plan from ' + planSource,
+    usageSource && 'Usage from ' + usageSource,
   ].filter(Boolean);
   if (evidence.length) item.append(element('small', evidence.join(' · ')));
+  const error = row.error ? errorLabels.get(row.error) ??
+    (/^http_[45]\d\d$/.test(row.error) ? 'Provider returned HTTP ' + row.error.slice(5) : 'Latest reading unavailable') : '';
+  const hasQuota = row.windows.length > 0 || !!row.balances?.length;
+  const freshness = row.freshness === 'stale' && hasQuota ? 'Last known reading' : '';
+  item.append(quotaDetail('Quota', freshness, error || (!hasQuota ? 'No reading available' : '')));
   if (row.displayOnly) item.append(element('small', 'For reference only · excluded from scheduling'));
-  if (row.error || row.freshness !== 'fresh') {
-    const error = row.error ? errorLabels.get(row.error) ??
-      (/^http_[45]\d\d$/.test(row.error) ? 'Provider returned HTTP ' + row.error.slice(5) : 'Latest reading unavailable') : '';
-    const freshness = row.freshness === 'stale' ? 'Last known reading' : '';
-    item.append(element('p', [freshness, error].filter(Boolean).join(' · ') || 'Quota unknown'));
-  }
   for (const balance of row.balances ?? []) item.append(element('p', balance.currency + ' ' + balance.amount));
   for (const window of row.windows) {
+    // The bridge supplies period names next to provider-specific model names.
+    const label = window.label.split(' · ').map(part => knownLabel(windowLabels, part) ?? part).join(' · ');
     const remaining = window.refilled || window.remaining === null ? null : Math.max(0, Math.min(100, window.remaining));
     const percent = remaining === null ? '' : new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(remaining);
     const reset = timeLabel(window.resetsAt);
     const line = element('div');
     line.className = 'quota-window';
-    line.append(element('span', window.label + ' · ' + (remaining === null ? 'Waiting for a new reading' : percent + '% remaining')));
+    line.append(element('span', label + ' · ' + (remaining === null ? 'Waiting for a new reading' : percent + '% remaining')));
     if (window.displayOnly && !row.displayOnly) line.append(element('small', 'For reference only · excluded from scheduling'));
     if (remaining !== null) {
       const meter = element('progress');
-      meter.setAttribute('aria-label', window.label + ' quota remaining');
+      meter.setAttribute('aria-label', label + ' quota remaining');
       meter.max = 100;
       meter.value = remaining;
       line.append(meter);
@@ -116,8 +168,8 @@ function quotaRow(engine: QuotaEngine, row?: EngineTideView, off = false): HTMLE
     if (reset && !window.refilled) line.append(element('small', 'Resets ' + reset));
     item.append(line);
   }
-  const reading = timeLabel(row.sourceAt ?? row.observedAt);
-  const attempted = timeLabel(row.lastAttemptAt);
+  const reading = hasQuota ? timeLabel(row.sourceAt ?? row.observedAt) : '';
+  const attempted = timeLabel(row.lastAttemptAt ?? (hasQuota ? null : row.observedAt));
   const retry = timeLabel(row.retryAt);
   if (reading) item.append(element('small', 'Last reading · ' + reading));
   if (attempted) item.append(element('small', 'Last check · ' + attempted));

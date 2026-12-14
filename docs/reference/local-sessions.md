@@ -56,7 +56,11 @@ A lead can use `nexting_status` with `{"refresh":true}` for all installed, enabl
 
 | MCP field | Meaning |
 | --- | --- |
-| `plan`, `plan_source` | A known tier reported by an account endpoint, local login cache or recent account-bound session. |
+| `account_state` | `identified` when the selected login has identity evidence. Other results are `credential_only`, `signed_out`, `login_expired`, `unverified`, `ambiguous`, `local` and `not_checked`. |
+| `account_source`, `account_ref` | Evidence from a provider, CLI or login cache. The short reference is specific to this engine and host process. It can change on credential rotation and cannot be used to sign in or match people across engines. |
+| `subscription_state` | `plan_known`, `tier_only`, `status_only`, `billing_only`, `unknown`, `not_applicable` or `not_checked`. These describe what was observed. Only `subscription_status` describes the subscription lifecycle. |
+| `plan`, `plan_source`, `plan_tier`, `billing_model` | The name may come from the account, CLI, cache or an account-bound session. A numeric code and a billing model are separate evidence. Neither implies a named plan. |
+| `subscription_issue` | A profile check may be `rate_limited`, `unavailable` or `not_reported` even with fresh usage. Honor `quota_retry_at` for the next check. |
 | `subscription_status`, `purchase_channel`, `auto_renew`, `renews_at` | Independent, optional account facts. Missing means unknown. A false renewal flag is meaningful. Neither a usage reset nor a login expiry establishes a charge date. |
 | `quota_source`, `usage_source` | Billing mode and evidence source. Provider, CLI, session and live-event readings have different update times. |
 | `quota_source_at`, `quota_last_attempt_at`, `quota_retry_at` | Time of the underlying reading, latest attempt and next eligible retry, in epoch milliseconds. |
@@ -65,12 +69,12 @@ A lead can use `nexting_status` with `{"refresh":true}` for all installed, enabl
 
 | Engine | Evidence and limits |
 | --- | --- |
-| Claude Code | Account usage windows, including model-specific limits when present. The selected login can supply the Max multiplier. |
+| Claude Code | Account usage windows, including model-specific limits when present. The selected login can supply the Max multiplier. If the access token has expired, open Claude Code to let the native client renew its login before checking again. |
 | Codex | Recent login-bound rate-limit events or a direct account read. Supplemental packs stay separate. |
 | Cursor | The period usage endpoint and membership cached for the selected login. A billing cycle end only dates the reset. |
-| Grok Build | Product usage or credit percentage from a single selected login. Multiple possible logins require resolution. |
+| Grok Build | Checks the [live subscription](https://github.com/xai-org/grok-build/blob/2bdd1d6a6369de0e8c68132ea4539e9abd9e14a8/crates/codegen/xai-grok-shell/src/agent/subscription_check.rs) against the selected CLI subject after reading credits. Uses the returned tier name. A cached code alone cannot name the product. Conflicting identities suppress both readings. |
 | Kimi Code | The native CLI can read a profile and quota. The host checks the profile on both sides of the read and closes the temporary loopback server. |
-| Antigravity | Native CLI model-group windows. Unbound readings stay in memory and are for display only. |
+| Antigravity | Checks `agy login --status` around `agy usage --json` on supported versions. A direct refresh can read the [official status line](https://antigravity.google/docs/cli/statusline/) in an empty temporary directory on macOS or Linux with `/usr/bin/script`. No prompt, trust response or persistent settings change. Windows can use a matching plan embedded in usage. Only matching logins can reuse a plan for five minutes during automatic reads. These readings stay in memory and are for display only. |
 | OpenCode, Pi, DeepSeek Harness, Hermes, OpenClaw | The selected provider determines which balance or usage endpoint is valid. Free models, local inference, custom endpoints and multiple potential payers may have no verifiable subscription reading. |
 
 Where a host has separately verified a local proxy, it may supply `NEXTING_KIMI_USAGE_PROXY` to the scheduler process in the form `http://127.0.0.1:PORT`. This is restricted to Kimi CLI usage checks. A conflicting route is refused. This setting grants no dispatch capability and never selects a fallback account.

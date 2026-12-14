@@ -201,7 +201,14 @@ const QuotaBalanceViewSchema = z.strictObject({
 });
 
 export const EngineTideViewSchema = z.strictObject({
-  planSource: z.enum(["account", "session", "cache"]).optional(),
+  planSource: z.enum(["account", "session", "cache", "cli"]).optional(),
+  identitySource: z.enum(["provider", "cli", "cache"]).optional(),
+  accountRef: z.string().regex(/^acct-[0-9a-f]{8}$/).optional(),
+  accountState: z.enum(["identified", "credential_only", "signed_out", "login_expired", "unverified", "ambiguous", "local", "not_checked"]).optional(),
+  subscriptionState: z.enum(["plan_known", "tier_only", "status_only", "billing_only", "unknown", "not_applicable", "not_checked"]).optional(),
+  subscriptionIssue: z.enum(["rate_limited", "unavailable", "not_reported"]).optional(),
+  planTier: z.number().int().min(0).max(65535).optional(),
+  billingModel: z.enum(["unified", "legacy", "prepaid"]).optional(),
   subscriptionStatus: z.enum(["active", "expired", "past_due", "trialing", "canceled"]).optional(),
   purchaseChannel: z.enum(["web", "apple", "google", "organization"]).optional(),
   autoRenew: z.boolean().optional(), renewsAt: z.number().optional(),

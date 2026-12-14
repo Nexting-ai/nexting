@@ -1,5 +1,5 @@
 import { candidateStatus, type CandidateInput } from "../../harness/dist/scheduler/eligibility.js";
-import { accountEvidence } from "../../harness/dist/scheduler/evidence.js";
+import { accountEvidence, accountView, ACCOUNT_STATES, SUBSCRIPTION_STATES } from "../../harness/dist/scheduler/evidence.js";
 // What an agent gets back: the scheduler's own snapshot, cut down to what a
 // decision needs. Text the scheduler wrote stays as it is.
 
@@ -146,6 +146,13 @@ function quotaView(row: Json): Json {
   const error = typeof row.error === "string" ? (/^[a-z0-9_]{1,64}$/.test(row.error) ? row.error : "read_failed")
     : !hasReading && row.sourceMode === "byok" ? "byok_no_usage" : undefined;
   const freshness = hasReading ? row.freshness : "unknown";
+  // Older hosts may send membership without an explicit identity state.
+  const fallback = accountView(info, !!(row.lastAttemptAt || row.observedAt || hasReading || info.plan),
+    error, row.sourceMode === "byok", !!balances.length);
+  const account = ACCOUNT_STATES.find(state => state === row.accountState) ?? fallback.accountState;
+  const subscription = SUBSCRIPTION_STATES.find(state => state === row.subscriptionState) ?? fallback.subscriptionState;
+  const ref = typeof row.accountRef === "string" && /^acct-[0-9a-f]{8}$/.test(row.accountRef) ? row.accountRef : undefined;
+  const identified = account === "identified" && !!info.identitySource && !!ref;
   return compact({
     quota_reading: error ? `${freshness}: ${error}` : freshness,
     quota_error: error,
@@ -153,6 +160,13 @@ function quotaView(row: Json): Json {
     quota_last_attempt_at: row.lastAttemptAt,
     quota_display_only: row.displayOnly,
     usage_source: row.usageSource,
+    account_state: account === "identified" && !identified ? "unverified" : account,
+    account_source: identified ? info.identitySource : undefined,
+    account_ref: identified ? ref : undefined,
+    subscription_state: subscription,
+    subscription_issue: info.subscriptionIssue,
+    billing_model: info.billingModel,
+    plan_tier: info.planTier,
     plan: info.plan,
     plan_source: info.planSource,
     subscription_status: info.subscriptionStatus,
@@ -241,7 +255,7 @@ export function boardView(
           reserved_percent: window.refilled || window.displayOnly || quota.displayOnly ? undefined : window.held,
           resets_in_minutes: !window.refilled && typeof window.resetsInMs === "number" ? Math.round(window.resetsInMs / 60_000) : undefined,
         })) : undefined,
-        ...(quota ? quotaView(quota) : {}),
+        ...(quota ? quotaView(quota) : { account_state: "not_checked", subscription_state: "not_checked" }),
         exhausted_minutes: quota?.exhaustedUntil ? minutesFrom(quota.exhaustedUntil, now) : undefined,
         pledges_kept: record && typeof record.total === "number" && record.total > 0
           ? { total: record.total, clean: record.clean, late: record.late } : undefined,

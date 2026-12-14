@@ -84,6 +84,18 @@ node packages/mcp/dist/nexting-mcp.mjs status --refresh codex
 | **先在终端用 MCP 派活，之后再配对手机能看到吗？** | 独立 MCP 调度进程与配对电脑桥默认共用同一份本机账本（`~/.nexting-harness/scheduler`）。启动配对电脑桥时，如果独立 MCP 宿主正处于空闲状态，会自动平滑移交控制权，之前的任务记录与看板会自动出现在手机上。 | 如果独立 MCP 宿主里正有未结束的在办任务，等当前任务结束后再启动电脑桥即可无感接管同一份账本。 |
 | **装完后主力 Agent 说找不到 `nexting_*` 工具** | 已打开的旧会话不会热重载 MCP 列表。 | 重开一段新对话即可。 |
 
+## 4. 核对账号、订阅和额度
+
+在主 Agent 中调用 `nexting_status`，传入 `{"refresh":true}` 可以逐一检查已安装且启用的 Agent。只查一家时，可以用 `{"refresh":true,"engine":"grok"}` 或 `{"refresh":true,"engine":"antigravity"}`。查询不会发送模型消息。原生客户端可能会刷新登录。
+
+| 检查项 | 看板和 MCP 怎么读 |
+| --- | --- |
+| 账号 | `account_state` 显示识别结果。确认身份后才有临时编号 `account_ref`。编号只用于当前进程内区分同一引擎的登录，重启或更换凭证后可能变化。 |
+| 订阅 | `subscription_state` 区分已取得套餐名、只有档位、只有状态或计费信息等情况。Grok Build 核对实时账号接口。Antigravity 对照命令行登录和状态栏。只有明确的 `subscription_status`、购买渠道和续费字段才能说明有效状态、购买方式或续费安排。 |
+| 额度 | 结合 `quota_freshness`、`quota_error`、`quota_retry_at` 查看。API 余额不能证明购买了会员。额度重置时间不能当作续费日。仅供参考的数字不参与自动派工。 |
+
+若服务商不明确，先查看所选模型和付费来源。对本地模型，云端订阅不适用。若 `subscription_issue` 显示服务暂不可用或限流，已确认的额度仍可单独显示。详细来源见[各引擎支持范围](../reference/local-sessions.md)。
+
 ## 下一步
 
 - 了解承诺协议与「什么时候不该派活」：[工作原理（English）](../concepts/how-it-works.md)
