@@ -21,19 +21,6 @@
   Uma frase no celular ou no anel basta: menos carga cognitiva, mais atenção para o que importa.
 </p>
 
-<h3 align="center">
-  <a href="#início-rápido"><ins>Início rápido</ins></a> &nbsp;·&nbsp; <a href="https://nexting.ai/download"><ins>Nexting App →</ins></a>
-</h3>
-
-<p align="center">
-  <sub>
-    <a href="#como-tudo-fica-sob-controle">Proteções</a> ·
-    <a href="#acompanhe-e-aprove-pelo-celular">Painel no celular</a> ·
-    <a href="#agentes-compatíveis">Agentes compatíveis</a> ·
-    <a href="../../docs/README.md">Documentação</a>
-  </sub>
-</p>
-
 <p align="center">
   <img src="../../.github/assets/agent-scheduling.png" alt="Com o Nexting, qualquer agente pode delegar tarefas a outro. Controle o trabalho pelo celular e dê instruções com o Nexting Ring." width="100%">
 </p>

@@ -21,19 +21,6 @@
   휴대폰이나 링으로 한마디면 충분합니다. 인지 부하는 줄이고, 주의는 정말 중요한 일에.
 </p>
 
-<h3 align="center">
-  <a href="#빠른-시작"><ins>빠른 시작</ins></a> &nbsp;·&nbsp; <a href="https://nexting.ai/download"><ins>Nexting App →</ins></a>
-</h3>
-
-<p align="center">
-  <sub>
-    <a href="#통제를-유지하는-방법">가드레일</a> ·
-    <a href="#휴대폰에서-진행-확인과-승인">휴대폰 보드</a> ·
-    <a href="#지원-agent">지원 Agent</a> ·
-    <a href="../../docs/README.md">문서</a>
-  </sub>
-</p>
-
 <p align="center">
   <img src="../../.github/assets/agent-scheduling.png" alt="Nexting에서는 어떤 Agent든 다른 Agent에 작업을 맡길 수 있습니다. 휴대폰 원격 제어와 Nexting Ring 입력도 지원합니다." width="100%">
 </p>

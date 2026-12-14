@@ -21,19 +21,6 @@
   Ein Satz von Smartphone oder Ring genügt: weniger kognitive Last, mehr Aufmerksamkeit für das Wesentliche.
 </p>
 
-<h3 align="center">
-  <a href="#schnellstart"><ins>Schnellstart</ins></a> &nbsp;·&nbsp; <a href="https://nexting.ai/download"><ins>Nexting App →</ins></a>
-</h3>
-
-<p align="center">
-  <sub>
-    <a href="#wie-alles-unter-kontrolle-bleibt">Leitplanken</a> ·
-    <a href="#vom-smartphone-aus-verfolgen-und-freigeben">Smartphone-Board</a> ·
-    <a href="#unterstützte-agents">Unterstützte Agents</a> ·
-    <a href="../../docs/README.md">Dokumentation</a>
-  </sub>
-</p>
-
 <p align="center">
   <img src="../../.github/assets/agent-scheduling.png" alt="Mit Nexting kann jeder Agent Aufgaben an andere vergeben. Per Smartphone steuerst du die Arbeit aus der Ferne, per Nexting Ring gibst du Anweisungen." width="100%">
 </p>

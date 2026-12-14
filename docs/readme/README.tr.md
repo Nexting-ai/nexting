@@ -21,19 +21,6 @@
   Telefonunuzdan ya da yüzüğünüzden tek bir cümle yeter: daha az bilişsel yük, önemli olana daha çok dikkat.
 </p>
 
-<h3 align="center">
-  <a href="#hızlı-başlangıç"><ins>Hızlı başlangıç</ins></a> &nbsp;·&nbsp; <a href="https://nexting.ai/download"><ins>Nexting App →</ins></a>
-</h3>
-
-<p align="center">
-  <sub>
-    <a href="#kontrol-nasıl-korunur">Güvenlik önlemleri</a> ·
-    <a href="#telefondan-izleyin-ve-onaylayın">Telefon panosu</a> ·
-    <a href="#desteklenen-ajanlar">Desteklenen ajanlar</a> ·
-    <a href="../../docs/README.md">Belgeler</a>
-  </sub>
-</p>
-
 <p align="center">
   <img src="../../.github/assets/agent-scheduling.png" alt="Nexting ile her ajan başka bir ajana görev verebilir. Telefondan çalışmayı yönetin ve Nexting Ring ile komut verin." width="100%">
 </p>
