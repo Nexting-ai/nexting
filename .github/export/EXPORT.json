@@ -3156,7 +3156,7 @@
     },
     {
       "target": "packages/harness/src/cli.ts",
-      "sha256": "b3dff3e1ca88cdb7b9dce892e1ae1c480296412053dad701acd659312ef3eeb2"
+      "sha256": "14be3136b0629674fd64d1f34645c8d723982d10298e34b931d74d39009fcf52"
     },
     {
       "target": "packages/harness/src/codex-shadow.ts",
@@ -3168,7 +3168,7 @@
     },
     {
       "target": "packages/harness/src/evolution-cli.ts",
-      "sha256": "9152547670abb46676c32363b1330de0a830ccb0636f21f62904ad5ae30e4d87"
+      "sha256": "25b1678429a2a8065a04893e61c0f134046168786797494cf12b9a58ea53d3f4"
     },
     {
       "target": "packages/harness/src/evolution-store.ts",
@@ -3227,6 +3227,10 @@
       "sha256": "102d520f7ba258d70e7d9539a72bf3399fce37b41e5890d3f6d038c536ebfab1"
     },
     {
+      "target": "packages/harness/src/portable/blind-eval.ts",
+      "sha256": "d1ec6eade9fa0c42fa42c8920eb639ff13e10a3d5eafd171487c00d1712b5caf"
+    },
+    {
       "target": "packages/harness/src/portable/case-redactor.ts",
       "sha256": "6554f6de919987096e77e06f3465e4762505684ec904d2f5cdcdc139a5e8ff2f"
     },
@@ -3252,7 +3256,7 @@
     },
     {
       "target": "packages/harness/src/portable/index.ts",
-      "sha256": "c8e5184b16e6f5401151bd05a59bdebc24bd3790e549b4882a5d3100c9c10a44"
+      "sha256": "5a8f093851e9be2250cc0f3b461d94a5c5a7933d8ac9a378ee07c337d085fa1d"
     },
     {
       "target": "packages/harness/src/portable/local-preference.ts",
@@ -3393,6 +3397,10 @@
     {
       "target": "packages/harness/test/evolution/attr-benchmark.test.ts",
       "sha256": "6cfa6f5c6d296012db0ccf2ff449914cbcfe14852dc8620ba95d037efa3db2b3"
+    },
+    {
+      "target": "packages/harness/test/evolution/blind-eval.test.ts",
+      "sha256": "5a35132a1e470f33fdb23cee552bddf9593ddb71d9df13cdb454c5b54ee1e054"
     },
     {
       "target": "packages/harness/test/evolution/ev-suite.test.ts",
@@ -3692,7 +3700,7 @@
     },
     {
       "target": "packages/harness/test/portable-boundary.test.ts",
-      "sha256": "b404ec9542f550bd7089fc57b1fbcc334f25758ab03a7cebac6699f7c7b3baa8"
+      "sha256": "481383d74075c39054b9156031cbd500416bcbcc3e3919a33d5d4eb5e6e50862"
     },
     {
       "target": "packages/harness/test/run-usage.test.ts",
