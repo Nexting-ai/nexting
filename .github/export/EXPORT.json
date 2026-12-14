@@ -968,7 +968,7 @@
     },
     {
       "target": "apps/web/src/scheduler-panel.ts",
-      "sha256": "6be2317bc49f561eb0a95d9c5cf85d148bf200d497e19aea352ec22328033fbd"
+      "sha256": "26683d90479aca04b1ca1a870f257756975043221b7822d703f3878ddf1702c6"
     },
     {
       "target": "apps/web/src/sequence-recovery.ts",

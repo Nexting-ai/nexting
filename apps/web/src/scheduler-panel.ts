@@ -86,7 +86,7 @@ function knownLabel(labels: Record<string, string>, value?: string): string | un
 function quotaDetail(label: string, ...values: (string | undefined)[]) {
   const line = element('p');
   line.append(element('strong', label));
-  for (const value of values) if (value) line.append(' · ' + value);
+  for (const value of values) if (value) line.append(' · ', element('span', value));
   return line;
 }
 
