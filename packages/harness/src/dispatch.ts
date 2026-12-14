@@ -10,6 +10,13 @@ import {
   type DispatchOutcomeInput,
   type DispatchOutcomeRecord,
 } from "./codex-shadow.js";
+import {
+  extractDesensitizedFeatures,
+  type EligibleCandidateView,
+  type LocalPreferenceMode,
+  type LocalPreferenceReadPort,
+  type PreferenceScopeKey,
+} from "./portable/local-preference.js";
 import type { Ledger } from "./scheduler/ledger.js";
 import { ENGINE_NAME, SCHEDULER_ENGINES, type SchedulerEngineId, type Usage } from "./scheduler/types.js";
 import { isSyntheticSession, normalizeWorkspacePath, type SessionCard, type SessionSnapshotReader } from "./snapshot.js";
@@ -33,6 +40,17 @@ export type DispatchCandidateSnapshot = Readonly<{
   contextTokens: number; turnCount: number; lastActivityAt: number; score: number;
   matchedFiles: readonly string[]; matchedKeywords: readonly string[]; action: DispatchAction; estimatedTokens: number;
 }>;
+export type DispatchPreferenceTrace = Readonly<{
+  mode: LocalPreferenceMode;
+  policyVersion: string;
+  applied: boolean;
+  shadowPreferredSessionId: string | null;
+  adjustments: readonly Readonly<{
+    sessionId: string;
+    scoreDelta: number;
+    contributingCorrectionIds: readonly string[];
+  }>[];
+}>;
 export type DispatchRecord = Readonly<{
   dispatchId: string; taskId: string; createdAt: number; snapshotDigest: string;
   /** Candidate cards (≤ MAX_DISPATCH_CANDIDATES) used by this decision. */
@@ -49,6 +67,8 @@ export type DispatchRecord = Readonly<{
   estimateRelativeError: number | null;
   /** Non-invasive Codex shadow-mode comparison (never alters routing in shadow v1); null for non-Codex or fresh dispatches. */
   shadowAdvice: CodexShadowAdvice | null;
+  /** Optional read-only local preference evaluation trace (present only when a preferencePort is attached). */
+  preferenceTrace?: DispatchPreferenceTrace | null;
   /** Post-run acceptance & rework telemetry recorded via recordOutcome; null until recorded. */
   outcome: DispatchOutcomeRecord | null;
   provenanceBanner: string;
@@ -88,6 +108,8 @@ export type DispatchRequest = {
   promptTokens?: number; expectedOutputTokens?: number;
   /** Optional shadow-mode hints for Codex resume-vs-fresh cost comparison (does not change actual routing). */
   expectedFollowupSteps?: number; contextHandoff?: ContextHandoffMetadata;
+  /** Optional local preference isolation scope (used only when a read-only preferencePort is configured). */
+  accountScopeId?: string; deviceScopeId?: string; projectScopeId?: string;
   deliver?: (target: DeliveryTarget) => DeliveryOutcome;
 };
 export type AsyncDispatchRequest = Omit<DispatchRequest, "deliver"> & { deliver?: AsyncDeliveryFn };
@@ -302,18 +324,24 @@ export class DispatchDecisionEngine {
   private readonly locale: DispatchReasonLocale;
   private readonly quotaPressureThreshold: number;
   private readonly codexRoutingPolicy: CodexRoutingPolicy;
+  private readonly preferencePort: LocalPreferenceReadPort | null;
+  private readonly preferenceScope: Partial<PreferenceScopeKey> | null;
   private readonly now: () => number;
 
   constructor(options: {
     snapshots: SessionSnapshotReader; budget?: TaskBudgetController | null; isEngineReady?: (engine: SchedulerEngineId) => boolean;
     isComputerReady?: (computerId: string) => boolean; ledger?: Ledger | null; reasonLocale?: DispatchReasonLocale;
-    quotaPressureThreshold?: number; codexRoutingPolicy?: CodexRoutingPolicy; now?: () => number;
+    quotaPressureThreshold?: number; codexRoutingPolicy?: CodexRoutingPolicy;
+    preferencePort?: LocalPreferenceReadPort | null; preferenceScope?: Partial<PreferenceScopeKey> | null;
+    now?: () => number;
   }) {
     this.snapshots = options.snapshots; this.budget = options.budget ?? null;
     this.isEngineReady = options.isEngineReady ?? null; this.isComputerReady = options.isComputerReady ?? null;
     this.ledger = options.ledger ?? null; this.locale = options.reasonLocale ?? "en";
     this.quotaPressureThreshold = options.quotaPressureThreshold ?? DEFAULT_QUOTA_PRESSURE_PERCENT;
     this.codexRoutingPolicy = options.codexRoutingPolicy ?? "shadow";
+    this.preferencePort = options.preferencePort ?? null;
+    this.preferenceScope = options.preferenceScope ?? null;
     this.now = options.now ?? Date.now;
     for (const entry of this.ledger?.all() ?? []) if (entry.type === DISPATCH_LEDGER_EVENT) this.replay(entry as unknown as Commit);
   }
@@ -381,8 +409,13 @@ export class DispatchDecisionEngine {
       };
     }
     const snapshotDigest = computeSnapshotDigest(this.snapshots.list({ includeArchived: false }));
-    const candidates = this.selectCandidates(req);
-    const ctx: DecisionContext = { dispatchId, req, snapshotDigest, candidates, decisionAt: this.now() };
+    const decisionAt = this.now();
+    const baseCandidates = this.selectCandidates(req);
+    const { candidates, preferenceTrace } = this.applyOptionalPreferencePort(req, snapshotDigest, baseCandidates, decisionAt);
+    const ctx: DecisionContext = {
+      dispatchId, req, snapshotDigest, candidates, decisionAt,
+      ...(preferenceTrace !== undefined ? { preferenceTrace } : {}),
+    };
 
     if (req.targetSessionId) {
       const explicit = this.snapshots.get(req.targetSessionId);
@@ -783,7 +816,9 @@ export class DispatchDecisionEngine {
       requestedSessionId: req.targetSessionId ?? null, requestedEngine: req.engine ?? null,
       selectedSessionId: target.sessionId, computerId, engine: target.engine, action, admission, status, reasonCode: reasonInput.code, reason,
       estimatedTokens: estimate?.estimatedTokens ?? 0, estimate, actualTokens: null, actualBillingTokens: null,
-      estimateRelativeError: null, shadowAdvice, outcome: null, provenanceBanner,
+      estimateRelativeError: null, shadowAdvice,
+      ...(ctx.preferenceTrace !== undefined ? { preferenceTrace: ctx.preferenceTrace } : {}),
+      outcome: null, provenanceBanner,
     });
     this.commit({ record, ...(toQueueItem ? { enqueue: toQueueItem(record) } : {}), ...(hold ? { hold } : {}) });
     return { status, admission, selectedSession, engine: target.engine, action, candidates, decoratedPrompt, reason, record };
@@ -847,6 +882,105 @@ export class DispatchDecisionEngine {
     return this.budget ? this.budget.isQuotaPressured(engine, threshold) : false;
   }
 
+  private applyOptionalPreferencePort(
+    req: Omit<DispatchRequest, "deliver">,
+    snapshotDigest: string,
+    candidates: DispatchCandidate[],
+    decisionAt: number,
+  ): { candidates: DispatchCandidate[]; preferenceTrace?: DispatchPreferenceTrace } {
+    if (!this.preferencePort) return { candidates };
+    // Explicit target session pinning ALWAYS takes precedence over learned preferences.
+    if (req.targetSessionId || candidates.length === 0) {
+      return {
+        candidates,
+        preferenceTrace: Object.freeze({
+          mode: "disabled",
+          policyVersion: "generic",
+          applied: false,
+          shadowPreferredSessionId: null,
+          adjustments: Object.freeze([]),
+        }),
+      };
+    }
+
+    const accountScopeId = (req.accountScopeId ?? this.preferenceScope?.accountScopeId ?? "local-account").trim();
+    const deviceScopeId = (req.deviceScopeId ?? this.preferenceScope?.deviceScopeId ?? req.computerId ?? candidates[0]!.session.computerId ?? "local-device").trim();
+    const projectScopeId = (req.projectScopeId ?? this.preferenceScope?.projectScopeId ?? normalizeWorkspacePath(req.workspaceDir)).trim();
+
+    const taskExtracted = extractDesensitizedFeatures({
+      text: req.prompt,
+      ...(req.targetFiles ? { files: req.targetFiles } : {}),
+      ...(req.workItemId ? { workItemId: req.workItemId } : {}),
+    });
+
+    const slotToSessionId = new Map<string, string>();
+    const eligibleViews: EligibleCandidateView[] = candidates.map((c, idx) => {
+      const slotId = `slot-${idx + 1}`;
+      slotToSessionId.set(slotId, c.session.sessionId);
+      const candText = [c.session.lastHumanMessage ?? "", c.session.gitContext?.branch ?? ""].join(" ");
+      const candExtracted = extractDesensitizedFeatures({
+        text: candText,
+        files: c.session.touchedFiles,
+        ...(c.session.workItemId ? { workItemId: c.session.workItemId } : {}),
+      });
+      return Object.freeze({
+        candidateSlotId: slotId,
+        engine: c.session.engine,
+        cacheState: c.session.cacheState,
+        baseScore: c.score,
+        matchedFeatureTokens: candExtracted.featureTokens,
+        matchedFileHints: candExtracted.fileScopeHints,
+        idleMs: Math.max(0, decisionAt - c.session.lastActivityAt),
+      });
+    });
+
+    const res = this.preferencePort.evaluateAdjustments({
+      scope: { accountScopeId, deviceScopeId, projectScopeId },
+      taskFeatures: Object.freeze({
+        snapshotDigest,
+        featureTokens: taskExtracted.featureTokens,
+        fileScopeHints: taskExtracted.fileScopeHints,
+        workItemPrefix: taskExtracted.workItemPrefix,
+        hasExplicitTarget: Boolean(req.targetSessionId),
+      }),
+      eligibleCandidates: Object.freeze(eligibleViews),
+      nowMs: decisionAt,
+    });
+
+    const deltaBySession = new Map<string, number>();
+    const traceAdjustments = res.adjustments.map(adj => {
+      const sessionId = slotToSessionId.get(adj.candidateSlotId) ?? adj.candidateSlotId;
+      deltaBySession.set(sessionId, adj.scoreDelta);
+      return Object.freeze({
+        sessionId,
+        scoreDelta: adj.scoreDelta,
+        contributingCorrectionIds: adj.contributingCorrectionIds,
+      });
+    });
+
+    const shadowPreferredSessionId = res.shadowPreferredSlotId
+      ? (slotToSessionId.get(res.shadowPreferredSlotId) ?? null)
+      : null;
+
+    const preferenceTrace: DispatchPreferenceTrace = Object.freeze({
+      mode: res.mode,
+      policyVersion: res.policyVersion,
+      applied: res.applied,
+      shadowPreferredSessionId,
+      adjustments: Object.freeze(traceAdjustments),
+    });
+
+    // Only alter ranking when explicitly activated (active_local); shadow_only never alters actual routing.
+    if (!res.applied || res.mode !== "active_local") {
+      return { candidates, preferenceTrace };
+    }
+
+    const reranked = candidates
+      .map(c => ({ ...c, score: c.score + (deltaBySession.get(c.session.sessionId) ?? 0) }))
+      .sort((a, b) => b.score - a.score || a.estimate.estimatedTokens - b.estimate.estimatedTokens);
+    return { candidates: reranked, preferenceTrace };
+  }
+
   private hasUnpressuredAlternative(pool: readonly SchedulerEngineId[], available: readonly SchedulerEngineId[] | undefined, threshold: number): boolean {
     return pool.some(eng => !this.engineUnusable(eng, available) && !this.enginePressured(eng, threshold));
   }
@@ -857,6 +991,7 @@ type DecisionContext = {
   decisionAt: number;
   preDispatchSession?: SessionCard;
   activeShadowOverride?: CodexShadowAdvice;
+  preferenceTrace?: DispatchPreferenceTrace;
 };
 type PlannedDispatch =
   | { kind: "settled"; decision: DispatchDecision }
