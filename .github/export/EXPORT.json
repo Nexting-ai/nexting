@@ -3111,12 +3111,44 @@
       "sha256": "e95e1bcc8e0d9555fd12f4af0b08ec6a221f2a1335b96fc48b118605201c6925"
     },
     {
+      "target": "packages/harness/src/bench/drivers/acp.ts",
+      "sha256": "b37f21d6e9df508780feec373974e11e913592109323a41717248d64b1609100"
+    },
+    {
+      "target": "packages/harness/src/bench/drivers/claude-code.ts",
+      "sha256": "4e10d29379111eac1275ff53b26828e3262b92de8689df8896f9074b84f75fa2"
+    },
+    {
+      "target": "packages/harness/src/bench/drivers/codex.ts",
+      "sha256": "d877990503e9afc23a3655ff6e56a99cc3a6e794fbff9f629965a3b7b5995c57"
+    },
+    {
+      "target": "packages/harness/src/bench/drivers/index.ts",
+      "sha256": "389bb0adeeea722381ba2afa79e883a86356f45a87a81384d668c5e8daea983d"
+    },
+    {
+      "target": "packages/harness/src/bench/drivers/native-stream.ts",
+      "sha256": "5b85c5181777759347991eb70d5e020e6a5cef0ddd3460b6b1663c927dd5648f"
+    },
+    {
+      "target": "packages/harness/src/bench/drivers/pi.ts",
+      "sha256": "19e5b4db38bd92cf9f13c75e7c6f38dc4bccaaf9334889a319bdb9d2ef149fc0"
+    },
+    {
+      "target": "packages/harness/src/bench/drivers/shared.ts",
+      "sha256": "82669b124dfbf4dca2a4ffe8dd843640c04d3711dea277528dd5301572e09ce4"
+    },
+    {
+      "target": "packages/harness/src/bench/drivers/types.ts",
+      "sha256": "2483b0327428303400608988feb4107c8a6f24c16fcdeadfe7b36f0165014101"
+    },
+    {
       "target": "packages/harness/src/bench/index.ts",
-      "sha256": "56977231bb684ff02c13957ae37483327d7ca0ab20b631b075fb76f4a5f709db"
+      "sha256": "d02d3e30070f2da928a51592befb177f819f07d3d8a24b5466941d654479fb6a"
     },
     {
       "target": "packages/harness/src/bench/real-adapter.ts",
-      "sha256": "d4b3e2035d9acb8d95ed274f245d8b9e1b5f236459fb4f20ff91e0cdc0d1c126"
+      "sha256": "1742210f4aae9805000de639ad833aef9e6913ae363a0fc14eecd33842cb851c"
     },
     {
       "target": "packages/harness/src/bench/recorder.ts",
@@ -3132,7 +3164,7 @@
     },
     {
       "target": "packages/harness/src/bench/runner.ts",
-      "sha256": "585d9b181f736a9c5a6091b5c63e91f589c39e099b8ae4eb3b08b68d99fa3b4a"
+      "sha256": "0138a4fe343ea9677f768593b65bec3149f0da594096742250f7d56289b516ba"
     },
     {
       "target": "packages/harness/src/bench/tasks.ts",
@@ -3156,7 +3188,7 @@
     },
     {
       "target": "packages/harness/src/cli.ts",
-      "sha256": "18816c5d20399c936558e88c4a189f0aaeee285af45a02f92ac85574322fc475"
+      "sha256": "fad87f0d078fd55b64644883d7105fb4b3de0efbad701eec2f03123497d0a283"
     },
     {
       "target": "packages/harness/src/codex-shadow.ts",
@@ -3329,6 +3361,10 @@
     {
       "target": "packages/harness/test/bench/real-bench.test.ts",
       "sha256": "ba403b1f1dcdff29fc6e359b8f6a890cb105fa94b157c31bbe60daea78f02627"
+    },
+    {
+      "target": "packages/harness/test/bench/real-drivers.test.ts",
+      "sha256": "ff3ba71a2c20e92307ab460829ec2d24e904a8c7ad67001f491a8fa90d94f0db"
     },
     {
       "target": "packages/harness/test/bench/redlines.test.ts",
