@@ -179,6 +179,17 @@ export function createNextingMcpServer(options: NextingMcpOptions): McpServer {
     return say(work ? workSummary(work, now) : { ok: true });
   }));
 
+  server.registerTool("nexting_retry", {
+    title: "Run a failed step again",
+    description: "For work that failed: run the step that failed again, keeping the steps already done (cheaper than dispatching the whole task again). Use it when the failure was not about the work itself, for example the scheduler restarted or an agent was briefly unavailable, or when the user says to try again. Then collect with nexting_wait.",
+    inputSchema: { work_id: z.string().max(200) },
+  }, guarded(async ({ work_id }) => {
+    if (connection.insideDispatchedStep()) return fail("You were given work by the scheduler; only the lead agent retries work.");
+    await command("scheduler_work_retry", { workId: work_id });
+    const { work, now } = await readWork(work_id);
+    return say(work ? workSummary(work, now) : { ok: true });
+  }));
+
   server.registerTool("nexting_wait", {
     title: "Wait for work to need attention",
     description: "Hold until the work is done, failed, cancelled or waiting for a person, or until the time is up. If time runs out the reply shows what it is doing now; call again, or go on with something else and come back. When it is done, read what was handed back and check it yourself (look at the changed files, rerun the checks) before reporting to the user.",

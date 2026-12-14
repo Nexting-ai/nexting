@@ -2444,7 +2444,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/scheduler-runners/cli-runner.ts",
-      "sha256": "de13455c877f25895b5b793f944c6766a98acafd7f54488b908e411dd95a5ae8"
+      "sha256": "e845bb27ea2effd7562c45ccb57144237c4096d64c07843592f48da894fdab81"
     },
     {
       "target": "packages/bridge/cc-bridge/src/scheduler-runners/dispatch-quota.ts",
@@ -2800,7 +2800,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/test/scheduler-runners/scheduler-runners.test.ts",
-      "sha256": "f4ebc6bb88174d4c575172b08d422bd58cfa57c3b71593cbe26bf7ea4c1fe859"
+      "sha256": "7e0a4f42d2aa8ec0acdf7ccd235c29a03f209eb3211857ffcd042b0fb2c67f4c"
     },
     {
       "target": "packages/bridge/cc-bridge/test/selfhost-acp-busy.test.ts",
@@ -3132,7 +3132,7 @@
     },
     {
       "target": "packages/harness/src/bench/runner.ts",
-      "sha256": "585d9b181f736a9c5a6091b5c63e91f589c39e099b8ae4eb3b08b68d99fa3b4a"
+      "sha256": "7efba55ff1111ddaea18b1d5db2e416af2c007abee410471915d432bd967b634"
     },
     {
       "target": "packages/harness/src/bench/tasks.ts",
@@ -3256,7 +3256,7 @@
     },
     {
       "target": "packages/harness/src/scheduler/kernel.ts",
-      "sha256": "899ebafe1b3ac19b41547e801919d130e22a111863d3649366f6534cab9117ca"
+      "sha256": "7c50ae7d60849a75e9cc0c7d3e9868f67ac7a272605afb3059216035b6c3f03e"
     },
     {
       "target": "packages/harness/src/scheduler/ledger.ts",
@@ -3264,7 +3264,7 @@
     },
     {
       "target": "packages/harness/src/scheduler/planner.ts",
-      "sha256": "292056c5e44f676a7665c033e31f5b2116c65a83944b1cad665ee5ad34663e6c"
+      "sha256": "33dcfe751321aa7c03100f8c1bece238e04d9517b9b782602dd54a0345cb2b7b"
     },
     {
       "target": "packages/harness/src/scheduler/pledge.ts",
@@ -3284,7 +3284,7 @@
     },
     {
       "target": "packages/harness/src/scheduler/verify.ts",
-      "sha256": "67d3a35c97772fae0d7d7195059f05ea6b93b73b4d65b5f85848689ca53da87c"
+      "sha256": "653a1e5197f9d552a24ebb3927c1304914c303f4b1ae0fe66eb68de764a3b926"
     },
     {
       "target": "packages/harness/src/session-cost.ts",
@@ -3340,7 +3340,7 @@
     },
     {
       "target": "packages/harness/test/bench/runner.test.ts",
-      "sha256": "76e23d2083489c47d50836d4771eaae3139b40c949701dd67f8bf609c75b93b9"
+      "sha256": "ba564cd13ec3ea0eecd214c1310cb8cb144f1d0da0ecb70d3f0980783142144f"
     },
     {
       "target": "packages/harness/test/byok.test.ts",
@@ -3644,7 +3644,7 @@
     },
     {
       "target": "packages/harness/test/scheduler/kernel.test.ts",
-      "sha256": "2fa08c687b588dd22ad367123fc2ef73ac5570ff99d288821d5db644a7a1a3e1"
+      "sha256": "18d0c2d0354d5ee56f85cf0ed3f53760723b2a091658e2e802b179ff4763baa6"
     },
     {
       "target": "packages/harness/test/scheduler/task-card.test.ts",
@@ -3712,11 +3712,11 @@
     },
     {
       "target": "packages/mcp/src/server.ts",
-      "sha256": "e605b0ae7400250d0479bccbbfb449ba1f79ee551665d4bc81fa3a2f4272bc83"
+      "sha256": "6755a2fc27e016b8920879f4a9b8eaf3f29112646b0a58f8a60f5608d050efa6"
     },
     {
       "target": "packages/mcp/src/views.ts",
-      "sha256": "6d11a6b607852452f3167d6021bec60ba2dadcfcc70d3c9c1c9273d4da941881"
+      "sha256": "aa9935f08e60c439945ec5469a81c8f642789ee88c0561131c546bbacc622389"
     },
     {
       "target": "packages/mcp/test/install.test.ts",
@@ -3724,7 +3724,11 @@
     },
     {
       "target": "packages/mcp/test/server.test.ts",
-      "sha256": "840752d0e2112ec246cdfb5dee94b8e3860a532332e6ab30953c46e989721367"
+      "sha256": "7da45fd7d02c65eb699dd2e1d0c9bd72b48bfca6eeb67a33f99947aa2f311939"
+    },
+    {
+      "target": "packages/mcp/test/views.test.ts",
+      "sha256": "34b6bdfd396644f119e14883c6e9fea796e4bf20499993e915021386045b2bc9"
     },
     {
       "target": "packages/mcp/tsconfig.json",
