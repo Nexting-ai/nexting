@@ -21,6 +21,8 @@
   Ein Satz von Smartphone oder Ring genügt: weniger kognitive Last, mehr Aufmerksamkeit für das Wesentliche.
 </p>
 
+<p align="center"><strong>Agents mit Ambitionen.</strong></p>
+
 <p align="center">
   <img src="../../.github/assets/agent-scheduling.png" alt="Mit Nexting kann jeder Agent Aufgaben an andere vergeben. Per Smartphone steuerst du die Arbeit aus der Ferne, per Nexting Ring gibst du Anweisungen." width="100%">
 </p>

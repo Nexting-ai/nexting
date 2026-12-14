@@ -21,6 +21,8 @@
   One line from your phone or ring is enough: less cognitive load, more attention for what matters.
 </p>
 
+<p align="center"><strong>Agents with Ambition.</strong></p>
+
 <p align="center">
   <img src=".github/assets/agent-scheduling.png" alt="Nexting — Any agent can delegate to another, with remote control from your phone and input from Nexting Ring" width="100%">
 </p>

@@ -21,6 +21,8 @@
   手机或戒指上一句话即可：认知负载更低，注意力留给真正重要的事。
 </p>
 
+<p align="center"><strong>有野心的 Agent。</strong></p>
+
 <p align="center">
   <img src=".github/assets/agent-scheduling.zh-CN.png" alt="Nexting 让任意 Agent 调度其他 Agent，支持手机远程控制和 Nexting Ring 输入" width="100%">
 </p>

@@ -21,6 +21,8 @@
   Une phrase depuis votre téléphone ou votre bague suffit : moins de charge cognitive, plus d'attention pour l'essentiel.
 </p>
 
+<p align="center"><strong>Des agents qui voient grand.</strong></p>
+
 <p align="center">
   <img src="../../.github/assets/agent-scheduling.png" alt="Avec Nexting, chaque agent peut déléguer à un autre. Pilotez le travail depuis votre téléphone et donnez vos instructions avec Nexting Ring." width="100%">
 </p>

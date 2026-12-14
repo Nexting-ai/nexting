@@ -21,6 +21,8 @@
   Telefonunuzdan ya da yüzüğünüzden tek bir cümle yeter: daha az bilişsel yük, önemli olana daha çok dikkat.
 </p>
 
+<p align="center"><strong>Büyük hedefleri olan ajanlar.</strong></p>
+
 <p align="center">
   <img src="../../.github/assets/agent-scheduling.png" alt="Nexting ile her ajan başka bir ajana görev verebilir. Telefondan çalışmayı yönetin ve Nexting Ring ile komut verin." width="100%">
 </p>

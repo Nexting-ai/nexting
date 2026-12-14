@@ -21,6 +21,8 @@
   Basta una frase desde tu móvil o tu anillo: menos carga cognitiva, más atención para lo que importa.
 </p>
 
+<p align="center"><strong>Agentes con ambición.</strong></p>
+
 <p align="center">
   <img src="../../.github/assets/agent-scheduling.png" alt="Con Nexting, cualquier agente puede delegar en otro. Controla el trabajo desde el móvil y da instrucciones con Nexting Ring." width="100%">
 </p>

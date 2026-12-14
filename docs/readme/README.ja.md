@@ -21,6 +21,8 @@
   スマホやリングからひと言で十分。認知負荷は小さく、注意は本当に大切なことへ。
 </p>
 
+<p align="center"><strong>大志を抱く Agent。</strong></p>
+
 <p align="center">
   <img src="../../.github/assets/agent-scheduling.png" alt="Nexting ではどの Agent からでも別の Agent に作業を依頼できます。スマホでの遠隔操作と Nexting Ring からの入力にも対応しています。" width="100%">
 </p>
