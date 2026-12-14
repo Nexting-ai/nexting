@@ -7,10 +7,6 @@
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/license-MIT-3DA639?style=flat" alt="Licença: MIT" /></a>
   <img src="https://img.shields.io/badge/Node.js-22.13%2B%20%2822.x%29%20%7C%2024%2B-5FA04E?style=flat&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js ^22.13.0 || >=24.0.0" />
   <img src="https://img.shields.io/badge/macOS%20%7C%20Linux-4493F8?style=flat&amp;logo=apple&amp;logoColor=white" alt="macOS e Linux" />
-  <img src="https://img.shields.io/badge/Claude%20Code-D97757?style=flat&amp;logo=claude&amp;logoColor=white" alt="Funciona com Claude Code" />
-  <img src="https://img.shields.io/badge/Codex-10A37F?style=flat" alt="Funciona com Codex" />
-  <img src="https://img.shields.io/badge/Cursor-000000?style=flat&amp;logo=cursor&amp;logoColor=white" alt="Funciona com Cursor" />
-  <img src="https://img.shields.io/badge/Grok-000000?style=flat&amp;logo=x&amp;logoColor=white" alt="Funciona com Grok" />
   <a href="https://nexting.ai"><img src="https://img.shields.io/badge/nexting.ai-E85D26?style=flat" alt="nexting.ai" /></a>
 </p>
 
@@ -33,96 +29,98 @@
   <sub>
     <a href="#como-tudo-fica-sob-controle">Proteções</a> ·
     <a href="#acompanhe-e-aprove-pelo-celular">Painel no celular</a> ·
-    <a href="#agents-e-plataformas-compatíveis">Compatibilidade</a> ·
+    <a href="#agentes-compatíveis">Agentes compatíveis</a> ·
     <a href="../../docs/README.md">Documentação</a>
   </sub>
 </p>
 
 <p align="center">
-  <img src="../../.github/assets/remote-control-agent-dark.png" alt="Nexting — agendamento de múltiplos agents no computador, controle pelo celular e entrada por wearable" width="100%">
+  <img src="../../.github/assets/agent-scheduling.png" alt="Com o Nexting, qualquer agente pode delegar tarefas a outro. Controle o trabalho pelo celular e dê instruções com o Nexting Ring." width="100%">
 </p>
 
 <details>
-<summary>Assista à gravação bruta de 45 segundos, sem edição, do terminal do Claude Code</summary>
-<p align="center">
-  <img src="../../.github/assets/demo/hand-over.gif" alt="Gravação sem edição do terminal no Claude Code: passar o trabalho para o Codex, conferir o compromisso dele e receber um resultado revisado por outro modelo" width="100%">
-</p>
-<p align="center"><sub>Gravado em um projeto real (espera de 4 minutos acelerada 14×): o Codex declara um escopo de 2 arquivos, implementa a funcionalidade e os testes, o Grok Build revisa em modo somente leitura e o Claude confirma que os 7/7 testes passam.</sub></p>
+<summary>Veja três agentes dividirem uma tarefa · 12 segundos</summary>
+
+![Claude Code delega a tarefa ao Codex · Codex cria a função slugify e os testes · Grok revisa as alterações · Claude Code confirma que os 7 testes passaram](../../.github/assets/demo/agent-handoff.pt.gif)
+
+[Ver a gravação original do terminal com a espera acelerada](../../.github/assets/demo/hand-over.gif)
+
 </details>
-
----
-
-Se você paga por mais de um agent de programação, provavelmente esbarra nos mesmos três problemas toda semana:
-
-- **Cota encalhada**: o Claude bate no limite na quarta-feira enquanto o Codex ou o Grok ainda têm boa parte da janela sobrando — e copiar e colar contexto entre terminais cansa rápido.
-- **Edições paralelas colidem**: rodar vários agents no mesmo repositório significa que nenhum sabe quais arquivos os outros estão mexendo.
-- **Preso à mesa**: tarefas longas levam de 5 a 10 minutos, e se afastar significa perder uma aprovação ou deixar uma edição sair do rumo.
-
-**Nexting** é uma camada de agendamento local e open source (MIT, **não exige conta Nexting — roda na sua própria máquina com os seus próprios logins de CLI**). Instale no agent que você já usa e ganhe:
-
-- **Cota da equipe em tempo real e histórico de verdade**: veja quais agents estão instalados, quanto resta da cota de 5 horas e semanal de cada um, quem está ocupado e a taxa de acerto na primeira tentativa e o custo total de cada agent por tipo de tarefa — tudo calculado localmente, sem nenhuma chamada extra a modelos.
-- **Delegação com escopo e revisão entre modelos**: antes de editar um arquivo, o worker declara o objetivo, a estimativa de tempo e a lista exata de arquivos. Conflitos de arquivo são sinalizados automaticamente; edições fora do escopo ou acima do orçamento aguardam sua aprovação; outro modelo revisa o diff em modo somente leitura antes da entrega.
-- **Painel no celular e aprovações remotas**: pareie o cliente open source mobile ou web com criptografia de ponta a ponta — sem precisar de VPS — para acompanhar o progresso ao vivo e aprovar etapas longe da mesa.
 
 ## Início rápido
 
-**Requisitos**: macOS ou Linux · Node.js `^22.13.0 || >=24.0.0` · pelo menos duas CLIs de agents de programação compatíveis, logadas com suas próprias contas (por exemplo, Claude Code e Codex).
+O Nexting roda no seu computador com as contas que você já usa na CLI. Não é preciso criar uma conta no Nexting.
+
+**Requisitos** · macOS ou Linux · Node.js `^22.13.0 || >=24.0.0` · Para este exemplo, entre no Claude Code e no Codex.
 
 ```sh
 git clone --depth 1 https://github.com/Nexting-ai/nexting.git
 sh nexting/skills/nexting/install.sh
 ```
 
-O instalador compila o servidor MCP local, registra-o no Claude Code e no Codex e instala o Skill do Nexting (a CLI compilada também aceita `nexting-mcp install` / `uninstall`; para desinstalar, rode `sh nexting/skills/nexting/install.sh --uninstall`).
+Em um repositório Git de teste, abra uma **nova conversa** no Claude Code e envie este pedido.
 
-Abra uma **nova conversa** no Claude Code em um projeto Git de teste. Após o segundo pedido, confira os arquivos previstos, aprove o plano e aguarde o fim dos testes antes de continuar.
+> Peça ao Codex para criar uma função JavaScript que converta títulos de artigos em slugs de URL e adicionar testes. Mostre a lista de arquivos e aguarde minha aprovação antes de editar. Não faça commit.
 
-- *“Quais agents ainda têm cota? Quem tem tarefas atribuídas pelo Nexting?”*
-- *“Peça ao Codex uma função slugify em JavaScript com testes usando node:test. Mostre os arquivos previstos e aguarde minha aprovação antes de escrever. Não faça commit.”*
-- *“Peça a outro modelo uma revisão somente leitura das mudanças em slugify, incluindo os arquivos novos.”*
-- *“Peça a outro agent um plano independente para lidar com Unicode em slugify. Compare as propostas sem editar arquivos.”*
+Confira a lista de arquivos e autorize o Codex a começar.
 
-> Configuração manual para outros clientes MCP e solução de problemas de proxy/cold start: [Início rápido do agendador](../../docs/getting-started/quickstart-scheduler.md) ([中文](../../docs/zh/quickstart-scheduler.md)).
+<details>
+<summary>Instalação, outros clientes e desinstalação</summary>
+
+O instalador compila o servidor MCP local a partir do código-fonte, registra o servidor no Claude Code e no Codex se estiverem instalados e adiciona a skill do Nexting. Para configurar outros clientes ou resolver problemas, consulte o [guia de configuração](../../docs/getting-started/quickstart-scheduler.md).
+
+Para remover os arquivos e registros gerenciados pelo instalador, execute o comando abaixo no mesmo diretório em que iniciou a instalação.
+
+```sh
+sh nexting/skills/nexting/install.sh --uninstall
+```
+
+</details>
 
 ## Como tudo fica sob controle
 
-```text
-you ──► your lead agent (Claude Code / Codex / ...)
-             │  nexting_status     live quota, busy state, per-kind accuracy
-             │  nexting_dispatch   self-contained task + repo + owner + token budget
-             ▼
-       local scheduler (scope checks, file-clash detection, local ledger)
-             │
-    ┌────────┼─────────┐
-    ▼        ▼         ▼
-  Codex    Cursor    Grok Build …     each runs locally under its own login
-    │
-    └─ state scope ► implement ► independent review ► verified result back to lead
-```
+- **Antes de delegar**, compare a disponibilidade, a cota restante e o desempenho dos agentes em tarefas semelhantes.
+- **Durante a edição**, o Nexting avisa sobre conflitos entre arquivos. Se a tarefa ultrapassar o escopo ou o orçamento combinado, ela fica em pausa até você aprovar.
+- **Antes da entrega**, outro modelo pode revisar as alterações sem editar arquivos. O agente que delegou a tarefa verifica o resultado.
 
-> **Quando delegar e quando fazer direto:**
-> Para uma edição rápida de 2 minutos, deixe o agent ativo resolver direto. A delegação entre vários agents brilha em **módulos autocontidos, frentes de trabalho paralelas, equilíbrio de cotas entre várias assinaturas e revisões independentes entre modelos** (consultas simples somente leitura usam automaticamente um caminho rápido de etapa única).
-> O formato de compromisso e o socket de controle local são especificações abertas ([spec/pledge.md](../../spec/pledge.md) · [spec/local-door.md](../../spec/local-door.md)). Veja [Como funciona](../../docs/concepts/how-it-works.md) e [Benchmarks](../../docs/reference/benchmarks.md) para mais detalhes.
+[Como funciona](../../docs/concepts/how-it-works.md) · [Benchmarks](../../docs/reference/benchmarks.md) · [Planos de trabalho](../../spec/pledge.md) · [Controle local](../../spec/local-door.md)
 
 ## Acompanhe e aprove pelo celular
 
-Pareie o cliente open source mobile ou de navegador para ver **exatamente o mesmo registro local** (`~/.nexting-harness/scheduler`) que os despachos MCP do seu terminal — confira o progresso, responda às aprovações e continue sessões de qualquer lugar:
+Pareie o celular ou o navegador para acompanhar o progresso, aprovar solicitações e continuar a conversa. O Connect oferece criptografia de ponta a ponta sem precisar de VPS.
 
-- **Zero VPS (bootstrap do Connect)**: o relay roda no seu próprio computador, enquanto um Cloudflare Worker leve (`packages/connect/`) fornece uma URL de túnel HTTPS estável. Prompts, diffs e compromissos permanecem criptografados de ponta a ponta e nunca são descriptografados na camada de bootstrap; a reconexão após reinícios acontece sem escanear de novo.
-- **VPS próprio / Tailscale**: rode `packages/relay/` no seu próprio host Docker ou exponha-o de forma privada via `tailscale serve`, sem nenhum terceiro envolvido.
+[Conectar o celular](../../docs/getting-started/connect-phone.md) · [Hospedar seu próprio relay](../../packages/relay/)
 
-Passo a passo de configuração e instruções de build para iOS/Android: [Conectar um celular](../../docs/getting-started/connect-phone.md) ([中文](../../docs/zh/connect-phone.md)).
+<a name="agents-e-plataformas-compatíveis"></a>
 
-## Agents e plataformas compatíveis
+## Agentes compatíveis
 
-| Área | Status | Detalhes |
-| --- | --- | --- |
-| **Agents de programação** | **Compatível** | Claude Code, Codex, Cursor, Grok Build, OpenCode, Kimi Code, Pi |
-| **Outros agents ACP / CLI** | **Descoberta / em andamento** | Antigravity, Hermes, OpenClaw, DeepSeek Harness e qualquer agent compatível com ACP |
-| **Desktop e agendador** | **Verificado no macOS** | Suporte a Linux e Windows em andamento |
-| **Clientes complementares** | **Web e iOS compiláveis** | Cliente de navegador e cliente iOS compilado por você; o cliente Android é experimental |
+O Nexting pode iniciar agentes pela CLI ou **ler e retomar sessões existentes** sem que você precise começar do zero.
 
-Para evidências detalhadas de verificação por engine e itens de qualificação em aberto, veja a [Matriz de compatibilidade](../../docs/reference/compatibility.md). Para entender como o Nexting se compara ao `agent-cast`, Orca, T3 Code e Autoloop, veja [O que muda](../../docs/concepts/comparison.md).
+![Claude Code](../../.github/assets/agents/claude-code.svg)
+![Codex](../../.github/assets/agents/codex.svg)
+![Grok Build](../../.github/assets/agents/grok-build.svg)
+![OpenCode](../../.github/assets/agents/opencode.svg)
+![Kimi Code](../../.github/assets/agents/kimi-code.svg)
+![Cursor](../../.github/assets/agents/cursor.svg)
+![Pi](../../.github/assets/agents/pi.svg)
+
+**Integrações em desenvolvimento**
+
+![Antigravity](../../.github/assets/agents/antigravity.svg)
+![DeepSeek Harness](../../.github/assets/agents/deepseek-harness.svg)
+![OpenClaw](../../.github/assets/agents/openclaw.svg)
+![Hermes](../../.github/assets/agents/hermes.svg)
+
+[Sessões por agente](../../docs/reference/compatibility.md#3-agent-engine-matrix-bridge--phone-sessions) · [Comparar ferramentas](../../docs/concepts/comparison.md)
+
+<details>
+<summary>Plataformas compatíveis</summary>
+
+- **Desktop** · Verificado no macOS. O suporte para Linux e Windows está em desenvolvimento.
+- **Clientes** · Você pode compilar as versões web e iOS. O cliente Android é experimental.
+
+</details>
 
 ## O que tem neste repositório
 
