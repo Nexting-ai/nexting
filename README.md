@@ -105,14 +105,20 @@ Nexting can launch agents from the CLI or **read and resume existing sessions** 
 ![Cursor](.github/assets/agents/cursor.svg)
 ![Pi](.github/assets/agents/pi.svg)
 
-[Session support](docs/reference/compatibility.md#3-agent-engine-matrix-bridge--phone-sessions) · [Compare tools](docs/concepts/comparison.md)
+**Early integrations**
+
+![Antigravity](.github/assets/agents/antigravity.svg)
+![DeepSeek Harness](.github/assets/agents/deepseek-harness.svg)
+![OpenClaw](.github/assets/agents/openclaw.svg)
+![Hermes](.github/assets/agents/hermes.svg)
+
+[Session support by agent](docs/reference/compatibility.md#3-agent-engine-matrix-bridge--phone-sessions) · [Compare tools](docs/concepts/comparison.md)
 
 <details>
-<summary>Platforms and upcoming agents</summary>
+<summary>Platform support</summary>
 
 - **Desktop** · Verified on macOS. Linux and Windows support is in progress.
 - **Companion clients** · You can build the web and iOS clients. Android is experimental.
-- **In progress** · Antigravity, Hermes, OpenClaw, DeepSeek Harness and other ACP agents.
 
 </details>
 
