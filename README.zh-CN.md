@@ -38,16 +38,25 @@
 
 ## 两分钟上手
 
-**1. 安装 Nexting**
+<a name="官方应用与硬件"></a>
+<a name="应用与硬件"></a>
+
+**[Nexting App](https://nexting.ai/download)** · 官方版
+
+<a href="https://nexting.ai/download"><img src=".github/assets/download/desktop.png" alt="下载 Mac 和 Windows 版" width="212" /></a> <a href="https://nexting.ai/ios"><img src=".github/assets/download/ios.png" alt="在 App Store 下载" width="124" /></a> <a href="https://nexting.ai/android"><img src=".github/assets/download/android.png" alt="下载 Android APK" width="124" /></a>
+
+<a name="离开电脑用手机盯进度"></a>
+
+**开源版** · [MIT](LICENSE)
 
 ```sh
 git clone --depth 1 https://github.com/Nexting-ai/nexting.git
 sh nexting/skills/nexting/install.sh
 ```
 
-**2. 新建对话**
+<a href="packages/harness/"><img src=".github/assets/source/scheduler.svg" alt="调度器" /></a> <a href="apps/web/"><img src=".github/assets/source/web.svg" alt="Web" /></a> <a href="apps/ios/"><img src=".github/assets/source/ios.svg" alt="iOS" /></a> <a href="apps/android/"><img src=".github/assets/source/android.svg" alt="Android（实验版）" /></a>
 
-打开一个 Nexting 支持的 Agent，像平时聊天一样，让它和其他 Agent 协作。
+**和你的 Agent 开始一段新对话。**
 
 > 请让 Codex 检查一下你的改动。
 
@@ -68,6 +77,8 @@ Nexting 在本机运行，直接使用你已登录的 Agent，无需注册 Nexti
 sh nexting/skills/nexting/install.sh --uninstall
 ```
 
+[连接手机](docs/zh/connect-phone.md) · [自建中转](packages/relay/)
+
 </details>
 
 ## 它怎么防失控
@@ -77,28 +88,6 @@ sh nexting/skills/nexting/install.sh --uninstall
 - **交付前**，可请另一个模型只读审查，再由发起任务的 Agent 核实结果。
 
 [工作原理](docs/concepts/how-it-works.md) · [实测基准](docs/reference/benchmarks.md) · [任务计划规范](spec/pledge.md) · [本机控制接口](spec/local-door.md)
-
-<a name="官方应用与硬件"></a>
-
-## 应用与硬件
-
-**[Nexting App](https://nexting.ai/download)** · 闭源
-
-下载官方应用，跨电脑调度 Agent，远程控制桌面。
-
-<a href="https://nexting.ai/download"><img src=".github/assets/download/desktop.png" alt="下载 Mac 和 Windows 版" width="212" /></a> <a href="https://nexting.ai/ios"><img src=".github/assets/download/ios.png" alt="在 App Store 下载" width="124" /></a> <a href="https://nexting.ai/android"><img src=".github/assets/download/android.png" alt="下载 Android APK" width="124" /></a>
-
-<a name="离开电脑用手机盯进度"></a>
-
-**开源版** · [MIT](LICENSE)
-
-在本机调度 Agent，用手机浏览器查看进度、批准请求，也可以自己编译移动客户端。
-
-<a href="packages/harness/"><img src=".github/assets/source/scheduler.svg" alt="调度器" /></a> <a href="apps/web/"><img src=".github/assets/source/web.svg" alt="Web" /></a> <a href="apps/ios/"><img src=".github/assets/source/ios.svg" alt="iOS" /></a> <a href="apps/android/"><img src=".github/assets/source/android.svg" alt="Android（实验版）" /></a>
-
-[连接手机](docs/zh/connect-phone.md) · [自建中转](packages/relay/)
-
-**[Nexting Ring](https://nexting.ai/ring)** · 开发中 — 不用掏出手机，就能和 Agent 对话。
 
 <a name="支持的-agent-与平台"></a>
 
@@ -128,6 +117,7 @@ Nexting 既能通过 CLI 启动 Agent，也能**读取已有会话，接着上�
 
 - **桌面端** · macOS 已验证，Linux 和 Windows 支持仍在完善。
 - **随身客户端** · Web 和 iOS 版可自行构建，Android 版处于实验阶段。
+- **[Nexting Ring](https://nexting.ai/ring)** · 开发中 — 不用掏出手机，就能和 Agent 对话。
 
 </details>
 

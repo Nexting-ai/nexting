@@ -38,16 +38,25 @@
 
 ## Quickstart
 
-**1. Install Nexting**
+<a name="official-apps--hardware"></a>
+<a name="apps--hardware"></a>
+
+**[Nexting App](https://nexting.ai/download)** · Official
+
+<a href="https://nexting.ai/download"><img src=".github/assets/download/desktop.png" alt="Download for Mac and Windows" width="212" /></a> <a href="https://nexting.ai/ios"><img src=".github/assets/download/ios.png" alt="Download on the App Store" width="124" /></a> <a href="https://nexting.ai/android"><img src=".github/assets/download/android.png" alt="Download Android APK" width="124" /></a>
+
+<a name="watch-and-approve-from-your-phone"></a>
+
+**Open Source** · [MIT](LICENSE)
 
 ```sh
 git clone --depth 1 https://github.com/Nexting-ai/nexting.git
 sh nexting/skills/nexting/install.sh
 ```
 
-**2. Start a new chat**
+<a href="packages/harness/"><img src=".github/assets/source/scheduler.svg" alt="Scheduler" /></a> <a href="apps/web/"><img src=".github/assets/source/web.svg" alt="Web" /></a> <a href="apps/ios/"><img src=".github/assets/source/ios.svg" alt="iOS" /></a> <a href="apps/android/"><img src=".github/assets/source/android.svg" alt="Android (experimental)" /></a>
 
-Open your favorite supported agent and ask it to work with other agents in plain language.
+**Start a new chat with your agent.**
 
 > Ask Codex to review your work.
 
@@ -68,6 +77,8 @@ From the directory where you ran the installer, remove its managed files and reg
 sh nexting/skills/nexting/install.sh --uninstall
 ```
 
+[Connect a phone](docs/getting-started/connect-phone.md) · [Host your own relay](packages/relay/)
+
 </details>
 
 ## How it stays under control
@@ -77,28 +88,6 @@ sh nexting/skills/nexting/install.sh --uninstall
 - **Before handoff**, another model can review the changes read-only. The agent that assigned the task verifies the result.
 
 [How it works](docs/concepts/how-it-works.md) · [Benchmarks](docs/reference/benchmarks.md) · [Task plans](spec/pledge.md) · [Local control](spec/local-door.md)
-
-<a name="official-apps--hardware"></a>
-
-## Apps & hardware
-
-**[Nexting App](https://nexting.ai/download)** · Proprietary
-
-Download the official apps to manage agents across computers and control your desktop remotely.
-
-<a href="https://nexting.ai/download"><img src=".github/assets/download/desktop.png" alt="Download for Mac and Windows" width="212" /></a> <a href="https://nexting.ai/ios"><img src=".github/assets/download/ios.png" alt="Download on the App Store" width="124" /></a> <a href="https://nexting.ai/android"><img src=".github/assets/download/android.png" alt="Download Android APK" width="124" /></a>
-
-<a name="watch-and-approve-from-your-phone"></a>
-
-**Open source** · [MIT](LICENSE)
-
-Run the scheduler locally. Approve requests in a browser or build your own mobile client.
-
-<a href="packages/harness/"><img src=".github/assets/source/scheduler.svg" alt="Scheduler" /></a> <a href="apps/web/"><img src=".github/assets/source/web.svg" alt="Web" /></a> <a href="apps/ios/"><img src=".github/assets/source/ios.svg" alt="iOS" /></a> <a href="apps/android/"><img src=".github/assets/source/android.svg" alt="Android (experimental)" /></a>
-
-[Connect a phone](docs/getting-started/connect-phone.md) · [Host your own relay](packages/relay/)
-
-**[Nexting Ring](https://nexting.ai/ring)** · In development — Talk to your agent without taking out your phone.
 
 <a name="supported-agents-and-platforms"></a>
 
@@ -128,6 +117,7 @@ Nexting can launch agents from the CLI or **read and resume existing sessions** 
 
 - **Desktop** · Verified on macOS. Linux and Windows support is in progress.
 - **Companion clients** · You can build the web and iOS clients. Android is experimental.
+- **[Nexting Ring](https://nexting.ai/ring)** · In development — Talk to your agent without taking out your phone.
 
 </details>
 

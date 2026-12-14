@@ -38,16 +38,25 @@
 
 ## Início rápido
 
-**1. Instale o Nexting**
+<a name="apps-oficiais-e-hardware"></a>
+<a name="aplicativos-e-hardware"></a>
+
+**[Nexting App](https://nexting.ai/download)** · Aplicativo oficial
+
+<a href="https://nexting.ai/download"><img src="../../.github/assets/download/desktop.png" alt="Baixar para Mac e Windows" width="212" /></a> <a href="https://nexting.ai/ios"><img src="../../.github/assets/download/ios.png" alt="Baixar na App Store" width="124" /></a> <a href="https://nexting.ai/android"><img src="../../.github/assets/download/android.png" alt="Baixar o APK para Android" width="124" /></a>
+
+<a name="acompanhe-e-aprove-pelo-celular"></a>
+
+**Código aberto** · [MIT](../../LICENSE)
 
 ```sh
 git clone --depth 1 https://github.com/Nexting-ai/nexting.git
 sh nexting/skills/nexting/install.sh
 ```
 
-**2. Inicie uma nova conversa**
+<a href="../../packages/harness/"><img src="../../.github/assets/source/scheduler.svg" alt="Agendador" /></a> <a href="../../apps/web/"><img src="../../.github/assets/source/web.svg" alt="Web" /></a> <a href="../../apps/ios/"><img src="../../.github/assets/source/ios.svg" alt="iOS" /></a> <a href="../../apps/android/"><img src="../../.github/assets/source/android.svg" alt="Android (experimental)" /></a>
 
-Abra seu agente favorito entre os compatíveis e peça com suas próprias palavras que ele trabalhe com outros agentes.
+**Inicie uma nova conversa com seu agente.**
 
 > Peça ao Codex para revisar suas alterações.
 
@@ -68,6 +77,8 @@ Para remover os arquivos e registros gerenciados pelo instalador, execute o coma
 sh nexting/skills/nexting/install.sh --uninstall
 ```
 
+[Conectar o celular](../../docs/getting-started/connect-phone.md) · [Hospedar seu próprio relay](../../packages/relay/)
+
 </details>
 
 ## Como tudo fica sob controle
@@ -77,28 +88,6 @@ sh nexting/skills/nexting/install.sh --uninstall
 - **Antes da entrega**, outro modelo pode revisar as alterações sem editar arquivos. O agente que delegou a tarefa verifica o resultado.
 
 [Como funciona](../../docs/concepts/how-it-works.md) · [Benchmarks](../../docs/reference/benchmarks.md) · [Planos de trabalho](../../spec/pledge.md) · [Controle local](../../spec/local-door.md)
-
-<a name="apps-oficiais-e-hardware"></a>
-
-## Aplicativos e hardware
-
-**[Nexting App](https://nexting.ai/download)** · Código fechado
-
-Use os aplicativos oficiais para coordenar agentes em vários computadores e controlar a área de trabalho remotamente.
-
-<a href="https://nexting.ai/download"><img src="../../.github/assets/download/desktop.png" alt="Baixar para Mac e Windows" width="212" /></a> <a href="https://nexting.ai/ios"><img src="../../.github/assets/download/ios.png" alt="Baixar na App Store" width="124" /></a> <a href="https://nexting.ai/android"><img src="../../.github/assets/download/android.png" alt="Baixar o APK para Android" width="124" /></a>
-
-<a name="acompanhe-e-aprove-pelo-celular"></a>
-
-**Código aberto** · [MIT](../../LICENSE)
-
-Execute o agendador no seu computador. Aprove solicitações pelo navegador ou compile seu próprio aplicativo móvel.
-
-<a href="../../packages/harness/"><img src="../../.github/assets/source/scheduler.svg" alt="Agendador" /></a> <a href="../../apps/web/"><img src="../../.github/assets/source/web.svg" alt="Web" /></a> <a href="../../apps/ios/"><img src="../../.github/assets/source/ios.svg" alt="iOS" /></a> <a href="../../apps/android/"><img src="../../.github/assets/source/android.svg" alt="Android (experimental)" /></a>
-
-[Conectar o celular](../../docs/getting-started/connect-phone.md) · [Hospedar seu próprio relay](../../packages/relay/)
-
-**[Nexting Ring](https://nexting.ai/ring)** · Em desenvolvimento — Fale com seu agente sem tirar o celular do bolso.
 
 <a name="agents-e-plataformas-compatíveis"></a>
 
@@ -128,6 +117,7 @@ O Nexting pode iniciar agentes pela CLI ou **ler e retomar sessões existentes**
 
 - **Desktop** · Verificado no macOS. O suporte para Linux e Windows está em desenvolvimento.
 - **Clientes** · Você pode compilar as versões web e iOS. O cliente Android é experimental.
+- **[Nexting Ring](https://nexting.ai/ring)** · Em desenvolvimento — Fale com seu agente sem tirar o celular do bolso.
 
 </details>
 

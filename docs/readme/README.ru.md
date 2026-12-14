@@ -38,16 +38,25 @@
 
 ## Быстрый старт
 
-**1. Установите Nexting**
+<a name="официальные-приложения-и-устройства"></a>
+<a name="приложения-и-устройства"></a>
+
+**[Nexting App](https://nexting.ai/download)** · Официальное приложение
+
+<a href="https://nexting.ai/download"><img src="../../.github/assets/download/desktop.png" alt="Скачать для Mac и Windows" width="212" /></a> <a href="https://nexting.ai/ios"><img src="../../.github/assets/download/ios.png" alt="Загрузить в App Store" width="124" /></a> <a href="https://nexting.ai/android"><img src="../../.github/assets/download/android.png" alt="Скачать APK для Android" width="124" /></a>
+
+<a name="следите-и-одобряйте-с-телефона"></a>
+
+**Открытый код** · [MIT](../../LICENSE)
 
 ```sh
 git clone --depth 1 https://github.com/Nexting-ai/nexting.git
 sh nexting/skills/nexting/install.sh
 ```
 
-**2. Начните новый чат**
+<a href="../../packages/harness/"><img src="../../.github/assets/source/scheduler.svg" alt="Планировщик" /></a> <a href="../../apps/web/"><img src="../../.github/assets/source/web.svg" alt="Web" /></a> <a href="../../apps/ios/"><img src="../../.github/assets/source/ios.svg" alt="iOS" /></a> <a href="../../apps/android/"><img src="../../.github/assets/source/android.svg" alt="Android (экспериментальная версия)" /></a>
 
-Откройте привычного вам агента из списка поддерживаемых и своими словами попросите его поработать с другими агентами.
+**Начните новый чат со своим агентом.**
 
 > Попроси Codex проверить твои изменения.
 
@@ -68,6 +77,8 @@ Nexting работает на вашем компьютере и использ�
 sh nexting/skills/nexting/install.sh --uninstall
 ```
 
+[Подключить телефон](../../docs/getting-started/connect-phone.md) · [Развернуть свой ретранслятор](../../packages/relay/)
+
 </details>
 
 ## Как всё остаётся под контролем
@@ -77,28 +88,6 @@ sh nexting/skills/nexting/install.sh --uninstall
 - **Перед сдачей** другая модель может проверить изменения без права записи. Агент, передавший задачу, сверяет результат.
 
 [Как это работает](../../docs/concepts/how-it-works.md) · [Бенчмарки](../../docs/reference/benchmarks.md) · [Планы задач](../../spec/pledge.md) · [Локальное управление](../../spec/local-door.md)
-
-<a name="официальные-приложения-и-устройства"></a>
-
-## Приложения и устройства
-
-**[Nexting App](https://nexting.ai/download)** · Закрытый код
-
-Официальные приложения позволяют координировать агентов на нескольких компьютерах и удалённо управлять рабочим столом.
-
-<a href="https://nexting.ai/download"><img src="../../.github/assets/download/desktop.png" alt="Скачать для Mac и Windows" width="212" /></a> <a href="https://nexting.ai/ios"><img src="../../.github/assets/download/ios.png" alt="Загрузить в App Store" width="124" /></a> <a href="https://nexting.ai/android"><img src="../../.github/assets/download/android.png" alt="Скачать APK для Android" width="124" /></a>
-
-<a name="следите-и-одобряйте-с-телефона"></a>
-
-**Открытый код** · [MIT](../../LICENSE)
-
-Запустите планировщик локально. Одобряйте запросы в браузере или соберите своё мобильное приложение из исходного кода.
-
-<a href="../../packages/harness/"><img src="../../.github/assets/source/scheduler.svg" alt="Планировщик" /></a> <a href="../../apps/web/"><img src="../../.github/assets/source/web.svg" alt="Web" /></a> <a href="../../apps/ios/"><img src="../../.github/assets/source/ios.svg" alt="iOS" /></a> <a href="../../apps/android/"><img src="../../.github/assets/source/android.svg" alt="Android (экспериментальная версия)" /></a>
-
-[Подключить телефон](../../docs/getting-started/connect-phone.md) · [Развернуть свой ретранслятор](../../packages/relay/)
-
-**[Nexting Ring](https://nexting.ai/ring)** · В разработке — Общайтесь с агентом, не доставая телефон.
 
 <a name="поддерживаемые-агенты-и-платформы"></a>
 
@@ -128,6 +117,7 @@ Nexting может запускать агентов через CLI или **ч�
 
 - **Компьютер** · Работа проверена на macOS. Поддержка Linux и Windows в разработке.
 - **Клиенты** · Веб-клиент и приложение для iOS можно собрать самостоятельно. Версия для Android экспериментальная.
+- **[Nexting Ring](https://nexting.ai/ring)** · В разработке — Общайтесь с агентом, не доставая телефон.
 
 </details>
 

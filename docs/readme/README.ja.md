@@ -38,16 +38,25 @@
 
 ## クイックスタート
 
-**1. Nexting をインストール**
+<a name="公式アプリとハードウェア"></a>
+<a name="アプリとハードウェア"></a>
+
+**[Nexting App](https://nexting.ai/download)** · 公式版
+
+<a href="https://nexting.ai/download"><img src="../../.github/assets/download/desktop.png" alt="Mac・Windows 版をダウンロード" width="212" /></a> <a href="https://nexting.ai/ios"><img src="../../.github/assets/download/ios.png" alt="App Store からダウンロード" width="124" /></a> <a href="https://nexting.ai/android"><img src="../../.github/assets/download/android.png" alt="Android APK をダウンロード" width="124" /></a>
+
+<a name="スマホで進捗確認と承認"></a>
+
+**オープンソース版** · [MIT](../../LICENSE)
 
 ```sh
 git clone --depth 1 https://github.com/Nexting-ai/nexting.git
 sh nexting/skills/nexting/install.sh
 ```
 
-**2. 新しいチャットを開始**
+<a href="../../packages/harness/"><img src="../../.github/assets/source/scheduler.svg" alt="スケジューラー" /></a> <a href="../../apps/web/"><img src="../../.github/assets/source/web.svg" alt="Web" /></a> <a href="../../apps/ios/"><img src="../../.github/assets/source/ios.svg" alt="iOS" /></a> <a href="../../apps/android/"><img src="../../.github/assets/source/android.svg" alt="Android（実験版）" /></a>
 
-普段使っている対応エージェントを開き、いつもの言葉で他のエージェントとの連携を頼みます。
+**Agent との新しいチャットを始めましょう。**
 
 > あなたの変更を Codex にレビューしてもらって。
 
@@ -68,6 +77,8 @@ Nexting は各 CLI のログイン情報を使ってローカルで動作しま�
 sh nexting/skills/nexting/install.sh --uninstall
 ```
 
+[スマホを接続](../../docs/getting-started/connect-phone.md) · [中継サーバーを自分で運用](../../packages/relay/)
+
 </details>
 
 ## 暴走させない仕組み
@@ -77,28 +88,6 @@ sh nexting/skills/nexting/install.sh --uninstall
 - **完了前**に別のモデルが読み取り専用でレビューし、依頼元の Agent が結果を確認できます。
 
 [仕組み](../../docs/concepts/how-it-works.md) · [ベンチマーク](../../docs/reference/benchmarks.md) · [タスク計画](../../spec/pledge.md) · [ローカル制御](../../spec/local-door.md)
-
-<a name="公式アプリとハードウェア"></a>
-
-## アプリとハードウェア
-
-**[Nexting App](https://nexting.ai/download)** · クローズドソース
-
-公式アプリで複数のパソコンの Agent に作業を割り振り、デスクトップを遠隔操作できます。
-
-<a href="https://nexting.ai/download"><img src="../../.github/assets/download/desktop.png" alt="Mac・Windows 版をダウンロード" width="212" /></a> <a href="https://nexting.ai/ios"><img src="../../.github/assets/download/ios.png" alt="App Store からダウンロード" width="124" /></a> <a href="https://nexting.ai/android"><img src="../../.github/assets/download/android.png" alt="Android APK をダウンロード" width="124" /></a>
-
-<a name="スマホで進捗確認と承認"></a>
-
-**オープンソース版** · [MIT](../../LICENSE)
-
-手元のパソコンで Agent に作業を割り振れます。スマホのブラウザーで承認することも、アプリを自分でビルドすることもできます。
-
-<a href="../../packages/harness/"><img src="../../.github/assets/source/scheduler.svg" alt="スケジューラー" /></a> <a href="../../apps/web/"><img src="../../.github/assets/source/web.svg" alt="Web" /></a> <a href="../../apps/ios/"><img src="../../.github/assets/source/ios.svg" alt="iOS" /></a> <a href="../../apps/android/"><img src="../../.github/assets/source/android.svg" alt="Android（実験版）" /></a>
-
-[スマホを接続](../../docs/getting-started/connect-phone.md) · [中継サーバーを自分で運用](../../packages/relay/)
-
-**[Nexting Ring](https://nexting.ai/ring)** · 開発中 — スマホを取り出さずに Agent と話せます。
 
 <a name="対応-agent-とプラットフォーム"></a>
 
@@ -128,6 +117,7 @@ Nexting は CLI から Agent を起動でき、**既存の会話履歴を読み�
 
 - **デスクトップ** · macOS で検証済みです。Linux と Windows への対応は進行中です。
 - **クライアント** · Web 版と iOS 版は自分でビルドできます。Android 版は実験段階です。
+- **[Nexting Ring](https://nexting.ai/ring)** · 開発中 — スマホを取り出さずに Agent と話せます。
 
 </details>
 
