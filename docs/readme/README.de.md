@@ -38,16 +38,25 @@
 
 ## Schnellstart
 
-**1. Nexting installieren**
+<a name="offizielle-apps-und-hardware"></a>
+<a name="apps-und-hardware"></a>
+
+**[Nexting App](https://nexting.ai/download)** · Offizielle App
+
+<a href="https://nexting.ai/download"><img src="../../.github/assets/download/desktop.png" alt="Für Mac und Windows herunterladen" width="212" /></a> <a href="https://nexting.ai/ios"><img src="../../.github/assets/download/ios.png" alt="Im App Store laden" width="124" /></a> <a href="https://nexting.ai/android"><img src="../../.github/assets/download/android.png" alt="Android-APK herunterladen" width="124" /></a>
+
+<a name="vom-smartphone-aus-verfolgen-und-freigeben"></a>
+
+**Open Source** · [MIT](../../LICENSE)
 
 ```sh
 git clone --depth 1 https://github.com/Nexting-ai/nexting.git
 sh nexting/skills/nexting/install.sh
 ```
 
-**2. Neuen Chat starten**
+<a href="../../packages/harness/"><img src="../../.github/assets/source/scheduler.svg" alt="Scheduler" /></a> <a href="../../apps/web/"><img src="../../.github/assets/source/web.svg" alt="Web" /></a> <a href="../../apps/ios/"><img src="../../.github/assets/source/ios.svg" alt="iOS" /></a> <a href="../../apps/android/"><img src="../../.github/assets/source/android.svg" alt="Android (experimentell)" /></a>
 
-Öffne einen unterstützten Agenten deiner Wahl und bitte ihn in deinen eigenen Worten, mit anderen Agenten zusammenzuarbeiten.
+**Starte einen neuen Chat mit deinem Agenten.**
 
 > Lass Codex deine Änderungen prüfen.
 
@@ -68,6 +77,8 @@ Führe im selben Verzeichnis wie bei der Installation folgenden Befehl aus, um d
 sh nexting/skills/nexting/install.sh --uninstall
 ```
 
+[Smartphone verbinden](../../docs/getting-started/connect-phone.md) · [Eigenes Relay betreiben](../../packages/relay/)
+
 </details>
 
 ## Wie alles unter Kontrolle bleibt
@@ -77,28 +88,6 @@ sh nexting/skills/nexting/install.sh --uninstall
 - **Vor der Übergabe** kann ein anderes Modell die Änderungen im Lesemodus prüfen. Der ursprüngliche Agent kontrolliert das Ergebnis.
 
 [Funktionsweise](../../docs/concepts/how-it-works.md) · [Benchmarks](../../docs/reference/benchmarks.md) · [Aufgabenpläne](../../spec/pledge.md) · [Lokale Steuerung](../../spec/local-door.md)
-
-<a name="offizielle-apps-und-hardware"></a>
-
-## Apps und Hardware
-
-**[Nexting App](https://nexting.ai/download)** · Proprietär
-
-Mit den offiziellen Apps kannst du Agents auf mehreren Computern koordinieren und deinen Desktop fernsteuern.
-
-<a href="https://nexting.ai/download"><img src="../../.github/assets/download/desktop.png" alt="Für Mac und Windows herunterladen" width="212" /></a> <a href="https://nexting.ai/ios"><img src="../../.github/assets/download/ios.png" alt="Im App Store laden" width="124" /></a> <a href="https://nexting.ai/android"><img src="../../.github/assets/download/android.png" alt="Android-APK herunterladen" width="124" /></a>
-
-<a name="vom-smartphone-aus-verfolgen-und-freigeben"></a>
-
-**Open Source** · [MIT](../../LICENSE)
-
-Starte den Scheduler lokal. Gib Anfragen im Browser frei oder kompiliere deine eigene mobile App.
-
-<a href="../../packages/harness/"><img src="../../.github/assets/source/scheduler.svg" alt="Scheduler" /></a> <a href="../../apps/web/"><img src="../../.github/assets/source/web.svg" alt="Web" /></a> <a href="../../apps/ios/"><img src="../../.github/assets/source/ios.svg" alt="iOS" /></a> <a href="../../apps/android/"><img src="../../.github/assets/source/android.svg" alt="Android (experimentell)" /></a>
-
-[Smartphone verbinden](../../docs/getting-started/connect-phone.md) · [Eigenes Relay betreiben](../../packages/relay/)
-
-**[Nexting Ring](https://nexting.ai/ring)** · In Entwicklung — Sprich mit deinem Agenten, ohne das Smartphone herauszuholen.
 
 <a name="unterstützte-agents-und-plattformen"></a>
 
@@ -128,6 +117,7 @@ Nexting kann Agents per CLI starten oder **bestehende Sitzungen lesen und fortse
 
 - **Desktop** · Unter macOS geprüft. Die Unterstützung für Linux und Windows ist in Arbeit.
 - **Clients** · Web- und iOS-Clients kannst du selbst bauen. Die Android-Version ist experimentell.
+- **[Nexting Ring](https://nexting.ai/ring)** · In Entwicklung — Sprich mit deinem Agenten, ohne das Smartphone herauszuholen.
 
 </details>
 

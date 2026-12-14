@@ -38,16 +38,25 @@
 
 ## Démarrage rapide
 
-**1. Installez Nexting**
+<a name="applications-officielles-et-matériel"></a>
+<a name="applications-et-matériel"></a>
+
+**[Nexting App](https://nexting.ai/download)** · Application officielle
+
+<a href="https://nexting.ai/download"><img src="../../.github/assets/download/desktop.png" alt="Télécharger pour Mac et Windows" width="212" /></a> <a href="https://nexting.ai/ios"><img src="../../.github/assets/download/ios.png" alt="Télécharger dans l’App Store" width="124" /></a> <a href="https://nexting.ai/android"><img src="../../.github/assets/download/android.png" alt="Télécharger l’APK Android" width="124" /></a>
+
+<a name="suivre-et-approuver-depuis-votre-téléphone"></a>
+
+**Open source** · [MIT](../../LICENSE)
 
 ```sh
 git clone --depth 1 https://github.com/Nexting-ai/nexting.git
 sh nexting/skills/nexting/install.sh
 ```
 
-**2. Ouvrez une nouvelle conversation**
+<a href="../../packages/harness/"><img src="../../.github/assets/source/scheduler.svg" alt="Planificateur" /></a> <a href="../../apps/web/"><img src="../../.github/assets/source/web.svg" alt="Web" /></a> <a href="../../apps/ios/"><img src="../../.github/assets/source/ios.svg" alt="iOS" /></a> <a href="../../apps/android/"><img src="../../.github/assets/source/android.svg" alt="Android (expérimental)" /></a>
 
-Ouvrez votre agent préféré parmi ceux pris en charge et demandez-lui avec vos propres mots de travailler avec d’autres agents.
+**Démarrez une nouvelle conversation avec votre agent.**
 
 > Demande à Codex de relire tes modifications.
 
@@ -68,6 +77,8 @@ Pour supprimer les fichiers et les enregistrements gérés par le script, exécu
 sh nexting/skills/nexting/install.sh --uninstall
 ```
 
+[Associer un téléphone](../../docs/getting-started/connect-phone.md) · [Héberger son propre relais](../../packages/relay/)
+
 </details>
 
 ## Comment tout reste sous contrôle
@@ -77,28 +88,6 @@ sh nexting/skills/nexting/install.sh --uninstall
 - **Avant la livraison**, un autre modèle peut examiner les changements en lecture seule. L’agent qui a délégué la tâche vérifie le résultat.
 
 [Fonctionnement](../../docs/concepts/how-it-works.md) · [Mesures de performance](../../docs/reference/benchmarks.md) · [Plans de travail](../../spec/pledge.md) · [Contrôle local](../../spec/local-door.md)
-
-<a name="applications-officielles-et-matériel"></a>
-
-## Applications et matériel
-
-**[Nexting App](https://nexting.ai/download)** · Logiciel propriétaire
-
-Les applications officielles permettent de coordonner les agents sur plusieurs ordinateurs et de contrôler le bureau à distance.
-
-<a href="https://nexting.ai/download"><img src="../../.github/assets/download/desktop.png" alt="Télécharger pour Mac et Windows" width="212" /></a> <a href="https://nexting.ai/ios"><img src="../../.github/assets/download/ios.png" alt="Télécharger dans l’App Store" width="124" /></a> <a href="https://nexting.ai/android"><img src="../../.github/assets/download/android.png" alt="Télécharger l’APK Android" width="124" /></a>
-
-<a name="suivre-et-approuver-depuis-votre-téléphone"></a>
-
-**Version open source** · [MIT](../../LICENSE)
-
-Exécutez le planificateur en local. Approuvez les demandes dans un navigateur ou compilez votre propre application mobile.
-
-<a href="../../packages/harness/"><img src="../../.github/assets/source/scheduler.svg" alt="Planificateur" /></a> <a href="../../apps/web/"><img src="../../.github/assets/source/web.svg" alt="Web" /></a> <a href="../../apps/ios/"><img src="../../.github/assets/source/ios.svg" alt="iOS" /></a> <a href="../../apps/android/"><img src="../../.github/assets/source/android.svg" alt="Android (expérimental)" /></a>
-
-[Associer un téléphone](../../docs/getting-started/connect-phone.md) · [Héberger son propre relais](../../packages/relay/)
-
-**[Nexting Ring](https://nexting.ai/ring)** · En développement — Parlez à votre agent sans sortir votre téléphone.
 
 <a name="agents-et-plateformes-pris-en-charge"></a>
 
@@ -128,6 +117,7 @@ Nexting peut lancer des agents en ligne de commande ou **lire et reprendre des s
 
 - **Ordinateur** · Tests effectués sur macOS. La prise en charge de Linux et de Windows est en cours.
 - **Clients** · Vous pouvez compiler les clients web et iOS. Le client Android est expérimental.
+- **[Nexting Ring](https://nexting.ai/ring)** · En développement — Parlez à votre agent sans sortir votre téléphone.
 
 </details>
 

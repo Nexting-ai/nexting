@@ -38,16 +38,25 @@
 
 ## 빠른 시작
 
-**1. Nexting 설치**
+<a name="공식-앱과-하드웨어"></a>
+<a name="앱과-하드웨어"></a>
+
+**[Nexting App](https://nexting.ai/download)** · 공식 앱
+
+<a href="https://nexting.ai/download"><img src="../../.github/assets/download/desktop.png" alt="Mac 및 Windows용 다운로드" width="212" /></a> <a href="https://nexting.ai/ios"><img src="../../.github/assets/download/ios.png" alt="App Store에서 다운로드" width="124" /></a> <a href="https://nexting.ai/android"><img src="../../.github/assets/download/android.png" alt="Android APK 다운로드" width="124" /></a>
+
+<a name="휴대폰에서-진행-확인과-승인"></a>
+
+**오픈 소스** · [MIT](../../LICENSE)
 
 ```sh
 git clone --depth 1 https://github.com/Nexting-ai/nexting.git
 sh nexting/skills/nexting/install.sh
 ```
 
-**2. 새 대화 시작**
+<a href="../../packages/harness/"><img src="../../.github/assets/source/scheduler.svg" alt="스케줄러" /></a> <a href="../../apps/web/"><img src="../../.github/assets/source/web.svg" alt="Web" /></a> <a href="../../apps/ios/"><img src="../../.github/assets/source/ios.svg" alt="iOS" /></a> <a href="../../apps/android/"><img src="../../.github/assets/source/android.svg" alt="Android (실험 버전)" /></a>
 
-평소 쓰는 지원 에이전트를 열고 일상적인 말로 다른 에이전트와 협업해 달라고 요청하세요.
+**Agent와 새 대화를 시작하세요.**
 
 > 네가 변경한 내용을 Codex에게 검토해 달라고 해 줘.
 
@@ -68,6 +77,8 @@ Nexting은 기존 CLI 로그인 정보를 사용해 로컬에서 실행됩니다
 sh nexting/skills/nexting/install.sh --uninstall
 ```
 
+[휴대폰 연결](../../docs/getting-started/connect-phone.md) · [릴레이 직접 운영](../../packages/relay/)
+
 </details>
 
 ## 통제를 유지하는 방법
@@ -77,28 +88,6 @@ sh nexting/skills/nexting/install.sh --uninstall
 - **결과를 전달하기 전**에 다른 모델이 읽기 전용으로 검토할 수 있습니다. 작업을 맡긴 Agent가 결과를 확인합니다.
 
 [작동 방식](../../docs/concepts/how-it-works.md) · [벤치마크](../../docs/reference/benchmarks.md) · [작업 계획](../../spec/pledge.md) · [로컬 제어](../../spec/local-door.md)
-
-<a name="공식-앱과-하드웨어"></a>
-
-## 앱과 하드웨어
-
-**[Nexting App](https://nexting.ai/download)** · 비공개 소스
-
-공식 앱에서 여러 컴퓨터의 에이전트를 관리하고 데스크톱을 원격으로 제어하세요.
-
-<a href="https://nexting.ai/download"><img src="../../.github/assets/download/desktop.png" alt="Mac 및 Windows용 다운로드" width="212" /></a> <a href="https://nexting.ai/ios"><img src="../../.github/assets/download/ios.png" alt="App Store에서 다운로드" width="124" /></a> <a href="https://nexting.ai/android"><img src="../../.github/assets/download/android.png" alt="Android APK 다운로드" width="124" /></a>
-
-<a name="휴대폰에서-진행-확인과-승인"></a>
-
-**오픈 소스** · [MIT](../../LICENSE)
-
-내 컴퓨터에서 에이전트에 작업을 배정하세요. 휴대폰 브라우저에서 요청을 승인하거나 모바일 앱을 직접 빌드할 수 있습니다.
-
-<a href="../../packages/harness/"><img src="../../.github/assets/source/scheduler.svg" alt="스케줄러" /></a> <a href="../../apps/web/"><img src="../../.github/assets/source/web.svg" alt="Web" /></a> <a href="../../apps/ios/"><img src="../../.github/assets/source/ios.svg" alt="iOS" /></a> <a href="../../apps/android/"><img src="../../.github/assets/source/android.svg" alt="Android (실험 버전)" /></a>
-
-[휴대폰 연결](../../docs/getting-started/connect-phone.md) · [릴레이 직접 운영](../../packages/relay/)
-
-**[Nexting Ring](https://nexting.ai/ring)** · 개발 중 — 휴대폰을 꺼내지 않고 에이전트와 대화하세요.
 
 <a name="지원-agent-및-플랫폼"></a>
 
@@ -128,6 +117,7 @@ Nexting은 CLI로 Agent를 실행하거나 **기존 세션의 대화 기록을 �
 
 - **데스크톱** · macOS에서 검증했습니다. Linux와 Windows 지원은 개발 중입니다.
 - **클라이언트** · 웹과 iOS 버전은 직접 빌드할 수 있습니다. Android 버전은 실험 단계입니다.
+- **[Nexting Ring](https://nexting.ai/ring)** · 개발 중 — 휴대폰을 꺼내지 않고 에이전트와 대화하세요.
 
 </details>
 

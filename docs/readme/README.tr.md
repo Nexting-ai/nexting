@@ -38,16 +38,25 @@
 
 ## Hızlı başlangıç
 
-**1. Nexting’i kurun**
+<a name="resmî-uygulamalar-ve-donanım"></a>
+<a name="uygulamalar-ve-donanım"></a>
+
+**[Nexting App](https://nexting.ai/download)** · Resmî uygulama
+
+<a href="https://nexting.ai/download"><img src="../../.github/assets/download/desktop.png" alt="Mac ve Windows için indir" width="212" /></a> <a href="https://nexting.ai/ios"><img src="../../.github/assets/download/ios.png" alt="App Store’dan indir" width="124" /></a> <a href="https://nexting.ai/android"><img src="../../.github/assets/download/android.png" alt="Android APK indir" width="124" /></a>
+
+<a name="telefondan-izleyin-ve-onaylayın"></a>
+
+**Açık kaynak** · [MIT](../../LICENSE)
 
 ```sh
 git clone --depth 1 https://github.com/Nexting-ai/nexting.git
 sh nexting/skills/nexting/install.sh
 ```
 
-**2. Yeni bir sohbet başlatın**
+<a href="../../packages/harness/"><img src="../../.github/assets/source/scheduler.svg" alt="Zamanlayıcı" /></a> <a href="../../apps/web/"><img src="../../.github/assets/source/web.svg" alt="Web" /></a> <a href="../../apps/ios/"><img src="../../.github/assets/source/ios.svg" alt="iOS" /></a> <a href="../../apps/android/"><img src="../../.github/assets/source/android.svg" alt="Android (deneysel)" /></a>
 
-Desteklenen ajanlar arasından tercih ettiğiniz ajanı açın ve kendi sözlerinizle diğer ajanlarla birlikte çalışmasını isteyin.
+**Ajanınızla yeni bir sohbet başlatın.**
 
 > Yaptığın değişiklikleri Codex’in incelemesini iste.
 
@@ -68,6 +77,8 @@ Betiğin yönettiği dosyaları ve kayıtları kaldırmak için kurulum komutunu
 sh nexting/skills/nexting/install.sh --uninstall
 ```
 
+[Telefon bağlama](../../docs/getting-started/connect-phone.md) · [Kendi aktarma sunucunuzu kurma](../../packages/relay/)
+
 </details>
 
 ## Kontrol nasıl korunur
@@ -77,28 +88,6 @@ sh nexting/skills/nexting/install.sh --uninstall
 - **Teslimden önce** başka bir model, dosyaları değiştirmeden inceleme yapabilir. Görevi veren ajan sonucu doğrular.
 
 [Nasıl çalışır](../../docs/concepts/how-it-works.md) · [Performans ölçümleri](../../docs/reference/benchmarks.md) · [Görev planları](../../spec/pledge.md) · [Yerel denetim](../../spec/local-door.md)
-
-<a name="resmî-uygulamalar-ve-donanım"></a>
-
-## Uygulamalar ve donanım
-
-**[Nexting App](https://nexting.ai/download)** · Kapalı kaynak
-
-Resmî uygulamalarla birden fazla bilgisayardaki ajanları yönetin ve masaüstünüzü uzaktan kontrol edin.
-
-<a href="https://nexting.ai/download"><img src="../../.github/assets/download/desktop.png" alt="Mac ve Windows için indir" width="212" /></a> <a href="https://nexting.ai/ios"><img src="../../.github/assets/download/ios.png" alt="App Store’dan indir" width="124" /></a> <a href="https://nexting.ai/android"><img src="../../.github/assets/download/android.png" alt="Android APK indir" width="124" /></a>
-
-<a name="telefondan-izleyin-ve-onaylayın"></a>
-
-**Açık kaynak** · [MIT](../../LICENSE)
-
-Zamanlayıcıyı yerel olarak çalıştırın. İstekleri tarayıcıdan onaylayın veya kendi mobil uygulamanızı derleyin.
-
-<a href="../../packages/harness/"><img src="../../.github/assets/source/scheduler.svg" alt="Zamanlayıcı" /></a> <a href="../../apps/web/"><img src="../../.github/assets/source/web.svg" alt="Web" /></a> <a href="../../apps/ios/"><img src="../../.github/assets/source/ios.svg" alt="iOS" /></a> <a href="../../apps/android/"><img src="../../.github/assets/source/android.svg" alt="Android (deneysel)" /></a>
-
-[Telefon bağlama](../../docs/getting-started/connect-phone.md) · [Kendi aktarma sunucunuzu kurma](../../packages/relay/)
-
-**[Nexting Ring](https://nexting.ai/ring)** · Geliştiriliyor — Telefonunuzu çıkarmadan ajanınızla konuşun.
 
 <a name="desteklenen-ajanlar-ve-platformlar"></a>
 
@@ -128,6 +117,7 @@ Nexting, ajanları CLI üzerinden başlatabilir veya **mevcut oturumların geçm
 
 - **Masaüstü** · macOS’te doğrulandı. Linux ve Windows desteği geliştiriliyor.
 - **İstemciler** · Web ve iOS istemcilerini kendiniz derleyebilirsiniz. Android istemcisi deneme aşamasındadır.
+- **[Nexting Ring](https://nexting.ai/ring)** · Geliştiriliyor — Telefonunuzu çıkarmadan ajanınızla konuşun.
 
 </details>
 
