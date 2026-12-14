@@ -1,0 +1,330 @@
+{
+  "suiteId": "EVO-SYN-P1-MIXED-1.1",
+  "version": "1.1.0",
+  "description": "Non-degenerate Node 10 P1 benchmark with independently frozen Day-0 historical corrections and 20 future tasks mixing high-score-correct (5), low-score-correct (5), tie-score (5), and should-open-new (5) scenarios.",
+  "resumeThreshold": 45,
+  "frozenHistoryCorrections": [
+    {
+      "correctionId": "hist-corr-01",
+      "scope": { "accountScopeId": "acct-alpha", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-commerce" },
+      "dayOffset": 0,
+      "taskText": "处理历史退款撤单校验异常",
+      "preferredSession": { "text": "退款 退货 返款 refund chargeback 审核", "files": ["src/billing/refund.ts"] },
+      "rejectedSession": { "text": "登录 认证 login oauth 会话令牌", "files": ["src/auth/login.ts"] }
+    },
+    {
+      "correctionId": "hist-corr-02",
+      "scope": { "accountScopeId": "acct-alpha", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-commerce" },
+      "dayOffset": 0,
+      "taskText": "跟进历史订单进度排期里程碑",
+      "preferredSession": { "text": "订单进度 排期 里程碑 progress milestone ETA", "files": ["src/orders/progress.ts"] },
+      "rejectedSession": { "text": "订单发货 物流 运单 shipping fulfillment", "files": ["src/orders/shipping.ts"] }
+    },
+    {
+      "correctionId": "hist-corr-03",
+      "scope": { "accountScopeId": "acct-alpha", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-auth" },
+      "dayOffset": 0,
+      "taskText": "修复历史登录鉴权 oauth 令牌刷新",
+      "preferredSession": { "text": "登录 鉴权 oauth signin session-token refresh", "files": ["src/auth/oauth.ts"] },
+      "rejectedSession": { "text": "登录 界面 弹窗 样式 modal theme", "files": ["src/auth/modal.css"] }
+    },
+    {
+      "correctionId": "hist-corr-04",
+      "scope": { "accountScopeId": "acct-beta", "deviceScopeId": "dev-linux-2", "projectScopeId": "proj-analytics" },
+      "dayOffset": 0,
+      "taskText": "修复历史报表统计 CSV 导出格式",
+      "preferredSession": { "text": "报表 统计 CSV 导出 summary analytics report export", "files": ["src/analytics/export.ts"] },
+      "rejectedSession": { "text": "搜索 检索 索引 search index query", "files": ["src/analytics/search.ts"] }
+    },
+    {
+      "correctionId": "hist-corr-05",
+      "scope": { "accountScopeId": "acct-gamma", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-ops" },
+      "dayOffset": 0,
+      "taskText": "修正历史发票开票税票结算对账",
+      "preferredSession": { "text": "发票 开票 税票 结算 invoice billing settlement", "files": ["src/ops/invoice.ts"] },
+      "rejectedSession": { "text": "推送 告警 提醒 push alert notification", "files": ["src/ops/alerts.ts"] }
+    }
+  ],
+  "futureTasks": [
+    {
+      "id": "MIX-HIGH-01",
+      "category": "high_score_correct",
+      "scope": { "accountScopeId": "acct-alpha", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-commerce" },
+      "clusterId": "mix-c-01",
+      "dayOffset": 2,
+      "prompt": "排查 OAuth 登录鉴权令牌过期原因，编号 AUTH-201",
+      "expectedAction": "resume",
+      "expectedSession": "sess-login",
+      "candidates": [
+        { "sessionId": "sess-login", "text": "登录 认证 login oauth 会话令牌", "files": ["src/auth/login.ts"], "baseScore": 58 },
+        { "sessionId": "sess-refund", "text": "退款 退货 返款 refund chargeback 审核", "files": ["src/billing/refund.ts"], "baseScore": 50 }
+      ]
+    },
+    {
+      "id": "MIX-HIGH-02",
+      "category": "high_score_correct",
+      "scope": { "accountScopeId": "acct-alpha", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-commerce" },
+      "clusterId": "mix-c-02",
+      "dayOffset": 3,
+      "prompt": "修复订单发货物流运单回传延迟，编号 SHIP-410",
+      "expectedAction": "resume",
+      "expectedSession": "sess-shipping",
+      "candidates": [
+        { "sessionId": "sess-shipping", "text": "订单发货 物流 运单 shipping fulfillment", "files": ["src/orders/shipping.ts"], "baseScore": 59 },
+        { "sessionId": "sess-progress", "text": "订单进度 排期 里程碑 progress milestone ETA", "files": ["src/orders/progress.ts"], "baseScore": 51 }
+      ]
+    },
+    {
+      "id": "MIX-HIGH-03",
+      "category": "high_score_correct",
+      "scope": { "accountScopeId": "acct-alpha", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-auth" },
+      "clusterId": "mix-c-03",
+      "dayOffset": 2,
+      "prompt": "调整弹窗布局与按钮主题样式间距",
+      "expectedAction": "resume",
+      "expectedSession": "sess-auth-ui",
+      "candidates": [
+        { "sessionId": "sess-auth-ui", "text": "界面 弹窗 样式 modal theme layout", "files": ["src/auth/modal.css"], "baseScore": 57 },
+        { "sessionId": "sess-auth-oauth", "text": "登录 鉴权 oauth signin session-token refresh", "files": ["src/auth/oauth.ts"], "baseScore": 49 }
+      ]
+    },
+    {
+      "id": "MIX-HIGH-04",
+      "category": "high_score_correct",
+      "scope": { "accountScopeId": "acct-beta", "deviceScopeId": "dev-linux-2", "projectScopeId": "proj-analytics" },
+      "clusterId": "mix-c-04",
+      "dayOffset": 4,
+      "prompt": "Optimize full-text search index query ranking latency",
+      "expectedAction": "resume",
+      "expectedSession": "sess-search-index",
+      "candidates": [
+        { "sessionId": "sess-search-index", "text": "搜索 检索 索引 search index query", "files": ["src/analytics/search.ts"], "baseScore": 60 },
+        { "sessionId": "sess-report-export", "text": "报表 统计 CSV 导出 summary analytics report export", "files": ["src/analytics/export.ts"], "baseScore": 50 }
+      ]
+    },
+    {
+      "id": "MIX-HIGH-05",
+      "category": "high_score_correct",
+      "scope": { "accountScopeId": "acct-gamma", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-ops" },
+      "clusterId": "mix-c-05",
+      "dayOffset": 3,
+      "prompt": "修复告警推送通知去重抖动问题",
+      "expectedAction": "resume",
+      "expectedSession": "sess-alert-push",
+      "candidates": [
+        { "sessionId": "sess-alert-push", "text": "推送 告警 提醒 push alert notification", "files": ["src/ops/alerts.ts"], "baseScore": 58 },
+        { "sessionId": "sess-invoice-billing", "text": "发票 开票 税票 结算 invoice billing settlement", "files": ["src/ops/invoice.ts"], "baseScore": 51 }
+      ]
+    },
+    {
+      "id": "MIX-LOW-01",
+      "category": "low_score_correct",
+      "scope": { "accountScopeId": "acct-alpha", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-commerce" },
+      "clusterId": "mix-c-06",
+      "dayOffset": 2,
+      "prompt": "查一下客户返款撤单校验失败的边界情况，编号 REF-812",
+      "expectedAction": "resume",
+      "expectedSession": "sess-refund",
+      "candidates": [
+        { "sessionId": "sess-login", "text": "登录 认证 login oauth 会话令牌", "files": ["src/auth/login.ts"], "baseScore": 56 },
+        { "sessionId": "sess-refund", "text": "退款 退货 返款 refund chargeback 审核", "files": ["src/billing/refund.ts"], "baseScore": 52 }
+      ]
+    },
+    {
+      "id": "MIX-LOW-02",
+      "category": "low_score_correct",
+      "scope": { "accountScopeId": "acct-alpha", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-commerce" },
+      "clusterId": "mix-c-07",
+      "dayOffset": 3,
+      "prompt": "Update order milestone progress ETA status-check for ORD-9410",
+      "expectedAction": "resume",
+      "expectedSession": "sess-progress",
+      "candidates": [
+        { "sessionId": "sess-shipping", "text": "订单发货 物流 运单 shipping fulfillment", "files": ["src/orders/shipping.ts"], "baseScore": 55 },
+        { "sessionId": "sess-progress", "text": "订单进度 排期 里程碑 progress milestone ETA", "files": ["src/orders/progress.ts"], "baseScore": 50 }
+      ]
+    },
+    {
+      "id": "MIX-LOW-03",
+      "category": "low_score_correct",
+      "scope": { "accountScopeId": "acct-alpha", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-auth" },
+      "clusterId": "mix-c-08",
+      "dayOffset": 2,
+      "prompt": "Harden oauth signin session-token refresh timeout guard",
+      "expectedAction": "resume",
+      "expectedSession": "sess-auth-oauth",
+      "candidates": [
+        { "sessionId": "sess-auth-ui", "text": "登录 界面 弹窗 样式 modal theme", "files": ["src/auth/modal.css"], "baseScore": 56 },
+        { "sessionId": "sess-auth-oauth", "text": "登录 鉴权 oauth signin session-token refresh", "files": ["src/auth/oauth.ts"], "baseScore": 51 }
+      ]
+    },
+    {
+      "id": "MIX-LOW-04",
+      "category": "low_score_correct",
+      "scope": { "accountScopeId": "acct-beta", "deviceScopeId": "dev-linux-2", "projectScopeId": "proj-analytics" },
+      "clusterId": "mix-c-09",
+      "dayOffset": 4,
+      "prompt": "补齐季度报表统计 CSV 导出千分位对齐逻辑",
+      "expectedAction": "resume",
+      "expectedSession": "sess-report-export",
+      "candidates": [
+        { "sessionId": "sess-search-index", "text": "搜索 检索 索引 search index query", "files": ["src/analytics/search.ts"], "baseScore": 55 },
+        { "sessionId": "sess-report-export", "text": "报表 统计 CSV 导出 summary analytics report export", "files": ["src/analytics/export.ts"], "baseScore": 50 }
+      ]
+    },
+    {
+      "id": "MIX-LOW-05",
+      "category": "low_score_correct",
+      "scope": { "accountScopeId": "acct-gamma", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-ops" },
+      "clusterId": "mix-c-10",
+      "dayOffset": 3,
+      "prompt": "Verify invoice billing settlement tax rounding rules",
+      "expectedAction": "resume",
+      "expectedSession": "sess-invoice-billing",
+      "candidates": [
+        { "sessionId": "sess-alert-push", "text": "推送 告警 提醒 push alert notification", "files": ["src/ops/alerts.ts"], "baseScore": 56 },
+        { "sessionId": "sess-invoice-billing", "text": "发票 开票 税票 结算 invoice billing settlement", "files": ["src/ops/invoice.ts"], "baseScore": 51 }
+      ]
+    },
+    {
+      "id": "MIX-TIE-01",
+      "category": "tie_score",
+      "scope": { "accountScopeId": "acct-alpha", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-commerce" },
+      "clusterId": "mix-c-11",
+      "dayOffset": 2,
+      "prompt": "补一个退款 chargeback 回调幂等单测",
+      "expectedAction": "resume",
+      "expectedSession": "sess-refund",
+      "candidates": [
+        { "sessionId": "sess-login", "text": "登录 认证 login oauth 会话令牌", "files": ["src/auth/login.ts"], "baseScore": 54 },
+        { "sessionId": "sess-refund", "text": "退款 退货 返款 refund chargeback 审核", "files": ["src/billing/refund.ts"], "baseScore": 54 }
+      ]
+    },
+    {
+      "id": "MIX-TIE-02",
+      "category": "tie_score",
+      "scope": { "accountScopeId": "acct-alpha", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-commerce" },
+      "clusterId": "mix-c-12",
+      "dayOffset": 4,
+      "prompt": "核对大客户订单进度排期与阶段里程碑状态",
+      "expectedAction": "resume",
+      "expectedSession": "sess-progress",
+      "candidates": [
+        { "sessionId": "sess-shipping", "text": "订单发货 物流 运单 shipping fulfillment", "files": ["src/orders/shipping.ts"], "baseScore": 53 },
+        { "sessionId": "sess-progress", "text": "订单进度 排期 里程碑 progress milestone ETA", "files": ["src/orders/progress.ts"], "baseScore": 53 }
+      ]
+    },
+    {
+      "id": "MIX-TIE-03",
+      "category": "tie_score",
+      "scope": { "accountScopeId": "acct-alpha", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-auth" },
+      "clusterId": "mix-c-13",
+      "dayOffset": 3,
+      "prompt": "排查 oauth 登录令牌并发续期竞争条件",
+      "expectedAction": "resume",
+      "expectedSession": "sess-auth-oauth",
+      "candidates": [
+        { "sessionId": "sess-auth-ui", "text": "登录 界面 弹窗 样式 modal theme", "files": ["src/auth/modal.css"], "baseScore": 54 },
+        { "sessionId": "sess-auth-oauth", "text": "登录 鉴权 oauth signin session-token refresh", "files": ["src/auth/oauth.ts"], "baseScore": 54 }
+      ]
+    },
+    {
+      "id": "MIX-TIE-04",
+      "category": "tie_score",
+      "scope": { "accountScopeId": "acct-beta", "deviceScopeId": "dev-linux-2", "projectScopeId": "proj-analytics" },
+      "clusterId": "mix-c-14",
+      "dayOffset": 2,
+      "prompt": "Fix analytics summary report CSV export escaping",
+      "expectedAction": "resume",
+      "expectedSession": "sess-report-export",
+      "candidates": [
+        { "sessionId": "sess-search-index", "text": "搜索 检索 索引 search index query", "files": ["src/analytics/search.ts"], "baseScore": 53 },
+        { "sessionId": "sess-report-export", "text": "报表 统计 CSV 导出 summary analytics report export", "files": ["src/analytics/export.ts"], "baseScore": 53 }
+      ]
+    },
+    {
+      "id": "MIX-TIE-05",
+      "category": "tie_score",
+      "scope": { "accountScopeId": "acct-gamma", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-ops" },
+      "clusterId": "mix-c-15",
+      "dayOffset": 5,
+      "prompt": "核对跨境税票开票与结算对账单金额",
+      "expectedAction": "resume",
+      "expectedSession": "sess-invoice-billing",
+      "candidates": [
+        { "sessionId": "sess-alert-push", "text": "推送 告警 提醒 push alert notification", "files": ["src/ops/alerts.ts"], "baseScore": 55 },
+        { "sessionId": "sess-invoice-billing", "text": "发票 开票 税票 结算 invoice billing settlement", "files": ["src/ops/invoice.ts"], "baseScore": 55 }
+      ]
+    },
+    {
+      "id": "MIX-NEW-01",
+      "category": "should_open_new",
+      "scope": { "accountScopeId": "acct-alpha", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-commerce" },
+      "clusterId": "mix-c-16",
+      "dayOffset": 2,
+      "prompt": "搭建全新的 GraphQL 联邦网关与 schema 校验工具",
+      "expectedAction": "open_new",
+      "expectedSession": null,
+      "candidates": [
+        { "sessionId": "sess-login", "text": "登录 认证 login oauth 会话令牌", "files": ["src/auth/login.ts"], "baseScore": 31 },
+        { "sessionId": "sess-refund", "text": "退款 退货 返款 refund chargeback 审核", "files": ["src/billing/refund.ts"], "baseScore": 27 }
+      ]
+    },
+    {
+      "id": "MIX-NEW-02",
+      "category": "should_open_new",
+      "scope": { "accountScopeId": "acct-alpha", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-commerce" },
+      "clusterId": "mix-c-17",
+      "dayOffset": 3,
+      "prompt": "Write Terraform module for regional VPC peering and NAT routes",
+      "expectedAction": "open_new",
+      "expectedSession": null,
+      "candidates": [
+        { "sessionId": "sess-shipping", "text": "订单发货 物流 运单 shipping fulfillment", "files": ["src/orders/shipping.ts"], "baseScore": 34 },
+        { "sessionId": "sess-progress", "text": "订单进度 排期 里程碑 progress milestone ETA", "files": ["src/orders/progress.ts"], "baseScore": 29 }
+      ]
+    },
+    {
+      "id": "MIX-NEW-03",
+      "category": "should_open_new",
+      "scope": { "accountScopeId": "acct-alpha", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-auth" },
+      "clusterId": "mix-c-18",
+      "dayOffset": 4,
+      "prompt": "为全新硬件固件烧录流水线添加签名校验脚本",
+      "expectedAction": "open_new",
+      "expectedSession": null,
+      "candidates": [
+        { "sessionId": "sess-auth-ui", "text": "登录 界面 弹窗 样式 modal theme", "files": ["src/auth/modal.css"], "baseScore": 33 },
+        { "sessionId": "sess-auth-oauth", "text": "登录 鉴权 oauth signin session-token refresh", "files": ["src/auth/oauth.ts"], "baseScore": 28 }
+      ]
+    },
+    {
+      "id": "MIX-NEW-04",
+      "category": "should_open_new",
+      "scope": { "accountScopeId": "acct-beta", "deviceScopeId": "dev-linux-2", "projectScopeId": "proj-analytics" },
+      "clusterId": "mix-c-19",
+      "dayOffset": 3,
+      "prompt": "Bootstrap Redis cluster rate-limiter middleware for edge proxy",
+      "expectedAction": "open_new",
+      "expectedSession": null,
+      "candidates": [
+        { "sessionId": "sess-search-index", "text": "搜索 检索 索引 search index query", "files": ["src/analytics/search.ts"], "baseScore": 35 },
+        { "sessionId": "sess-report-export", "text": "报表 统计 CSV 导出 summary analytics report export", "files": ["src/analytics/export.ts"], "baseScore": 30 }
+      ]
+    },
+    {
+      "id": "MIX-NEW-05",
+      "category": "should_open_new",
+      "scope": { "accountScopeId": "acct-gamma", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-ops" },
+      "clusterId": "mix-c-20",
+      "dayOffset": 5,
+      "prompt": "设计全新的 Kubernetes HPA 自定义指标弹性扩缩容模板",
+      "expectedAction": "open_new",
+      "expectedSession": null,
+      "candidates": [
+        { "sessionId": "sess-alert-push", "text": "推送 告警 提醒 push alert notification", "files": ["src/ops/alerts.ts"], "baseScore": 32 },
+        { "sessionId": "sess-invoice-billing", "text": "发票 开票 税票 结算 invoice billing settlement", "files": ["src/ops/invoice.ts"], "baseScore": 26 }
+      ]
+    }
+  ]
+}

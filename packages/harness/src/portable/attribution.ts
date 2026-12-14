@@ -102,6 +102,8 @@ export type DispatchEvidenceBundle = Readonly<{
   refId: string;
   digest: string;
   receiptVerified: boolean | null;
+  /** Optional actual native recipient recorded by N06 delivery verification. */
+  actualRecipientSlotId?: string | null;
   nativeRecipientMismatch?: boolean;
   duplicateDelivery?: boolean;
   handoffConstraintLost?: boolean;
@@ -232,6 +234,13 @@ function buildLearningAdmission(
   });
 }
 
+function hasDispatchRecipientMismatch(bundle: DecisionAuditBundle): boolean {
+  if (bundle.dispatch?.nativeRecipientMismatch === true) return true;
+  const selected = bundle.routing?.selectedSlotId ?? null;
+  const actual = bundle.dispatch?.actualRecipientSlotId ?? null;
+  return selected !== null && actual !== null && selected !== actual;
+}
+
 function isRoutingActionMismatch(routing: RoutingEvidence): { faultCode: string } | null {
   if (routing.hardConstraintViolated) return { faultCode: "N05_HARD_CONSTRAINT_VIOLATION" };
   if (routing.expectedAction === "open_new" && (routing.action === "resume_hot" || routing.action === "resume_cold")) {
@@ -337,18 +346,38 @@ export function attributeEarliestFault(
     return finalize("N04_PLANNING", "N04_EXCESSIVE_REPLAN", "deterministic");
   }
 
-  // N05 routing checks: require evidence that routing ran and upstream did not hide the target.
+  // N05 routing checks: require deterministic routing mismatch first, then verify N06 recipient/receipt
+  // evidence BEFORE inferring an N05 fault from downstream user feedback (so a delivery mismatch where
+  // N05 selected A, N06 delivered to B, and the user switched back to A is always attributed to N06).
   if (bundle.routing) {
     const mismatch = isRoutingActionMismatch(bundle.routing);
     if (mismatch) {
       return finalize("N05_ROUTING", mismatch.faultCode, "deterministic");
     }
+  }
+
+  if (hasDispatchRecipientMismatch(bundle)) {
+    return finalize("N06_DISPATCH", "N06_NATIVE_RECIPIENT_MISMATCH", "deterministic");
+  }
+
+  if (bundle.routing) {
     if (
       (fb?.kind === "switch_session" || fb?.kind === "open_new_instead" || fb?.kind === "switch_engine") &&
       (fb.reasonCategory === "wrong_session" || fb.reasonCategory === "wrong_engine")
     ) {
-      if (bundle.dispatch === undefined || bundle.dispatch === null || bundle.dispatch.receiptVerified === null) {
+      if (bundle.dispatch === undefined || bundle.dispatch === null || bundle.dispatch.receiptVerified !== true) {
         return finalize("UNDETERMINED", "MISSING_DISPATCH_RECEIPT", "insufficient_evidence", ["N06_DISPATCH"]);
+      }
+      if (
+        fb.kind === "switch_session" &&
+        fb.preferredSlotId != null &&
+        bundle.routing.selectedSlotId !== null &&
+        fb.preferredSlotId === bundle.routing.selectedSlotId
+      ) {
+        // Routing already selected the exact target the user switched to; do not blame N05 without recipient mismatch proof.
+        return finalize("UNDETERMINED", "SELECTED_MATCHES_PREFERRED_UNVERIFIED_RECIPIENT", "insufficient_evidence", [
+          "N06_DISPATCH",
+        ]);
       }
       if (bundle.routing.expectedTargetInCandidatePool === false) {
         // Target was missing from candidate pool without N01/N02 flags: evidence gap upstream.
@@ -364,9 +393,6 @@ export function attributeEarliestFault(
     }
   }
 
-  if (bundle.dispatch?.nativeRecipientMismatch) {
-    return finalize("N06_DISPATCH", "N06_NATIVE_RECIPIENT_MISMATCH", "deterministic");
-  }
   if (bundle.dispatch?.duplicateDelivery) {
     return finalize("N06_DISPATCH", "N06_DUPLICATE_DELIVERY", "deterministic");
   }

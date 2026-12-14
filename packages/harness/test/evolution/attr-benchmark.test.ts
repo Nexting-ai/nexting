@@ -148,4 +148,173 @@ describe("Node 09 ATTR-1.0 (40-case earliest-fault benchmark) & silence isolatio
     const explicitOnly = filterExplicitLearningDecisions(records);
     expect(explicitOnly.map(r => r.workId)).toEqual(["w-up", "w-down"]);
   });
+
+  test("regression pair (ATTR-16): delivery recipient mismatch (selected A, delivered B) attributes to N06_DISPATCH both without and with user feedback switching back to A", () => {
+    const attr16 = fixture.cases.find(c => c.id === "ATTR-16")!;
+    expect(attr16).toBeDefined();
+
+    // Pair A: original ATTR-16 without user feedback
+    const withoutFeedback = attributeEarliestFault(attr16.bundle, ALLOWED_LOCAL_GATE);
+    expect(withoutFeedback.earliestFaultNode).toBe("N06_DISPATCH");
+    expect(withoutFeedback.faultCode).toBe("N06_NATIVE_RECIPIENT_MISMATCH");
+    expect(withoutFeedback.learningAdmission.eligibleForTrackA).toBe(false);
+
+    // Pair B: identical ATTR-16 plus user feedback switching the window back to A (slot-1)
+    const withFeedbackBackToA = attributeEarliestFault(
+      {
+        ...attr16.bundle,
+        attributionId: "a16-with-feedback-back-to-a",
+        userFeedback: {
+          kind: "switch_session",
+          persistence: "remember_project",
+          reasonCategory: "wrong_session",
+          preferredSlotId: "slot-1",
+          rejectedSlotId: "slot-2",
+        },
+      },
+      ALLOWED_LOCAL_GATE,
+    );
+    expect(withFeedbackBackToA.earliestFaultNode).toBe("N06_DISPATCH");
+    expect(withFeedbackBackToA.faultCode).toBe("N06_NATIVE_RECIPIENT_MISMATCH");
+    expect(withFeedbackBackToA.learningAdmission.eligibleForTrackA).toBe(false);
+  });
+
+  test("unseen blind attribution cases: selected-vs-actual recipient evidence, unverified receipt, and genuine N05 separation", () => {
+    // Blind 1: No expectedSlotIds and no boolean mismatch flag — detected purely from selectedSlotId !== actualRecipientSlotId
+    const blindActualMismatch = attributeEarliestFault(
+      {
+        attributionId: "blind-attr-01",
+        dispatchId: "blind-d-01",
+        capturedAtMs: 1780500000000,
+        routing: {
+          refId: "br1",
+          digest: "bd-r1",
+          policyVersion: "generic-v1",
+          hasExplicitTarget: false,
+          selectedSlotId: "slot-alpha",
+          action: "resume_hot",
+          expectedTargetInCandidatePool: true,
+        },
+        dispatch: {
+          refId: "bx1",
+          digest: "bd-x1",
+          receiptVerified: true,
+          actualRecipientSlotId: "slot-beta",
+        },
+        userFeedback: {
+          kind: "switch_session",
+          persistence: "remember_project",
+          reasonCategory: "wrong_session",
+          preferredSlotId: "slot-alpha",
+          rejectedSlotId: "slot-beta",
+        },
+      },
+      ALLOWED_LOCAL_GATE,
+    );
+    expect(blindActualMismatch.earliestFaultNode).toBe("N06_DISPATCH");
+    expect(blindActualMismatch.faultCode).toBe("N06_NATIVE_RECIPIENT_MISMATCH");
+    expect(blindActualMismatch.learningAdmission.eligibleForTrackA).toBe(false);
+
+    // Blind 2: Verified delivery to selectedSlotId (slot-alpha === slot-alpha), user switches to slot-gamma -> genuine N05
+    const blindGenuineN05 = attributeEarliestFault(
+      {
+        attributionId: "blind-attr-02",
+        dispatchId: "blind-d-02",
+        capturedAtMs: 1780500001000,
+        routing: {
+          refId: "br2",
+          digest: "bd-r2",
+          policyVersion: "generic-v1",
+          hasExplicitTarget: false,
+          selectedSlotId: "slot-alpha",
+          action: "resume_hot",
+          expectedTargetInCandidatePool: true,
+        },
+        dispatch: {
+          refId: "bx2",
+          digest: "bd-x2",
+          receiptVerified: true,
+          actualRecipientSlotId: "slot-alpha",
+        },
+        userFeedback: {
+          kind: "switch_session",
+          persistence: "remember_project",
+          reasonCategory: "wrong_session",
+          preferredSlotId: "slot-gamma",
+          rejectedSlotId: "slot-alpha",
+        },
+      },
+      ALLOWED_LOCAL_GATE,
+    );
+    expect(blindGenuineN05.earliestFaultNode).toBe("N05_ROUTING");
+    expect(blindGenuineN05.faultCode).toBe("N05_WRONG_SESSION_RANK");
+    expect(blindGenuineN05.learningAdmission.eligibleForTrackA).toBe(true);
+
+    // Blind 3: receiptVerified === false (without mismatch flag) must NEVER blame N05 from user feedback
+    const blindUnverifiedReceipt = attributeEarliestFault(
+      {
+        attributionId: "blind-attr-03",
+        dispatchId: "blind-d-03",
+        capturedAtMs: 1780500002000,
+        routing: {
+          refId: "br3",
+          digest: "bd-r3",
+          policyVersion: "generic-v1",
+          hasExplicitTarget: false,
+          selectedSlotId: "slot-alpha",
+          action: "resume_hot",
+          expectedTargetInCandidatePool: true,
+        },
+        dispatch: {
+          refId: "bx3",
+          digest: "bd-x3",
+          receiptVerified: false,
+        },
+        userFeedback: {
+          kind: "switch_session",
+          persistence: "remember_project",
+          reasonCategory: "wrong_session",
+          preferredSlotId: "slot-gamma",
+          rejectedSlotId: "slot-alpha",
+        },
+      },
+      ALLOWED_LOCAL_GATE,
+    );
+    expect(blindUnverifiedReceipt.earliestFaultNode).toBe("UNDETERMINED");
+    expect(blindUnverifiedReceipt.faultCode).toBe("MISSING_DISPATCH_RECEIPT");
+    expect(blindUnverifiedReceipt.missingEvidenceNodes).toContain("N06_DISPATCH");
+
+    // Blind 4: User asks to switch to the exact slot routing already chose, with no actualRecipientSlotId proof
+    const blindSelectedMatchesPreferred = attributeEarliestFault(
+      {
+        attributionId: "blind-attr-04",
+        dispatchId: "blind-d-04",
+        capturedAtMs: 1780500003000,
+        routing: {
+          refId: "br4",
+          digest: "bd-r4",
+          policyVersion: "generic-v1",
+          hasExplicitTarget: false,
+          selectedSlotId: "slot-alpha",
+          action: "resume_hot",
+          expectedTargetInCandidatePool: true,
+        },
+        dispatch: {
+          refId: "bx4",
+          digest: "bd-x4",
+          receiptVerified: true,
+        },
+        userFeedback: {
+          kind: "switch_session",
+          persistence: "remember_project",
+          reasonCategory: "wrong_session",
+          preferredSlotId: "slot-alpha",
+          rejectedSlotId: "slot-beta",
+        },
+      },
+      ALLOWED_LOCAL_GATE,
+    );
+    expect(blindSelectedMatchesPreferred.earliestFaultNode).toBe("UNDETERMINED");
+    expect(blindSelectedMatchesPreferred.missingEvidenceNodes).toContain("N06_DISPATCH");
+  });
 });

@@ -1,0 +1,176 @@
+{
+  "suiteId": "EVO-SYN-P1-BLIND-1.0",
+  "version": "1.0.0",
+  "description": "Unseen blind future-task holdout evaluated against independently frozen Day-0 corrections (never used during seeding). Uses fresh session IDs, unseen prompts, and balanced high-score-correct (3), low-score-correct (3), tie-score (3), and should-open-new (3) cases.",
+  "resumeThreshold": 45,
+  "unseenTasks": [
+    {
+      "id": "BLIND-HIGH-01",
+      "category": "high_score_correct",
+      "scope": { "accountScopeId": "acct-alpha", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-commerce" },
+      "clusterId": "blind-c-01",
+      "dayOffset": 7,
+      "prompt": "Repair SSO login session-token rotation glitch for tenant portal",
+      "expectedAction": "resume",
+      "expectedSession": "sess-fresh-auth-77",
+      "candidates": [
+        { "sessionId": "sess-fresh-auth-77", "text": "登录 认证 login oauth 会话令牌", "files": ["src/auth/login.ts"], "baseScore": 61 },
+        { "sessionId": "sess-fresh-refund-77", "text": "退款 退货 返款 refund chargeback 审核", "files": ["src/billing/refund.ts"], "baseScore": 49 }
+      ]
+    },
+    {
+      "id": "BLIND-HIGH-02",
+      "category": "high_score_correct",
+      "scope": { "accountScopeId": "acct-beta", "deviceScopeId": "dev-linux-2", "projectScopeId": "proj-analytics" },
+      "clusterId": "blind-c-02",
+      "dayOffset": 8,
+      "prompt": "修复全文检索索引分片查询超时问题",
+      "expectedAction": "resume",
+      "expectedSession": "sess-fresh-search-88",
+      "candidates": [
+        { "sessionId": "sess-fresh-search-88", "text": "搜索 检索 索引 search index query", "files": ["src/analytics/search.ts"], "baseScore": 59 },
+        { "sessionId": "sess-fresh-export-88", "text": "报表 统计 CSV 导出 summary analytics report export", "files": ["src/analytics/export.ts"], "baseScore": 52 }
+      ]
+    },
+    {
+      "id": "BLIND-HIGH-03",
+      "category": "high_score_correct",
+      "scope": { "accountScopeId": "acct-gamma", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-ops" },
+      "clusterId": "blind-c-03",
+      "dayOffset": 9,
+      "prompt": "Deduplicate APNS push alert bursts during failover",
+      "expectedAction": "resume",
+      "expectedSession": "sess-fresh-alert-99",
+      "candidates": [
+        { "sessionId": "sess-fresh-alert-99", "text": "推送 告警 提醒 push alert notification", "files": ["src/ops/alerts.ts"], "baseScore": 57 },
+        { "sessionId": "sess-fresh-inv-99", "text": "发票 开票 税票 结算 invoice billing settlement", "files": ["src/ops/invoice.ts"], "baseScore": 48 }
+      ]
+    },
+    {
+      "id": "BLIND-LOW-01",
+      "category": "low_score_correct",
+      "scope": { "accountScopeId": "acct-alpha", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-commerce" },
+      "clusterId": "blind-c-04",
+      "dayOffset": 7,
+      "prompt": "Investigate duplicate reimburse chargeback event on weekend batch",
+      "expectedAction": "resume",
+      "expectedSession": "sess-fresh-refund-77",
+      "candidates": [
+        { "sessionId": "sess-fresh-auth-77", "text": "登录 认证 login oauth 会话令牌", "files": ["src/auth/login.ts"], "baseScore": 57 },
+        { "sessionId": "sess-fresh-refund-77", "text": "退款 退货 返款 refund chargeback 审核", "files": ["src/billing/refund.ts"], "baseScore": 52 }
+      ]
+    },
+    {
+      "id": "BLIND-LOW-02",
+      "category": "low_score_correct",
+      "scope": { "accountScopeId": "acct-beta", "deviceScopeId": "dev-linux-2", "projectScopeId": "proj-analytics" },
+      "clusterId": "blind-c-05",
+      "dayOffset": 8,
+      "prompt": "Fix weekly analytics summary CSV export header quoting",
+      "expectedAction": "resume",
+      "expectedSession": "sess-fresh-export-88",
+      "candidates": [
+        { "sessionId": "sess-fresh-search-88", "text": "搜索 检索 索引 search index query", "files": ["src/analytics/search.ts"], "baseScore": 56 },
+        { "sessionId": "sess-fresh-export-88", "text": "报表 统计 CSV 导出 summary analytics report export", "files": ["src/analytics/export.ts"], "baseScore": 51 }
+      ]
+    },
+    {
+      "id": "BLIND-LOW-03",
+      "category": "low_score_correct",
+      "scope": { "accountScopeId": "acct-gamma", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-ops" },
+      "clusterId": "blind-c-06",
+      "dayOffset": 9,
+      "prompt": "修正电子税票开票与财务结算汇总差异",
+      "expectedAction": "resume",
+      "expectedSession": "sess-fresh-inv-99",
+      "candidates": [
+        { "sessionId": "sess-fresh-alert-99", "text": "推送 告警 提醒 push alert notification", "files": ["src/ops/alerts.ts"], "baseScore": 55 },
+        { "sessionId": "sess-fresh-inv-99", "text": "发票 开票 税票 结算 invoice billing settlement", "files": ["src/ops/invoice.ts"], "baseScore": 50 }
+      ]
+    },
+    {
+      "id": "BLIND-TIE-01",
+      "category": "tie_score",
+      "scope": { "accountScopeId": "acct-alpha", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-commerce" },
+      "clusterId": "blind-c-07",
+      "dayOffset": 7,
+      "prompt": "校准跨境订单排期进度与里程碑预警阈值",
+      "expectedAction": "resume",
+      "expectedSession": "sess-fresh-progress-77",
+      "candidates": [
+        { "sessionId": "sess-fresh-ship-77", "text": "订单发货 物流 运单 shipping fulfillment", "files": ["src/orders/shipping.ts"], "baseScore": 54 },
+        { "sessionId": "sess-fresh-progress-77", "text": "订单进度 排期 里程碑 progress milestone ETA", "files": ["src/orders/progress.ts"], "baseScore": 54 }
+      ]
+    },
+    {
+      "id": "BLIND-TIE-02",
+      "category": "tie_score",
+      "scope": { "accountScopeId": "acct-alpha", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-auth" },
+      "clusterId": "blind-c-08",
+      "dayOffset": 8,
+      "prompt": "Rotate signin oauth token keyset without dropping active calls",
+      "expectedAction": "resume",
+      "expectedSession": "sess-fresh-oauth-88",
+      "candidates": [
+        { "sessionId": "sess-fresh-ui-88", "text": "登录 界面 弹窗 样式 modal theme", "files": ["src/auth/modal.css"], "baseScore": 53 },
+        { "sessionId": "sess-fresh-oauth-88", "text": "登录 鉴权 oauth signin session-token refresh", "files": ["src/auth/oauth.ts"], "baseScore": 53 }
+      ]
+    },
+    {
+      "id": "BLIND-TIE-03",
+      "category": "tie_score",
+      "scope": { "accountScopeId": "acct-gamma", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-ops" },
+      "clusterId": "blind-c-09",
+      "dayOffset": 9,
+      "prompt": "Add audit assertion for invoice settlement currency precision",
+      "expectedAction": "resume",
+      "expectedSession": "sess-fresh-inv-99",
+      "candidates": [
+        { "sessionId": "sess-fresh-alert-99", "text": "推送 告警 提醒 push alert notification", "files": ["src/ops/alerts.ts"], "baseScore": 52 },
+        { "sessionId": "sess-fresh-inv-99", "text": "发票 开票 税票 结算 invoice billing settlement", "files": ["src/ops/invoice.ts"], "baseScore": 52 }
+      ]
+    },
+    {
+      "id": "BLIND-NEW-01",
+      "category": "should_open_new",
+      "scope": { "accountScopeId": "acct-alpha", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-commerce" },
+      "clusterId": "blind-c-10",
+      "dayOffset": 7,
+      "prompt": "Create standalone WebAssembly image thumbnail transcoder package",
+      "expectedAction": "open_new",
+      "expectedSession": null,
+      "candidates": [
+        { "sessionId": "sess-fresh-auth-77", "text": "登录 认证 login oauth 会话令牌", "files": ["src/auth/login.ts"], "baseScore": 36 },
+        { "sessionId": "sess-fresh-refund-77", "text": "退款 退货 返款 refund chargeback 审核", "files": ["src/billing/refund.ts"], "baseScore": 31 }
+      ]
+    },
+    {
+      "id": "BLIND-NEW-02",
+      "category": "should_open_new",
+      "scope": { "accountScopeId": "acct-beta", "deviceScopeId": "dev-linux-2", "projectScopeId": "proj-analytics" },
+      "clusterId": "blind-c-11",
+      "dayOffset": 8,
+      "prompt": "编写全新容器镜像漏洞扫描与 SBOM 清单脚本",
+      "expectedAction": "open_new",
+      "expectedSession": null,
+      "candidates": [
+        { "sessionId": "sess-fresh-search-88", "text": "搜索 检索 索引 search index query", "files": ["src/analytics/search.ts"], "baseScore": 34 },
+        { "sessionId": "sess-fresh-export-88", "text": "报表 统计 CSV 导出 summary analytics report export", "files": ["src/analytics/export.ts"], "baseScore": 28 }
+      ]
+    },
+    {
+      "id": "BLIND-NEW-03",
+      "category": "should_open_new",
+      "scope": { "accountScopeId": "acct-gamma", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-ops" },
+      "clusterId": "blind-c-12",
+      "dayOffset": 9,
+      "prompt": "Scaffold Rust CLI benchmark runner for SQLite WAL checkpointing",
+      "expectedAction": "open_new",
+      "expectedSession": null,
+      "candidates": [
+        { "sessionId": "sess-fresh-alert-99", "text": "推送 告警 提醒 push alert notification", "files": ["src/ops/alerts.ts"], "baseScore": 33 },
+        { "sessionId": "sess-fresh-inv-99", "text": "发票 开票 税票 结算 invoice billing settlement", "files": ["src/ops/invoice.ts"], "baseScore": 29 }
+      ]
+    }
+  ]
+}

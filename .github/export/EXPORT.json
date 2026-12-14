@@ -3224,7 +3224,7 @@
     },
     {
       "target": "packages/harness/src/portable/attribution.ts",
-      "sha256": "61e8ebef3a8dbac2f95ace57ad044c9203e9f0b54691704b140a02d9a266324a"
+      "sha256": "aac71b9e02dcb9229cba51b45f805bda5b583e5a89f165e4814be0cd25697ec5"
     },
     {
       "target": "packages/harness/src/portable/case-redactor.ts",
@@ -3392,7 +3392,7 @@
     },
     {
       "target": "packages/harness/test/evolution/attr-benchmark.test.ts",
-      "sha256": "163b1a5a305c9a676df760d2fc2272c4e0ce845f1b2b3acdb0071b4ce3f4799c"
+      "sha256": "6cfa6f5c6d296012db0ccf2ff449914cbcfe14852dc8620ba95d037efa3db2b3"
     },
     {
       "target": "packages/harness/test/evolution/ev-suite.test.ts",
@@ -3400,7 +3400,7 @@
     },
     {
       "target": "packages/harness/test/evolution/evo-syn-benchmark.test.ts",
-      "sha256": "a92de33845d6b6e0eb6f97e313975a33427614b538290d4ed639512c18c5f34f"
+      "sha256": "a9073fa58d49d6f354dbeddc4909a752895445836009fa5b9f35d1b9a9df4285"
     },
     {
       "target": "packages/harness/test/evolution/evolution-store-cli.test.ts",
@@ -3613,6 +3613,14 @@
     {
       "target": "packages/harness/test/fixtures/evolution/evo-syn-1.0.json",
       "sha256": "566c58cfe5b9e214eae3b437ca5ec9507a3b937d925feca1eff78b45c5d22fbe"
+    },
+    {
+      "target": "packages/harness/test/fixtures/evolution/evo-syn-p1-blind.json",
+      "sha256": "6195c997710817c6f1dce85b66dd204cb5c61985ca07554bf3edf1344b86fb83"
+    },
+    {
+      "target": "packages/harness/test/fixtures/evolution/evo-syn-p1-mixed.json",
+      "sha256": "81a5a72bb9d2afc9e7be7e9a213578ce7352bc1d9dca87520a125dac2daee5cf"
     },
     {
       "target": "packages/harness/test/fixtures/native/claude-code/4b1f0c2e-7d3a-4e5b-9c6d-1a2b3c4d5e6f.card.json",

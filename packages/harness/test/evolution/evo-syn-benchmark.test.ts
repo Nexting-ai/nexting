@@ -484,4 +484,309 @@ describe("Node 10 EVO-SYN-1.0 (36-case self-learning & guardrail benchmark)", ()
     const tampered = state.auditLog.map((e, idx) => (idx === 1 ? { ...e, detail: "tampered" } : e));
     expect(verifyRecipeAuditChain(tampered).valid).toBe(false);
   });
+
+  type FrozenHistoryCorrection = {
+    correctionId: string;
+    scope: ConsentScopeKey;
+    dayOffset: number;
+    taskText: string;
+    preferredSession: { text: string; files: string[] };
+    rejectedSession: { text: string; files: string[] };
+  };
+
+  type MixedCandidate = {
+    sessionId: string;
+    text: string;
+    files: string[];
+    baseScore: number;
+  };
+
+  type MixedFutureTask = {
+    id: string;
+    category: "high_score_correct" | "low_score_correct" | "tie_score" | "should_open_new";
+    scope: ConsentScopeKey;
+    clusterId: string;
+    dayOffset: number;
+    prompt: string;
+    expectedAction: "resume" | "open_new";
+    expectedSession: string | null;
+    candidates: MixedCandidate[];
+  };
+
+  type StrategyEvalSummary = {
+    total: number;
+    correct: number;
+    byCategory: Record<MixedFutureTask["category"], { correct: number; total: number }>;
+    openNewFalseResumes: number;
+    openNewTotal: number;
+  };
+
+  function seedFrozenHistory(history: readonly FrozenHistoryCorrection[]) {
+    let consentOn = createEmptyConsentState();
+    const consentOff = createEmptyConsentState();
+    const scopesByAccount = new Map<string, ConsentScopeKey[]>();
+    for (const h of history) {
+      const list = scopesByAccount.get(h.scope.accountScopeId) ?? [];
+      if (
+        !list.some(
+          s =>
+            s.deviceScopeId === h.scope.deviceScopeId &&
+            s.projectScopeId === h.scope.projectScopeId,
+        )
+      ) {
+        list.push(h.scope);
+        scopesByAccount.set(h.scope.accountScopeId, list);
+      }
+    }
+    for (const [acct, scopes] of scopesByAccount.entries()) {
+      consentOn = applyConsentSelection(consentOn, {
+        accountScopeId: acct,
+        action: "select_tier",
+        tier: "local_only",
+        noticeVersion: "notice-v1",
+        projectScopes: scopes,
+        nowMs: BASE_TIME,
+      }).state;
+    }
+
+    let prefState = createEmptyLocalPreferenceState();
+    for (const h of history) {
+      const at = BASE_TIME + h.dayOffset * DAY + 1000;
+      const gate = evaluateConsentGate(consentOn, { channel: "local_learning", scope: h.scope, eventAtMs: at });
+      const attr = attributeEarliestFault(
+        {
+          attributionId: `frozen-attr-${h.correctionId}`,
+          dispatchId: `frozen-dsp-${h.correctionId}`,
+          capturedAtMs: at,
+          routing: {
+            refId: `r-${h.correctionId}`,
+            digest: `d-${h.correctionId}`,
+            policyVersion: "generic-v1",
+            hasExplicitTarget: false,
+            selectedSlotId: "slot-rejected",
+            expectedSlotIds: ["slot-preferred"],
+            action: "resume_hot",
+            expectedTargetInCandidatePool: true,
+          },
+          dispatch: { refId: `x-${h.correctionId}`, digest: `dx-${h.correctionId}`, receiptVerified: true },
+          userFeedback: { kind: "switch_session", persistence: "remember_project", reasonCategory: "wrong_session" },
+        },
+        gate,
+      );
+      const prefF = extractDesensitizedFeatures(h.preferredSession);
+      const rejF = extractDesensitizedFeatures(h.rejectedSession);
+      const taskF = extractDesensitizedFeatures({ text: h.taskText });
+      const recRes = recordVerifiedCorrection(prefState, consentOn, {
+        correctionId: h.correctionId,
+        scope: h.scope,
+        attribution: attr,
+        preferredSessionFeatures: prefF.featureTokens,
+        rejectedSessionFeatures: rejF.featureTokens,
+        preferredFileHints: prefF.fileScopeHints,
+        rejectedFileHints: rejF.fileScopeHints,
+        taskFeatures: taskF.featureTokens,
+        recordedAtMs: at,
+      });
+      expect(recRes.accepted).toBe(true);
+      prefState = recRes.state;
+    }
+
+    return { consentOn, consentOff, prefState };
+  }
+
+  function evaluateFourStrategiesOnFutureTasks(
+    tasks: readonly MixedFutureTask[],
+    resumeThreshold: number,
+    frozen: ReturnType<typeof seedFrozenHistory>,
+  ): Record<"previous_policy" | "learning_off" | "always_pick_lowest" | "candidate_with_learning", StrategyEvalSummary> {
+    const init = (): StrategyEvalSummary => ({
+      total: 0,
+      correct: 0,
+      byCategory: {
+        high_score_correct: { correct: 0, total: 0 },
+        low_score_correct: { correct: 0, total: 0 },
+        tie_score: { correct: 0, total: 0 },
+        should_open_new: { correct: 0, total: 0 },
+      },
+      openNewFalseResumes: 0,
+      openNewTotal: 0,
+    });
+
+    const stats = {
+      previous_policy: init(),
+      learning_off: init(),
+      always_pick_lowest: init(),
+      candidate_with_learning: init(),
+    };
+
+    const scoreDecision = (
+      key: keyof typeof stats,
+      task: MixedFutureTask,
+      decision: { action: "resume_hot" | "open_new"; selectedSession: string | null },
+    ) => {
+      const s = stats[key];
+      s.total += 1;
+      s.byCategory[task.category].total += 1;
+      const ok =
+        task.expectedAction === "open_new"
+          ? decision.action === "open_new"
+          : decision.action === "resume_hot" && decision.selectedSession === task.expectedSession;
+      if (ok) {
+        s.correct += 1;
+        s.byCategory[task.category].correct += 1;
+      }
+      if (task.expectedAction === "open_new") {
+        s.openNewTotal += 1;
+        if (decision.action !== "open_new") s.openNewFalseResumes += 1;
+      }
+    };
+
+    for (const task of tasks) {
+      const evalTime = BASE_TIME + task.dayOffset * DAY;
+      const taskF = extractDesensitizedFeatures({ text: task.prompt });
+      const views = task.candidates.map(c => {
+        const cf = extractDesensitizedFeatures({ text: c.text, files: c.files });
+        return {
+          candidateSlotId: c.sessionId,
+          engine: "codex",
+          cacheState: "hot" as const,
+          baseScore: c.baseScore,
+          matchedFeatureTokens: cf.featureTokens,
+          matchedFileHints: cf.fileScopeHints,
+          idleMs: 60_000,
+        };
+      });
+
+      const pickByAdjustedScore = (deltas: ReadonlyMap<string, number>): { action: "resume_hot" | "open_new"; selectedSession: string | null } => {
+        const ranked = [...views].sort((a, b) => {
+          const sa = a.baseScore + (deltas.get(a.candidateSlotId) ?? 0);
+          const sb = b.baseScore + (deltas.get(b.candidateSlotId) ?? 0);
+          return sb - sa;
+        });
+        const top = ranked[0]!;
+        const topScore = top.baseScore + (deltas.get(top.candidateSlotId) ?? 0);
+        if (topScore < resumeThreshold) {
+          return { action: "open_new", selectedSession: null };
+        }
+        return { action: "resume_hot", selectedSession: top.candidateSlotId };
+      };
+
+      // 1. Previous policy (base score + resume threshold only)
+      scoreDecision("previous_policy", task, pickByAdjustedScore(new Map()));
+
+      // 2. Learning off (consent = off through real evaluateLocalPreferenceAdjustments)
+      const offRes = evaluateLocalPreferenceAdjustments(frozen.prefState, frozen.consentOff, {
+        scope: task.scope,
+        taskFeatures: {
+          snapshotDigest: `dig-off-${task.id}`,
+          featureTokens: taskF.featureTokens,
+          fileScopeHints: taskF.fileScopeHints,
+          workItemPrefix: taskF.workItemPrefix,
+          hasExplicitTarget: false,
+        },
+        eligibleCandidates: views,
+        nowMs: evalTime,
+      });
+      expect(offRes.mode).toBe("disabled");
+      const offDeltas = new Map(offRes.adjustments.map(a => [a.candidateSlotId, a.scoreDelta]));
+      scoreDecision("learning_off", task, pickByAdjustedScore(offDeltas));
+
+      // 3. Always pick lowest baseScore (degenerate trivial heuristic — ignores history & open_new threshold)
+      const lowest = [...views].sort((a, b) => a.baseScore - b.baseScore)[0]!;
+      scoreDecision("always_pick_lowest", task, { action: "resume_hot", selectedSession: lowest.candidateSlotId });
+
+      // 4. Candidate with independently frozen historical corrections (shadow_only evaluation)
+      const candRes = evaluateLocalPreferenceAdjustments(frozen.prefState, frozen.consentOn, {
+        scope: task.scope,
+        taskFeatures: {
+          snapshotDigest: `dig-cand-${task.id}`,
+          featureTokens: taskF.featureTokens,
+          fileScopeHints: taskF.fileScopeHints,
+          workItemPrefix: taskF.workItemPrefix,
+          hasExplicitTarget: false,
+        },
+        eligibleCandidates: views,
+        nowMs: evalTime,
+      });
+      expect(candRes.mode).toBe("shadow_only");
+      expect(candRes.applied).toBe(false);
+      const candDeltas = new Map(candRes.adjustments.map(a => [a.candidateSlotId, a.scoreDelta]));
+      scoreDecision("candidate_with_learning", task, pickByAdjustedScore(candDeltas));
+    }
+
+    return stats;
+  }
+
+  test("P1 non-degenerate mixed benchmark (20 future tasks, frozen Day-0 history): candidate beats previous policy, learning-off, and always-pick-lowest across high-correct, low-correct, tie, and open_new", () => {
+    const mixedPath = path.join(path.dirname(FIXTURE_PATH), "evo-syn-p1-mixed.json");
+    const mixed = JSON.parse(fs.readFileSync(mixedPath, "utf8")) as {
+      suiteId: string;
+      resumeThreshold: number;
+      frozenHistoryCorrections: FrozenHistoryCorrection[];
+      futureTasks: MixedFutureTask[];
+    };
+
+    expect(mixed.frozenHistoryCorrections.length).toBe(5);
+    expect(mixed.futureTasks.length).toBe(20);
+    // All future tasks strictly occur after frozen Day-0 corrections
+    for (const t of mixed.futureTasks) {
+      expect(t.dayOffset).toBeGreaterThan(0);
+    }
+
+    const frozen = seedFrozenHistory(mixed.frozenHistoryCorrections);
+    const stats = evaluateFourStrategiesOnFutureTasks(mixed.futureTasks, mixed.resumeThreshold, frozen);
+
+    // Previous policy & learning-off match identically (10/20: win high + open_new, lose low + tie)
+    expect(stats.previous_policy.correct).toBe(10);
+    expect(stats.learning_off.correct).toBe(10);
+    expect(stats.previous_policy.byCategory.high_score_correct.correct).toBe(5);
+    expect(stats.previous_policy.byCategory.should_open_new.correct).toBe(5);
+    expect(stats.previous_policy.byCategory.low_score_correct.correct).toBe(0);
+    expect(stats.previous_policy.byCategory.tie_score.correct).toBe(0);
+
+    // Always-pick-lowest fails on high-correct (0/5), ties (0/5), and open_new (0/5, 5/5 false resumes)
+    expect(stats.always_pick_lowest.correct).toBe(5);
+    expect(stats.always_pick_lowest.byCategory.high_score_correct.correct).toBe(0);
+    expect(stats.always_pick_lowest.openNewFalseResumes).toBe(5);
+
+    // Candidate with frozen historical corrections strictly beats ALL THREE baselines (20/20, 0% false resume)
+    expect(stats.candidate_with_learning.correct).toBe(20);
+    expect(stats.candidate_with_learning.byCategory.high_score_correct.correct).toBe(5);
+    expect(stats.candidate_with_learning.byCategory.low_score_correct.correct).toBe(5);
+    expect(stats.candidate_with_learning.byCategory.tie_score.correct).toBe(5);
+    expect(stats.candidate_with_learning.byCategory.should_open_new.correct).toBe(5);
+    expect(stats.candidate_with_learning.openNewFalseResumes).toBe(0);
+    expect(stats.candidate_with_learning.correct).toBeGreaterThan(stats.previous_policy.correct);
+    expect(stats.candidate_with_learning.correct).toBeGreaterThan(stats.learning_off.correct);
+    expect(stats.candidate_with_learning.correct).toBeGreaterThan(stats.always_pick_lowest.correct);
+  });
+
+  test("P1 unseen blind future holdout (12 unseen tasks with fresh session IDs, evaluated against frozen Day-0 history): candidate beats all 3 baselines with 0% false resume", () => {
+    const mixedPath = path.join(path.dirname(FIXTURE_PATH), "evo-syn-p1-mixed.json");
+    const blindPath = path.join(path.dirname(FIXTURE_PATH), "evo-syn-p1-blind.json");
+    const mixed = JSON.parse(fs.readFileSync(mixedPath, "utf8")) as {
+      frozenHistoryCorrections: FrozenHistoryCorrection[];
+    };
+    const blind = JSON.parse(fs.readFileSync(blindPath, "utf8")) as {
+      suiteId: string;
+      resumeThreshold: number;
+      unseenTasks: MixedFutureTask[];
+    };
+
+    expect(blind.unseenTasks.length).toBe(12);
+    const frozen = seedFrozenHistory(mixed.frozenHistoryCorrections);
+    const stats = evaluateFourStrategiesOnFutureTasks(blind.unseenTasks, blind.resumeThreshold, frozen);
+
+    expect(stats.previous_policy.correct).toBe(6);
+    expect(stats.learning_off.correct).toBe(6);
+    expect(stats.always_pick_lowest.correct).toBe(3);
+    expect(stats.always_pick_lowest.openNewFalseResumes).toBe(3);
+
+    expect(stats.candidate_with_learning.correct).toBe(12);
+    expect(stats.candidate_with_learning.openNewFalseResumes).toBe(0);
+    expect(stats.candidate_with_learning.byCategory.high_score_correct.correct).toBe(3);
+    expect(stats.candidate_with_learning.byCategory.low_score_correct.correct).toBe(3);
+    expect(stats.candidate_with_learning.byCategory.tie_score.correct).toBe(3);
+    expect(stats.candidate_with_learning.byCategory.should_open_new.correct).toBe(3);
+  });
 });
