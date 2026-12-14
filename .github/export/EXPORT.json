@@ -3128,7 +3128,7 @@
     },
     {
       "target": "packages/harness/src/bench/replica.ts",
-      "sha256": "7bd422ba547b074d69c86d7e69d8c83514498e5e0c05004514558707dacd7d80"
+      "sha256": "a85fc5a14661d69d4d9d43434d1679642f05274dbbf23c0cedd39f33bdbf2128"
     },
     {
       "target": "packages/harness/src/bench/runner.ts",
@@ -3140,7 +3140,7 @@
     },
     {
       "target": "packages/harness/src/bench/verify.ts",
-      "sha256": "851c7d40d24cd436f0ccaf067d83640b6451e3df48de9498e885b8f4d55cc4fd"
+      "sha256": "90c5ae764cb2206b0d6dfcfe4bf69b99799df3e8f84e3bae906f54531e4c8f57"
     },
     {
       "target": "packages/harness/src/budget.ts",

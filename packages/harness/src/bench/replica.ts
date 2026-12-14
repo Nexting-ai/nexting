@@ -270,7 +270,9 @@ function createRedactedReplica(repo: string, sha: string, dir: string): void {
     restoreFixtureSchemas(repo, sha, dir);
     runGit(["init", "-q", "--template="], dir);
     runGit(["add", "-f", "-A"], dir);
-    runGit(["-c", "user.name=Bench", "-c", "user.email=bench@example.invalid",
+    // This one-commit repository can be removed immediately after a failed verifier.
+    // Detached Git maintenance can otherwise recreate .git/objects during cleanup.
+    runGit(["-c", "maintenance.auto=false", "-c", "gc.auto=0", "-c", "user.name=Bench", "-c", "user.email=bench@example.invalid",
       "-c", "core.hooksPath=/dev/null", "commit", "--no-gpg-sign", "--allow-empty", "-qm", "bench replica"], dir);
   } catch (err) {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -423,7 +425,7 @@ export class ReplicaManager {
     if (this.keepReplicas) return;
     for (const { repoDir, worktreeDir, standalone } of this.created.values()) {
       if (standalone) {
-        fs.rmSync(worktreeDir, { recursive: true, force: true });
+        fs.rmSync(worktreeDir, { recursive: true, force: true, maxRetries: 3 });
         continue;
       }
       try {

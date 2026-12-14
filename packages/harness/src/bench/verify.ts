@@ -86,7 +86,8 @@ function runCommandAsync(
 
 function diagnostic(text: string): string {
   const lines = text.trim().split(/\r?\n/);
-  return tail(lines.find(line => /error[: ]|cannot find|failed/i.test(line)) ?? lines[0] ?? "");
+  return tail(lines.find(line => /^(?:\w*Error[: ]|Cannot find)/i.test(line.trim()))
+    ?? lines.find(line => /failed/i.test(line)) ?? lines[0] ?? "");
 }
 
 // The public suites run copied tests alongside optional agent-written tests.
