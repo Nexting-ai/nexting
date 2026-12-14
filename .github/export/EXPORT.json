@@ -2452,7 +2452,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/scheduler-runners/cli-runner.ts",
-      "sha256": "5e63139d39a1317fcade8b41538e00559eb7b951508b106231588226e667dc27"
+      "sha256": "b17e8c609397aa5c2faa7a904b3df48d40f9b92bfa68d469c741fdc9970c7577"
     },
     {
       "target": "packages/bridge/cc-bridge/src/scheduler-runners/direct-openclaw.ts",
@@ -2892,7 +2892,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/test/scheduler-runners/scheduler-runners.test.ts",
-      "sha256": "bff0cf397e5f66a1e205a8a4f9f69d356faa46de9039febea438d6f44b9ad540"
+      "sha256": "eaeda16dfe9fc7a7cbf8bb6bdee79f9b685d1f7edc5aee5415eb24d3d8f817d7"
     },
     {
       "target": "packages/bridge/cc-bridge/test/scheduler-usage-updates.test.ts",
@@ -3860,7 +3860,7 @@
     },
     {
       "target": "packages/mcp/README.md",
-      "sha256": "f955e6919ea1de0f7b182a33b6546ad81e5a4a0aca84a6e959090af465c5a0a2"
+      "sha256": "cf0c19abaf27917e2fb04bac3065a84b3f914e386916b497a566afc4c7dccce4"
     },
     {
       "target": "packages/mcp/src/cli.ts",

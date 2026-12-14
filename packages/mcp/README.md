@@ -56,7 +56,7 @@ The scheduler records a one-step order and a read-only commitment locally. It in
 
 With `owner`, a failed executor cannot be silently replaced. Standard tasks can still use a separate planner and reviewer. With `consider`, entries are preferences and another eligible engine may execute the task. Older hosts reject named dispatch until upgraded. Existing work retains its original policy.
 
-The four native runners use their read-only paths. On macOS, direct ACP answers use an OS sandbox for workspace write protection and allow necessary session and runtime state. The host refuses to start an unconfined ACP reader. Direct OpenClaw uses an isolated embedded CLI with a single verified provider and no fallback. An ambiguous profile requires a separate single-provider configuration. Local Pi requires an already running, loopback-only model service. See the status and route notes below for client requirements.
+The four native runners use their read-only paths. For direct questions, Grok Build uses a single turn and skips optional Claude and Cursor skill discovery where supported. Native instructions and skill indexes may still account for most of the input. Use standard dispatch for work that requires tools or imported skills. On macOS, direct ACP answers use an OS sandbox for workspace write protection and allow necessary session and runtime state. The host refuses to start an unconfined ACP reader. Direct OpenClaw uses an isolated embedded CLI with a single verified provider and no fallback. An ambiguous profile requires a separate single-provider configuration. Local Pi requires an already running, loopback-only model service. See the status and route notes below for client requirements.
 
 ### Understand token usage
 

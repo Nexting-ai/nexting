@@ -143,6 +143,14 @@ describe("portable step runner — native JSON stream engines", () => {
     expect(launches[3]!.args).not.toContain("--max-turns");
     const direct = runner({ engine: "grok", prompt: "quick", cwd: "/work", readOnly: true, direct: true }, () => {});
     const args = launches[4]!.args;
+    expect(launches[4]!.env).toMatchObject({
+      GROK_CLAUDE_SKILLS_ENABLED: "false", GROK_CURSOR_SKILLS_ENABLED: "false",
+      HTTPS_PROXY: "http://proxy.example.test:8888",
+    });
+    expect(launches[3]!.env).not.toHaveProperty("GROK_CLAUDE_SKILLS_ENABLED");
+    expect(launches[3]!.env).not.toHaveProperty("GROK_CURSOR_SKILLS_ENABLED");
+    expect(launches[4]!.env).not.toHaveProperty("GROK_CLAUDE_RULES_ENABLED");
+    expect(launches[4]!.env).not.toHaveProperty("GROK_CURSOR_HOOKS_ENABLED");
     expect(args).toEqual(expect.arrayContaining(["--no-memory", "--no-subagents", "--disable-web-search", "--permission-mode", "plan"]));
     expect(args[args.indexOf("--tools") + 1]).toBe("read_file");
     expect(args[args.indexOf("--max-turns") + 1]).toBe("1");

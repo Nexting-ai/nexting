@@ -1464,7 +1464,13 @@ function launchValidatedNativeCli(
   const winStreamKeepAlive = (deps.platform ?? process.platform) === "win32" && (!deps.spawnImpl || deps.platform === "win32");
   const ccStreamControl = options.engine === "cc" && (!effectiveReadOnly || winStreamKeepAlive);
   const { args, stdinPrompt, streamJsonInput } = buildCliArgs(normalized, [...codexExtraArgs, ...(deps.managedByok?.codexCliConfig ?? [])], ccStreamControl, Boolean(deps.managedByok));
-  const { child, detachedGroup } = spawnPortableChild(launch.path, args, cwd, launch.env, deps);
+  // Direct questions cannot run tools or slash commands. Skip indexing
+  // imported skills in this child only. Project rules, permissions, hooks,
+  // and the user's native Grok configuration remain in effect.
+  const env = options.engine === "grok" && options.direct
+    ? { ...launch.env, GROK_CLAUDE_SKILLS_ENABLED: "false", GROK_CURSOR_SKILLS_ENABLED: "false" }
+    : launch.env;
+  const { child, detachedGroup } = spawnPortableChild(launch.path, args, cwd, env, deps);
 
   child.stdin?.on("error", () => {});
   child.stdout?.on("error", () => {});
