@@ -22,7 +22,7 @@
 </p>
 
 <h3 align="center">
-  <a href="#início-rápido"><ins>Início rápido</ins></a> &nbsp;·&nbsp; <a href="https://nexting.ai"><ins>Nexting App →</ins></a>
+  <a href="#início-rápido"><ins>Início rápido</ins></a> &nbsp;·&nbsp; <a href="https://nexting.ai/download"><ins>Nexting App →</ins></a>
 </h3>
 
 <p align="center">
@@ -145,7 +145,10 @@ O Nexting pode iniciar agentes pela CLI ou **ler e retomar sessões existentes**
 
 Tudo o que um desenvolvedor individual precisa para agendar e supervisionar agents no próprio computador está aqui sob licença MIT. Se você prefere apps oficiais assinados, orquestração em nuvem entre vários computadores, controle remoto da área de trabalho, cobrança gerenciada de modelos ou entrada por voz via wearable:
 
-- **[Nexting App](https://nexting.ai)** (iPhone, Android, Mac, Windows): apps oficiais assinados com contas, sincronização gerenciada, orquestração entre vários computadores e controle remoto.
+- **[Nexting App](https://nexting.ai/download)** (iPhone, Android, Mac, Windows): apps oficiais assinados com contas, sincronização gerenciada, orquestração entre vários computadores e controle remoto.
+
+  <a href="https://nexting.ai/download"><img src="../../.github/assets/download/desktop.png" alt="Baixar para Mac e Windows" width="212" /></a> <a href="https://nexting.ai/ios"><img src="../../.github/assets/download/ios.png" alt="Baixar na App Store" width="124" /></a> <a href="https://nexting.ai/android"><img src="../../.github/assets/download/android.png" alt="Baixar o APK para Android" width="124" /></a><br>Clientes de código aberto &nbsp; <a href="../../apps/ios/">iOS</a> · <a href="../../apps/android/">Android (experimental)</a> · <a href="../../apps/web/">Web</a>
+
 - **[Nexting Ring](https://nexting.ai/ring)**: em desenvolvimento — fale com seu agent principal sem tirar o celular do bolso.
 
 ## Contribuição e licença
