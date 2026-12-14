@@ -22,7 +22,7 @@
 </p>
 
 <h3 align="center">
-  <a href="#quickstart"><ins>Quickstart</ins></a> &nbsp;·&nbsp; <a href="https://nexting.ai"><ins>Nexting App →</ins></a>
+  <a href="#quickstart"><ins>Quickstart</ins></a> &nbsp;·&nbsp; <a href="https://nexting.ai/download"><ins>Nexting App →</ins></a>
 </h3>
 
 <p align="center">
@@ -145,7 +145,10 @@ Nexting can launch agents from the CLI or **read and resume existing sessions** 
 
 Everything a single developer needs to schedule and supervise agents on their own computer is MIT-licensed here. If you prefer signed official apps, multi-computer cloud orchestration, remote desktop control, managed model billing, or wearable voice input:
 
-- **[Nexting App](https://nexting.ai)** (iPhone, Android, Mac, Windows): official signed apps with accounts, managed sync, multi-computer orchestration, and remote control.
+- **[Nexting App](https://nexting.ai/download)** (iPhone, Android, Mac, Windows): official signed apps with accounts, managed sync, multi-computer orchestration, and remote control.
+
+  <a href="https://nexting.ai/download"><img src=".github/assets/download/desktop.png" alt="Download for Mac and Windows" width="212" /></a> <a href="https://nexting.ai/ios"><img src=".github/assets/download/ios.png" alt="Download on the App Store" width="124" /></a> <a href="https://nexting.ai/android"><img src=".github/assets/download/android.png" alt="Download Android APK" width="124" /></a><br>Open-source clients &nbsp; <a href="apps/ios/">iOS</a> · <a href="apps/android/">Android (experimental)</a> · <a href="apps/web/">Web</a>
+
 - **[Nexting Ring](https://nexting.ai/ring)**: in development — talk to your lead agent without taking out your phone.
 
 ## Contributing & License
