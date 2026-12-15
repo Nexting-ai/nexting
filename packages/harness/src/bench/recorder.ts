@@ -1,9 +1,10 @@
+import { verifyDeliveryOutcome } from "../dispatch.js";
 import fs from "node:fs";
 import path from "node:path";
 import type { AsyncDeliveryFn, DeliveryOutcome, DeliveryTarget, DispatchRecord } from "../dispatch.js";
 import { Ledger, type LedgerEvent } from "../scheduler/ledger.js";
-import type { SchedulerEngineId } from "../scheduler/types.js";
-import { RUN_ARTIFACT_FILES, type BenchDelivery, type ExecutionOutcome, type HumanInterventionKind } from "./artifacts.js";
+import { isSchedulerEngine, type SchedulerEngineId } from "../scheduler/types.js";
+import { RUN_ARTIFACT_FILES, type BenchRawUsage, type BenchDelivery, type ExecutionOutcome, type HumanInterventionKind } from "./artifacts.js";
 
 const DISPATCH_LEDGER_EVENT = "dispatch.commit";
 
@@ -19,6 +20,7 @@ export class RunRecorder {
   readonly ledger: Ledger;
   private readonly now: () => number;
   private readonly unsubscribe: () => void;
+  private readonly rawUsage = new Map<string, BenchRawUsage[]>();
   private readonly vendorUsage = new Map<string, number>();
 
   constructor(dir: string, options: { now?: () => number } = {}) {
@@ -59,12 +61,26 @@ export class RunRecorder {
     target: DeliveryTarget,
     onDelivered?: (delivery: BenchDelivery, target: DeliveryTarget) => void,
   ): DeliveryOutcome {
+    res = verifyDeliveryOutcome(res, target.sessionId, target.computerId);
     if (res.status !== "delivered") return res;
-    const sessionId = res.sessionId ?? target.sessionId;
+    const resRec = res as Record<string, unknown>;
+    const rawSession = res.sessionId ?? (typeof resRec.nativeSessionId === "string" ? resRec.nativeSessionId : undefined);
+    const sessionId = rawSession?.trim() || (target.action === "open_new" ? null : target.sessionId);
     if (!sessionId) return { status: "delivery_uncertain", detail: "delivered without naming the receiving session" };
+    const rawEngine = res.engine ?? (typeof resRec.nativeEngine === "string" ? resRec.nativeEngine : undefined);
+    let engine: SchedulerEngineId = target.engine;
+    if (rawEngine !== undefined) {
+      const cleaned = typeof rawEngine === "string" ? rawEngine.trim() : "";
+      if (!cleaned || !isSchedulerEngine(cleaned)) {
+        return { status: "delivery_uncertain", detail: `delivered with unknown engine ${String(rawEngine)}` };
+      }
+      engine = cleaned as SchedulerEngineId;
+    }
+    const rawComputer = res.computerId ?? (typeof resRec.nativeComputerId === "string" ? resRec.nativeComputerId : undefined);
+    const computerId = rawComputer?.trim() || target.computerId;
     const delivery = this.recordDelivery({
       deliveryId: res.deliveryId ?? null, dispatchId: target.dispatchId, taskId: target.taskId, requestId: null,
-      sessionId, engine: target.engine, computerId: res.computerId ?? target.computerId, at: this.now(),
+      sessionId, engine, computerId, at: this.now(),
     });
     onDelivered?.(delivery, target);
     return res;
@@ -93,6 +109,12 @@ export class RunRecorder {
     this.append(RUN_ARTIFACT_FILES.taskEvents, { type: "execution.receipt", ...receipt, at: this.now() });
   }
 
+  addRawUsage(taskId: string, pair: BenchRawUsage) {
+    const calls = this.rawUsage.get(taskId) ?? [];
+    calls.push(structuredClone(pair));
+    this.rawUsage.set(taskId, calls);
+  }
+
   /** Adds vendor-reported tokens for a task; written to vendor-usage.json by `close()` when any were reported. */
   addVendorUsage(taskId: string, tokens: number): void {
     if (!Number.isFinite(tokens) || tokens < 0) throw new RangeError("vendor tokens must be a finite non-negative number");
@@ -101,6 +123,10 @@ export class RunRecorder {
 
   close(): void {
     this.unsubscribe();
+    if (this.rawUsage.size) {
+      const rows = Object.fromEntries([...this.rawUsage].map(([task, calls]) => [task, calls.length === 1 ? calls[0] : calls]));
+      fs.writeFileSync(this.file(RUN_ARTIFACT_FILES.rawUsage), JSON.stringify(rows, null, 2) + "\n", { mode: 0o600 });
+    }
     if (this.vendorUsage.size > 0) {
       fs.writeFileSync(this.file(RUN_ARTIFACT_FILES.vendorUsage), `${JSON.stringify(Object.fromEntries(this.vendorUsage), null, 2)}\n`, { mode: 0o600 });
     }

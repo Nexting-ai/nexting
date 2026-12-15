@@ -6,3 +6,4 @@ export * from "./replica.js";
 export * from "./verify.js";
 export * from "./real-adapter.js";
 export * from "./runner.js";
+export * from "./blind-eval.js";

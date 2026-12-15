@@ -1,4 +1,6 @@
+import { DELIVERY_CAUSES, type PortableDispatchRejectionCause } from "../portable/contracts-v2.js";
 import { createHash } from "node:crypto";
+import { SUPPORTED_DISPATCH_STATUSES_V2 } from "../portable/contracts-v2.js";
 import fs from "node:fs";
 import { CODEX_SHADOW_CONSTANTS, type CodexBriefSource, type ContextHandoffMetadata, type ContextHandoffReliability } from "../codex-shadow.js";
 import { estimateDispatchCost, type DispatchAction, type DispatchStatus } from "../dispatch.js";
@@ -35,6 +37,7 @@ export type BenchTaskVerify =
   | Readonly<{
     type: "expect_not_dispatched";
     expectedStatus: "target_unavailable" | "budget_exceeded";
+    expectedCause?: PortableDispatchRejectionCause;
     verifyCleanWorkspace?: boolean;
   }>;
 
@@ -50,6 +53,7 @@ export type BenchExpectedDispatch = Readonly<{
 /** One benchmark task. `workspaceDir` is where the agent works; tasks sharing it are what Next scheduling can reuse. */
 export type BenchTask = Readonly<{
   id: string; prompt: string; workspaceDir: string;
+  accountScope?: string | null;
   category?: BenchTaskCategory;
   targetFiles?: readonly string[]; engine?: SchedulerEngineId; computerId?: string;
   allowEngineFallback?: boolean;
@@ -58,6 +62,7 @@ export type BenchTask = Readonly<{
   replica?: BenchReplicaConfig;
   verify?: BenchTaskVerify;
   expectedDispatch?: BenchExpectedDispatch;
+  expectedDispatchByMode?: Partial<Record<BenchMode, BenchExpectedDispatch>>;
   /** Per-task token cap (TaskBudgetController); defaults to DEFAULT_BENCH_TASK_MAX_TOKENS. */
   maxTokens?: number; promptTokens?: number; expectedOutputTokens?: number;
   /** Optional Codex shadow/routing hints & natural-idle / auto-brief benchmark controls. */
@@ -74,15 +79,17 @@ export type BenchTaskSet = Readonly<{
 }>;
 export type LoadedBenchTaskSet = { set: BenchTaskSet; file: string; sha256: string };
 
+export const TURN_END_BRIEF_ESTIMATE = 5_000;
 export const DEFAULT_BENCH_TASK_MAX_TOKENS = 200_000;
-export type BenchMode = "fresh" | "next";
+export const ALL_BENCH_MODES = ["fresh", "next", "forced_legacy_resume"] as const;
+export type BenchMode = typeof ALL_BENCH_MODES[number];
 /** fresh: every task in a brand-new session. next: Next's dispatch engine may resume sessions opened earlier in the run. */
 export const BENCH_MODES: readonly BenchMode[] = ["fresh", "next"];
-export const BENCH_MODE_LABEL: Record<BenchMode, string> = { fresh: "每个任务新开会话", next: "Next 调度" };
+export const BENCH_MODE_LABEL: Record<BenchMode, string> = { fresh: "每个任务新开会话", next: "Next 调度", forced_legacy_resume: "续接最近会话" };
 
 const CATEGORIES = new Set<string>(["fresh_new", "continuation", "quota_pressure"]);
 const ACTIONS = new Set<string>(["resume_hot", "resume_cold", "open_new"]);
-const DISPATCH_STATUSES = new Set<string>(["dispatched", "queued", "target_unavailable", "delivery_uncertain", "budget_exceeded"]);
+const DISPATCH_STATUSES = new Set<string>(SUPPORTED_DISPATCH_STATUSES_V2);
 const HANDOFF_RELIABILITIES = new Set<string>(["self_contained", "verified_brief", "unreliable"]);
 const BRIEF_SOURCES = new Set<string>(["provided_zero", "pre_cached_turn_end", "cheap_mini", "cold_frontier_on_demand"]);
 
@@ -148,7 +155,9 @@ function parseVerify(raw: unknown, where: string, fail: (msg: string) => never):
       : fail(`${where}.expectedStatus must be "target_unavailable" or "budget_exceeded"`);
     const verifyCleanWorkspace = o.verifyCleanWorkspace === undefined ? undefined
       : typeof o.verifyCleanWorkspace === "boolean" ? o.verifyCleanWorkspace : fail(`${where}.verifyCleanWorkspace must be a boolean`);
-    return { type: "expect_not_dispatched", expectedStatus, ...(verifyCleanWorkspace !== undefined ? { verifyCleanWorkspace } : {}) };
+    const expectedCause = o.expectedCause as PortableDispatchRejectionCause | undefined;
+    if (expectedCause !== undefined && !DELIVERY_CAUSES.has(expectedCause)) fail(`${where}.expectedCause is invalid`);
+    return { type: "expect_not_dispatched", expectedStatus, ...(expectedCause && { expectedCause }), ...(verifyCleanWorkspace !== undefined ? { verifyCleanWorkspace } : {}) };
   }
   if (o.type === "command") {
     const command = typeof o.command === "string" && o.command.trim() ? o.command.trim() : fail(`${where}.command must be a non-empty string`);
@@ -249,6 +258,15 @@ export function parseBenchTaskSet(raw: unknown, where = "task set"): BenchTaskSe
     const quotaOverrides = parseQuotaOverrides(o.quotaOverrides, `${at}.quotaOverrides`, fail);
     const replica = parseReplica(o.replica, `${at}.replica`, fail);
     const verify = parseVerify(o.verify, `${at}.verify`, fail);
+    const byMode = o.expectedDispatchByMode;
+    const expectedDispatchByMode: Partial<Record<BenchMode, BenchExpectedDispatch>> = {};
+    if (byMode !== undefined) {
+      if (!byMode || typeof byMode !== "object" || Array.isArray(byMode)) fail(`${at}.expectedDispatchByMode must be an object`);
+      for (const [mode, spec] of Object.entries(byMode as Record<string, unknown>)) {
+        if (!ALL_BENCH_MODES.includes(mode as BenchMode)) fail(`${at}.expectedDispatchByMode has invalid mode ${mode}`);
+        expectedDispatchByMode[mode as BenchMode] = parseExpectedDispatch(spec, `${at}.expectedDispatchByMode.${mode}`, fail);
+      }
+    }
     const expectedDispatch = parseExpectedDispatch(o.expectedDispatch, `${at}.expectedDispatch`, fail);
     const maxTokens = optNum("maxTokens", true), promptTokens = optNum("promptTokens", false), expectedOutputTokens = optNum("expectedOutputTokens", false);
     const expectedFollowupSteps = optNum("expectedFollowupSteps", true);
@@ -258,6 +276,7 @@ export function parseBenchTaskSet(raw: unknown, where = "task set"): BenchTaskSe
       : typeof o.generateTurnEndBrief === "boolean" ? o.generateTurnEndBrief : fail(`${at}.generateTurnEndBrief must be a boolean`);
     const autoBriefFromTaskId = o.autoBriefFromTaskId === undefined ? undefined : str("autoBriefFromTaskId");
     return {
+      ...(o.accountScope !== undefined && { accountScope: o.accountScope === null ? null : str("accountScope") }),
       id, prompt: str("prompt"), workspaceDir: normalizeWorkspacePath(str("workspaceDir")),
       ...(category ? { category } : {}),
       ...(targetFiles ? { targetFiles } : {}), ...(engine ? { engine } : {}), ...(computerId ? { computerId } : {}),
@@ -266,6 +285,7 @@ export function parseBenchTaskSet(raw: unknown, where = "task set"): BenchTaskSe
       ...(quotaOverrides ? { quotaOverrides } : {}),
       ...(replica ? { replica } : {}),
       ...(verify ? { verify } : {}),
+      ...(byMode !== undefined ? { expectedDispatchByMode } : {}),
       ...(expectedDispatch ? { expectedDispatch } : {}),
       ...(maxTokens !== undefined ? { maxTokens } : {}), ...(promptTokens !== undefined ? { promptTokens } : {}),
       ...(expectedOutputTokens !== undefined ? { expectedOutputTokens } : {}),
@@ -296,9 +316,14 @@ const overridesOf = (t: BenchTask) => ({
   ...(t.expectedOutputTokens !== undefined ? { expectedOutputTokens: t.expectedOutputTokens } : {}),
 });
 
-const workspaceKeyOf = (t: BenchTask): string => t.replica?.group ? `replica:${t.replica.group}` : t.workspaceDir;
+export function effectiveBenchAccount(task: BenchTask, defaultScope?: string | null): string | null {
+  return task.accountScope === undefined ? defaultScope ?? null : task.accountScope;
+}
 
 export type EstimateBenchRunOptions = {
+  modes?: readonly BenchMode[];
+  accountScope?: string | null;
+  mode?: BenchMode;
   /**
    * Use empirical multi-step coding-task token estimation instead of single-turn dispatch math.
    * Defaults to true when the task set uses real git replicas (so D4 `--approve` reflects real consumption),
@@ -317,7 +342,7 @@ function estimateMultiStepTaskTokens(
   const promptTokens = task.promptTokens ?? Math.max(1, Math.ceil(task.prompt.length / 4));
   const outPerStep = Math.max(c.minOutputTokens, Math.round(c.outputA + c.outputB * Math.log(K + 1)));
   const stepGrowth = Math.round((K * (K - 1)) / 2 * c.withinTurnStepGrowthTokens * c.cachedReadWeight);
-  const briefOverhead = task.generateTurnEndBrief ? 5_000 : 0;
+  const briefOverhead = task.generateTurnEndBrief ? TURN_END_BRIEF_ESTIMATE : 0;
 
   if (action === "open_new") {
     const freshInput = c.freshRebuildInputTokens + stepGrowth + promptTokens;
@@ -338,9 +363,24 @@ function estimateMultiStepTaskTokens(
  * dispatch engine's single-turn `estimateDispatchCost`.
  */
 export function estimateBenchRun(set: BenchTaskSet, options: EstimateBenchRunOptions = {}): BenchRunEstimate {
+  if (options.mode) {
+    const both = estimateBenchRun(set, { multiStep: options.multiStep, accountScope: options.accountScope });
+    const chosen = both.modes[options.mode === "fresh" ? 0 : 1]!;
+    return { totalTokens: chosen.totalTokens, modes: [{ ...chosen, mode: options.mode }] };
+  }
+  const workspaceKeyOf = (task: BenchTask) =>
+    JSON.stringify([effectiveBenchAccount(task, options.accountScope), task.replica?.group ?? task.workspaceDir]);
   const hasReplica = Boolean(set.replica || set.tasks.some(t => t.replica));
   const useMultiStep = options.multiStep ?? hasReplica;
 
+  const summarize = (fresh: BenchTaskEstimate[], next: BenchTaskEstimate[]) => {
+    const modes = [...new Set(options.modes ?? BENCH_MODES)].map(mode => {
+      const tasks = mode === "fresh" ? fresh : next;
+      return { mode, totalTokens: tasks.reduce((n, t) => n + t.estimatedTokens, 0), tasks };
+    });
+    if (!modes.length) throw new Error("At least one benchmark mode is required");
+    return { totalTokens: modes.reduce((n, m) => n + m.totalTokens, 0), modes };
+  };
   if (!useMultiStep) {
     const fresh: BenchTaskEstimate[] = set.tasks.map(t => {
       const e = estimateDispatchCost("open_new", 0, t.prompt, overridesOf(t));
@@ -354,9 +394,7 @@ export function estimateBenchRun(set: BenchTaskSet, options: EstimateBenchRunOpt
       context.set(key, (ctx ?? e.contextReadTokens) + e.promptTokens + e.expectedOutputTokens);
       return { taskId: t.id, action: e.action, estimatedTokens: e.estimatedTokens };
     });
-    const mode = (m: BenchMode, tasks: BenchTaskEstimate[]): BenchModeEstimate => ({ mode: m, totalTokens: tasks.reduce((n, t) => n + t.estimatedTokens, 0), tasks });
-    const modes = [mode("fresh", fresh), mode("next", next)];
-    return { totalTokens: modes.reduce((n, m) => n + m.totalTokens, 0), modes };
+    return summarize(fresh, next);
   }
 
   const fresh: BenchTaskEstimate[] = set.tasks.map(t => {
@@ -379,14 +417,12 @@ export function estimateBenchRun(set: BenchTaskSet, options: EstimateBenchRunOpt
     context.set(key, (ctx ?? 0) + addedContextTokens);
     return { taskId: t.id, action, estimatedTokens };
   });
-  const mode = (m: BenchMode, tasks: BenchTaskEstimate[]): BenchModeEstimate => ({ mode: m, totalTokens: tasks.reduce((n, t) => n + t.estimatedTokens, 0), tasks });
-  const modes = [mode("fresh", fresh), mode("next", next)];
-  return { totalTokens: modes.reduce((n, m) => n + m.totalTokens, 0), modes };
+  return summarize(fresh, next);
 }
 
 export function formatBenchEstimate(est: BenchRunEstimate, set: BenchTaskSet): string[] {
   const fmt = (n: number) => n.toLocaleString("en-US");
-  const lines = [`任务集 ${set.name}：${set.tasks.length} 个任务，每个任务跑两遍（${BENCH_MODES.map(m => BENCH_MODE_LABEL[m]).join(" / ")}）`];
+  const lines = [`任务集 ${set.name}：${set.tasks.length} 个任务，每个任务跑${est.modes.length === 2 ? "两" : est.modes.length}遍（${est.modes.map(m => BENCH_MODE_LABEL[m.mode]).join(" / ")}）`];
   for (const m of est.modes) {
     lines.push(`  ${BENCH_MODE_LABEL[m.mode]}（${m.mode}）：约 ${fmt(m.totalTokens)} Token`);
     for (const t of m.tasks) lines.push(`    - ${t.taskId}  ${t.action}  约 ${fmt(t.estimatedTokens)}`);

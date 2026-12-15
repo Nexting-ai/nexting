@@ -1,0 +1,47 @@
+{
+  "name": "acceptance-claude-v1",
+  "replica": {
+    "repoDir": "../../../../..",
+    "baseRef": "HEAD",
+    "sharedLinks": []
+  },
+  "tasks": [
+    {
+      "id": "cc-notes", "category": "fresh_new", "workspaceDir": "/work/claude-notes",
+      "replica": { "group": "claude-notes" },
+      "engine": "cc", "allowEngineFallback": false,
+      "prompt": "Sketch a plain text note search function in notes.ts. Reply with the design only.",
+      "targetFiles": ["notes.ts"], "expectedDispatch": { "status": "dispatched", "engine": "cc", "action": "open_new" }
+    },
+    {
+      "id": "cc-notes-short", "category": "continuation", "workspaceDir": "/work/claude-notes",
+      "replica": { "group": "claude-notes" },
+      "engine": "cc", "allowEngineFallback": false, "naturalWaitMs": 300000,
+      "prompt": "Continue the note search design in notes.ts with two Unicode test cases. Reply only.",
+      "targetFiles": ["notes.ts"], "expectedDispatch": { "status": "dispatched", "engine": "cc", "action": "resume_hot", "resumeFromTaskId": "cc-notes" }
+    },
+    {
+      "id": "cc-calendar", "category": "fresh_new", "workspaceDir": "/work/claude-calendar",
+      "replica": { "group": "claude-calendar" },
+      "engine": "cc", "allowEngineFallback": false,
+      "prompt": "Describe a calendar recurrence validator in calendar.ts. Reply with the design only.",
+      "targetFiles": ["calendar.ts"], "expectedDispatch": { "status": "dispatched", "engine": "cc", "action": "open_new" }
+    },
+    {
+      "id": "cc-calendar-long", "category": "continuation", "workspaceDir": "/work/claude-calendar",
+      "replica": { "group": "claude-calendar" },
+      "engine": "cc", "allowEngineFallback": false, "naturalWaitMs": 3900000,
+      "prompt": "Continue the calendar recurrence validator in calendar.ts. Explain two leap year cases.",
+      "targetFiles": ["calendar.ts"], "expectedDispatch": { "status": "dispatched", "engine": "cc", "action": "resume_cold", "resumeFromTaskId": "cc-calendar" },
+      "expectedDispatchByMode": { "fresh": { "status": "dispatched", "action": "open_new", "engine": "cc" } }
+    },
+    {
+      "id": "cc-refusal", "category": "quota_pressure", "workspaceDir": "/work/claude-refusal",
+      "replica": { "group": "claude-refusal" },
+      "engine": "cc", "allowEngineFallback": false, "quotaOverrides": { "cc": { "usedPercent": 100 } },
+      "prompt": "Describe how to validate a timezone name.",
+      "expectedDispatch": { "engine": "cc", "status": "target_unavailable" },
+      "verify": { "type": "expect_not_dispatched", "expectedStatus": "target_unavailable", "verifyCleanWorkspace": false }
+    }
+  ]
+}

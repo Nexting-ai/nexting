@@ -1,3 +1,4 @@
+import type { PortableDispatchRejectionCause } from "../portable/contracts-v2.js";
 import { execFile, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -8,6 +9,8 @@ import type { BenchTask, BenchTaskVerify } from "./tasks.js";
 
 export type BenchVerificationResult = {
   passed: boolean;
+  /** Completed Vitest cases in the copied verification files only. */
+  executedTestCaseCount?: number;
   kind: BenchTaskVerify["type"];
   exitCode: number | null;
   durationMs: number;
@@ -92,7 +95,7 @@ function diagnostic(text: string): string {
 
 // The public suites run copied tests alongside optional agent-written tests.
 // A process exit code alone cannot establish that the external assertions ran.
-function checkVitestReport(file: string, targets: string[], exitCode: number, stderr: string): string | null {
+function checkVitestReport(file: string, targets: string[], exitCode: number, stderr: string): { failure: string | null; executedTestCaseCount: number } {
   let report: { success?: boolean; testResults?: {
     name: string; message?: string; assertionResults?: { status: string; failureMessages?: string[] }[];
   }[] };
@@ -102,18 +105,23 @@ function checkVitestReport(file: string, targets: string[], exitCode: number, st
     throw new Error(`Vitest did not produce a report: ${diagnostic(stderr) || "missing or invalid JSON"}`);
   }
   if (!Array.isArray(report?.testResults)) throw new Error("Invalid Vitest report");
+  let executedTestCaseCount = 0;
   for (const target of targets) {
     const suite = report.testResults.find(item => path.resolve(item.name) === target);
-    if (!suite?.assertionResults?.length || suite.assertionResults.some(a => !["passed", "failed"].includes(a.status))) {
+    if (!Array.isArray(suite?.assertionResults)) {
       throw new Error(`Vitest did not run all checks in ${path.basename(target)}: ${diagnostic(suite?.message || stderr)}`);
     }
+    const cases = suite.assertionResults.filter(a => a.status === "passed" || a.status === "failed");
+    if (!cases.length || cases.length !== suite.assertionResults.length)
+      throw new Error("Vitest skipped or filtered target checks in " + path.basename(target));
+    executedTestCaseCount += cases.length;
   }
   const failure = report.testResults.flatMap(test => test.assertionResults ?? []).find(a => a.status === "failed");
-  if (exitCode === 0 && report.success === true && !failure) return null;
+  if (exitCode === 0 && report.success === true && !failure) return { failure: null, executedTestCaseCount };
   if (exitCode !== 1 || report.success !== false || !failure) {
     throw new Error(`Vitest exited unexpectedly (${exitCode}): ${diagnostic(stderr)}`);
   }
-  return diagnostic(failure.failureMessages?.[0] ?? "") || "test failed";
+  return { failure: diagnostic(failure.failureMessages?.[0] ?? "") || "test failed", executedTestCaseCount };
 }
 
 function isWorkspaceClean(workspaceDir: string, ignorePaths: readonly string[] = []): { clean: boolean; status: string } {
@@ -149,6 +157,7 @@ export async function runTaskVerification(
     workspaceDir: string;
     taskSetDir: string;
     dispatchStatus: DispatchStatus;
+    cause?: PortableDispatchRejectionCause | null;
     executionOutcome: ExecutionOutcome | null;
     hasReply?: boolean;
     ignorePaths?: readonly string[];
@@ -165,8 +174,10 @@ export async function runTaskVerification(
     const cleanCheck = spec.verifyCleanWorkspace === false
       ? { clean: true, status: "" }
       : isWorkspaceClean(context.workspaceDir, context.ignorePaths ?? []);
-    const passed = statusOk && noExec && cleanCheck.clean;
+    const causeOk = spec.expectedCause === undefined || spec.expectedCause === context.cause;
+    const passed = statusOk && causeOk && noExec && cleanCheck.clean;
     const reasons: string[] = [];
+    if (!causeOk) reasons.push(`dispatch cause was ${context.cause ?? "unknown"}, expected ${spec.expectedCause}`);
     if (!statusOk) reasons.push(`dispatch status was ${context.dispatchStatus}, expected ${spec.expectedStatus}`);
     if (!noExec) reasons.push(`task unexpectedly executed (${context.executionOutcome})`);
     if (!cleanCheck.clean) reasons.push(`workspace was modified: ${cleanCheck.status}`);
@@ -210,18 +221,19 @@ export async function runTaskVerification(
     if (tests.length && path.basename(args[0] ?? "") === "vitest.mjs" && args[1] === "run") {
       reportDir = fs.mkdtempSync(path.join(os.tmpdir(), "bench-report-"));
       report = path.join(reportDir, "results.json");
-      args.push("--reporter=json", "--outputFile", report);
+      args.push("--expect.requireAssertions", "--reporter=json", "--outputFile", report);
     }
     const res = await runCommandAsync(spec.command, args, runCwd, timeoutMs, context.env);
     if (res.timedOut || res.exitCode === null) throw new Error(res.timedOut
       ? `verifier timed out after ${timeoutMs}ms` : diagnostic(res.error || res.stderr));
-    const detail = report ? checkVitestReport(report, tests, res.exitCode, res.stderr)
-      : diagnostic(res.stderr || res.stdout || res.error || "failed");
-    const passed = res.exitCode === 0;
+    const checked = report ? checkVitestReport(report, tests, res.exitCode, res.stderr) : null;
+    const detail = checked?.failure ?? diagnostic(res.stderr || res.stdout || res.error || "failed");
+    const passed = res.exitCode === 0 && !checked?.failure;
     const summary = passed ? `command passed (${spec.command})` : `verifier failed (exit ${res.exitCode}): ${detail}`;
     return {
       passed,
       kind: spec.type,
+      ...(checked && { executedTestCaseCount: checked.executedTestCaseCount }),
       exitCode: res.exitCode,
       durationMs: Math.max(0, Math.round(performance.now() - started)),
       summary,

@@ -421,11 +421,23 @@ export class ReplicaManager {
   }
 
   /** Removes temporary worktrees created by this run unless `keepReplicas` was requested. */
-  cleanup(): void {
+  cleanup(protectedDirs: readonly string[] = []): void {
     if (this.keepReplicas) return;
-    for (const { repoDir, worktreeDir, standalone } of this.created.values()) {
+    const resolveDir = (dir: string): string => {
+      try { return fs.realpathSync.native(dir); } catch { return path.resolve(dir); }
+    };
+    const resolvedProtected = protectedDirs.filter(Boolean).map(resolveDir);
+    const isProtected = (worktreeDir: string): boolean => {
+      const target = resolveDir(worktreeDir);
+      return resolvedProtected.some(p =>
+        target === p || target.startsWith(p + path.sep) || p.startsWith(target + path.sep),
+      );
+    };
+    for (const [groupKey, { repoDir, worktreeDir, standalone }] of [...this.created.entries()]) {
+      if (isProtected(worktreeDir)) continue;
       if (standalone) {
         fs.rmSync(worktreeDir, { recursive: true, force: true, maxRetries: 3 });
+        this.created.delete(groupKey);
         continue;
       }
       try {
@@ -434,13 +446,15 @@ export class ReplicaManager {
         try { fs.rmSync(worktreeDir, { recursive: true, force: true }); } catch { /* ignore */ }
         try { runGit(["worktree", "prune"], repoDir); } catch { /* ignore */ }
       }
+      this.created.delete(groupKey);
     }
-    this.created.clear();
-    for (const copy of this.dependencyCopies) fs.rmSync(copy, { recursive: true, force: true });
-    if (this.dependencyCopies.length && fs.readdirSync(this.isolatedDepsRoot).length === 0) {
-      fs.rmdirSync(this.isolatedDepsRoot);
+    if (this.created.size === 0) {
+      for (const copy of this.dependencyCopies) fs.rmSync(copy, { recursive: true, force: true });
+      if (this.dependencyCopies.length && fs.readdirSync(this.isolatedDepsRoot).length === 0) {
+        fs.rmdirSync(this.isolatedDepsRoot);
+      }
+      this.dependencyCopies.length = 0;
     }
-    this.dependencyCopies.length = 0;
   }
 }
 
