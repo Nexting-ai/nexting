@@ -126,7 +126,7 @@ function clampNonNegFinite(val: unknown): number {
   return typeof val === "number" && Number.isFinite(val) && val > 0 ? val : 0;
 }
 
-/** Codex billing-equivalent tokens (1 : 0.1 : 1 : 8) matching pinclaw-dev v4 calibration. */
+/** Codex billing-equivalent tokens (1 : 0.1 : 1 : 8). */
 export function computeCodexBillingTokens(usage: Usage | null | undefined): number {
   if (!usage) return 0;
   const weighted =
@@ -377,7 +377,7 @@ export type CodexShadowSummary = Readonly<{
   keepResumeCohort: CodexShadowCohortSummary;
 }>;
 
-function summarizeCohort(records: readonly DispatchRecord[]): CodexShadowCohortSummary {
+function summarizeCohort(records: readonly (DispatchRecord | import("./snapshot-dispatch.js").DispatchRecord)[]): CodexShadowCohortSummary {
   let reconciledCount = 0;
   let outcomeCount = 0;
   let acceptedCount = 0;
@@ -441,7 +441,7 @@ function summarizeCohort(records: readonly DispatchRecord[]): CodexShadowCohortS
 }
 
 /** Aggregates shadow-mode dispatch records into promotion telemetry (acceptance, rework, tokens/accepted task). */
-export function summarizeCodexShadowRecords(records: readonly DispatchRecord[]): CodexShadowSummary {
+export function summarizeCodexShadowRecords(records: readonly (DispatchRecord | import("./snapshot-dispatch.js").DispatchRecord)[]): CodexShadowSummary {
   const shadowRecords = records.filter(r => r.shadowAdvice !== null);
   const wouldSwitchRecords = shadowRecords.filter(r => r.shadowAdvice!.wouldSwitch);
   const keepResumeRecords = shadowRecords.filter(r => !r.shadowAdvice!.wouldSwitch);

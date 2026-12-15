@@ -24,7 +24,7 @@ function spyAdapter() {
   const calls: string[] = [];
   const adapter: BenchEngineAdapter = {
     name: "spy", engines: ["cc"], computerId: "demo-mac", createsNativeSessions: false,
-    deliver(t) { calls.push(`deliver:${t.taskId}`); return { status: "delivered", sessionId: t.sessionId ?? `spy-${t.taskId}` }; },
+    deliver(t) { calls.push(`deliver:${t.taskId}`); return { status: "delivered", computerId: "demo-mac", sessionId: t.sessionId ?? `spy-${t.taskId}` }; },
     async execute({ task }) { calls.push(`execute:${task.id}`); return { outcome: "success", usage: { input: 10, cacheRead: 0, cacheWrite: 0, output: 10 } }; },
   };
   return { adapter, calls };
@@ -274,4 +274,19 @@ describe("public replica suites", () => {
       }
     },
   );
+});
+
+test.each([100000, 98000, 100])("brief generation checks remaining budget after %i execution tokens", async input => {
+  const { file, sha256 } = loadBenchTaskSet(FIXTURE);
+  const set = parseBenchTaskSet({ name: "brief", tasks: [{ id: "brief", prompt: "read", workspaceDir: tmp(),
+    engine: "codex", maxTokens: 100000, generateTurnEndBrief: true }] });
+  let calls = 0, executions = 0;
+  const adapter: BenchEngineAdapter = {
+    ...spyAdapter().adapter, engines: ["codex"],
+    async execute() { executions++; return { outcome: "success", usage: { input, output: 0, cacheRead: 0, cacheWrite: 0 } }; },
+    async generateTurnEndBrief() { calls++; return null; },
+  };
+  await runBench({ set, taskSetFile: file, taskSetSha256: sha256, adapter, outDir: tmp(), approve: true, testRegistryPath: null });
+  expect(executions).toBe(2);
+  expect(calls).toBe(input === 100 ? 1 : 0);
 });

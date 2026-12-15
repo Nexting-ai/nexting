@@ -1,11 +1,11 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { SessionSnapshotStore, type SessionCard } from "../snapshot.js";
+import { CACHE_TTL_BY_ENGINE_MS, DEFAULT_CACHE_TTL_MS, estimateCacheRemainingMs, SessionSnapshotStore, type SessionCard } from "../snapshot.js";
 import { defaultTestRegistryPath } from "../test-registry.js";
 import { readClaudeCodeSession } from "./claude-code.js";
 import { readCodexSession } from "./codex.js";
-import type { NativeSessionRead } from "./common.js";
+import { hasSpanActivity, type NativeReadOptions, type NativeSessionRead, type NativeSpan } from "./common.js";
 
 export { attributeShellChanges, extractApplyPatchFiles, extractShellWriteTargets } from "./attribution.js";
 export type { ConcurrentSessionWindow, ShellAttributionInput } from "./attribution.js";
@@ -35,15 +35,69 @@ export type NativeSessionCardOptions = {
  * Returns null for a test session (registered root or id, or built-in synthetic markers).
  */
 export async function readNativeSessionCard(file: string, options: NativeSessionCardOptions): Promise<SessionCard | null> {
-  const read = await readNativeSession(file, options);
+  // The legacy reader retains its one-hour default and original card shape.
+  const result = await readCard(file, { ...options, cacheTtlMs: options.cacheTtlMs ?? DEFAULT_CACHE_TTL_MS });
+  if (!result) return null;
+  // The legacy shape uses the epoch for missing activity and has no unknown cache state.
+  return result.metadataOnly ? { ...result.card, lastActivityAt: 0, cacheState: "cold" } : result.card;
+}
+
+export async function readNativeSessionCardWithCache(file: string, options: NativeSessionCardOptions) {
+  const result = await readCard(file, { ...options, confirmedWritesOnly: true });
+  if (!result) return null;
+  const { card, cacheTtlMs, observedAt, latestActivity, metadataOnly } = result;
+  if (metadataOnly) {
+    return { card: { ...card, lastActivityAt: null, cacheState: "unknown" as const, cacheRemainingMs: null }, cacheTtlMs };
+  }
+  // Legacy completion events also include empty windows. Only native activity can warm the cache.
+  const lastActivityAt = latestActivity;
+  const cacheRemainingMs = estimateCacheRemainingMs({ ...card, lastActivityAt, cacheTtlMs }, observedAt);
+  const cacheState: SessionCard["cacheState"] = cacheRemainingMs > 0 ? "hot" : "cold";
+  return { card: { ...card, lastActivityAt, cacheState, cacheRemainingMs }, cacheTtlMs };
+}
+
+async function readCard(file: string, options: NativeSessionCardOptions & Pick<NativeReadOptions, "confirmedWritesOnly">) {
+  let latestActivity = -Infinity;
+  let standalone: Set<string> | undefined;
+  let openEdits: Set<string> | undefined;
+  const capture = {
+    ...options,
+    onSpans(spans: NativeSpan[]) {
+      // Both readers confirm writes before the enclosing turn emits a completion event.
+      const open = options.confirmedWritesOnly && spans.at(-1)?.endedAt === null;
+      let openStart = open ? spans.length - 1 : spans.length;
+      while (open && openStart > 0 && !spans[openStart].human) openStart--;
+      for (const [index, span] of spans.entries()) {
+        if (index >= openStart) {
+          openEdits ??= new Set();
+          for (const target of span.editedFiles) openEdits.add(target);
+          for (const target of span.shellFiles) openEdits.add(target);
+          standalone ??= new Set();
+          for (const url of span.pullRequests) standalone.add(url);
+        }
+        if (hasSpanActivity(span)) latestActivity = Math.max(latestActivity, span.lastModelAt ?? span.startedAt);
+      }
+    },
+    onStandalonePullRequests(urls: ReadonlySet<string>) {
+      standalone ??= new Set();
+      for (const url of urls) standalone.add(url);
+    },
+  };
+  const read = await readNativeSession(file, capture);
   const testRegistryPath = options.testRegistryPath === undefined ? defaultTestRegistryPath() : options.testRegistryPath;
+  const cacheTtlMs = options.cacheTtlMs ?? read.cacheTtlMs ?? CACHE_TTL_BY_ENGINE_MS[read.seed.engine] ?? DEFAULT_CACHE_TTL_MS;
+  const observedAt = (options.now ?? Date.now)();
   const store = new SessionSnapshotStore({
-    ...(options.now ? { now: options.now } : {}), ...(options.cacheTtlMs !== undefined ? { cacheTtlMs: options.cacheTtlMs } : {}),
+    now: () => observedAt, cacheTtlMs,
     ...(testRegistryPath ? { testRegistryPath } : {}), ...(options.testRoots ? { testRoots: options.testRoots } : {}),
   });
   if (!store.register(read.seed, read.firstAt)) return null;
   for (const event of read.events) store.apply(event);
-  return store.get(read.seed.sessionId) ?? null;
+  const card = store.get(read.seed.sessionId);
+  if (!card) return null;
+  if (openEdits) card.touchedFiles = [...new Set([...card.touchedFiles, ...openEdits])];
+  if (standalone) card.linkedPullRequests = [...new Set([...standalone, ...card.linkedPullRequests])];
+  return { card, cacheTtlMs, observedAt, latestActivity, metadataOnly: !Number.isFinite(latestActivity) };
 }
 
 async function walk(dir: string, depth: number, match: (name: string) => boolean, out: string[]): Promise<void> {

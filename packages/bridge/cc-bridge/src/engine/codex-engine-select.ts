@@ -81,6 +81,8 @@ export type EngineDriver = {
     clientUserMessageId?: string,
     input?: CodexUserInput[],
   ): Promise<unknown>;
+  submitTurnGuarded?(id: string, text: string, requestId: string | undefined,
+    input: CodexUserInput[] | undefined, guard: () => boolean): Promise<unknown>;
   openThread(conversationId: string): Promise<void>;
   createThread(cwd: string): Promise<string>;
   respondToControl(request: DesktopControlResponse): Promise<unknown>;
@@ -413,12 +415,16 @@ export function createCodexDesktopChild(deps: DesktopChildDeps): ChildLike {
     content: string,
     requestId?: string,
     input?: CodexUserInput[],
+    guard?: () => boolean,
   ): Promise<void> {
     try {
-      await deps.driver.submitTurn(id, content, requestId, input);
+      if (guard && deps.driver.submitTurnGuarded)
+        await deps.driver.submitTurnGuarded(id, content, requestId, input, guard);
+      else if (guard) return;
+      else await deps.driver.submitTurn(id, content, requestId, input);
       emitReceipt(requestId, true);
     } catch (err) {
-      failTurn(requestId, err);
+      if (!(err instanceof Error && err.message === "admission_revoked")) failTurn(requestId, err);
     }
   }
 
@@ -426,12 +432,14 @@ export function createCodexDesktopChild(deps: DesktopChildDeps): ChildLike {
     content: string,
     requestId?: string,
     input?: CodexUserInput[],
+    guard?: () => boolean,
   ): Promise<void> {
     if (conversationId) {
-      await submitInto(conversationId, content, requestId, input);
+      await submitInto(conversationId, content, requestId, input, guard);
       return;
     }
     if (creating) {
+      if (guard) return;
       pendingTurns.push({ content, requestId, input });
       return;
     }
@@ -443,7 +451,7 @@ export function createCodexDesktopChild(deps: DesktopChildDeps): ChildLike {
       createdId = await deps.driver.createThread(deps.cwd);
       conversationId = createdId;
       emitEvent("system_init", { session_id: createdId, cwd: deps.cwd });
-      await submitInto(createdId, content, requestId, input);
+      await submitInto(createdId, content, requestId, input, guard);
     } catch (err) {
       failTurn(requestId, err);
     } finally {
@@ -510,7 +518,7 @@ export function createCodexDesktopChild(deps: DesktopChildDeps): ChildLike {
     });
   }
 
-  function handleLine(line: string): void {
+  function handleLine(line: string, guard?: () => boolean): void | Promise<void> {
     let msg: unknown;
     try {
       msg = JSON.parse(line);
@@ -543,10 +551,11 @@ export function createCodexDesktopChild(deps: DesktopChildDeps): ChildLike {
         failMediaTurn(requestId, "media_not_accepted");
         return;
       }
-      void handleTurn(
+      return handleTurn(
         typeof m.content === "string" ? m.content : "",
         requestId,
         input,
+        guard,
       );
     } else if (m.op === "interrupt") {
       if (conversationId && deps.driver.interruptTurn) {
@@ -561,6 +570,13 @@ export function createCodexDesktopChild(deps: DesktopChildDeps): ChildLike {
 
   return {
     stdin: {
+      canWriteGuarded: () => !closed && !creating && typeof deps.driver.submitTurnGuarded === "function",
+      writeGuarded: async (line, guard) => {
+        if (closed || creating || !deps.driver.submitTurnGuarded) return false;
+        let admitted = false;
+        await handleLine(line, () => admitted = !closed && guard());
+        return admitted;
+      },
       write: (s: string) => {
         for (const raw of s.split("\n")) {
           const line = raw.trim();

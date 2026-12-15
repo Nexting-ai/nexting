@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, expect, test, vi } from "vitest";
 import {
-  budgetStopMessage, claudeRateLimitWindows, codexRateLimitWindows, Ledger, observeStepEvent, parseClaudeTranscriptUsage,
+  createEngineStreamUsage, budgetStopMessage, claudeRateLimitWindows, codexRateLimitWindows, Ledger, observeStepEvent, parseClaudeTranscriptUsage,
   parseCodexRolloutUsage, quotaSnapshotFromEvent, readClaudeTranscriptUsage, readCodexRolloutUsage, reconcileTaskUsage,
   TaskBudgetController, tokens, unsupportedUsage, type Usage,
 } from "../src/index.js";
@@ -218,4 +218,107 @@ test("C7 no separate polling: quota and usage change only on reply events; no ti
   expect(fetchSpy).not.toHaveBeenCalled();
   for (const spy of timers) expect(spy).not.toHaveBeenCalled();
   vi.unstubAllGlobals();
+});
+
+test.each(["input", "output", "cache"])("rollout preserves absent cumulative counters across partial %s", stage => {
+  const records = [{ input_tokens: 100, cached_input_tokens: 0, output_tokens: 10 },
+    stage === "output" ? { output_tokens: 15 } : { input_tokens: 150 },
+    { input_tokens: 200, cached_input_tokens: stage === "cache" ? 80 : 0, output_tokens: 20 }];
+  const report = parseCodexRolloutUsage(records.map(total_token_usage => JSON.stringify({
+    type: "event_msg", payload: { type: "token_count", info: { total_token_usage } },
+  })).join("\n"));
+  expect(report.rawTokens).toBe(220);
+  expect(report.usage).toEqual(stage === "cache" ? u(120, 80, 0, 20) : u(200, 0, 0, 20));
+});
+
+test.each(["partial", "empty"])("Claude stream and transcript flag %s usage", stage => {
+  const usage = stage === "partial" ? { input_tokens: 50 } : {};
+  const stream = createEngineStreamUsage("cc");
+  stream.observe({ type: "result", usage });
+  expect(stream.result()).toMatchObject({ usageIncomplete: true, usage: stage === "empty" ? null : u(50, 0, 0, 0) });
+  expect(parseClaudeTranscriptUsage(JSON.stringify({ type: "assistant", sessionId: "s", message: { id: "m", usage } })))
+    .toMatchObject({ usageIncomplete: true, turns: stage === "empty" ? 0 : 1, rawTokens: stage === "empty" ? 0 : 50 });
+});
+
+test.each(["vendor", "ledger", "null", "both"])("incomplete reconciliation cannot pass: %s", stage => {
+  const ledger = new Ledger(null);
+  ledger.append("budget.receipt", { taskId: "task", receiptId: "r", nativeSessionId: "s", tokens: stage === "null" ? null : 50,
+    usageIncomplete: stage === "ledger" || stage === "both" });
+  const vendor = parseCodexRolloutUsage(JSON.stringify({ type: "event_msg", payload: { type: "token_count", info: {
+    total_token_usage: { input_tokens: stage === "null" ? 0 : 50, ...(["ledger", "null"].includes(stage) ? { output_tokens: 0 } : {}) },
+  } } }));
+  const result = reconcileTaskUsage({ taskId: "task", ledger, vendor: [{ ...vendor, sessionId: "s" }] });
+  expect(result.status).not.toBe("pass");
+  expect(result.coverage).not.toBe("full");
+  expect(result.unsupported.map(s => s.sessionId)).toContain("s");
+});
+
+test.each(["last-only", "rollback", "refresh"])("rollout without a trustworthy increment: %s", stage => {
+  const usage = { input_tokens: 100, output_tokens: 10 };
+  const info = stage === "rollback" ? [{ total_token_usage: usage }, { total_token_usage: { input_tokens: 30, output_tokens: 3 } }]
+    : stage === "last-only" ? [{ last_token_usage: usage }] : [{}];
+  const report = parseCodexRolloutUsage(info.map(value => JSON.stringify({ type: "event_msg", payload: {
+    type: "token_count", info: value, rate_limits: {},
+  } })).join("\n"));
+  if (stage === "refresh") {
+    expect(report.usageIncomplete).toBeUndefined();
+    return;
+  }
+  const ledger = new Ledger(null);
+  ledger.append("budget.receipt", { taskId: "t", nativeSessionId: "s", receiptId: "r", tokens: report.weightedTokens });
+  if (stage === "rollback") {
+    expect(report.currentThreadUsage).toEqual(u(30, 0, 0, 3));
+    expect(report.usage).toEqual(u(100, 0, 0, 10));
+  }
+  const rec = reconcileTaskUsage({ taskId: "t", ledger, vendor: [{ ...report, sessionId: "s" }] });
+  expect(rec.status).not.toBe("pass");
+  expect(report.usageIncomplete).toBe(true);
+});
+
+test.each([{input_tokens:20}, {output_tokens:2}, {cached_input_tokens:1}, {cache_write_input_tokens:1}])(
+  "partial counter rollback blocks reconciliation: %j", partial => {
+    const report = parseCodexRolloutUsage([{input_tokens:100,output_tokens:10,cached_input_tokens:10,cache_write_input_tokens:5}, partial]
+      .map(total_token_usage => JSON.stringify({ type: "event_msg", payload: { type: "token_count", info: { total_token_usage } } })).join("\n"));
+    const ledger = new Ledger(null);
+    ledger.append("budget.receipt", { taskId: "t", nativeSessionId: "s", receiptId: "r", tokens: report.weightedTokens });
+    const result = reconcileTaskUsage({ taskId: "t", ledger, vendor: [{ ...report, sessionId: "s" }] });
+    expect(result.status).not.toBe("pass");
+    expect(result.coverage).not.toBe("full");
+    expect(report.usageIncomplete).toBe(true);
+    expect(report.duplicatesSkipped).toBe(0);
+    expect(report.rawTokens).toBe(115);
+  });
+
+test.each([{cached_input_tokens:1}, {cache_write_input_tokens:1}, {output_tokens:5,input_tokens:110}])(
+  "unexplained cache counter decrease fails reconciliation: %j", change => {
+    const first = {input_tokens:100, output_tokens:10, cached_input_tokens:10, cache_write_input_tokens:5};
+    const report = parseCodexRolloutUsage([first, {...first, ...change}].map(total_token_usage =>
+      JSON.stringify({ type: "event_msg", payload: { type: "token_count", info: {total_token_usage} } })).join("\n"));
+    expect(report.duplicatesSkipped).toBe(0);
+    expect(report.usageIncomplete).toBe(true);
+    const ledger = new Ledger(null);
+    ledger.append("budget.receipt", { taskId: "t", nativeSessionId: "s", receiptId: "r", tokens: report.weightedTokens });
+    const result = reconcileTaskUsage({ taskId: "t", ledger, vendor: [{ ...report, sessionId: "s" }] });
+    expect(result.status).not.toBe("pass");
+    expect(result.coverage).not.toBe("full");
+  });
+
+test.each([false, true])("rollback creates a fresh cache baseline for the next lineage, partial=%s", partial => {
+  const report = parseCodexRolloutUsage([
+    { total_token_usage: { input_tokens: 100, output_tokens: 10, cached_input_tokens: 80, cache_write_input_tokens: 5 } },
+    { total_token_usage: partial ? { input_tokens: 20 } : { input_tokens: 20, output_tokens: 2 }, last_token_usage: { input_tokens: 5, output_tokens: 1 } },
+    { total_token_usage: { input_tokens: 120, output_tokens: 12, cached_input_tokens: 60, cache_write_input_tokens: 3 } },
+  ].map(info => JSON.stringify({ type: "event_msg", payload: { type: "token_count", info } })).join("\n"));
+  expect(report.usage).toEqual(partial ? u(60, 140, 8, 22) : u(65, 140, 8, 21));
+  expect(report.usageIncomplete).toBe(partial ? true : undefined);
+  expect(report.currentThreadUsage).toEqual(u(60, 60, 3, 12));
+});
+
+test.each([true, false])("rollback distinguishes a partial baseline from missing turn usage: %s", partial => {
+  const records = [{ input_tokens:1000, output_tokens:100 },
+    partial ? { output_tokens:50 } : { input_tokens:900, output_tokens:50 }];
+  const report = parseCodexRolloutUsage(records.map(total_token_usage =>
+    JSON.stringify({ type:"event_msg", payload:{ type:"token_count", info:{ total_token_usage } } })).join("\n"));
+  expect(report.usageIncomplete).toBe(true);
+  expect(report.currentThreadUsageIncomplete).toBe(partial ? true : undefined);
 });

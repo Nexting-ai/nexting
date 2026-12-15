@@ -66,6 +66,7 @@ function registration(client: Client, env: NodeJS.ProcessEnv, profile: string, s
 export function runInstallCommand(options: InstallOptions): { registered: string[]; serverPath: string; skillPath: string } {
   const env = options.env ?? process.env;
   const say = options.stdout ?? ((line: string) => process.stdout.write(line + "\n"));
+  if (options.mode === "install") say("Single conversation: pass NEXTING_ORIGIN_SESSION_KEY, CLAUDE_SESSION_ID or CODEX_THREAD_ID. Shared host: bind a dedicated server with a trusted originSessionKey per transport.");
   const home = path.resolve(env.HOME || os.homedir());
   const installHome = path.resolve(env.NEXTING_INSTALL_HOME || path.join(home, ".nexting"));
   const receiptPath = path.join(installHome, "mcp-install.json");

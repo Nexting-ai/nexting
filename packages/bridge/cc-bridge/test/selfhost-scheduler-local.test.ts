@@ -3,7 +3,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { QuotaSource, StepRunner } from "../src/scheduler/index.js";
+import { Ledger, type QuotaSource, type StepRunner } from "../src/scheduler/index.js";
 import { isolateSchedulerHostEnvironment, startSchedulerHost } from "../src/scheduler-host-cli.js";
 import {
   connectRunningScheduler, readSchedulerEndpoint, SchedulerLocalClient, serveSchedulerLocal,
@@ -252,4 +252,92 @@ describe("scheduler host", () => {
     const snap = pairedRuntime.buildSnapshot();
     expect(snap.pledges.some(p => p.make === "shared board check")).toBe(true);
   });
+});
+
+it.each(["allow", "deny"] as const)("local host V2 approval %s", async decision => {
+  const root = temporaryRoot(), home = path.join(root, "home"), endpointFile = path.join(home, "scheduler-endpoint.json");
+  let sends = 0;
+  const delivered = new Map<string, NonNullable<import("../src/scheduler/index.js").Work["report"]>>();
+  const host = (await startSchedulerHost({ home, endpointFile, idleExitMs: 60000, runtime: {
+    planningMode: "v2", quotaSources: quotaSources(), originSessionKey: "local-test",
+    reportSink: {
+      async writeOnce(report) { delivered.set(report.reportId, report); },
+      async read(key, id) { return [...delivered.values()].filter(m => m.reportId === id && m.originSessionKey === key); },
+    },
+    runnerFactory: () => run => {
+      run.beforeSend!();
+      sends++;
+      fs.writeFileSync(path.join(run.cwd, "notes.txt"), "ok");
+      return { done: Promise.resolve({ kind: "done", nativeSessionId: "fixture-session", nativeTurnId: "fixture-turn", text: "交回：notes.txt", usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 }, costUsd: null }), stop() {} };
+    },
+  } }))!;
+  cleanups.push(() => host.stop());
+  const client = (await connectRunningScheduler(endpointFile))!;
+  cleanups.push(() => client.close());
+  const origin = { originSessionKey: "local-test" };
+  const body = { ...origin, requestId: "notes-request", text: "确认后写入 notes.txt" };
+  const made = await client.request("dispatch_for_review", body);
+  expect((await client.request("dispatch_for_review", body)).workId).toBe(made.workId);
+  expect(made.ok).toBe(true);
+  const read = async () => ((await client.request("snapshot", origin)).snapshot as SchedulerSnapshot).works.find(w => w.id === made.workId);
+  const work = await until(async () => { const w = await read(); return w?.status === "waiting_you" && w; }, "approval");
+  expect(sends).toBe(0);
+  expect(work.order?.scope).toEqual(["notes.txt"]);
+  for (const originSessionKey of [undefined, "another"]) {
+    const foreign = { workId: work.id, stepId: work.steps[0].id, originSessionKey };
+    for (const op of ["snapshot", "wait", "approve", "approve_budget_resume", "read_acceptance", "poll_origin_reports"])
+      expect((await client.request(op, foreign)).error).toBe("origin_mismatch");
+    for (const command of [{ type: "scheduler_work_cancel" }, { type: "scheduler_work_go" },
+      { type: "scheduler_work_followup", text: "new" }, { type: "scheduler_budget_approve", decision: "allow",
+        oldMaxTokens: 10, newMaxTokens: 20, budgetGeneration: 1 }])
+      expect((await client.request("command", { originSessionKey, command: { ...command, workId: work.id } })).error).toBe("origin_mismatch");
+    expect(((await client.request("snapshot", { originSessionKey })).snapshot as SchedulerSnapshot).works).toHaveLength(0);
+  }
+  expect((await client.request("list_works", origin)).workIds).toEqual([work.id]);
+  const gate = { ...origin, workId: work.id, stepId: work.steps[0].id, expected: { scope: work.order?.scope, reason: "scope", acceptanceDigest: work.steps[0].acceptanceDigest, matterRevision: work.matterRevision } };
+  for (const invalid of [undefined, "approve", true]) {
+    expect((await client.request("approve", { ...gate, decision: invalid })).ok).toBe(false);
+    expect(sends).toBe(0);
+  }
+  for (const confirmation_token of [undefined, "fake"]) {
+    expect((await client.request("approve", { ...gate, confirmation_token, decision })).error).toBe("missing_user_confirmation");
+  }
+  const confirmation_token = host.runtime.issueInteractiveConfirmation(work.id, gate.stepId, decision, gate.expected.acceptanceDigest!);
+  for (const change of [{ originSessionKey: "foreign" }, { stepId: "wrong" }, { decision: decision === "allow" ? "deny" : "allow" }])
+    expect((await client.request("approve", { ...gate, decision, confirmation_token, ...change })).ok).toBe(false);
+  const result = await client.request("approve", { ...gate, decision, confirmation_token });
+  expect((await client.request("approve", { ...gate, decision, confirmation_token })).ok).toBe(false);
+  expect(result.ok).toBe(true);
+  if (decision === "allow") {
+    expect((await read())?.status).toBe("planned");
+    expect(sends).toBe(0);
+    expect((await client.request("command", { ...origin, command: { type: "scheduler_work_go", workId: work.id } })).ok).toBe(true);
+  }
+  await until(async () => (await read())?.status === (decision === "allow" ? "done" : "cancelled"), "terminal");
+  expect(sends).toBe(decision === "allow" ? 1 : 0);
+}, 20000);
+
+it("production host refuses creation without an independent receiver", async () => {
+  const home = temporaryRoot();
+  const host = (await startSchedulerHost({ home, endpointFile: path.join(home, "endpoint.json"), runtime: {
+    planningMode: "v2", quotaSources: {}, stepRunner: run => {
+      run.beforeSend!();
+      return { stop() {}, done: Promise.resolve({ kind: "done", text: "42", nativeSessionId: "s", nativeTurnId: "t",
+        usage: { input: 2, output: 1, cacheRead: 0, cacheWrite: 0 }, costUsd: null }) };
+    },
+  } }))!;
+  cleanups.push(() => host.stop());
+  host.runtime.kernel.setMode("auto");
+  const client = (await connectRunningScheduler(path.join(home, "endpoint.json")))!;
+  cleanups.push(() => client.close());
+  const originSessionKey = "local-client";
+  await expect(host.runtime.kernel.create("6*7", undefined, [], { originSessionKey })).rejects.toThrow("origin_report_sink_unavailable");
+  expect((await client.request("dispatch", { text: "6*7" })).error).toBe("origin_session_required");
+  expect(host.runtime.kernel.works.size).toBe(0);
+  const fields = { who: "owner", make: "private-plan", minutes: 10 };
+  expect((await client.request("command", { originSessionKey, command: { type: "scheduler_pledge_make", ...fields } })).error).toBe("use_pledge_make");
+  expect((await client.request("pledge_make", fields)).ok).toBe(false);
+  expect((await client.request("pledge_make", { originSessionKey, ...fields })).ok).toBe(true);
+  expect(((await client.request("snapshot", { originSessionKey: "other" })).snapshot as SchedulerSnapshot).pledges).toEqual([]);
+  expect(new Ledger(path.join(host.root, "ledger.jsonl")).all().some(e => e.ownerOriginSessionKey === originSessionKey)).toBe(true);
 });

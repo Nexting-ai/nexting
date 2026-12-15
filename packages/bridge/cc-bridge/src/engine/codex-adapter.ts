@@ -3,7 +3,7 @@ import { CODEX_CLIENT_NAME } from "../scanner.js";
 import { codexMcpAdmissionOverride } from "../selfhost/codex-mcp-isolation.js";
 import { projectedItemFrames } from "./codex-item-projection.js";
 import { CodexRuntimeAccount } from "./codex-runtime-account.js";
-import { CODEX_ACCOUNT_FAILURES, codexAccountMessage, type CodexAccountFollower, type CodexAccountFailure } from "./codex-account-follow.js";
+import { CODEX_ACCOUNT_FAILURES, codexAccountMessage, type CodexAccountFollower, type CodexAccountFailure, type SavedCodexQueueItem } from "./codex-account-follow.js";
 import { customCliPath, resolveCliForLaunch } from "../cli-paths.js";
 // Verified against codex 0.138.0/0.142.2/0.145.0 app-server protocol
 // (generate-json-schema).
@@ -17,7 +17,7 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import fs from "node:fs";
-import type { EngineAdapter, AdapterIO } from "./adapter.js";
+import { nativeWriteCorrelation, writeQueuedLine, type QueuedWriteOutcome, type EngineAdapter, type AdapterIO } from "./adapter.js";
 import type { TranslatedFrame } from "../stream-translate.js";
 import { expandCodexPrompt } from "../codex-prompts.js";
 import { normalizeFileChanges } from "../codex-transcript.js";
@@ -313,14 +313,7 @@ export const CODEX_RUNNING_MARKERS = ["esc to interrupt", "Esc to interrupt"];
 export const CODEX_STALL_RED_CARD =
   "消息未能递交给 Codex（会话未就绪）。请重试。";
 
-type QueuedFollowUp = {
-  id: string;
-  text: string;
-  clientUserMessageId?: string;
-  createdAt: string;
-  accountEpoch?: string;
-  blockedReason?: CodexAccountFailure;
-};
+type QueuedFollowUp = SavedCodexQueueItem;
 
 type RuntimeState = "unknown" | "idle" | "starting" | "active";
 
@@ -678,8 +671,11 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
   let asyncBatch: AsyncQuestionControl[] = [];
   let asyncBatchKey: string | null = null;
   let asyncRuntimeRevision = 0;
-  const settledAsyncRpcIds = new Set<number>();
-  const asyncReplies = new Map<number, { controlId: string; threadId: string; turnId: string | null; kind: "start" | "steer"; revision: number; responseId?: string; timer: ReturnType<typeof setTimeout> }>();
+  const settledRpcIds = new Set<number>();
+  // An answer keeps its identity across both native RPC and local-only
+  // outcomes. Claim it before any callback can submit the same answer.
+  const claimedAnswers = new Set<string>();
+  const asyncReplies = new Map<number, { controlId: string; threadId: string; turnId: string | null; kind: "start" | "steer"; revision: number; responseId?: string; timer?: ReturnType<typeof setTimeout> }>();
   // Thread goal mirror. `undefined` means
   // no runtime answer yet; goal requests never reach the generic error path.
   type GoalReply =
@@ -723,6 +719,7 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
   // Fix 1: guard against re-firing handshake on any future response with userAgent
   let handshakeDone = false;
   let initializeRequestId: number | null = null;
+  let handshakeVersion = 0;
   let threadRequest: { id: number; resumeId?: string } | null = null;
   let isolatedRuntime = false;
   type ConfigAdmission = { id: number; kind: "thread/read" | "config/read"; cwd?: string; timer: ReturnType<typeof setTimeout> };
@@ -732,12 +729,152 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
   // Fix 2: buffer user turns sent before threadId is known
   let io: AdapterIO | null = null;
   type BufferedTurn = {
+    epoch: number;
     content: string;
     requestId?: string;
     timer: ReturnType<typeof setTimeout> | null;
     accountEpoch?: string;
+    discarded?: boolean;
   };
   const pendingTurns: BufferedTurn[] = [];
+  let disposed = false;
+  let generation = 0;
+  let startRpcId: number | null = null;
+  const terminalTurns = new Set<string>();
+  const excludedTurns = new Set<string>();
+  let startedTurnId: string | null = null;
+  function retiredTurn(turnId: string) {
+    return terminalTurns.has(turnId) || excludedTurns.has(turnId);
+  }
+  function excludeTurn(turnId: string) {
+    excludedTurns.add(turnId);
+    if (excludedTurns.size > 256) excludedTurns.delete(excludedTurns.values().next().value!);
+  }
+  type EarlyEvent = { method: string; params: Record<string, unknown> };
+  // Keep only identities for evicted completions. A running snapshot has
+  // no per-message status, so its other messages may still be partial.
+  type Loss = { ids: Set<string>; unknown: boolean; terminal?: EarlyEvent };
+  const losses = new WeakMap<EarlyEvent[], Loss>();
+  function recordLoss(events: EarlyEvent[], event: EarlyEvent) {
+    const loss: Loss = losses.get(events) ?? { ids: new Set<string>(), unknown: false };
+    if (terminalMethods.has(event.method)) {
+      const turn = event.params.turn as Record<string, unknown> | undefined;
+      const turnId = turn?.id ?? event.params.turnId;
+      // Retain the matched marker, not the potentially unbounded error text.
+      const error = codexAuthExpiryFromTurn(event.params, true);
+      loss.terminal ??= { method: event.method, params: { turnId, threadId: event.params.threadId ?? turn?.threadId,
+        turn: { id: turnId, status: turn?.status, ...(error ? { error } : {}) } } };
+      losses.set(events, loss);
+      return;
+    }
+    if (event.method !== "item/completed") return;
+    const key = (event.params.item as Record<string, unknown> | undefined)?.id;
+    if (typeof key === "string" && loss.ids.size < 1024) loss.ids.add(key);
+    else loss.unknown = true;
+    losses.set(events, loss);
+  }
+  const earlyTurns = new Map<string, EarlyEvent[]>();
+  // Keep only the terminal identities, independent of event eviction.
+  // Until ACK, one of them may still belong to the turn we must replay.
+  const earlyTerminals = new Set<string>();
+  const overflowed = new Set<string>();
+  const evicted = new Map<string, Loss>();
+  const completedItems = new Set<string>();
+  let completedTurn: string | null = null;
+
+  function rememberCompletedItem(turnId: string, id: string) {
+    if (completedTurn !== turnId) {
+      completedTurn = turnId;
+      completedItems.clear();
+    }
+    completedItems.add(id);
+  }
+
+  function staleItem(method: string, params: Record<string, unknown>) {
+    if (method !== "item/started" && !method.endsWith("/delta")) return false;
+    const itemId = (params.item as Record<string, unknown> | undefined)?.id ?? params.itemId;
+    return completedTurn !== null && completedTurn === (params.turnId ?? activeTurnId) &&
+      typeof itemId === "string" && completedItems.has(itemId);
+  }
+  type TurnBuffer = { turnId: string; events: EarlyEvent[] };
+  type SnapshotRead = TurnBuffer & { losses: Loss[]; id: number; tid: string; live: EarlyEvent[]; timer: ReturnType<typeof setTimeout> };
+  let replayBuffer: TurnBuffer | undefined;
+  let snapshotRead: SnapshotRead | undefined;
+  // The read may race a newer runtime notification. Keep its external
+  // activity separate from the turn whose transcript is being replayed.
+  let deferredExternal: string | null | undefined;
+  let overflowTurnId: string | undefined;
+  function markOverflow(turnId: string) {
+    overflowed.add(turnId);
+    if (overflowed.size > 256) {
+      const oldest = overflowed.values().next().value!;
+      overflowed.delete(oldest);
+      evicted.delete(oldest);
+    }
+  }
+  const terminalMethods = new Set(["turn/completed", "turn/failed", "turn/cancelled", "turn/aborted"]);
+  function bufferEarly(turnId: string, event: EarlyEvent) {
+    const turn = event.params.turn as Record<string, unknown> | undefined;
+    if (terminalMethods.has(event.method) && threadId && (event.params.threadId ?? turn?.threadId) === threadId &&
+        (turn?.threadId === undefined || turn.threadId === threadId)) {
+      earlyTerminals.add(turnId);
+      if (earlyTerminals.size > 256) earlyTerminals.delete(earlyTerminals.values().next().value!);
+    }
+    let events = earlyTurns.get(turnId);
+    if (!events) {
+      if (earlyTurns.size >= 64) {
+        const oldest = earlyTurns.keys().next().value!;
+        const batch = earlyTurns.get(oldest)!;
+        markOverflow(oldest);
+        for (const frame of batch) recordLoss(batch, frame);
+        evicted.set(oldest, losses.get(batch) ?? { ids: new Set(), unknown: true });
+        earlyTurns.delete(oldest);
+      }
+      events = [];
+      const prior = evicted.get(turnId);
+      if (prior) {
+        losses.set(events, prior);
+        evicted.delete(turnId);
+      }
+      earlyTurns.set(turnId, events);
+    }
+    appendEarly(events, event, turnId);
+  }
+
+  function appendEarly(events: EarlyEvent[], event: EarlyEvent, turnId: string) {
+    const last = events.at(-1);
+    if (losses.get(events)?.terminal || (last && terminalMethods.has(last.method))) return;
+    if (event.method === "turn/started" && events.some(e => e.method === event.method)) return;
+    const delta = event.params.delta;
+    if (event.method === "item/agentMessage/delta" && last?.method === event.method &&
+        last.params.itemId === event.params.itemId && typeof delta === "string" &&
+        typeof last.params.delta === "string" && last.params.delta.length + delta.length <= 65536) {
+      last.params = { ...last.params, delta: last.params.delta + delta };
+      return;
+    }
+    if (events.length >= 256) {
+      markOverflow(turnId);
+      const expendable = events.findIndex(e => e.method !== "turn/started" && e.method !== "item/completed" &&
+        (e.params.item as Record<string, unknown> | undefined)?.delivery !== "async");
+      if (expendable >= 0) events.splice(expendable, 1);
+      else if (terminalMethods.has(event.method) || (event.params.item as Record<string, unknown> | undefined)?.delivery === "async") {
+        const ordinary = events.map(e => e.method === "item/completed" &&
+          (e.params.item as Record<string, unknown> | undefined)?.delivery !== "async").lastIndexOf(true);
+        // With no ordinary completion, evict the last frame.
+        const [removed] = events.splice(ordinary, 1);
+        recordLoss(events, removed!);
+      } else {
+        recordLoss(events, event);
+        return;
+      }
+    }
+    events.push({ method: event.method, params: event.params });
+  }
+
+  function rememberTerminal(turnId: string) {
+    terminalTurns.add(turnId);
+    if (terminalTurns.size > 256) terminalTurns.delete(terminalTurns.values().next().value!);
+  }
   // Send-receipt tracking: every phone send that carries a requestId must
   // resolve to exactly one `send_receipt` event — ok on the engine's
   // turn/start ACK, ok+queued when parked in the follow-up queue, failed on
@@ -758,9 +895,10 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
   // declares the thread ready.
   const RESUME_READY_TIMEOUT_MS = 60_000;
   type InflightSend = {
+    controlled?: { rpcId: number; threadId: string; correlation?: symbol };
     requestId: string;
-    timer: ReturnType<typeof setTimeout>;
   };
+  let startTimer: ReturnType<typeof setTimeout> | undefined;
   // At most ONE send is ever awaiting its ACK: submitting a turn flips
   // runtimeState to "starting", so every subsequent send diverts to
   // queuedFollowUps (receipted as queued) until this resolves.
@@ -819,6 +957,8 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
       ? opts.serviceTier
       : undefined;
   const queuedFollowUps: QueuedFollowUp[] = [];
+  let withdrawing: QueuedFollowUp | undefined;
+  let queuedWrite: { line: string; item: QueuedFollowUp; start: number | null; turn: string | null } | undefined;
   let systemInitThreadId: string | null = null;
   // Codex-owned "current activity" latch that drives the phone's state bar
   // (`activity_status` → iOS `CodexSessionModel.activityState`). Emit when the
@@ -855,12 +995,17 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
   let queueRestored = false;
   const account = opts.accountFollower ? new CodexRuntimeAccount(opts.accountFollower, {
     write: message => io?.write(line(message)),
-    busy: () => runtimeState === "active" || runtimeState === "starting",
+    busy: runtimeIsBusy,
     ready: () => {
+      const epoch = generation;
       eventSink?.({ type: "event", kind: "account_status", payload: { state: "ready" } });
-      if (!io) return;
+      if (!io || !liveEpoch(epoch)) return;
       if (!accountThreadReady) { if (!threadRequest) for (const frame of writeThreadHandshake(io)) eventSink?.(frame); }
-      else { flushPendingTurns(); if (runtimeState === "idle") drainOneQueuedFollowUp(); emitQueueStatus(); }
+      else {
+        flushPendingTurns();
+        if (liveEpoch(epoch) && runtimeState === "idle") drainOneQueuedFollowUp();
+        if (liveEpoch(epoch)) emitQueueStatus();
+      }
     },
     changed: () => { pauseStaleQueue(); },
     failure: code => {
@@ -876,7 +1021,7 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
   }) : null;
 
   function rejectAccountSend(code: CodexAccountFailure, requestId?: string): void {
-    if (requestId && inflightSend?.requestId === requestId) { clearTimeout(inflightSend.timer); inflightSend = null; }
+    if (requestId && inflightSend?.requestId === requestId) retireStart();
     emitSendReceipt(requestId, false, { error: code, safeToRetry: true });
     eventSink?.({ type: "event", kind: "account_status", payload: { state: "blocked", reason: code, requestId, delivery: "not_dispatched", safeToRetry: true, automaticRetry: false } });
   }
@@ -946,7 +1091,8 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
    * message is diagnostic only — consumers must key on the kind, never parse
    * the text (E2E encrypts payload fields anyway).
    */
-  function authExpiredFrame(evidence: string, requestId = activeNotificationRequestId ?? inflightSend?.requestId): TranslatedFrame | null {
+  function authExpiredFrame(evidence: string, requestId = activeNotificationRequestId ?? inflightSend?.requestId,
+    turnId = activeTurnId): TranslatedFrame | null {
     if (authExpiredLatched) return null;
     authExpiredLatched = true;
     account?.authenticationFailed();
@@ -954,18 +1100,20 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
     return {
       type: "event",
       kind: "auth_expired",
-      payload: { engine: "codex", message: evidence.slice(0, 300), reason: account?.check() ?? "codex_login_required", delivery: ownsActiveTurn || activeTurnId ? "accepted" : "unknown", automaticRetry: false, ...(activeTurnId ? { turnId: activeTurnId } : {}), ...(requestId ? { requestId } : {}) },
+      payload: { engine: "codex", message: evidence.slice(0, 300), reason: account?.check() ?? "codex_login_required", delivery: ownsActiveTurn || turnId ? "accepted" : "unknown", automaticRetry: false, ...(turnId ? { turnId } : {}), ...(requestId ? { requestId } : {}) },
     };
   }
 
   function emitSendReceipt(
     requestId: string | undefined,
     ok: boolean,
-    extra: { queued?: boolean; steered?: boolean; error?: string; safeToRetry?: boolean } = {},
+    extra: { queued?: boolean; steered?: boolean; error?: string; safeToRetry?: boolean; correlation?: symbol; turnId?: string } = {},
   ) {
     if (!requestId) return;
+    const receiptTurnId = extra.turnId ?? activeTurnId;
     const allowedErrors = new Set([
       ...CODEX_ACCOUNT_FAILURES,
+      "session_busy",
       "attachment_unavailable",
       "desktop_submit_failed",
       "desktop_thread_not_open",
@@ -992,7 +1140,8 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
       payload: {
         requestId,
         ok,
-        ...(ok && !extra.queued && activeTurnId ? { turnId: activeTurnId } : {}),
+        ...(extra.correlation ? { [nativeWriteCorrelation]: extra.correlation } : {}),
+        ...(ok && !extra.queued && receiptTurnId ? { turnId: receiptTurnId } : {}),
         ...(extra.queued ? { queued: true } : {}),
         ...(extra.steered ? { steered: true } : {}),
         ...(safeError ? { error: safeError } : {}),
@@ -1001,63 +1150,84 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
     });
   }
 
-  /** Arm the ACK watchdog for the turn we are about to submit. Resolved by the
-   * engine's turn/start ACK; failed by engine error or timeout. */
-  function trackInflightSend(requestId: string | undefined) {
+  function trackInflightSend(requestId: string | undefined, controlled?: InflightSend["controlled"]) {
     if (!requestId) return;
-    // A fresh submit is the user's retry — possibly after re-login. Re-arm
-    // the credential-death detector so a still-revoked token re-reports.
     authExpiredLatched = false;
-    const entry: InflightSend = {
-      requestId,
-      timer: setTimeout(() => {
-        if (inflightSend !== entry) return;
-        inflightSend = null;
-        accountTurnUnconfirmed = true;
-        // The submit stamped runtimeState "starting"; a never-ACKed turn would
-        // leave it stuck, so the user's retry would divert to queuedFollowUps
-        // and get a false ok+queued receipt into a queue that only drains on
-        // turn/completed — which a dead engine never sends. Heal to idle so the
-        // retry submits a fresh turn/start (mirrors the engine-error handler).
-        runtimeState = "idle";
-        activeTurnId = null;
-        emitSendReceipt(requestId, false, { error: "turn_ack_timeout" });
-        eventSink?.(
-          resultErrorFrame(
-            "消息已递交，但 Codex 引擎尚未确认接收。正在等待记录确认，请勿重复发送。",
-          ),
-        );
-      }, SEND_ACK_TIMEOUT_MS),
-    };
-    // Defensive: the "starting" runtime guard makes a second concurrent tracked
-    // send unreachable today, but never leak a prior timer if that ever changes.
-    if (inflightSend) clearTimeout(inflightSend.timer);
-    inflightSend = entry;
+    inflightSend = { requestId, controlled };
   }
 
-  function resolveInflightSend() {
-    const s = inflightSend;
-    if (!s) return;
+  // Every turn/start waits for an ACK, even if its queue receipt was already issued.
+  function armStart(rpcId: number) {
+    const epoch = generation;
+    const tid = threadId;
+    stopExternalTurnWatch();
+    runtimeState = "starting";
+    activeTurnId = null;
+    startedTurnId = null;
+    asyncItems.clear();
+    earlyTurns.clear();
+    earlyTerminals.clear();
+    startRpcId = rpcId;
+    clearTimeout(startTimer);
+    startTimer = setTimeout(() => {
+      if (!liveEpoch(epoch) || threadId !== tid || startRpcId !== rpcId) return;
+      if (asyncReplies.has(rpcId)) return settleAsyncReply(rpcId, "unconfirmed");
+      unconfirmedStart();
+      if (liveEpoch(epoch) && threadId === tid)
+        eventSink?.(resultErrorFrame("消息已递交，但 Codex 引擎尚未确认接收。正在等待记录确认，请勿重复发送。"));
+    }, SEND_ACK_TIMEOUT_MS);
+    startTimer.unref?.();
+  }
+
+  function unconfirmedStart() {
+    const send = retireStart();
+    accountTurnUnconfirmed = true;
+    runtimeState = "idle";
+    ownsActiveTurn = false;
+    activeTurnId = null;
+    if (send) emitSendReceipt(send.requestId, false, { error: "turn_ack_timeout" });
+  }
+
+  function retireStart(acceptedTurn?: string) {
+    clearTimeout(startTimer);
+    startTimer = undefined;
+    startRpcId = null;
+    for (const turn of earlyTerminals) if (turn !== acceptedTurn) rememberTerminal(turn);
+    earlyTerminals.clear();
+    for (const turn of earlyTurns.keys()) if (turn !== acceptedTurn) excludeTurn(turn);
+    for (const turn of overflowed) if (turn !== acceptedTurn) excludeTurn(turn);
+    overflowed.clear();
+    evicted.clear();
+    earlyTurns.clear();
+    const send = inflightSend;
     inflightSend = null;
-    clearTimeout(s.timer);
+    return send;
+  }
+
+  function resolveInflightSend(turnId?: string) {
+    const s = retireStart(turnId);
+    if (!s) return;
     activeNotificationRequestId = s.requestId;
-    emitSendReceipt(s.requestId, true);
+    emitSendReceipt(s.requestId, true, { correlation: s.controlled?.correlation, turnId });
   }
 
-  function failAllTrackedSends(error: string) {
-    if (inflightSend) {
-      clearTimeout(inflightSend.timer);
-      emitSendReceipt(inflightSend.requestId, false, { error: "engine_error" });
-      inflightSend = null;
-    }
-    for (const p of pendingTurns.splice(0)) {
-      if (p.timer) clearTimeout(p.timer);
-      emitSendReceipt(p.requestId, false, { error: "engine_error" });
+  function failTrackedSends(scope: "start" | "handshake" | "all", buffered: BufferedTurn[], resumeFailed = false) {
+    const epoch = generation;
+    const rpc = startRpcId;
+    const send = scope === "handshake" ? null : retireStart();
+    if (scope !== "handshake" && rpc !== null && asyncReplies.has(rpc)) settleAsyncReply(rpc, "unconfirmed");
+    if (send) emitSendReceipt(send.requestId, false, { error: "engine_error" });
+    // A callback can finish a new creation on this adapter. The detached
+    // requests still need their own failure receipts in this generation.
+    for (const p of buffered) {
+      if (!liveEpoch(epoch)) break;
+      emitSendReceipt(p.requestId, false, { error: resumeFailed ? "session_not_ready_timeout" : "engine_error" });
     }
   }
 
-  function persistQueue(): boolean {
-    return !account || Boolean(threadId && opts.accountFollower?.saveQueue(threadId, queuedFollowUps));
+  function persistQueue(tid = threadId, rows = queuedFollowUps): boolean {
+    try { return !account || Boolean(tid && opts.accountFollower?.saveQueue(tid, rows)); }
+    catch { return false; }
   }
   function enqueueTurn(content: string, requestId?: string, expectedEpoch = account?.epoch()): void {
     if (account && expectedEpoch !== account.epoch()) { rejectAccountSend("codex_account_changed", requestId); return; }
@@ -1070,8 +1240,17 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
     }
     emitSendReceipt(requestId, true, { queued: true });
   }
+  function canSteerActive() {
+    return !disposed && !authExpiredLatched && !ownedStop.isStopping && !deferredExternal &&
+      activeTurnId !== null && ownsActiveTurn && !retiredTurn(activeTurnId);
+  }
+
   function emitQueueStatus() {
-    eventSink?.({
+    eventSink?.(queueStatusFrame());
+  }
+
+  function queueStatusFrame(): TranslatedFrame {
+    return {
       type: "event",
       kind: "queue_status",
       payload: {
@@ -1080,22 +1259,22 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
           text: item.text,
           createdAt: item.createdAt,
           position: index,
-          ...(item.blockedReason ? { blockedReason: item.blockedReason, paused: true, canResume: runtimeState === "idle" && !account?.check() } : {}),
+          ...(item.writePending || withdrawing === item ? { writePending: true, paused: true, canResume: false } :
+            authExpiredLatched ? { paused: true, canResume: false } :
+            item.blockedReason ? { blockedReason: item.blockedReason, paused: true,
+              canResume: runtimeState === "idle" && !runtimeIsBusy() && !account?.check() } : {}),
         })),
         activeTurnId,
-        canSteer: activeTurnId != null && (!account || !account.check()),
+        canSteer: canSteerActive() && !account?.check(),
       },
-    });
+    };
   }
 
   function rejectMissingMedia(content: string, requestId?: string): boolean {
     if (!opts.mediaFetch) return false;
     const failure = codexContentMediaFailure(content, mediaCache, opts.e2eMediaDir);
     if (!failure) return false;
-    if (requestId && inflightSend?.requestId === requestId) {
-      clearTimeout(inflightSend.timer);
-      inflightSend = null;
-    }
+    if (requestId && inflightSend?.requestId === requestId) retireStart();
     // Rejected before turn/start: proven unsent, so Cloud records it safe to
     // retry and the phone shows the reason from the code on the red card.
     emitSendReceipt(requestId, false, { error: failure, safeToRetry: true });
@@ -1147,27 +1326,34 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
   function buildBusyTurnLine(
     content: string,
     clientUserMessageId?: string,
+    rpcId?: number,
   ): string {
-    if (!accountAllowsSend(clientUserMessageId)) return "";
-    if (rejectMissingMedia(content, clientUserMessageId)) return "";
-    // We are submitting our own turn — the external-turn watch (if armed) no
-    // longer describes the active turn.
-    stopExternalTurnWatch();
-    runtimeState = "starting";
-    activeTurnId = null;
-    return buildTurnLine(content, clientUserMessageId);
+    const live = threadGuard();
+    if (!accountAllowsSend(clientUserMessageId) || !live()) return "";
+    if (rejectMissingMedia(content, clientUserMessageId) || !live()) return "";
+    if (runtimeIsBusy() || startRpcId !== null) return "";
+    const request = rpcId ?? id();
+    armStart(request);
+    return buildTurnLine(content, clientUserMessageId, request);
   }
 
   function writeBusyTurn(content: string, clientUserMessageId?: string): boolean {
     if (!io) return false;
+    const live = threadGuard();
     const outgoing = buildBusyTurnLine(content, clientUserMessageId);
-    if (!outgoing) return false;
+    if (!outgoing || !live()) return false;
     io.write(outgoing);
     return true;
   }
 
+  // A replayed terminal may have cleared the old turn id while a newer
+  // external turn is still waiting to be adopted. This is not an idle gap.
+  function restoringRuntime() {
+    return !!(snapshotRead || replayBuffer || deferredExternal);
+  }
+
   function runtimeIsBusy(): boolean {
-    return ownedStop.isStopping || runtimeState === "starting" || runtimeState === "active";
+    return restoringRuntime() || ownedStop.isStopping || runtimeState === "starting" || runtimeState === "active";
   }
 
   function turnStatusString(turn: Record<string, unknown>): string {
@@ -1209,15 +1395,16 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
   }
 
   function activeTurnFromThread(
-    thread: Record<string, unknown>,
+    thread: Record<string, unknown>, except?: string,
   ): string | null {
     const turns = Array.isArray(thread.turns)
       ? (thread.turns as Record<string, unknown>[])
       : [];
     for (let i = turns.length - 1; i >= 0; i -= 1) {
       const turn = turns[i];
-      if (!turn || typeof turn !== "object") continue;
-      if (!turnLooksActive(turn)) continue;
+      if (!turn || typeof turn !== "object" || turn.id === except ||
+          (turn.threadId !== undefined && turn.threadId !== thread.id)) continue;
+      if (!turnLooksActive(turn) || (typeof turn.id === "string" && terminalTurns.has(turn.id))) continue;
       return typeof turn.id === "string" ? turn.id : null;
     }
     return null;
@@ -1231,8 +1418,17 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
     externalIdleStreak = 0;
   }
 
+  function liveEpoch(epoch: number) {
+    return !disposed && generation === epoch;
+  }
+
+  function threadGuard() {
+    const epoch = generation, tid = threadId;
+    return () => liveEpoch(epoch) && threadId === tid;
+  }
+
   function scheduleExternalTurnProbe() {
-    if (!opts.externalRuntimeProbe) return;
+    if (disposed || !opts.externalRuntimeProbe) return;
     if (externalProbeTimer || threadId === null) return;
     externalProbeTimer = setTimeout(() => {
       void runExternalTurnProbe();
@@ -1241,6 +1437,8 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
   }
 
   async function runExternalTurnProbe() {
+    if (disposed) return;
+    const epoch = generation;
     externalProbeTimer = null;
     const tid = threadId;
     if (tid === null || runtimeState !== "active" || ownsActiveTurn) return;
@@ -1253,7 +1451,7 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
     // State may have moved while the probe awaited (our own turn started, the
     // watch was stopped, or the runner is shutting down) — never heal then.
     if (
-      threadId !== tid ||
+      !liveEpoch(epoch) || threadId !== tid ||
       runtimeState !== "active" ||
       ownsActiveTurn ||
       externalProbeTimer !== null
@@ -1282,50 +1480,61 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
       // cannot beat the handshake as a second writer.
       resumeHold = "released";
       if (io) writeThreadHandshake(io);
-      emitQueueStatus();
+      if (liveEpoch(epoch)) emitQueueStatus();
       return;
     }
     runtimeState = "idle";
     activeTurnId = null;
     const drained = drainOneQueuedFollowUp();
+    if (!liveEpoch(epoch)) return;
     emitQueueStatus();
-    if (!drained) {
+    if (!drained && liveEpoch(epoch)) {
       // Clear the phone's "working" state that the stale active latch drove.
       eventSink?.({
         type: "event",
         kind: "status",
         payload: { state: "idle" },
       });
-      for (const f of activityFrame("idle")) eventSink?.(f);
+      if (!liveEpoch(epoch)) return;
+      for (const f of activityFrame("idle")) {
+        if (!liveEpoch(epoch)) return;
+        eventSink?.(f);
+      }
     }
   }
 
-  function emitExternalWorkingSnapshot() {
-    for (const frame of activityFrame("working")) eventSink?.(frame);
+  function emitExternalWorkingSnapshot(epoch: number) {
+    for (const frame of activityFrame("working")) {
+      if (!liveEpoch(epoch)) return;
+      eventSink?.(frame);
+    }
+    if (!liveEpoch(epoch)) return;
     eventSink?.({
       type: "event",
       kind: "status",
       payload: { state: "running" },
     });
-    emitQueueStatus();
+    if (liveEpoch(epoch)) emitQueueStatus();
   }
 
   async function beginResumeHoldProbe(tid: string) {
-    if (!opts.externalRuntimeProbe) return;
+    if (disposed || !opts.externalRuntimeProbe) return;
+    const epoch = generation;
     let verdict: "running" | "idle" | "unknown" = "unknown";
     try {
       verdict = await opts.externalRuntimeProbe(tid);
     } catch {
       verdict = "unknown";
     }
-    if (resumeHold !== "checking" || threadId !== tid) return;
+    if (!liveEpoch(epoch) || resumeHold !== "checking" || threadId !== tid) return;
     if (verdict === "running") {
       resumeHold = "held";
       runtimeState = "active";
-      parkPendingTurnsAsQueued();
+      parkPendingTurnsAsQueued(epoch);
+      if (!liveEpoch(epoch)) return;
       sendLog(`resume hold: external turn still running on ${tid}`);
-      emitExternalWorkingSnapshot();
-      scheduleExternalTurnProbe();
+      emitExternalWorkingSnapshot(epoch);
+      if (liveEpoch(epoch)) scheduleExternalTurnProbe();
       return;
     }
     // Keep runtime unknown until thread/resume ACKs: sends buffer instead
@@ -1342,23 +1551,38 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
 
   /** Buffered sends whose thread never became ready: an explicit retryable
    * failure. No turn/start was written, so a retry cannot duplicate a turn. */
-  function failPendingTurnsNotReady() {
-    for (const p of pendingTurns.splice(0)) {
-      if (p.timer) clearTimeout(p.timer);
-      emitSendReceipt(p.requestId, false, {
-        error: "session_not_ready_timeout",
-      });
-    }
+  function takePendingTurns(reset = false) {
+    const turns = pendingTurns.splice(0);
+    for (const t of turns) if (t.timer) clearTimeout(t.timer);
+    return reset ? turns : turns.filter(t => t.epoch === generation);
   }
 
-  function parkPendingTurnsAsQueued() {
-    if (pendingTurns.length === 0) return;
-    const turns = pendingTurns.splice(0);
+  function resetThreadState() {
+    for (const turn of takePendingTurns(true)) turn.discarded = true;
+    queuedFollowUps.length = 0;
+    authExpiredLatched = false;
+    withdrawing = undefined;
+    queuedWrite = undefined;
+    clearSnapshotRead();
+    replayBuffer = undefined;
+    overflowTurnId = undefined;
+    deferredExternal = undefined;
+    retireStart();
+    terminalTurns.clear();
+    completedItems.clear();
+    completedTurn = null;
+    excludedTurns.clear();
+    startedTurnId = null;
+    systemInitThreadId = null;
+    activeNotificationRequestId = undefined;
+  }
+
+  function parkPendingTurnsAsQueued(epoch: number, turns = takePendingTurns()) {
     for (const t of turns) {
-      if (t.timer) clearTimeout(t.timer);
+      if (!liveEpoch(epoch)) return;
       enqueueTurn(t.content, t.requestId, t.accountEpoch);
     }
-    emitQueueStatus();
+    if (turns.length && liveEpoch(epoch)) emitQueueStatus();
   }
 
   function clearConfigAdmission(): void {
@@ -1371,16 +1595,38 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
   function failConfigAdmission(): TranslatedFrame[] {
     clearConfigAdmission();
     configAdmissionFailed = true;
-    for (const pending of pendingTurns.splice(0)) {
-      if (pending.timer) clearTimeout(pending.timer);
+    const live = threadGuard(), version = handshakeVersion;
+    for (const pending of takePendingTurns())
       emitSendReceipt(pending.requestId, false, { error: "selfhost_codex_config_unavailable", safeToRetry: true });
-    }
+    if (!live() || version !== handshakeVersion) return [];
     return [resultErrorFrame(opts.sourceLocale === "zh"
       ? "无法确认 Codex 的独立工具配置，消息未发送。请检查原生配置后重试；也可在原生 Codex 继续。"
       : "Could not verify isolated Codex tool configuration. Nothing was sent. Check the native configuration and retry, or continue in Codex.")];
   }
 
-  function requestConfigAdmission(ioArg: AdapterIO, kind: ConfigAdmission["kind"], cwd?: string): void {
+  // write may synchronously ACK, replace the session, or start a retry before throwing.
+  function writeHandshakeRpc(ioArg: AdapterIO, rpc: { id: number; method: string; params: object }): TranslatedFrame[] {
+    const live = threadGuard(), version = handshakeVersion;
+    try { ioArg.write(line(rpc)); }
+    catch {
+      if (!live() || version !== handshakeVersion) return [];
+      if (configAdmission?.id === rpc.id) return failConfigAdmission();
+      if (threadRequest?.id !== rpc.id) return [];
+      settledRpcIds.add(rpc.id);
+      const resume = threadRequest.resumeId;
+      threadRequest = null;
+      if (resume) resumeHold = "failed";
+      else {
+        configAdmissionFailed = true;
+        settleCreation?.(false);
+      }
+      failTrackedSends("handshake", takePendingTurns(), !!resume);
+      return live() && version === handshakeVersion ? [resultErrorFrame("Codex 会话握手写入失败，消息未发送。")] : [];
+    }
+    return [];
+  }
+
+  function requestConfigAdmission(ioArg: AdapterIO, kind: ConfigAdmission["kind"], cwd?: string): TranslatedFrame[] {
     const requestId = id();
     const timer = setTimeout(() => {
       if (configAdmission?.id !== requestId) return;
@@ -1388,9 +1634,9 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
     }, 15_000);
     timer.unref?.();
     configAdmission = { id: requestId, kind, cwd, timer };
-    ioArg.write(line({ id: requestId, method: kind, params: kind === "thread/read"
+    return writeHandshakeRpc(ioArg, { id: requestId, method: kind, params: kind === "thread/read"
       ? { threadId: resumeId, includeTurns: false }
-      : { cwd, includeLayers: true } }));
+      : { cwd, includeLayers: true } });
   }
 
   function writeThreadHandshake(ioArg: AdapterIO, admitted?: { cwd: string; config: Record<string, unknown> }): TranslatedFrame[] {
@@ -1410,84 +1656,109 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
       ];
     }
     if (resumeHold === "checking" || resumeHold === "held") return [];
+    const strictCreate = !resumeId && ioArg.validateCreateCwd;
+    const live = threadGuard(), version = handshakeVersion;
+    let invalid = false;
+    try { invalid = !!strictCreate && (!startCwd || !strictCreate() || (!!admitted && admitted.cwd !== startCwd)); }
+    catch { invalid = true; }
+    if (!live() || version !== handshakeVersion) return [];
+    if (invalid) {
+      settleCreation?.(false);
+      return failConfigAdmission();
+    }
     if (isolatedRuntime && !admitted) {
       if (!configAdmission && !configAdmissionFailed) {
-        if (resumeId) requestConfigAdmission(ioArg, "thread/read");
-        else requestConfigAdmission(ioArg, "config/read", resolveThreadCwd(startCwd));
+        if (resumeId) return requestConfigAdmission(ioArg, "thread/read");
+        return requestConfigAdmission(ioArg, "config/read", strictCreate ? startCwd : resolveThreadCwd(startCwd));
       }
       return [];
     }
     const requestId = id();
+    handshakeVersion++;
     threadRequest = { id: requestId, resumeId };
-    const wroteResume = Boolean(resumeId);
-    if (resumeId) {
-      ioArg.write(
-        line({
-          id: requestId,
-          method: "thread/resume",
-          params: {
-            threadId: resumeId,
-            ...activeThreadPolicy,
-            ...(admitted ? { cwd: admitted.cwd, config: admitted.config } : {}),
-          },
-        }),
-      );
-    } else {
-      ioArg.write(
-        line({
-          id: requestId,
-          method: "thread/start",
-          params: {
-            ...activeThreadPolicy,
-            cwd: admitted?.cwd ?? resolveThreadCwd(startCwd),
-            ...(admitted ? { config: admitted.config } : {}),
-            threadSource: CODEX_DESKTOP_SIDEBAR_THREAD_SOURCE,
-          },
-        }),
-      );
-    }
+    const target = resumeId;
     resumeId = undefined;
-    resumeHold = wroteResume ? "resuming" : "none";
-    return [];
+    resumeHold = target ? "resuming" : "none";
+    return writeHandshakeRpc(ioArg, {
+      id: requestId, method: target ? "thread/resume" : "thread/start",
+      params: target ? {
+        threadId: target, ...activeThreadPolicy,
+        ...(admitted ? { cwd: admitted.cwd, config: admitted.config } : {}),
+      } : {
+        ...activeThreadPolicy,
+        cwd: strictCreate ? startCwd : admitted?.cwd ?? resolveThreadCwd(startCwd),
+        ...(admitted ? { config: admitted.config } : {}),
+        threadSource: CODEX_DESKTOP_SIDEBAR_THREAD_SOURCE,
+      },
+    });
+  }
+
+  function observeExternalTurn(activeId: string, publish = true) {
+    const live = threadGuard();
+    // A trusted thread snapshot may identify a previously foreign turn
+    // as observable, but it never grants steering ownership.
+    excludedTurns.delete(activeId);
+    runtimeState = "active";
+    activeTurnId = activeId;
+    ownsActiveTurn = false;
+    externalIdleStreak = 0;
+    const current = () => live() && activeTurnId === activeId && !ownsActiveTurn && runtimeState === "active";
+    // A resumed thread can already be mid-turn when the phone subscribes.
+    // There is no new turn/started notification in that case, so merely
+    // updating the bridge-local latch leaves iOS with an old/idle spinner.
+    // Replay the current state as a snapshot; this is UI/liveness state, not
+    // a new turn boundary, so do not emit term_turn (which could duplicate an
+    // APNs hold/flush).
+    if (publish) {
+      for (const frame of activityFrame("working")) {
+        eventSink?.(frame);
+        if (!current()) return false;
+      }
+      eventSink?.({ type: "event", kind: "status", payload: { state: "running" } });
+    }
+    // This active turn came from a snapshot, not from our own turn/start —
+    // its owner is (or was) another process. Arm the liveness watch so its
+    // completion is observed even though we get no turn/completed for it.
+    if (!current()) return false;
+    scheduleExternalTurnProbe();
+    if (publish) emitQueueStatus();
+    return current();
+  }
+
+  function externalStatusFrames(): TranslatedFrame[] {
+    return [{ type: "event", kind: "status", payload: { state: "running" } }, ...activityFrame("working"), queueStatusFrame()];
+  }
+
+  function resumeExternalTurn() {
+    const external = deferredExternal;
+    overflowTurnId = undefined;
+    deferredExternal = undefined;
+    return !!external && runtimeState === "idle" && !terminalTurns.has(external) && observeExternalTurn(external, false);
+  }
+
+  // Completion, failure and cancellation all relinquish the same turn.
+  // A parked queue row by itself never means another turn is running.
+  function continueAfterTerminal() {
+    if (replayBuffer) return { external: false, continued: false };
+    const external = resumeExternalTurn();
+    const continued = !authExpiredLatched && (external || (runtimeState === "idle" && drainOneQueuedFollowUp()));
+    return { external, continued };
   }
 
   function reconcileThreadRuntime(thread: Record<string, unknown>) {
-    if (runtimeState === "starting" || ownsActiveTurn) {
-      return;
-    }
+    if (runtimeState === "starting" || ownsActiveTurn) return true;
+    const live = threadGuard();
+    const idle = () => live() && activeTurnId === null && runtimeState === "idle";
     if (startedAsNew) {
       startedAsNew = false;
       stopExternalTurnWatch();
       runtimeState = "idle";
       activeTurnId = null;
       emitQueueStatus();
-      return;
+      return idle();
     }
     const activeId = activeTurnFromThread(thread);
-    if (activeId) {
-      runtimeState = "active";
-      activeTurnId = activeId;
-      // A resumed thread can already be mid-turn when the phone subscribes.
-      // There is no new turn/started notification in that case, so merely
-      // updating the bridge-local latch leaves iOS with an old/idle spinner.
-      // Replay the current state as a snapshot; this is UI/liveness state, not
-      // a new turn boundary, so do not emit term_turn (which could duplicate an
-      // APNs hold/flush).
-      for (const frame of activityFrame("working")) eventSink?.(frame);
-      eventSink?.({
-        type: "event",
-        kind: "status",
-        payload: { state: "running" },
-      });
-      // This active turn came from a snapshot, not from our own turn/start —
-      // its owner is (or was) another process. Arm the liveness watch so its
-      // completion is observed even though we get no turn/completed for it.
-      ownsActiveTurn = false;
-      externalIdleStreak = 0;
-      scheduleExternalTurnProbe();
-      emitQueueStatus();
-      return;
-    }
+    if (activeId) return observeExternalTurn(activeId);
     stopExternalTurnWatch();
     runtimeState = "idle";
     activeTurnId = null;
@@ -1499,69 +1770,131 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
       kind: "status",
       payload: { state: "idle" },
     });
-    for (const frame of activityFrame("idle")) eventSink?.(frame);
+    if (!idle()) return false;
+    for (const frame of activityFrame("idle")) {
+      eventSink?.(frame);
+      if (!idle()) return false;
+    }
     emitQueueStatus();
+    return idle();
   }
 
   function flushPendingTurns() {
-    if (ownedStop.isStopping) return;
+    if (ownedStop.isStopping || restoringRuntime()) return;
     if (threadId === null || runtimeState === "unknown") return;
     if (resumeAwaitingAck() || resumeHold === "failed") return;
     if (pendingTurns.length === 0) return;
     if (account?.check() === "codex_account_syncing") { account.ensure(); return; }
-    const turns = pendingTurns.splice(0).filter(turn => {
+    const epoch = generation;
+    const turns: BufferedTurn[] = [];
+    for (const turn of takePendingTurns()) {
+      if (!liveEpoch(epoch)) return;
       const reason = account?.check(turn.accountEpoch);
-      if (!reason) return true;
-      if (turn.timer) clearTimeout(turn.timer);
-      rejectAccountSend(reason, turn.requestId);
-      return false;
-    });
-    for (const t of turns) {
-      if (t.timer) clearTimeout(t.timer);
+      if (reason) rejectAccountSend(reason, turn.requestId);
+      else turns.push(turn);
     }
     // Older queued follow-ups go first: buffered sends join the queue tail.
-    while (
-      runtimeState === "idle" &&
-      queuedFollowUps.every(item => Boolean(item.blockedReason)) &&
-      turns.length > 0
-    ) {
+    while (liveEpoch(epoch) && runtimeState === "idle" && !runtimeIsBusy() && turns.length &&
+        queuedFollowUps.every(item => item.writePending || Boolean(item.blockedReason))) {
       const first = turns.shift()!;
       trackInflightSend(first.requestId);
       if (writeBusyTurn(first.content, first.requestId)) break;
     }
-    if (turns.length > 0) {
-      for (const t of turns) enqueueTurn(t.content, t.requestId, t.accountEpoch);
+    parkPendingTurnsAsQueued(epoch, turns);
+  }
+
+  // Keep the row in both queues through the actual stdin call. A crash
+  // after preparation must leave a paused item, never an automatic retry.
+  function queuedWire(item: QueuedFollowUp, start: boolean): string {
+    if (authExpiredLatched || withdrawing || queuedWrite || item.writePending || !threadId) return "";
+    const tid = threadId, turn = activeTurnId, live = threadGuard();
+    const current = () => live() && !authExpiredLatched && !ownedStop.isStopping && !deferredExternal &&
+      (start ? runtimeState === "idle" && !runtimeIsBusy() && startRpcId === null && !inflightSend :
+        activeTurnId === turn && canSteerActive());
+    if (!current()) return "";
+    withdrawing = item;
+    try {
       emitQueueStatus();
+      if (!current() || !queuedFollowUps.includes(item)) return "";
+      const wire = start ? buildBusyTurnLine(item.text, item.clientUserMessageId)
+        : buildSteerLine(item.text, item.clientUserMessageId);
+      if (!wire || !live()) return "";
+      const rpc = start ? startRpcId : null;
+      const original = queuedFollowUps.map(row => ({ ...row }));
+      item.writePending = true;
+      const prepared = persistQueue();
+      if (!live()) {
+        // A same-thread restart may already have restored the tentative
+        // row. Clear only our marker and retain any newer queue additions.
+        if (prepared && account) {
+          if (!disposed && threadId === tid) {
+            const restored = queuedFollowUps.find(row => row.id === item.id);
+            if (restored) delete restored.writePending;
+            else queuedFollowUps.unshift({ ...item, writePending: undefined, blockedReason: "codex_account_changed" });
+            persistQueue();
+            emitQueueStatus();
+          } else persistQueue(tid, original);
+        }
+        return "";
+      }
+      const valid = start ? rpc !== null && startRpcId === rpc && !ownedStop.isStopping && !restoringRuntime() : current();
+      if (prepared && valid && queuedFollowUps.includes(item)) {
+        queuedWrite = { line: wire, item, start: rpc, turn };
+        return wire;
+      }
+      delete item.writePending;
+      if (prepared) persistQueue();
+      if (live() && rpc !== null && rpc === startRpcId) { retireStart(); runtimeState = "idle"; }
+      return "";
+    } finally {
+      if (withdrawing === item) withdrawing = undefined;
+      if (!queuedWrite && live()) emitQueueStatus();
     }
   }
 
-  function drainOneQueuedFollowUp(): boolean {
-    if (ownedStop.isStopping) return false;
-    if (!io || threadId === null || queuedFollowUps.length === 0) return false;
-    if (resumeAwaitingAck() || resumeHold === "failed") return false;
-    pauseStaleQueue();
-    if (account) {
-      account.ensure();
-      if (account.check()) return false;
-    }
-    while (queuedFollowUps.length > 0) {
-      if (account?.check()) return false;
-      const index = queuedFollowUps.findIndex(item => !item.blockedReason);
-      if (index < 0) return false;
-      const [next] = queuedFollowUps.splice(index, 1);
-      if (!persistQueue()) { queuedFollowUps.splice(index, 0, next); next.blockedReason = "codex_account_unverified"; emitQueueStatus(); return false; }
-      emitQueueStatus();
-      if (writeBusyTurn(next.text, next.clientUserMessageId)) return true;
-      const accountFailure = account?.check();
-      if (accountFailure) {
-        next.blockedReason = accountFailure;
-        queuedFollowUps.splice(index, 0, next);
-        persistQueue();
-        emitQueueStatus();
-        return false;
+  function queuedTurnWriteResult(line: string, outcome: QueuedWriteOutcome) {
+    const pending = queuedWrite;
+    if (!pending || pending.line !== line) return;
+    const { item, start, turn } = pending;
+    const live = threadGuard();
+    // A native callback which advanced the turn before an exception makes
+    // the physical outcome uncertain even when the caller saw a throw.
+    if (outcome === "failed_unsent" && (start !== null ? start !== startRpcId : turn !== activeTurnId))
+      outcome = "uncertain";
+    if (outcome === "failed_unsent" && start !== null) { retireStart(); runtimeState = "idle"; }
+    const index = queuedFollowUps.indexOf(item);
+    if (index >= 0 && outcome !== "uncertain") {
+      if (outcome === "sent") queuedFollowUps.splice(index, 1);
+      else delete item.writePending;
+      const saved = persistQueue();
+      if (!live()) return;
+      if (!saved) {
+        item.writePending = true;
+        if (outcome === "sent") queuedFollowUps.splice(index, 0, item);
       }
     }
-    return false;
+    queuedWrite = undefined;
+    emitQueueStatus();
+    // A synchronous ACK and completion during stdin.write could not drain
+    // the next row while this write was pending.
+    if (outcome === "sent" && live() && runtimeState === "idle") drainOneQueuedFollowUp();
+  }
+
+  function drainOneQueuedFollowUp(): boolean {
+    if (disposed || authExpiredLatched || runtimeIsBusy() || withdrawing || queuedWrite) return false;
+    if (!io || threadId === null || queuedFollowUps.length === 0) return false;
+    if (resumeAwaitingAck() || resumeHold === "failed") return false;
+    const live = threadGuard();
+    pauseStaleQueue();
+    if (!live()) return false;
+    account?.ensure();
+    if (!live()) return false;
+    if (account?.check() || !live()) return false;
+    const item = queuedFollowUps.find(row => !row.blockedReason && !row.writePending);
+    if (!item) return false;
+    const wire = queuedWire(item, true);
+    if (!wire || !live()) return false;
+    return writeQueuedLine(wire, io, queuedTurnWriteResult);
   }
 
   function goalFrames(): TranslatedFrame[] {
@@ -1648,25 +1981,54 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
     return frames;
   }
 
+  let settleCreation: ((ready: boolean) => void) | undefined;
+  // The read may fail or time out. Its turn still owns the recovery
+  // window until terminal processing adopts the latest external snapshot.
+  function recoveringTurnId() {
+    return replayBuffer?.turnId ?? overflowTurnId;
+  }
+
+  function setDeferredExternal(turnId: string | null) {
+    const couldSteer = canSteerActive();
+    deferredExternal = turnId;
+    if (couldSteer !== canSteerActive() && queuedFollowUps.length) emitQueueStatus();
+  }
+
   function threadReadyFrames(
     thread: Record<string, unknown>,
   ): TranslatedFrame[] {
     const newThreadId = typeof thread.id === "string" ? thread.id : null;
     if (!newThreadId) return [];
+    // A terminal notification revokes steering immediately, but its body
+    // and completion are still owned by this read/replay until it drains.
+    const restoring = recoveringTurnId();
+    if (restoring) {
+      if (threadId === newThreadId && Array.isArray(thread.turns))
+        setDeferredExternal(activeTurnFromThread(thread, restoring));
+      return [];
+    }
     threadId = newThreadId;
     resumeHold = "none";
-    reconcileThreadRuntime(thread);
-    const turns = Array.isArray(thread.turns) ? thread.turns : [];
-    const active = turns.find(value => value && typeof value === "object" && (value as Record<string, unknown>).id === activeTurnId) as Record<string, unknown> | undefined;
-    asyncItems.clear();
-    if (Array.isArray(active?.items)) for (const value of active.items) {
-      if (value && typeof value === "object" && typeof (value as Record<string, unknown>).id === "string") {
-        const item = value as Record<string, unknown>; asyncItems.set(item.id as string, item);
+    const live = threadGuard(), version = handshakeVersion;
+    const current = () => live() && version === handshakeVersion;
+    const snapshotCurrent = reconcileThreadRuntime(thread);
+    if (!current()) return [];
+    settleCreation?.(true);
+    // A synchronous turn end invalidates the snapshot, not the handshake.
+    if (snapshotCurrent) {
+      const turns = Array.isArray(thread.turns) ? thread.turns : [];
+      const active = turns.find(value => value?.id === activeTurnId);
+      asyncItems.clear();
+      if (Array.isArray(active?.items)) for (const item of active.items) {
+        if (typeof item?.id === "string") asyncItems.set(item.id, item);
       }
     }
-    const asyncFrames = syncAsyncQuestions();
+    const asyncFrames = snapshotCurrent ? syncAsyncQuestions() : [];
+    if (!current()) return [];
     flushPendingTurns();
+    if (!current()) return [];
     if (runtimeState === "idle") drainOneQueuedFollowUp();
+    if (!current()) return [];
 
     if (systemInitThreadId === newThreadId) return asyncFrames;
     systemInitThreadId = newThreadId;
@@ -1674,6 +2036,7 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
       const rpcId = id();
       goalReplies.set(rpcId, { kind: "seed" });
       io.write(line({ id: rpcId, method: "thread/goal/get", params: { threadId: newThreadId } }));
+      if (!current()) return [];
     }
     return [
       ...asyncFrames,
@@ -1734,49 +2097,61 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
   }
 
   function encodeAsyncAnswer(controlId: string, response: Record<string, unknown>, responseId?: string, skip = false): string {
-    if (account?.check()) { eventSink?.(asyncReceipt(controlId, responseId, "rejected")); return ""; }
+    const identity = JSON.stringify([controlId, responseId]);
+    if (claimedAnswers.has(identity)) return "";
+    claimedAnswers.add(identity);
+    const rejectLocal = () => {
+      try { eventSink?.(asyncReceipt(controlId, responseId, "rejected")); }
+      finally { if (responseId === undefined) claimedAnswers.delete(identity); }
+      return "";
+    };
+    if (account?.check()) return rejectLocal();
+    const live = threadGuard();
     const control = asyncControls.get(controlId);
     const outcome = asyncOutcome(controlId);
     if (outcome === "sending" || outcome === "unconfirmed") {
       eventSink?.(asyncReceipt(controlId, responseId, "unconfirmed")); return "";
     }
-    if (!control || !threadId || control.params.threadId !== threadId || asyncOutcome(controlId)) {
+    if (!live() || !control || asyncControls.get(controlId) !== control || !threadId || control.params.threadId !== threadId || outcome) {
       eventSink?.(asyncReceipt(controlId, responseId, "stale"));
       return "";
     }
-    if (!skip && (ownedStop.isStopping || resumeHold !== "none" || !(runtimeState === "idle" || (runtimeState === "active" && ownsActiveTurn && activeTurnId)))) {
-      eventSink?.(asyncReceipt(controlId, responseId, "rejected")); return "";
+    if (!skip && (ownedStop.isStopping || resumeHold !== "none" ||
+        !(runtimeState === "idle" && !runtimeIsBusy() || runtimeState === "active" && canSteerActive()))) {
+      return rejectLocal();
     }
     const text = skip ? null : asyncQuestionReply({ method: "item/tool/requestUserInput", requestId: control.params.asyncMessageId, params: control.params }, response);
-    if (!skip && !text) { eventSink?.(asyncReceipt(controlId, responseId, "rejected")); return ""; }
-    if (!persistAsyncOutcome(controlId, skip ? "skipped" : "sending")) {
-      eventSink?.(asyncReceipt(controlId, responseId, "unconfirmed")); return "";
-    }
+    if (!skip && !text) return rejectLocal();
     if (skip) {
-      eventSink?.(asyncReceipt(controlId, responseId, "accepted"));
-      for (const frame of syncAsyncQuestions()) eventSink?.(frame);
+      const saved = persistAsyncOutcome(controlId, "skipped");
+      eventSink?.(asyncReceipt(controlId, responseId, saved ? "accepted" : "unconfirmed"));
+      if (saved && live()) for (const frame of syncAsyncQuestions()) eventSink?.(frame);
       return "";
     }
+    // Register before calling storage: dispose/restart must settle the old
+    // response even when no native line has been built yet.
     const rpcId = id();
     const kind = runtimeState === "idle" ? "start" as const : "steer" as const;
-    if (kind === "start") runtimeState = "starting";
-    const timer = setTimeout(() => {
-      const pending = asyncReplies.get(rpcId);
-      // Turn boundaries do not invalidate the exact RPC correlation.
-      if (!pending || ["answered", "skipped"].includes(asyncOutcome(controlId) ?? "")) return;
-      // The answer stamped runtimeState "starting"; a never-ACKed turn would
-      // divert every later send into a queue that only drains on a completion
-      // that never comes. Heal to idle like the tracked-send watchdog.
-      if (pending.kind === "start" && runtimeState === "starting" && pending.revision === asyncRuntimeRevision) {
-        runtimeState = "idle";
-        activeTurnId = null;
-        emitQueueStatus();
-      }
-      persistAsyncOutcome(controlId, "unconfirmed");
-      eventSink?.(asyncReceipt(controlId, responseId, "unconfirmed"));
-    }, SEND_ACK_TIMEOUT_MS);
-    timer.unref?.();
-    asyncReplies.set(rpcId, { controlId, threadId, turnId: activeTurnId, kind, revision: asyncRuntimeRevision, responseId, timer });
+    const revision = asyncRuntimeRevision, turnId = activeTurnId;
+    const pending = { controlId, threadId, turnId, kind, revision, responseId };
+    asyncReplies.set(rpcId, pending);
+    const saved = persistAsyncOutcome(controlId, "sending");
+    if (!live() || asyncReplies.get(rpcId) !== pending) return "";
+    if (!saved || asyncControls.get(controlId) !== control || revision !== asyncRuntimeRevision ||
+        turnId !== activeTurnId || ownedStop.isStopping || resumeHold !== "none" ||
+        asyncOutcomes.get(controlId) !== "sending" ||
+        (kind === "start" ? runtimeState !== "idle" || runtimeIsBusy() : runtimeState !== "active" || !canSteerActive())) {
+      settleAsyncReply(rpcId, "unconfirmed");
+      return "";
+    }
+    if (kind === "start") {
+      pending.revision = ++asyncRuntimeRevision;
+      armStart(rpcId);
+    } else {
+      const timer = setTimeout(() => settleAsyncReply(rpcId, "unconfirmed"), SEND_ACK_TIMEOUT_MS);
+      timer.unref?.();
+      asyncReplies.set(rpcId, { ...pending, timer });
+    }
     if (kind === "start") return buildTurnLine(text!, undefined, rpcId);
     return line({ id: rpcId, method: "turn/steer", params: {
       threadId, expectedTurnId: activeTurnId, input: [{ type: "text", text, text_elements: [] }],
@@ -1842,8 +2217,292 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
     return emitActivity(deriveCommandActivity(item));
   }
 
+  function settleAsyncReply(rpcId: number, outcome: "response" | "unconfirmed") {
+    const pending = asyncReplies.get(rpcId);
+    if (!pending) return;
+    asyncReplies.delete(rpcId);
+    settledRpcIds.add(rpcId);
+    clearTimeout(pending.timer);
+    if (outcome === "response") return;
+    const epoch = generation;
+    const ownsStart = pending.kind === "start" && startRpcId === rpcId;
+    if (ownsStart) unconfirmedStart();
+    // An answer can be observed in native history before the RPC returns.
+    // The pending RPC, not the stored answer, owns the single receipt.
+    const evidence = asyncOutcome(pending.controlId);
+    if (evidence === "sending") persistAsyncOutcome(pending.controlId, "unconfirmed");
+    eventSink?.(asyncReceipt(pending.controlId, pending.responseId, evidence === "answered" ? "accepted" : "unconfirmed"));
+    if (ownsStart && liveEpoch(epoch)) emitQueueStatus();
+  }
+
+  function settlePendingReplies() {
+    for (const reply of goalReplies.values()) {
+      if (reply.kind !== "action") continue;
+      clearTimeout(reply.timer);
+      reply.settle({ status: "unconfirmed", goal });
+    }
+    goalReplies.clear();
+    const epoch = generation;
+    for (const rpcId of [...asyncReplies.keys()]) {
+      settleAsyncReply(rpcId, "unconfirmed");
+      if (generation !== epoch) return;
+    }
+  }
+
+  function acknowledgeStart(turnId: string, ioArg: AdapterIO) {
+    const epoch = generation, tid = threadId;
+    if (retiredTurn(turnId)) {
+      unconfirmedStart();
+      return [];
+    }
+    const events = earlyTurns.get(turnId) ?? [];
+    const overflow = overflowed.has(turnId);
+    const prior = evicted.get(turnId);
+    if (prior) losses.set(events, prior);
+    const pending: TurnBuffer = { turnId, events: [] };
+    replayBuffer = pending;
+    stopExternalTurnWatch();
+    ownsActiveTurn = !losses.get(events)?.terminal && !events.some(e => terminalMethods.has(e.method));
+    runtimeState = "active";
+    activeTurnId = turnId;
+    if (tid) ownedStop.turnStarted(tid, turnId);
+    try {
+      resolveInflightSend(turnId);
+      if (!liveEpoch(epoch) || threadId !== tid || activeTurnId !== turnId) return [];
+      const needsRead = overflowed.delete(turnId) || overflow;
+      const ordered = events.concat(pending.events);
+      if (needsRead && tid) {
+        const lost = [events, pending.events].flatMap(batch => losses.get(batch) ?? []);
+        if (overflow && !events.length && !prior) lost.push({ ids: new Set(), unknown: true });
+        return recoverOverflow(tid, turnId, ordered, lost, ioArg);
+      }
+      return replayTurn(turnId, ordered, ioArg);
+    } finally {
+      if (replayBuffer === pending) replayBuffer = undefined;
+    }
+  }
+
+  function clearSnapshotRead() {
+    if (!snapshotRead) return;
+    clearTimeout(snapshotRead.timer);
+    settledRpcIds.add(snapshotRead.id);
+    snapshotRead = undefined;
+  }
+
+  function recoverOverflow(tid: string, turnId: string, events: EarlyEvent[], lost: Loss[], ioArg: AdapterIO): TranslatedFrame[] {
+    const rpc = id();
+    const timer = setTimeout(() => {
+      if (snapshotRead?.id !== rpc) return;
+      const live = threadGuard();
+      for (const frame of finishSnapshot(snapshotRead, null, ioArg)) {
+        if (!live()) break;
+        eventSink?.(frame);
+      }
+    }, SEND_ACK_TIMEOUT_MS);
+    timer.unref?.();
+    const pending: SnapshotRead = { losses: lost, id: rpc, tid, turnId, timer, events, live: [] };
+    overflowTurnId = turnId;
+    snapshotRead = pending;
+    try {
+      ioArg.write(line({ id: rpc, method: "thread/read", params: { threadId: tid, includeTurns: true } }));
+      return [];
+    } catch {
+      return snapshotRead === pending ? finishSnapshot(pending, null, ioArg) : [];
+    }
+  }
+
+  function finishSnapshot(read: SnapshotRead, result: unknown, ioArg: AdapterIO): TranslatedFrame[] {
+    clearSnapshotRead();
+    const { tid, turnId } = read;
+    const events = read.events.concat(read.live);
+    const truncated = overflowed.delete(turnId);
+    if (threadId !== tid || activeTurnId !== turnId) return [];
+    const duringRead = losses.get(read.live);
+    if (duringRead) read.losses.push(duringRead);
+    const lost = new Set(read.losses.flatMap(loss => [...loss.ids]));
+    const ended = read.losses.find(loss => loss.terminal)?.terminal ?? events.find(e => terminalMethods.has(e.method));
+    // Missing text never makes a completed item streamable again.
+    for (const id of lost) rememberCompletedItem(turnId, id);
+    const thread = (result as { thread?: Record<string, unknown> } | null)?.thread;
+    if (thread?.id === tid && deferredExternal === undefined)
+      deferredExternal = activeTurnFromThread(thread, turnId);
+    const turn = thread?.id === tid && Array.isArray(thread.turns)
+      ? thread.turns.find(t => t?.id === turnId) : undefined;
+    // Transcript recovery and authentication evidence have different
+    // requirements. A matching failed turn may have no item list at all.
+    const matched = turn && (turn.threadId === undefined || turn.threadId === tid);
+    const params = { threadId: tid, turnId, turn };
+    const marker = ended && matched && codexAuthExpiryFromTurn(params, true);
+    const observed = ended && marker ? { ...ended, params: { ...ended.params, error: marker } } : ended;
+    if (!matched || !Array.isArray(turn.items) ||
+        !turn.items.every((item: unknown) => item && typeof item === "object" && "id" in item && typeof item.id === "string")) {
+      return [resultErrorFrame("Codex 确认前事件过多，无法恢复完整记录。请检查原始会话。"),
+        ...replayTurn(turnId, observed ? [...events.filter(e => e.method === "item/completed"), observed] : events, ioArg)];
+    }
+    const status = turnStatusString(turn);
+    const terminal = observed ?? (["completed", "failed", "interrupted", "cancelled", "aborted"].includes(status)
+      ? { method: status === "cancelled" || status === "aborted" ? "turn/cancelled" : "turn/completed", params }
+      : undefined);
+    if (terminal) ownsActiveTurn = false;
+    const restored: EarlyEvent[] = terminal ? [] : [{ method: "turn/started", params }];
+    // A live completion is authoritative even when the snapshot still
+    // contains a partial item with the same ID. Last completion wins.
+    const completed = new Map<string, EarlyEvent>();
+    for (const event of events) {
+      const item = event.params.item as Record<string, unknown> | undefined;
+      if (event.method === "item/completed" && typeof item?.id === "string") completed.set(item.id, event);
+    }
+    const seen = new Set<string>();
+    for (const item of turn.items) {
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+      const final = completed.get(item.id);
+      if (final) restored.push(final);
+      else if (!turnLooksActive(item) && (lost.has(item.id) || !turnLooksActive(turn) || turnStatusString(item) === "completed")) {
+        const snapshot = { method: "item/completed", params: { ...params, item } };
+        completed.set(item.id, snapshot);
+        restored.push(snapshot);
+      }
+    }
+    for (const [id, event] of completed) if (!seen.has(id)) restored.push(event);
+    if (!terminal) for (const event of read.live) {
+      if (terminalMethods.has(event.method) || event.method === "turn/started" || event.method === "item/completed") continue;
+      const id = (event.params.item as Record<string, unknown> | undefined)?.id ?? event.params.itemId;
+      if (typeof id !== "string" || !completed.has(id)) restored.push(event);
+    }
+    if (terminal) restored.push(terminal);
+    const frames = replayTurn(turnId, restored, ioArg);
+    if (truncated || read.losses.some(loss => loss.unknown) || [...lost].some(id => !completed.has(id)))
+      frames.unshift(resultErrorFrame("Codex 恢复期间事件过多，记录可能不完整。请检查原始会话。"));
+    return frames;
+  }
+
+  function replayTurn(turnId: string, events: EarlyEvent[], ioArg: AdapterIO) {
+    const live = threadGuard();
+    const frames: TranslatedFrame[] = [];
+    // Callbacks during replay may emit more notifications. Drain those
+    // after the current batch without mutating an already translated event.
+    const pending: TurnBuffer = { turnId, events: [] };
+    replayBuffer = pending;
+    try {
+      if (startedTurnId !== turnId && !events.some(e => e.method === "turn/started" || terminalMethods.has(e.method)))
+        emitQueueStatus();
+      let batch = events;
+      do {
+        for (const event of batch) {
+          if (!live()) return [];
+          if (activeTurnId !== turnId || terminalTurns.has(turnId)) break;
+          frames.push(...adapter.translate(event, ioArg));
+        }
+        if (!live() || activeTurnId !== turnId) break;
+        batch = pending.events;
+        const lost = losses.get(batch);
+        if (lost) {
+          for (const id of lost.ids) rememberCompletedItem(turnId, id);
+          if (lost.terminal) batch.push(lost.terminal);
+        }
+        pending.events = [];
+      } while (batch.length && live() && activeTurnId === turnId);
+      if (!live()) return [];
+      if (overflowed.delete(turnId)) frames.push(resultErrorFrame("Codex 回放期间事件过多，记录可能不完整。"));
+      // Reentrant snapshots from terminal callbacks belong to the next
+      // runtime state. Finish the old frames before adopting it or draining.
+      if (terminalTurns.has(turnId) && replayBuffer === pending) {
+        replayBuffer = undefined;
+        const { external, continued } = continueAfterTerminal();
+        for (const frame of frames)
+          if (frame.type === "event" && frame.kind === "term_turn" && !frame.payload.running)
+            frame.payload.continued = continued;
+        if (external && live()) frames.push(...externalStatusFrames());
+      }
+      return live() ? frames : [];
+    } finally {
+      if (replayBuffer === pending) replayBuffer = undefined;
+    }
+  }
+
+  // Filter before both the state machine and the work-display projector.
+  function routeNotification(event: EarlyEvent): "pass" | "drop" | { turnId: string } | { expired: TranslatedFrame } {
+    const { method } = event;
+    const params = event.params ?? {};
+    if (staleItem(method, params)) return "drop";
+    const turn = params.turn as Record<string, unknown> | undefined;
+    const turnId = turn?.id ?? params.turnId;
+    const lifecycle = terminalMethods.has(method) || method === "turn/started";
+    if ((params.threadId !== undefined && params.threadId !== threadId) ||
+        (turn?.threadId !== undefined && turn.threadId !== threadId)) return "drop";
+    if (!lifecycle && turnId === undefined)
+      return startRpcId !== null && method.startsWith("item/") ? "drop" : "pass";
+    if (typeof turnId !== "string" || !turnId.trim() ||
+        (params.turnId !== undefined && params.turnId !== turnId)) return "drop";
+    // A snapshot can identify a turn previously excluded during our ACK.
+    // Its body remains foreign, but its terminal supersedes a stale read.
+    const restoring = recoveringTurnId();
+    if (restoring && turnId !== restoring && terminalMethods.has(method) &&
+        (params.threadId === threadId || turn?.threadId === threadId || turnId === deferredExternal)) {
+      // A completion can arrive before the read identifies this turn.
+      // It outranks both a stale running snapshot and the ACK exclusion set.
+      rememberTerminal(turnId);
+      if (turnId === deferredExternal) {
+        const live = threadGuard();
+        const evidence = codexAuthExpiryFromTurn(params);
+        const expired = evidence && authExpiredFrame(evidence, "", turnId);
+        if (!live()) return "drop";
+        if (turnId === deferredExternal) setDeferredExternal(null);
+        if (expired && live()) {
+          emitQueueStatus();
+          return { expired };
+        }
+      }
+      return "drop";
+    }
+    if (turnId === deferredExternal) return "drop";
+    if (retiredTurn(turnId)) return "drop";
+    if (activeTurnId !== null && activeTurnId !== turnId) {
+      excludeTurn(turnId);
+      return "drop";
+    }
+    const revoke = terminalMethods.has(method) && activeTurnId === turnId && ownsActiveTurn;
+    if (revoke) ownsActiveTurn = false;
+    const buffered = snapshotRead?.turnId === turnId ? snapshotRead.live :
+      replayBuffer?.turnId === turnId ? replayBuffer.events : undefined;
+    if (buffered) {
+      appendEarly(buffered, event, turnId);
+      if (revoke && queuedFollowUps.length) emitQueueStatus();
+      return "drop";
+    }
+    if (method === "turn/started" && startedTurnId === turnId) return "drop";
+    if (startRpcId === null) {
+      // External activity is adopted by resume/probe, never by an unsolicited
+      // notification. An observed turn is not an owned turn.
+      if (generation > 0 && activeTurnId === null) return "drop";
+      if (method === "turn/started" && activeTurnId && !ownsActiveTurn) return "drop";
+      return "pass";
+    }
+    if (inflightSend?.controlled && params.threadId !== threadId) return "drop";
+    bufferEarly(turnId, event);
+    // Native creation can identify an ordinary send before the RPC response.
+    const requestId = inflightSend?.requestId;
+    if (method === "turn/started" && !inflightSend?.controlled && requestId && params.threadId === threadId &&
+        params.requestId === requestId && [params.clientUserMessageId, turn?.clientUserMessageId]
+          .every(value => value === undefined || value === requestId)) return { turnId };
+    return "drop";
+  }
+
   const adapter: EngineAdapter = {
-    dispose() { clearConfigAdmission(); account?.dispose(); stopExternalTurnWatch(); },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      io = null;
+      threadRequest = null;
+      resetThreadState();
+      ownedStop.reset();
+      settlePendingReplies();
+      settleCreation?.(false);
+      clearConfigAdmission();
+      account?.dispose();
+      stopExternalTurnWatch();
+    },
     runningMarkers: CODEX_RUNNING_MARKERS,
     noteColdStart() {
       newSessionReadyTimeoutMs = 60_000;
@@ -1852,11 +2511,10 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
     expectsControlReceipt: controlId => controlId.startsWith("codex-async:"),
     controlResponseWriteFailed(controlId, responseId) {
       if (!controlId.startsWith("codex-async:")) return;
-      for (const pending of asyncReplies.values()) if (pending.controlId === controlId) {
-        clearTimeout(pending.timer);
+      for (const [rpcId, pending] of asyncReplies) {
+        if (pending.controlId === controlId && (responseId === undefined || pending.responseId === responseId))
+          settleAsyncReply(rpcId, "unconfirmed");
       }
-      persistAsyncOutcome(controlId, "unconfirmed");
-      eventSink?.(asyncReceipt(controlId, responseId, "unconfirmed"));
     },
     setEventSink(sink: (frame: TranslatedFrame) => void) {
       eventSink = sink;
@@ -1865,7 +2523,7 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
       const trimmed = text.trim();
       if (!trimmed) return false;
       const item = queuedFollowUps.find((q) => q.id === itemId);
-      if (!item) return false;
+      if (!item || item.writePending || item === withdrawing) return false;
       const oldText = item.text;
       item.text = trimmed;
       if (!persistQueue()) { item.text = oldText; return false; }
@@ -1874,23 +2532,34 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
     },
     deleteQueuedTurn(itemId: string): boolean {
       const index = queuedFollowUps.findIndex((q) => q.id === itemId);
-      if (index < 0) return false;
+      if (index < 0 || queuedFollowUps[index] === withdrawing || queuedFollowUps[index] === queuedWrite?.item) return false;
       const [removed] = queuedFollowUps.splice(index, 1);
       if (!persistQueue()) { queuedFollowUps.splice(index, 0, removed); return false; }
       emitQueueStatus();
       return true;
     },
     closeQueue(): boolean {
-      if (queuedFollowUps.length === 0) return false;
+      if (queuedFollowUps.length === 0 || withdrawing || queuedWrite) return false;
       const previous = queuedFollowUps.splice(0);
       if (!persistQueue()) { queuedFollowUps.push(...previous); return false; }
       emitQueueStatus();
       return true;
     },
+    queuedTurnWriteResult,
     steerQueuedTurn(itemId: string): string {
+      if (withdrawing) return "";
+      const epoch = generation, originalThread = threadId, originalTurn = activeTurnId;
+      const sameThread = () => liveEpoch(epoch) && threadId === originalThread;
+      const sameTurn = () => sameThread() && activeTurnId === originalTurn && !ownedStop.isStopping &&
+        (originalTurn === null || canSteerActive());
+      if (!sameTurn()) return "";
       pauseStaleQueue();
+      if (!sameTurn()) return "";
       account?.ensure();
-      if (account?.check()) { emitQueueStatus(); return ""; }
+      if (!sameTurn()) return "";
+      const blocked = account?.check();
+      if (!sameTurn()) return "";
+      if (blocked) { emitQueueStatus(); return ""; }
       const resumePaused = Boolean(queuedFollowUps.find(item => item.id === itemId)?.blockedReason) && runtimeState === "idle";
       if (ownedStop.isStopping || threadId === null || (!resumePaused && activeTurnId === null)) {
         emitQueueStatus();
@@ -1901,14 +2570,11 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
         emitQueueStatus();
         return "";
       }
-      const [item] = queuedFollowUps.splice(index, 1);
-      if (!persistQueue()) { queuedFollowUps.splice(index, 0, item); return ""; }
-      emitQueueStatus();
-      // This is an explicit user action. It authorizes exactly one retained
-      // item on its original account, never releases the rest of the queue.
-      const wire = resumePaused ? buildBusyTurnLine(item.text, item.clientUserMessageId) : buildSteerLine(item.text, item.clientUserMessageId);
-      if (!wire) { queuedFollowUps.splice(index, 0, item); persistQueue(); emitQueueStatus(); }
-      return wire;
+      const wire = queuedWire(queuedFollowUps[index], resumePaused);
+      if (wire) return wire;
+      if (sameThread() && originalTurn && runtimeState === "idle" && !snapshotRead && !replayBuffer)
+        drainOneQueuedFollowUp();
+      return "";
     },
     replayGoal: goalFrames,
     goalCommand(action: CodexGoalAction, intent: CodexGoalIntent): CodexGoalCommand {
@@ -1935,7 +2601,7 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
     },
     steerLiveTurn(content: string, requestId?: string): string {
       const trimmed = content.trim();
-      if (ownedStop.isStopping || !trimmed || threadId === null || activeTurnId === null || !ownsActiveTurn) {
+      if (!trimmed || threadId === null || !canSteerActive()) {
         emitQueueStatus();
         return "";
       }
@@ -1959,29 +2625,19 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
     },
 
     start(ioArg: AdapterIO, resumeSessionId?: string) {
+      const epoch = ++generation;
+      disposed = false;
+      settleCreation?.(false);
+      if (!liveEpoch(epoch)) return;
+      resetThreadState();
       clearConfigAdmission();
       isolatedRuntime = selfHostedProfileEnabled();
       configAdmissionFailed = false;
       ownedStop.reset();
-      io = ioArg;
-      account?.capture(resumeSessionId);
-      accountThreadReady = false;
-      queueRestored = false;
-      asyncRuntimeRevision++;
-      for (const [rpcId, pending] of asyncReplies) {
-        clearTimeout(pending.timer);
-        settledAsyncRpcIds.add(rpcId);
-        if (asyncOutcome(pending.controlId) !== "answered") {
-          persistAsyncOutcome(pending.controlId, "unconfirmed");
-          eventSink?.(asyncReceipt(pending.controlId, pending.responseId, "unconfirmed"));
-        }
-      }
-      asyncReplies.clear();
-      for (const controlRequestId of asyncControls.keys()) eventSink?.({ type: "control_cancel", controlRequestId });
-      asyncControls.clear();
-      asyncItems.clear();
-      asyncBatch = [];
-      asyncBatchKey = null;
+      if (!liveEpoch(epoch)) return;
+      // A receipt callback can submit a new intent even without restarting.
+      // Detach the old thread before exposing callbacks for this generation.
+      initializeRequestId = null;
       handshakeDone = false;
       goalProvenance = false;
       threadRequest = null;
@@ -1991,6 +2647,22 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
       stopExternalTurnWatch();
       ownsActiveTurn = false;
       activeTurnId = null;
+      io = ioArg;
+      account?.capture(resumeSessionId);
+      if (!liveEpoch(epoch)) return;
+      accountThreadReady = false;
+      queueRestored = false;
+      asyncRuntimeRevision++;
+      settlePendingReplies();
+      if (!liveEpoch(epoch)) return;
+      for (const controlRequestId of [...asyncControls.keys()]) {
+        asyncControls.delete(controlRequestId);
+        eventSink?.({ type: "control_cancel", controlRequestId });
+        if (!liveEpoch(epoch)) return;
+      }
+      asyncItems.clear();
+      asyncBatch = [];
+      asyncBatchKey = null;
       resumeId = resumeSessionId;
       startedAsNew = !resumeSessionId;
       lastActivityKey = null;
@@ -2009,10 +2681,13 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
       if (resumeSessionId) {
         threadId = resumeSessionId;
         if (account) {
-          queuedFollowUps.splice(0, queuedFollowUps.length, ...opts.accountFollower!.queue(resumeSessionId));
+          const queue = opts.accountFollower!.queue(resumeSessionId);
+          if (!liveEpoch(epoch)) return;
+          queuedFollowUps.splice(0, queuedFollowUps.length, ...queue);
           queueRestored = true;
           nextQueueId = Math.max(nextQueueId, ...queuedFollowUps.map(item => Number(item.id.slice(1)) || 0));
           emitQueueStatus();
+          if (!liveEpoch(epoch)) return;
         }
       }
       if (resumeSessionId && opts.externalRuntimeProbe) {
@@ -2024,6 +2699,7 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
         runtimeState = "unknown";
         ownsActiveTurn = false;
         void beginResumeHoldProbe(resumeSessionId);
+        if (!liveEpoch(epoch)) return;
       }
       // Send the initialize request — the handshake continues from translate()
       // once the server responds, keeping ordering guarantees.
@@ -2063,8 +2739,7 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
           if (admission.kind === "thread/read") {
             const thread = result.thread && typeof result.thread === "object" ? result.thread as Record<string, unknown> : null;
             if (!thread || thread.id !== resumeId || typeof thread.cwd !== "string" || !path.isAbsolute(thread.cwd)) return failConfigAdmission();
-            requestConfigAdmission(ioArg, "config/read", thread.cwd);
-            return [];
+            return requestConfigAdmission(ioArg, "config/read", thread.cwd);
           }
           try {
             const config = codexMcpAdmissionOverride(result, { cwd: admission.cwd });
@@ -2074,8 +2749,10 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
           }
         }
       }
+      if (kind === "response" && snapshotRead && o.id === snapshotRead.id)
+        return finishSnapshot(snapshotRead, o.error ? null : o.result, ioArg);
       if (kind === "response" && ownedStop.response(o)) return [];
-      if (kind === "response" && typeof o.id === "number" && settledAsyncRpcIds.has(o.id)) return [];
+      if (kind === "response" && typeof o.id === "number" && settledRpcIds.has(o.id)) return [];
       const goalReply = typeof o.id === "number" && kind === "response" ? goalReplies.get(o.id) : undefined;
       if (goalReply) {
         goalReplies.delete(o.id as number);
@@ -2083,33 +2760,40 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
       }
       const asyncReply = typeof o.id === "number" ? asyncReplies.get(o.id) : undefined;
       if (asyncReply && kind === "response") {
-        asyncReplies.delete(o.id as number);
-        settledAsyncRpcIds.add(o.id as number);
+        // Block duplicate ACKs while keeping the pending receipt available
+        // to dispose/start until synchronous replay has completed.
+        settledRpcIds.add(o.id as number);
         clearTimeout(asyncReply.timer);
         const result = o.result && typeof o.result === "object" ? o.result as Record<string, unknown> : null;
         const turn = result?.turn && typeof result.turn === "object" ? result.turn as Record<string, unknown> : null;
+        const live = threadGuard();
+        const pending = () => live() && asyncReplies.get(o.id as number) === asyncReply;
+        const ownsStart = asyncReply.kind === "start" && startRpcId === o.id &&
+          runtimeState === "starting" && asyncReply.revision === asyncRuntimeRevision;
         const accepted = !o.error && threadId === asyncReply.threadId && (asyncReply.kind === "steer"
           ? result?.turnId === asyncReply.turnId
-          : typeof turn?.id === "string" && turn.id.length > 0);
-        // A late ACK settles only this answer, never rolls newer runtime truth
-        // back to an already completed or superseded turn.
-        if (asyncReply.kind === "start" && runtimeState === "starting" && asyncReply.revision === asyncRuntimeRevision) {
-          if (accepted) {
-            activeTurnId = turn!.id as string;
-            ownsActiveTurn = true;
-            runtimeState = "active";
-          } else if (o.error) {
-            runtimeState = "idle";
-          }
-          emitQueueStatus();
+          : ownsStart && typeof turn?.id === "string" && !!turn.id.trim() && !retiredTurn(turn.id) &&
+            [turn.threadId, result?.threadId].every(value => value === undefined || value === threadId));
+        const frames: TranslatedFrame[] = [];
+        if (ownsStart) {
+          if (accepted) frames.push(...acknowledgeStart(turn!.id as string, ioArg));
+          else unconfirmedStart();
         }
+        if (!pending()) return [];
         const alreadyAnswered = asyncOutcome(asyncReply.controlId) === "answered";
         let status: "accepted" | "rejected" | "unconfirmed" = alreadyAnswered || accepted ? "accepted" : o.error ? "rejected" : "unconfirmed";
         if (!alreadyAnswered) {
           if (o.error) { if (!reopenAsyncOutcome(asyncReply.controlId)) status = "unconfirmed"; }
           else persistAsyncOutcome(asyncReply.controlId, accepted ? "answered" : "unconfirmed");
         }
-        return [asyncReceipt(asyncReply.controlId, asyncReply.responseId, status), ...syncAsyncQuestions()];
+        if (!pending()) return [];
+        const questions = syncAsyncQuestions();
+        if (!pending()) return [];
+        settleAsyncReply(o.id as number, "response");
+        // Only a successful reopen releases the anonymous in-flight identity.
+        if (status === "rejected")
+          claimedAnswers.delete(JSON.stringify([asyncReply.controlId, undefined]));
+        return [asyncReceipt(asyncReply.controlId, asyncReply.responseId, status), ...frames, ...questions];
       }
 
       // ---- terminal engine errors (surface, never drop) ----
@@ -2125,8 +2809,21 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
       if (kind !== "notification") {
         const errObj = o.error as Record<string, unknown> | undefined;
         if (errObj && typeof errObj === "object") {
+          // A response belongs to one RPC. Only an id-less terminal error
+          // can fail the whole runner while a controlled turn is pending.
+          const initializing = !handshakeDone && o.id === initializeRequestId;
+          const scope = o.id == null ? "all" : o.id === startRpcId ? "start" :
+            initializing || o.id === threadRequest?.id ? "handshake" : null;
+          if (!scope) return [];
+          const live = threadGuard();
+          const original = startRpcId;
+          const handshake = threadRequest, version = handshakeVersion;
+          const buffered = scope === "start" ? [] : takePendingTurns();
+          const current = () => live() && version === handshakeVersion && startRpcId === original && (!threadRequest || threadRequest === handshake);
+          if (initializing || scope === "all") initializeRequestId = null;
           const authEvidence = [errObj.additionalDetails, errObj.message].find(value => typeof value === "string" && isCodexAuthExpiryText(value));
           const authFrame = authEvidence ? authExpiredFrame(authEvidence as string) : null;
+          if (!current()) return [];
           // Only the thread/resume request's own error, or an id-less error
           // frame (e.g. "no rollout found for thread id") while resume is the
           // only request in flight, is a resume failure. An unrelated RPC
@@ -2134,21 +2831,27 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
           const resumeFailed =
             resumeHold === "resuming" &&
             (o.id === undefined || o.id === null || o.id === threadRequest?.id);
-          if (o.id === threadRequest?.id) threadRequest = null;
+          if (scope !== "start") {
+            threadRequest = null;
+            if (handshake && !handshake.resumeId) {
+              configAdmissionFailed = true;
+              settleCreation?.(false);
+            }
+          }
           if (resumeFailed) {
             threadRequest = null;
             resumeHold = "failed";
             sendLog(
-              `resume failed for ${threadId ?? "-"}; ${pendingTurns.length} buffered send(s) fail retryable`,
+              `resume failed for ${threadId ?? "-"}; ${buffered.length} buffered send(s) fail retryable`,
             );
-            failPendingTurnsNotReady();
+            if (!current()) return [];
           }
-          if (runtimeState === "starting" || runtimeState === "active") {
+          const notify = scope !== "handshake" && (runtimeState === "starting" || runtimeState === "active");
+          if (notify) {
             stopExternalTurnWatch();
             ownsActiveTurn = false;
             runtimeState = "idle";
             activeTurnId = null;
-            emitQueueStatus();
           }
           const msg =
             typeof errObj.message === "string"
@@ -2161,7 +2864,11 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
           sendLog(
             `engine_error ${msg}${detail ? `: ${detail}` : ""}`.slice(0, 300),
           );
-          failAllTrackedSends(msg);
+          if (!current()) return [];
+          failTrackedSends(scope, buffered, resumeFailed);
+          if (!live() || version !== handshakeVersion || (threadRequest && threadRequest !== handshake)) return [];
+          if (notify) emitQueueStatus();
+          if (!live() || version !== handshakeVersion || (notify && startRpcId !== null)) return [];
           return [
             ...(authFrame ? [authFrame] : []),
             {
@@ -2180,7 +2887,7 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
         // response happens to carry a userAgent field.
         if (
           result && typeof result.userAgent === "string" &&
-          !handshakeDone && o.id === initializeRequestId
+          !handshakeDone && initializeRequestId !== null && o.id === initializeRequestId
         ) {
           handshakeDone = true;
           goalProvenance = supportsCodexGoalProvenance(result.userAgent);
@@ -2190,51 +2897,65 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
           // notification is not part of this handshake.
           return writeThreadHandshake(ioArg);
         }
-        if (result && result.thread && typeof result.thread === "object") {
+        if (threadRequest && o.id === threadRequest.id) {
           // A broadcast is not a creation receipt: other clients can start
           // threads on the same daemon while this request is still pending.
-          const pending = threadRequest;
-          if (!pending || o.id !== pending.id) return [];
+          const pending = threadRequest, version = handshakeVersion;
+          const live = threadGuard();
+          const current = () => live() && version === handshakeVersion;
           threadRequest = null;
-          const thread = result.thread as Record<string, unknown>;
-          if (
-            !isCanonicalUuid(thread.id) ||
-            (pending.resumeId && thread.id !== pending.resumeId)
-          ) {
-            if (pending.resumeId && resumeHold === "resuming") {
-              // No turn/start was written: retryable, and the next send
-              // re-resumes instead of waiting on a receipt that never comes.
-              resumeHold = "failed";
-              failPendingTurnsNotReady();
+          const thread = result?.thread && typeof result.thread === "object"
+            ? result.thread as Record<string, unknown> : {};
+          const fail = (message: string) => {
+            const buffered = takePendingTurns();
+            if (pending.resumeId) resumeHold = "failed";
+            else {
+              configAdmissionFailed = true;
+              settleCreation?.(false);
             }
-            failAllTrackedSends("invalid_thread_creation_receipt");
-            return [resultErrorFrame("Codex 未返回本次请求的有效会话，消息未发送。")];
+            failTrackedSends("handshake", buffered, !!pending.resumeId);
+            return current() ? [resultErrorFrame(message)] : [];
+          };
+          if (!isCanonicalUuid(thread.id) || (pending.resumeId && thread.id !== pending.resumeId))
+            return fail("Codex 未返回本次请求的有效会话，消息未发送。");
+          if (!pending.resumeId && ioArg.validateCreateCwd) {
+            let matches = false;
+            try {
+              matches = typeof thread.cwd === "string" && path.isAbsolute(thread.cwd) &&
+                fs.realpathSync(thread.cwd) === startCwd && ioArg.validateCreateCwd();
+            } catch { /* Directory disappeared before adoption. */ }
+            if (!current()) return [];
+            if (!matches) return fail("Native thread workspace mismatch");
           }
-          if (account && !account.bind(thread.id as string)) {
-            for (const p of pendingTurns.splice(0)) { if (p.timer) clearTimeout(p.timer); rejectAccountSend("codex_account_unverified", p.requestId); }
-            return [resultErrorFrame(codexAccountMessage("codex_account_unverified", opts.sourceLocale !== "zh"))];
+          const bound = !account || account.bind(thread.id as string);
+          if (!current()) return [];
+          if (!bound) {
+            for (const p of takePendingTurns()) {
+              if (!current()) return [];
+              rejectAccountSend("codex_account_unverified", p.requestId);
+            }
+            return current() ? [resultErrorFrame(codexAccountMessage("codex_account_unverified", opts.sourceLocale !== "zh"))] : [];
           }
-          accountThreadReady = true;
           if (account && !queueRestored) {
+            const queue = opts.accountFollower!.queue(thread.id as string);
+            if (!current()) return [];
             queueRestored = true;
-            queuedFollowUps.push(...opts.accountFollower!.queue(thread.id as string));
+            queuedFollowUps.push(...queue);
             nextQueueId = Math.max(nextQueueId, ...queuedFollowUps.map(item => Number(item.id.slice(1)) || 0));
           }
+          accountThreadReady = true;
           return threadReadyFrames(thread);
         }
         if (result && result.turn && typeof result.turn === "object") {
           const turn = result.turn as Record<string, unknown>;
-          stopExternalTurnWatch();
-          ownsActiveTurn = true;
-          runtimeState = "active";
-          activeTurnId = typeof turn.id === "string" ? turn.id : activeTurnId;
-          if (threadId && activeTurnId) ownedStop.turnStarted(threadId, activeTurnId);
-          // This response IS the turn/start ACK (both the real app-server and
-          // the Desktop IPC child answer turn/start with result.turn) — the
-          // proof the engine accepted the oldest submitted phone turn.
-          resolveInflightSend();
-          emitQueueStatus();
-          return [];
+          if (startRpcId === null || o.id !== startRpcId || typeof turn.id !== "string" || !turn.id.trim()) return [];
+          const pending = inflightSend?.controlled;
+          if (pending && (o.id !== pending.rpcId || pending.threadId !== threadId)) return [];
+          if ([turn, result].some(item =>
+              (item.threadId !== undefined && item.threadId !== threadId) ||
+              (inflightSend && item.clientUserMessageId !== undefined && item.clientUserMessageId !== inflightSend.requestId)))
+            return [];
+          return acknowledgeStart(turn.id, ioArg);
         }
         // All other responses (e.g. turn/start ACK) are ignored.
         return [];
@@ -2243,14 +2964,26 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
       // ---- notifications ----
       if (kind === "notification") {
         const method = o.method as string;
-        const params = (o.params ?? {}) as Record<string, unknown>;
+        let params = (o.params ?? {}) as Record<string, unknown>;
         // Before creation is acknowledged, no notification can be attributed
         // to this draft. Once bound, another thread cannot change its state.
-        if (initializeRequestId !== null && (
+        if (generation > 0 && (
           (!threadId && method !== "error" && !method.startsWith("account/")) ||
           (typeof params.threadId === "string" && params.threadId !== threadId)
         )) return [];
 
+        if (terminalMethods.has(method) || method === "turn/started") {
+          const turn = params.turn as Record<string, unknown> | undefined;
+          const turnId = turn?.id ?? params.turnId;
+          params = { ...params, turnId, turn: { ...turn, id: turnId } };
+        }
+        if ((method === "item/started" || method === "item/completed") && !params.item) return [];
+        // Replayed batches enter here directly, bypassing routeNotification.
+        if (staleItem(method, params)) return [];
+        if (method === "item/completed" && activeTurnId && (params.turnId ?? activeTurnId) === activeTurnId) {
+          const id = (params.item as Record<string, unknown>).id;
+          if (typeof id === "string") rememberCompletedItem(activeTurnId, id);
+        }
         switch (method) {
           case "serverRequest/resolved": {
             const requestId = params.requestId;
@@ -2290,27 +3023,26 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
           }
 
           case "turn/started": {
+            if (startedTurnId === params.turnId) return [];
+            startedTurnId = params.turnId as string;
             asyncRuntimeRevision++;
             stopExternalTurnWatch();
-            ownsActiveTurn = true;
+            if (activeTurnId !== params.turnId) ownsActiveTurn = true;
             runtimeState = "active";
             activeTurnHadAgentOutput = false;
             lastRetryableStreamError = null;
             liveReasoningSummaries.clear();
             liveAgentMessages.clear();
             liveItemPositions.clear();
-            const turn = params.turn as Record<string, unknown> | undefined;
-            activeTurnId = typeof turn?.id === "string" ? turn.id : null;
-            if (threadId && activeTurnId) ownedStop.turnStarted(threadId, activeTurnId);
-            asyncItems.clear();
+            const turnId = params.turnId as string;
+            const epoch = generation;
+            if (activeTurnId !== turnId) asyncItems.clear();
+            activeTurnId = turnId;
+            if (threadId) ownedStop.turnStarted(threadId, turnId);
             const asyncFrames = syncAsyncQuestions();
-            // A turn is confirmed running — resolve the inflight send here too,
-            // not only on the result.turn ACK. This closes the receipt before
-            // any later unrelated error frame could failAllTrackedSends() a turn
-            // that is demonstrably alive (belt-and-braces; no-op if already
-            // resolved by the ACK, or if this is a drained follow-up).
-            resolveInflightSend();
+            if (!liveEpoch(epoch) || activeTurnId !== turnId) return [];
             emitQueueStatus();
+            if (!liveEpoch(epoch) || activeTurnId !== turnId) return [];
             return [
               ...asyncFrames,
               observation(activeTurnId, "running"),
@@ -2325,20 +3057,20 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
           }
 
           case "turn/completed": {
+            const live = threadGuard();
+            rememberTerminal(params.turnId as string);
             const completed = params.turn as Record<string, unknown> | undefined;
-            // A delayed terminal for an older turn cannot release the current
-            // turn's admission fence or its queued continuation.
-            if (activeTurnId && typeof completed?.id === "string" && completed.id !== activeTurnId) return [];
-            if (activeTurnId && completed?.id === activeTurnId) accountTurnUnconfirmed = false;
+            if (activeTurnId) accountTurnUnconfirmed = false;
             asyncRuntimeRevision++;
             const terminalRequestId = activeNotificationRequestId;
             activeNotificationRequestId = undefined;
-            const terminalTurnId = typeof completed?.id === "string" ? completed.id : activeTurnId;
+            const terminalTurnId = params.turnId as string;
             if (threadId && terminalTurnId) ownedStop.turnEnded(threadId, terminalTurnId, completed?.status === "interrupted");
+            if (!live()) return [];
             const terminalErrorIndex = liveItemPositions.size;
             const completedFailed = completed?.status === "failed" || Boolean(completed?.error);
             const terminalOutcome = completed?.status === "interrupted" ? "cancelled" : completedFailed ? "failed" : completed?.status === "completed" ? "completed" : undefined;
-            const terminalObservation = observation(typeof completed?.id === "string" ? completed.id : activeTurnId, completed?.status === "interrupted" ? "interrupted" : completedFailed ? "failed" : "completed");
+            const terminalObservation = observation(terminalTurnId, completed?.status === "interrupted" ? "interrupted" : completedFailed ? "failed" : "completed");
             // A token-revoked turn ends here with zero agent output — without
             // this frame Cloud would wait the full timeout for a reply that
             // can never come (the phone saw chat_timeout).
@@ -2347,15 +3079,18 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
             const authEvidence =
               codexAuthExpiryFromTurn(params) ?? (retryIsAuth ? retryText : null);
             const authFrame = authEvidence ? authExpiredFrame(authEvidence, terminalRequestId) : null;
+            if (!live()) return [];
             const authDeath = Boolean(authFrame) || retryIsAuth;
             ownsActiveTurn = false;
             activeTurnId = null;
             asyncItems.clear();
             const asyncFrames = syncAsyncQuestions();
+            if (!live()) return [];
             runtimeState = "idle";
-            const drained = drainOneQueuedFollowUp();
-            if (!drained) runtimeState = "idle";
-            emitQueueStatus();
+            const { external, continued } = continueAfterTerminal();
+            if (!live()) return [];
+            if (!external) emitQueueStatus();
+            if (!live()) return [];
             const emptyRetryFailure =
               !activeTurnHadAgentOutput && retryText && !retryIsAuth
                 ? [
@@ -2387,30 +3122,38 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
               {
                 type: "event",
                 kind: "term_turn",
-                payload: { running: false, continued: drained, turnId: terminalTurnId, ...(terminalRequestId ? { requestId: terminalRequestId } : {}), ...(authDeath || emptyRetryFailure.length > 0 ? { outcome: "failed" } : terminalOutcome ? { outcome: terminalOutcome } : {}) },
+                payload: { running: false, continued, turnId: terminalTurnId, ...(terminalRequestId ? { requestId: terminalRequestId } : {}), ...(authDeath || emptyRetryFailure.length > 0 ? { outcome: "failed" } : terminalOutcome ? { outcome: terminalOutcome } : {}) },
               },
               ...activityFrame("idle"),
+              ...(external && activeTurnId ? externalStatusFrames() : []),
             ];
           }
 
           case "turn/failed":
           case "turn/cancelled":
           case "turn/aborted": {
-            const endingTurnId = typeof params.turnId === "string" ? params.turnId : activeTurnId;
-            if (activeTurnId && endingTurnId !== activeTurnId) return [];
+            const live = threadGuard();
+            const endingTurnId = params.turnId as string;
+            rememberTerminal(endingTurnId);
             if (threadId && endingTurnId) ownedStop.turnEnded(threadId, endingTurnId, method !== "turn/failed");
+            if (!live()) return [];
+            asyncRuntimeRevision++;
             const endingRequestId = activeNotificationRequestId;
             activeNotificationRequestId = undefined;
             const authEvidence =
               method === "turn/failed" ? codexAuthExpiryFromTurn(params) : null;
             const authFrame = authEvidence ? authExpiredFrame(authEvidence, endingRequestId) : null;
+            if (!live()) return [];
             stopExternalTurnWatch();
             ownsActiveTurn = false;
             runtimeState = "idle";
             activeTurnId = null;
             activeTurnHadAgentOutput = false;
             lastRetryableStreamError = null;
-            emitQueueStatus();
+            const { external, continued } = continueAfterTerminal();
+            if (!live()) return [];
+            if (!external) emitQueueStatus();
+            if (!live()) return [];
             return [
               observation(endingTurnId, method === "turn/failed" ? "failed" : "interrupted"),
               ...(authFrame ? [authFrame] : []),
@@ -2420,13 +3163,14 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
                 kind: "term_turn",
                 payload: {
                   running: false,
-                  continued: queuedFollowUps.length > 0,
+                  continued,
                   turnId: endingTurnId,
                   ...(endingRequestId ? { requestId: endingRequestId } : {}),
                   outcome: method === "turn/failed" ? "failed" : "cancelled",
                 },
               },
               ...activityFrame("idle"),
+              ...(external && activeTurnId ? externalStatusFrames() : []),
             ];
           }
 
@@ -2725,13 +3469,38 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
       });
     },
 
-    encodeUserTurn(content: string, requestId?: string): string {
-      // A failed inspection is retried only for a new explicit user send.
-      // Timed-out/failed intents have already received a not-dispatched receipt.
-      if (configAdmissionFailed && io && handshakeDone) {
-        configAdmissionFailed = false;
-        for (const frame of writeThreadHandshake(io)) eventSink?.(frame);
-      }
+    waitForCreatedThread() {
+      if (configAdmissionFailed) return Promise.resolve(false);
+      if (threadId !== null && handshakeDone && !threadRequest) return Promise.resolve(true);
+      return new Promise<boolean>(resolve => {
+        const timer = setTimeout(() => settleCreation?.(false), newSessionReadyTimeoutMs);
+        settleCreation = ready => {
+          clearTimeout(timer);
+          settleCreation = undefined;
+          resolve(ready);
+        };
+      });
+    },
+
+    discardUnwrittenTurn(requestId) {
+      if (!inflightSend || inflightSend.requestId !== requestId) return;
+      retireStart();
+      if (runtimeState === "starting") runtimeState = "idle";
+    },
+
+    canWriteNow(content, preparedRequestId) {
+      const ready = preparedRequestId !== undefined
+        ? runtimeState === "starting" && inflightSend?.requestId === preparedRequestId && inflightSend.controlled?.threadId === threadId
+        : runtimeState !== "unknown" && !runtimeIsBusy() && !inflightSend;
+      return handshakeDone && threadId !== null && !threadRequest && resumeHold === "none" &&
+        !restoringRuntime() && ready && !configAdmissionFailed &&
+        (!account || (accountThreadReady && !account.check())) &&
+        (!opts.mediaFetch || !codexContentMediaFailure(expandCodexPrompt(content), mediaCache, opts.e2eMediaDir));
+    },
+
+    encodeUserTurn(content: string, requestId?: string, immediateOnly = false, correlation?: symbol): string {
+      if (disposed) return "";
+      const epoch = generation;
       // A new explicit user intent may continue this local thread under the
       // newly selected official login. Never migrate active/uncertain work or
       // buffered requests. Re-verify auth and resume the SAME thread before send.
@@ -2761,6 +3530,7 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
       // Report failure here (with requestId) rather than rejecting prefetch,
       // whose caller intentionally keeps the serial send chain alive.
       if (rejectMissingMedia(content, requestId)) return "";
+      if (!liveEpoch(epoch)) return "";
       // Fix 2: if threadId is not yet known, buffer the turn and return an
       // empty string (a harmless noop write to stdin); it will be flushed
       // in the thread/started handler. The buffer must not be a black hole:
@@ -2768,6 +3538,7 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
       // An unadopted existing thread (thread/resume pending or failed) also
       // buffers: turn/start only after the resume response arrives.
       if (
+        configAdmissionFailed ||
         accountFailure === "codex_account_syncing" ||
         resumeHold === "checking" ||
         resumeHold === "failed" ||
@@ -2775,11 +3546,16 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
         runtimeState === "unknown" ||
         (resumeAwaitingAck() && !runtimeIsBusy())
       ) {
-        const entry: BufferedTurn = { content, requestId, timer: null, ...(account ? { accountEpoch: account.epoch() } : {}) };
+        if (immediateOnly) {
+          emitSendReceipt(requestId, false, { error: "session_busy" });
+          return "";
+        }
+        const entry: BufferedTurn = { epoch, content, requestId, timer: null, ...(account ? { accountEpoch: account.epoch() } : {}) };
         if (requestId && resumeHold !== "checking") {
           entry.timer = setTimeout(() => {
             const i = pendingTurns.indexOf(entry);
-            if (i >= 0) pendingTurns.splice(i, 1);
+            if (!liveEpoch(entry.epoch) || i < 0) return;
+            pendingTurns.splice(i, 1);
             if (threadId === null) threadRequest = null;
             emitSendReceipt(requestId, false, {
               error: "session_not_ready_timeout",
@@ -2789,11 +3565,22 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
         }
         pendingTurns.push(entry);
         sendLog(`send ${requestId ?? "-"} buffered (thread not ready)`);
-        if (resumeHold === "failed" && io && handshakeDone && threadId) {
-          // The user's retry after a failed resume: resume again, then send.
-          resumeId = threadId;
-          resumeHold = "none";
-          for (const frame of writeThreadHandshake(io)) eventSink?.(frame);
+        // Register the retry first. A synchronous failure must detach this
+        // exact entry and a synchronous ACK must flush it only once.
+        if (!liveEpoch(epoch) || !pendingTurns.includes(entry)) return "";
+        if (io && handshakeDone && (configAdmissionFailed || (resumeHold === "failed" && threadId))) {
+          if (resumeHold === "failed" && threadId) {
+            resumeId = threadId;
+            resumeHold = "none";
+          }
+          configAdmissionFailed = false;
+          handshakeVersion++;
+          const frames = writeThreadHandshake(io);
+          if (entry.discarded) emitSendReceipt(requestId, false, { error: "session_not_ready_timeout" });
+          for (const frame of frames) {
+            if (!liveEpoch(epoch)) break;
+            eventSink?.(frame);
+          }
         }
         return "";
       }
@@ -2801,13 +3588,19 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
       // is active. Match the desktop app's end-of-turn follow-up queue instead
       // of leaking Claude Code's immediate-send semantics into Codex.
       if (runtimeIsBusy()) {
+        if (immediateOnly) {
+          emitSendReceipt(requestId, false, { error: "session_busy" });
+          return "";
+        }
         enqueueTurn(content, requestId);
         emitQueueStatus();
         return "";
       }
       sendLog(`send ${requestId ?? "-"} submitting turn/start`);
-      trackInflightSend(requestId);
-      return buildBusyTurnLine(content, requestId);
+      if (immediateOnly && (!requestId || !threadId)) return "";
+      const controlled = immediateOnly ? { rpcId: id(), threadId: threadId!, correlation } : undefined;
+      trackInflightSend(requestId, controlled);
+      return buildBusyTurnLine(content, requestId, controlled?.rpcId);
     },
 
     encodeSetModel(model: string, effort?: string, serviceTier?: string): string {
@@ -2870,7 +3663,13 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
   return {
     ...adapter,
     translate(parsed, ioArg) {
-      const frames = adapter.translate(parsed, ioArg);
+      if (disposed) return [];
+      const epoch = generation;
+      const route = classifyRpc(parsed) === "notification" ? routeNotification(parsed as EarlyEvent) : "pass";
+      if (route === "drop" || !liveEpoch(epoch)) return [];
+      if (route !== "pass" && "expired" in route) return [route.expired];
+      const frames = route === "pass" ? adapter.translate(parsed, ioArg) : acknowledgeStart(route.turnId, ioArg);
+      if (!liveEpoch(epoch)) return [];
       if (displayTurnId !== activeTurnId) {
         displayTurnId = activeTurnId;
         blockingRequests.clear();
@@ -2888,7 +3687,7 @@ export function createCodexAdapter(opts: CodexAdapterOpts = {}): EngineAdapter {
       const hasObservation = frames.some(frame => frame.type === "event" && frame.kind === "codex_observation");
       const projected = frames.map(frame => frame.type === "event" && frame.kind === "codex_observation"
         ? { ...frame, payload: { ...frame.payload, workDisplay } } : frame);
-      if (!hasObservation && activeTurnId && runtimeState === "active" && key !== lastWorkDisplay) {
+      if (!hasObservation && activeTurnId && runtimeState === "active" && (!snapshotRead || ownsActiveTurn) && key !== lastWorkDisplay) {
         const frame = observation(activeTurnId, "running");
         if (frame.type === "event") projected.push({ ...frame, payload: { ...frame.payload, workDisplay } });
       }

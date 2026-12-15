@@ -16,6 +16,10 @@ export type ProtectedFieldRule = {
 // A numeric component is an auditable array wildcard in these templates. The
 // runtime expands it to concrete indexes before reading or replacing a field.
 const OUTBOUND_PROTECTED_FIELD_RULES = [
+  ...["send_receipt", "create_turn_receipt"].flatMap(kind =>
+    ["nativeAccountScope", "nativeComputerId", "nativeSessionId", "nativeTurnId", "queueTicket", "handoffAcceptance"].map(field => ({
+      type: "cc_event", kind, path: ["payload", field], aadTag: field, encoding: "json" as const,
+    }))),
   { type: "selfhost_grok_event", path: ["payload"], aadTag: "selfhost_grok_event", encoding: "json" },
   { type: "dsh_result", path: ["payload"], aadTag: "dsh_result_payload", encoding: "json" },
   { type: "dsh_event", path: ["payload"], aadTag: "dsh_event_payload", encoding: "json" },
@@ -604,6 +608,10 @@ const INBOUND_PROTECTED_FIELD_RULES = [
     aadTag: "cursor_stream_fingerprint",
     encoding: "text",
   },
+  { type: "cc_send", path: ["admissionPrecondition"], aadTag: "admissionPrecondition", encoding: "json" },
+  { type: "cc_send", path: ["queueTicket"], aadTag: "queueTicket", encoding: "json" },
+  { type: "cc_create_turn", path: ["admissionPrecondition"], aadTag: "admissionPrecondition", encoding: "json" },
+  { type: "cc_create_turn", path: ["queueTicket"], aadTag: "queueTicket", encoding: "json" },
   { type: "cc_send", path: ["content"], aadTag: "send", encoding: "text" },
   { type: "cc_send", path: ["cwd"], aadTag: "send_cwd", encoding: "text" },
   {
@@ -1216,6 +1224,7 @@ const FRAME_FIELDS: Readonly<Record<string, readonly string[]>> = {
     "e2eFrameId",
   ],
   cc_send: [
+    "operationId", "dispatchId", "dispatchAdmittedSeq", "queueTicket", "idleOnly", "admissionPrecondition",
     "type",
     "sessionId",
     "requestId",
@@ -1226,6 +1235,7 @@ const FRAME_FIELDS: Readonly<Record<string, readonly string[]>> = {
     "e2ePeerRevision",
   ],
   cc_create_turn: [
+    "operationId", "dispatchId", "dispatchAdmittedSeq", "queueTicket", "idleOnly", "admissionPrecondition",
     "type",
     "provisionalSessionId",
     "intentId",
@@ -1558,7 +1568,11 @@ const EVENT_PAYLOAD_FIELDS: Readonly<Record<string, readonly string[]>> = {
   // `safeToRetry`: the bridge rejected before any engine handoff (proven unsent).
   account_status: ["state", "reason", "requestId", "delivery", "safeToRetry", "automaticRetry"],
   auth_expired: ["engine", "message", "reason", "delivery", "automaticRetry", "turnId", "requestId"],
-  send_receipt: ["requestId", "ok", "queued", "error", "duplicate", "turnId", "steered", "safeToRetry", "state"],
+  send_receipt: [
+    "operationId", "dispatchId", "dispatchAdmittedSeq", "transportStatus", "queueTicket",
+    "nativeAccountScopePresent", "nativeAccountScope", "nativeComputerId", "nativeEngine", "nativeSessionId",
+    "nativeTurnId", "lateDeliveredAfterCancel", "handoffAcceptance", "deliveryId", "detail",
+    "requestId", "ok", "queued", "error", "duplicate", "turnId", "steered", "safeToRetry", "state"],
   status: ["state", "continued"],
   term_turn: ["running", "continued", "turnId", "outcome", "requestId", "eventId", "occurredAt", "stopRequestId", "interruptedMessageId"],
   transcript_hint: ["reason", "startIndex"],
@@ -1570,6 +1584,9 @@ const EVENT_PAYLOAD_FIELDS: Readonly<Record<string, readonly string[]>> = {
   e2e_key_ready: ["ok"],
   control_receipt: ["controlRequestId", "responseId", "ok", "status", "error"],
   create_turn_receipt: [
+    "operationId", "dispatchId", "dispatchAdmittedSeq", "transportStatus", "queueTicket",
+    "nativeAccountScopePresent", "nativeAccountScope", "nativeComputerId", "nativeEngine", "nativeSessionId",
+    "nativeTurnId", "lateDeliveredAfterCancel", "handoffAcceptance", "deliveryId", "detail", "turnId", "safeToRetry",
     "intentId",
     "ok",
     "canonicalSessionId",
@@ -1709,7 +1726,7 @@ const TERM_PROMPT_OPTION_FIELDS = [
   "description",
   "isOther",
 ] as const;
-const QUEUE_ITEM_FIELDS = ["id", "text", "createdAt", "position", "paused", "blockedReason", "canResume"] as const;
+const QUEUE_ITEM_FIELDS = ["id", "text", "createdAt", "position", "paused", "blockedReason", "canResume", "writePending"] as const;
 const QUESTION_REPLY_PATCH_FIELDS = ["index", "questionReplies"] as const;
 const SUBAGENT_LIFECYCLE_STATUS_BY_FAILURE_CODE = new Map([
   ["agent_failed", "failed"],
@@ -1850,7 +1867,7 @@ function assertRecordFields(
   if (!isRecord(value)) throw new Error("E2E unclassified sensitive frame");
   const allowed = new Set(allowedFields);
   for (const key of Object.keys(value)) {
-    if (key === "hiddenOnOfficialWindow" && typeof value[key] !== "boolean") {
+    if ((key === "hiddenOnOfficialWindow" || key === "writePending") && typeof value[key] !== "boolean") {
       throw new Error("E2E metadata schema is malformed");
     }
     if (!allowed.has(key)) {
@@ -2293,6 +2310,31 @@ function assertMetadataEventTypes(frame: JsonRecord): void {
   const finiteNumber = (value: unknown) =>
     typeof value === "number" && Number.isFinite(value);
   const receiptErrorCodes = new Set([
+    "controlled_write_failed",
+    "spawn_failed",
+    "process_error_unconfirmed",
+    "operation_cancelled",
+    "session_waiting_user",
+    "session_busy",
+    "lease_token_conflict",
+    "matter_revision_stale",
+    "authorization_revision_stale",
+    "budget_generation_mismatch",
+    "reservation_missing_or_released",
+    "approval_missing",
+    "policy_auto_not_allowed",
+    "approval_grant_expired",
+    "approval_grant_contract_mismatch",
+    "approval_grant_account_mismatch",
+    "approval_grant_scope_exceeded",
+    "approval_grant_revision_stale",
+    "invalid_admission",
+    "trusted_admission_missing",
+    "missing_admission_consumer",
+    "admission_revoked",
+    "admission_changed",
+    "request_in_flight",
+    "already_queued",
     // Self-hosted: another local process (terminal / official bridge) runs it.
     "cc_session_active_elsewhere",
     "grok_session_active_elsewhere",
@@ -2374,6 +2416,7 @@ function assertMetadataEventTypes(frame: JsonRecord): void {
       );
       break;
     case "send_receipt":
+      assertOptionalType(payload.detail, v => typeof v === "string" && receiptErrorCodes.has(v));
       if (
         !requiredString(payload.requestId) ||
         typeof payload.ok !== "boolean"
@@ -2462,12 +2505,14 @@ function assertMetadataEventTypes(frame: JsonRecord): void {
       assertOptionalType(payload.error, requiredString);
       break;
     case "create_turn_receipt":
+      assertOptionalType(payload.detail, v => typeof v === "string" && receiptErrorCodes.has(v));
       if (
         !requiredString(payload.intentId) ||
         typeof payload.ok !== "boolean"
       ) {
         throw new Error("E2E metadata schema is malformed");
       }
+      assertOptionalType(payload.safeToRetry, value => typeof value === "boolean");
       assertOptionalType(payload.canonicalSessionId, requiredString);
       assertOptionalType(payload.error, requiredString);
       if (payload.routeEvidence !== undefined) {
@@ -3386,6 +3431,58 @@ function isSensitiveFamily(type: string): boolean {
   return /^(cc_|codex_|cursor_|kimi_|pi_|opencode_|dsh_|tool_|term_|selfhost_grok_)/.test(type);
 }
 
+// Validate protected objects only on the plaintext side of the codec.
+function assertDispatchFields(frame: JsonRecord): void {
+  const request = frame.type === "cc_send" || frame.type === "cc_create_turn";
+  const receipt = frame.type === "cc_event" && (frame.kind === "send_receipt" || frame.kind === "create_turn_receipt");
+  if (!request && !receipt) return;
+  const data = request ? frame : frame.payload;
+  const valid = (condition: boolean) => {
+    if (!condition) throw new Error("E2E dispatch schema is malformed");
+  };
+  if (!isRecord(data)) throw new Error("E2E dispatch payload required");
+  const nullable = (v: unknown) => v === null || requiredString(v);
+  assertOptionalType(data.operationId, requiredString);
+  assertOptionalType(data.dispatchId, requiredString);
+  assertOptionalType(data.queueTicket, nullable);
+  assertOptionalType(data.dispatchAdmittedSeq, positiveInteger);
+  if (request) {
+    assertOptionalType(data.idleOnly, v => typeof v === "boolean");
+    const pre = data.admissionPrecondition;
+    if (pre === undefined) return;
+    if (!isRecord(pre)) throw new Error("E2E admission required");
+    assertRecordFields(pre, ["idleOnly", "expectedMatterRevision", "expectedAuthorizationRevision",
+      "expectedBudgetGeneration", "expectedReservationId", "approvalGrant", "leaseToken"]);
+    valid(typeof pre.idleOnly === "boolean" && requiredString(pre.expectedReservationId) &&
+      [pre.expectedMatterRevision, pre.expectedAuthorizationRevision, pre.expectedBudgetGeneration].every(nonNegativeInteger));
+    assertOptionalType(pre.leaseToken, requiredString);
+    const grant = pre.approvalGrant;
+    if (grant === null) return;
+    if (!isRecord(grant)) throw new Error("E2E malformed grant");
+    assertRecordFields(grant, ["grantKind", "grantId", "accountScope", "operationId", "matterId", "matterRevision",
+      "authorizationRevision", "allowedScope", "grantedAt", "expiresAt", "grantedBy"]);
+    valid(grant.grantKind === "step_execution" && [grant.grantId, grant.operationId, grant.matterId].every(requiredString)
+      && nullable(grant.accountScope) && [grant.matterRevision, grant.authorizationRevision, grant.grantedAt].every(nonNegativeInteger)
+      && (grant.expiresAt === null || nonNegativeInteger(grant.expiresAt)) && Array.isArray(grant.allowedScope)
+      && grant.allowedScope.every(requiredString) && (grant.grantedBy === "user" || grant.grantedBy === "policy_auto"));
+    return;
+  }
+  for (const field of ["nativeAccountScope", "nativeComputerId", "nativeSessionId", "nativeTurnId", "nativeEngine", "deliveryId"])
+    assertOptionalType(data[field], nullable);
+  for (const field of ["nativeAccountScopePresent", "lateDeliveredAfterCancel"])
+    assertOptionalType(data[field], v => typeof v === "boolean");
+  assertOptionalType(data.transportStatus, v => ["acked", "queued", "busy", "waiting_user", "revoked",
+    "cancelled", "lease_conflict", "target_unavailable", "uncertain"].some(s => s === v));
+  const acceptance = data.handoffAcceptance;
+  if (acceptance == null) return;
+  if (!isRecord(acceptance) || !isRecord(acceptance.acceptedBy)) throw new Error("E2E malformed acceptance");
+  const ref = acceptance.acceptedBy;
+  assertRecordFields(acceptance, ["handoffId", "matterId", "acknowledgedRevision", "acceptedBy", "operationId", "acceptedAt"]);
+  assertRecordFields(ref, ["accountScope", "computerId", "engine", "sessionId"]);
+  valid([acceptance.handoffId, acceptance.matterId, acceptance.operationId, ref.computerId, ref.engine, ref.sessionId].every(requiredString)
+    && nullable(ref.accountScope) && [acceptance.acknowledgedRevision, acceptance.acceptedAt].every(nonNegativeInteger));
+}
+
 function assertClassified(
   frame: JsonRecord,
   matchedRules: readonly ProtectedFieldRule[],
@@ -3999,6 +4096,7 @@ export class EnvelopeCodec {
 
     const matchingRules = rulesFor(frame, OUTBOUND_PROTECTED_FIELD_RULES);
     const requiresFrameProof = isProtectedOutboundFrame(frame);
+    assertDispatchFields(frame);
     if (requiresFrameProof) e2eFrameManifestV2(frame);
     assertClassified(frame, matchingRules);
     if (!requiresFrameProof) return frame;
@@ -4178,6 +4276,7 @@ export class EnvelopeCodec {
         );
       }
     }
+    assertDispatchFields(output as JsonRecord);
     return output;
   }
 
@@ -4279,6 +4378,7 @@ export class EnvelopeCodec {
         const value = readPath(output, path);
         if (value === undefined) continue;
         const outputRecord = output as JsonRecord;
+        if (value === null && path[0] === "queueTicket") continue;
         const sessionId = sessionIdForPath(outputRecord, path);
         if (!sessionId) {
           if (this.enabled() || isEnvelope(value)) {
@@ -4325,6 +4425,7 @@ export class EnvelopeCodec {
     }
     if (liveEnabled) {
       const outputRecord = output as JsonRecord;
+      assertDispatchFields(outputRecord);
       assertAuthenticatedIntent(outputRecord);
       // Preparation is metadata-only, but still requires the authenticated frame
       // proof, strict schema, current session key and replay checks above/below.

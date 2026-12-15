@@ -46,3 +46,9 @@ test("looking only: no action is offered; cancelled or failed work cannot be han
   for (const status of ["cancelled", "failed"] as const) expect(taskCard(work({ status, owner: "codex" }), on).giveTo).toEqual([]);
   expect(taskCard(work({ status: "planning" }), on).owner).toBeUndefined();
 });
+
+test.each(["running", "waiting_you", "planned", "queued"] as const)("V2 %s can revise only the displayed matter", status => {
+  const current = { ...work({ status }), matterId: "matter", matterRevision: 2 };
+  expect(taskCard(current, on).followUp).toEqual({ type: "follow_up", workId: "w1", matterId: "matter", matterRevision: 2 });
+  expect(taskCard(current, { ...on, mode: "dryrun" }).followUp).toBeUndefined();
+});

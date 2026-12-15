@@ -403,7 +403,7 @@ test("selfhost scheduler bridge synchronizes encrypted snapshots, gates external
   const decline = await sendCommand({
     type: "scheduler_work_approve", workId, stepId: first.gate.id, requestId: randomUUID(),
     expectedRevision: first.revision, expectedScope: first.work.order?.scope,
-    expectedToolBrief: first.gate.brief, decision: "deny",
+    expectedAcceptanceDigest: first.gate.acceptanceDigest, expectedToolBrief: first.gate.brief, decision: "deny",
   });
   assert.equal(decline.type === "scheduler_event" && decline.ok, true);
   const toolFrame = await waitForWrite("notes.txt");
@@ -415,8 +415,8 @@ test("selfhost scheduler bridge synchronizes encrypted snapshots, gates external
   assert.equal(detail.engine, "cc");
   assert.ok(toolFrame.work.steps.some(step => step.id === detail.step && step.status === "run"));
   const approveWrite = {
-    type: "scheduler_work_approve" as const, workId, stepId: toolFrame.gate.id,
-    expectedRevision: toolFrame.revision, expectedToolBrief: toolFrame.gate.brief, expectedScope: toolFrame.work.order?.scope,
+    type: "scheduler_work_approve" as const, decision: "allow" as const, workId, stepId: toolFrame.gate.id,
+    expectedRevision: toolFrame.revision, expectedAcceptanceDigest: toolFrame.gate.acceptanceDigest, expectedToolBrief: toolFrame.gate.brief, expectedScope: toolFrame.work.order?.scope,
   };
   for (const override of [{ workId: "wrong-work" }, { expectedRevision: toolFrame.revision + 999 }, { expectedToolBrief: undefined }, { expectedToolBrief: first.gate.brief }]) {
     const denied = await sendCommand({ ...approveWrite, ...override, requestId: randomUUID() });
@@ -440,11 +440,12 @@ test("selfhost scheduler bridge synchronizes encrypted snapshots, gates external
 
   // 4. Stale / mismatched snapshot approval is rejected; exact client-observed snapshot approval succeeds -> codex review -> done!
   const wrongRevApprove = await sendCommand({
-    type: "scheduler_work_approve",
+    type: "scheduler_work_approve", decision: "allow",
     requestId: randomUUID(),
     workId,
     stepId: gateStep.id,
     expectedRevision: gatedFrame.revision + 999,
+    expectedAcceptanceDigest: gateStep.acceptanceDigest,
     ...(gateStep.reason ? { expectedReason: gateStep.reason } : {}),
     ...(gateStep.outside ? { expectedOutside: gateStep.outside } : {}),
     ...(gatedWork.order?.scope ? { expectedScope: gatedWork.order.scope } : {}),
@@ -453,11 +454,12 @@ test("selfhost scheduler bridge synchronizes encrypted snapshots, gates external
   assert.equal(wrongRevApprove.type === "scheduler_event" && wrongRevApprove.error, "approval_snapshot_stale_or_truncated");
 
   const approveReceipt = await sendCommand({
-    type: "scheduler_work_approve",
+    type: "scheduler_work_approve", decision: "allow",
     requestId: randomUUID(),
     workId,
     stepId: gateStep.id,
     expectedRevision: gatedFrame.revision,
+    expectedAcceptanceDigest: gateStep.acceptanceDigest,
     ...(gateStep.reason ? { expectedReason: gateStep.reason } : {}),
     ...(gateStep.outside ? { expectedOutside: gateStep.outside } : {}),
     ...(gatedWork.order?.scope ? { expectedScope: gatedWork.order.scope } : {}),
@@ -606,7 +608,7 @@ test("selfhost scheduler bridge synchronizes encrypted snapshots, gates external
   assert.equal(JSON.stringify(decodedEvents).includes("fixture-dsh-a"), false);
 
   const staleApproveReceipt = await sendCommand({
-    type: "scheduler_work_approve",
+    type: "scheduler_work_approve", decision: "allow",
     requestId: randomUUID(),
     workId,
     stepId: gateStep.id,
@@ -719,4 +721,104 @@ test("selfhost scheduler bridge synchronizes encrypted snapshots, gates external
   fakeChild.emit("spawn");
   await assert.rejects(() => guardian.stop(), /selfhost_child_shutdown_unconfirmed/);
   assert.equal(guardianReleasedLock, false);
+});
+
+test("V2 scheduler bridge confirms a scoped delivery once, cancels a second and replays its ledger", { timeout: 20000 }, async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "scheduler-v2-"));
+  const savedEnv = { ...process.env };
+  const owner = await initializeState(path.join(root, "relay"), "http://127.0.0.1:0", ["scheduler"]);
+  const service = await createAgentControlService({ dataDirectory: path.join(root, "relay"), publicUrl: owner.serverUrl });
+  const origin = await service.listen(0);
+  const connection = { ...owner.bridges.scheduler, engine: "scheduler" as const, serverUrl: origin, accountScope: owner.accountScope };
+  const profile = path.join(root, "profile");
+  await mkdir(profile, { mode: 0o700 });
+  configureSelfHostedEnvironment(connection, profile, process.env);
+  const identity = generateDeviceKeyPair();
+  const persistence = memorySessionKeyPersistence();
+  const sent: string[] = [];
+  const messages = new Map<string, { originSessionKey: string; reportId: string; matterId: string; matterRevision: number; text: string }>();
+  const originSessionKey = randomUUID();
+  let bridge: ReturnType<typeof startSchedulerBridge> | undefined;
+  t.after(async () => {
+    await bridge?.stop();
+    await service.close();
+    for (const name of Object.keys(process.env)) if (!(name in savedEnv)) delete process.env[name];
+    Object.assign(process.env, savedEnv);
+    await rm(root, { recursive: true, force: true });
+  });
+  const start = () => startSchedulerBridge(connection, profile, new SessionKeyStore(
+    { load: () => identity, save() {} }, { accountScope: null, engine: "scheduler", persistence }), {
+    planningMode: "v2", quotaSources: {}, originSessionKey,
+    reportSink: {
+      async writeOnce(report) {
+        assert.equal(report.originSessionKey, originSessionKey);
+        assert.equal(messages.has(report.reportId), false);
+        messages.set(report.reportId, report);
+      },
+      async read(key, id) { return [...messages.values()].filter(m => m.originSessionKey === key && m.reportId === id); },
+    },
+    stepRunner: run => ({
+      stop() {},
+      done: Promise.resolve().then(async () => {
+        run.beforeSend!();
+        sent.push(run.admissionPrecondition!.step.operationId);
+        await writeFile(path.join(run.cwd, "notes.txt"), "42");
+        return { kind: "done" as const, nativeSessionId: "test-session", nativeTurnId: "test-turn", text: "交回：notes.txt",
+          usage: { input: 4, cacheRead: 100, cacheWrite: 2, output: 1 }, costUsd: null };
+      }),
+    }),
+  });
+  bridge = start();
+  const cmd = { type: "scheduler_work_create" as const, text: "确认后写入 notes.txt", requestId: randomUUID() };
+  const created = await bridge.runtime.executeCommand(cmd, () => false);
+  const work = bridge.kernel.works.get(created.workId!)!;
+  assert.equal(work.status, "waiting_you");
+  assert.equal(sent.length, 0);
+  const step = work.executionPlan!.steps[0];
+  const approved = await bridge.runtime.executeInteractiveCommand({ type: "scheduler_work_approve", requestId: randomUUID(),
+    workId: work.id, stepId: step.stepId, expectedRevision: 1, decision: "allow" }, (_, gate) => gate.scope?.join() === "notes.txt");
+  assert.equal(approved.ok, true);
+  for (let i = 0; i < 250 && !work.report; i++) await new Promise(resolve => setTimeout(resolve, 20));
+  assert.ok(work.report);
+  assert.deepEqual(sent, [step.operationId]);
+  assert.equal(await readFile(path.join(work.workdir, "notes.txt"), "utf8"), "42");
+  const other = await bridge.kernel.create("确认后写入 second.txt");
+  bridge.kernel.cancel(other.id);
+  await bridge.stop();
+  bridge = start();
+  assert.deepEqual(await bridge.runtime.executeCommand(cmd, () => false), created);
+  assert.equal(bridge.kernel.works.get(work.id)?.report?.reportId, work.report.reportId);
+  assert.equal(bridge.kernel.works.get(other.id)?.status, "cancelled");
+  const events = (await readFile(path.join(profile, "scheduler", "ledger.jsonl"), "utf8")).trim().split("\n").map(line => JSON.parse(line));
+  assert.deepEqual([...messages.values()], [work.report]);
+  assert.equal(events.filter(e => e.type === "report.confirmed").length, 1);
+  assert.deepEqual(events.filter(e => e.type === "local.budget" && e.event.type === "budget.receipt").map(e => e.event.tokens), [17]);
+  assert.equal(sent.length, 1);
+  await bridge.stop();
+  const inboxProfile = path.join(root, "scheduler-inbox");
+  bridge = startSchedulerBridge(connection, inboxProfile, new SessionKeyStore(
+    { load: () => identity, save() {} }, { accountScope: null, engine: "scheduler", persistence }), {
+    planningMode: "v2", quotaSources: {},
+    stepRunner: run => {
+      run.beforeSend!();
+      return { stop() {}, done: Promise.resolve({ kind: "done" as const, text: "42", nativeSessionId: "s", nativeTurnId: run.dispatchId,
+        usage: { input: 2, output: 1, cacheRead: 0, cacheWrite: 0 }, costUsd: null }) };
+    },
+  });
+  bridge.kernel.setMode("auto");
+  const receive = async (originSessionKey: string) => {
+    const work = await bridge.kernel.create("6*7", undefined, [], { originSessionKey });
+    for (let i = 0; i < 250 && work.error !== "report_pending"; i++) await new Promise(resolve => setTimeout(resolve, 20));
+    assert.equal(work.error, "report_pending");
+    assert.equal(work.report, undefined);
+    assert.equal(await bridge.kernel.recheckReport(work.id), false);
+    return work;
+  };
+  const arithmetic = await receive("first");
+  const second = await receive("second");
+  assert.notEqual(arithmetic.id, second.id);
+  const inbox = (await readFile(path.join(inboxProfile, "scheduler", "ledger.jsonl"), "utf8")).trim().split("\n").map(line => JSON.parse(line));
+  assert.deepEqual(inbox.filter(e => e.type === "report.pending").map(e => e.originSessionKey), ["first", "second"]);
+  assert.equal(inbox.filter(e => e.type === "report.confirmed").length, 0);
+  assert.equal(inbox.filter(e => e.type === "work.done").length, 0);
 });

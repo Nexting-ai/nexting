@@ -1,3 +1,8 @@
+import { assertDispatchAdmission } from "../dispatch.js";
+import {
+  computePortableUsage1x8x, assertPlanIntegrity, rerouteUnsentStep, canonicalJsonStringify, sha256Hex, attachApprovalGrantAndResume, buildBridgeAdmissionPrecondition, plannerReceipt, scopesConflict,
+  type CompletedStep, type ExecutionPlanV2, type ApprovalGrant, type PlanningPortableTokenReceipt as PortableTokenReceipt, type ReworkTicketV2,
+} from "../portable/contracts-v2.js";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
@@ -8,7 +13,7 @@ import { summarizeAgentFacts } from "../portable/agent-facts.js";
 import { allocate, fmtDuration, TIGHT, type Trust } from "./allocate.js";
 import type { Ledger, LedgerEvent } from "./ledger.js";
 import {
-  handBack,
+  handBack, planFromHost, proposalFromPlan, type HostPlanningRequest,
   parseProposal,
   parseVerdict,
   planPrompt,
@@ -55,6 +60,7 @@ import {
   type WorkOrder,
 } from "./types.js";
 import {
+  artifactHashes, readArtifactText, fileRequirements, criterionFiles, patternTarget, matchesTarget, conflictingCreation, hasBeforeFile, actionProblem,
   canonicalWorkdir,
   changedFiles,
   dirsShareHierarchy,
@@ -62,6 +68,7 @@ import {
   inScope,
   markDir,
   sameCanonicalDir,
+  verifyAnswer,
   verifyStep,
   workspaceLockRoot,
   workTargetsOverlap,
@@ -73,7 +80,7 @@ export const READONLY_CONFINED_ENGINES: readonly SchedulerEngineId[] = ["cc", "c
 
 export type StepStatus = "wait" | "queued" | "run" | "done" | "failed" | "you";
 export type StepOrigin = "plan" | "gate" | "redo" | "replan" | "next";
-export type AskReason = "redo_limit" | "budget" | "bad_check" | "timeout" | "scope" | "dep";
+export type AskReason = "accept" | "redo_limit" | "budget" | "bad_check" | "timeout" | "scope" | "dep";
 export type ChangeKind =
   | "reassign"
   | "redo"
@@ -126,6 +133,10 @@ export type Step = {
   check?: { pass: boolean; problems: string[]; asks?: string[] };
   verify?: { ok: boolean | null; facts: string[] };
   reason?: AskReason;
+  matterId?: string;
+  matterRevision?: number;
+  planId?: string;
+  acceptanceDigest?: string;
   avoid?: SchedulerEngineId[];
   retryOn?: SchedulerEngineId;
   flaky?: number;
@@ -148,6 +159,12 @@ export type WorkStatus =
   | "cancelled";
 
 export type Work = {
+  executionPlan?: ExecutionPlanV2;
+  report?: { reportId: string; originSessionKey: string; matterId: string; matterRevision: number; text: string };
+  plannerReceipts?: PortableTokenReceipt[];
+  pendingOperations?: { operationId: string; dispatchId: string }[];
+  reworkTicket?: ReworkTicketV2;
+  structured?: boolean;
   id: string;
   text: string;
   cwd: string;
@@ -160,7 +177,11 @@ export type Work = {
   steps: Step[];
   changes: Change[];
   planner?: { engine: SchedulerEngineId; why: string; usage?: Usage | null };
-  used?: number;
+  used?: number | null;
+  knownUsedTokens?: number;
+  usageIncomplete?: boolean;
+  plannerUsageIncomplete?: boolean;
+  executionUsageIncomplete?: boolean;
   budget?: number;
   followups?: Array<{ text: string; at: number; n?: number }>;
   acceptedDespiteCheck?: boolean;
@@ -195,7 +216,35 @@ export const LIMITS = {
 };
 export type Limits = typeof LIMITS;
 
+function fullDeliveryText(text: string): string {
+  if (Buffer.byteLength(text) > 4 * 1024 * 1024) throw Error("delivery_too_large");
+  return text;
+}
+
+function charge(work: Work, amount: number, incomplete = false) {
+  work.knownUsedTokens = clampCounter((work.knownUsedTokens ?? work.used ?? 0) + amount);
+  if (incomplete) work.usageIncomplete = true;
+  // Legacy runners expose a running subtotal internally. Public snapshots always separate incomplete totals.
+  work.used = work.usageIncomplete && (work.structured || work.used === null) ? null : work.knownUsedTokens;
+}
+
+type ReportAck = { written: boolean; actualMessageCountForReportId: number };
 export type SchedulerKernelOptions = {
+  planning?: (work: Work) => HostPlanningRequest | undefined;
+  followUpRequest?: (work: Work, text: string) => HostPlanningRequest | undefined;
+  verifyIssued?: (work: Work, grant: ApprovalGrant) => boolean;
+  verifyExternal?: (binding: { operationId: string; dispatchId: string; nativeSessionId: string; nativeTurnId: string; action: string }) =>
+    { operationId: string; dispatchId: string; nativeSessionId: string; nativeTurnId: string; actionReceiptId: string; delivered: true } | null;
+  verifyDelivery?: (criteria: readonly string[], output: string, workdir: string) => boolean | null;
+  readReport?: (report: NonNullable<Work["report"]>) => Promise<ReportAck>;
+  originSessionKey?: string;
+  requireOrigin?: boolean;
+  requireReportSink?: boolean;
+  beforeReconcile?: (kernel: SchedulerKernel) => void;
+  reportOnce?: (report: NonNullable<Work["report"]>) => ReportAck | Promise<ReportAck>;
+  deferredSend?: boolean;
+  occupied?: () => readonly SchedulerEngineId[];
+  budgetGeneration?: (work: Work) => number;
   root: string;
   run: StepRunner;
   billingRoutes?: () => BillingRoutes;
@@ -220,7 +269,7 @@ const PLANNER_DEFAULT_MODELS: Partial<Record<SchedulerEngineId, string>> = { cc:
 const PERMISSION_DENIED_RE =
   /没有?(?:授权|权限)|没拿到(?:授权|权限)|不能联网|无法联网|没法联网|permission|not (?:allowed|permitted)|no access to (?:the )?(?:web|internet)/i;
 
-type RunOutcome = (StepRunEvent & { usageBooked?: true; quotaAccountChanged?: true }) | { kind: "timeout" };
+type RunOutcome = (StepRunEvent & { usageBooked?: true; quotaAccountChanged?: true }) | { kind: "timeout"; usage?: Usage | null };
 
 type BillingPause = {
   engine: SchedulerEngineId;
@@ -266,10 +315,11 @@ function byokRunError(engine: SchedulerEngineId, outcome: RunOutcome, phase: Bil
 type RunCategory = "execution" | "scheduler" | "verification";
 type RunReceipt = {
   receiptId: string; taskId: string; category: RunCategory; engine: SchedulerEngineId;
-  stepId?: string; countInWork?: true; billing?: BillingRoute;
+  dispatchId?: string; operationId?: string; stepId?: string; countInWork?: true; billing?: BillingRoute;
 };
 type StepDraft = Step & { inIds: string[] };
 type DispatchSlot = {
+  dispatchId?: string;
   workId: string;
   cwd: string;
   scope?: string[];
@@ -399,15 +449,56 @@ export class SchedulerKernel {
 
   private stepHandles = new Map<string, StepRunHandle>();
   private planHandles = new Map<string, StepRunHandle | null>();
+  private readonly retainedEvidence = new Map<string, CompletedStep>();
+  private evidenceKey(step: { planId: string; participantId: string }) {
+    return JSON.stringify([step.planId, step.participantId]);
+  }
+
+  private readonly planDigests = new Map<string, string>();
+  private readonly latestMatter = new Map<string, { workId: string; revision: number }>();
+  private readonly reportWrites = new Set<string>();
+  private readonly reviewRechecks = new Set<string>();
+  private readonly reports = new Set<string>();
+  private readonly pledgeOrigins = new Map<string, string>();
+  private readonly origins = new Map<string, { key: string; account?: string | null }>();
+
+  ownsPledge(id: string, origin: unknown): boolean {
+    const work = this.pledges.get(id)?.workId;
+    if (work) return (!this.opts.planning || this.origins.has(work)) && this.ownsWork(work, origin);
+    const owner = this.pledgeOrigins.get(id);
+    return owner ? owner === origin : !this.opts.planning;
+  }
+
+  workOrigin(id: string) {
+    return this.origins.get(id)?.key;
+  }
+
+  private sameOrigin(id: string, other: string) {
+    const a = this.origins.get(id), b = this.origins.get(other);
+    return !a && !b ? !this.opts.planning : !!a && !!b && a.key === b.key && a.account === b.account;
+  }
+
+  ownsWork(id: string, origin: unknown): boolean {
+    const caller = this.origins.get(id);
+    return caller ? caller.key === origin : !this.works.get(id)?.structured;
+  }
+
+  private readonly createdArtifacts = new Map<string, Map<string, string>>();
+  private readonly matterBaselines = new Map<string, Map<string, boolean>>();
+  private readonly startedOperations = new Map<string, string>();
+  private readonly failedRoutes = new Map<string, Set<SchedulerEngineId>>();
+  private readonly evidence = new Map<string, string>();
   private activeDispatches = new Map<string, DispatchSlot>();
   private activePlans = new Map<string, Promise<void>>();
   private planningDrafts = new Map<string, PlanningDraft>();
   private billingRetries = new Map<string, { engine: SchedulerEngineId; stepId?: string }>();
   private auxTasks = new Map<Promise<void>, () => void>();
   private pendingRunReceipts = new Map<string, RunReceipt & { nativeSessionId: string }>();
+  private readonly incompleteCharges = new Map<string, { taskId: string; tokens: number }>();
   private chargedRunReceipts = new Set<string>();
   private lingeringDirs = new Set<string>();
   private lingerError: Error | null = null;
+  private readonly cancelReports = new Map<string, () => void>();
   private advancingWorks = new Set<string>();
   private pendingReAdvance = new Set<string>();
   private wakeTimers = new Map<string, NodeJS.Timeout>();
@@ -438,6 +529,8 @@ export class SchedulerKernel {
       }
     }
 
+    opts.beforeReconcile?.(this);
+    this.reconcileSends();
     // A crash may interrupt the run between its first prompt and the final receipt.
     for (const run of this.pendingRunReceipts.values()) {
       this.recordRunReceipt(run, { nativeSessionId: run.nativeSessionId, usageIncomplete: true });
@@ -450,6 +543,12 @@ export class SchedulerKernel {
         } else if (step.holdId) {
           this.tide.endHold(step.holdId);
         }
+      }
+      if (work.executionPlan && work.status !== "done" && !isWorkCancelled(work) && work.steps.every(s => s.status === "done")
+          && ledger.all().some(e => e.type === "report.pending" && e.workId === work.id && e.matterRevision === work.executionPlan!.matterRevision)) {
+        work.status = "waiting_you";
+        work.error = "report_pending";
+        queueMicrotask(() => { void this.recheckReport(work.id).catch(() => false); });
       }
       if (work.status === "planning") {
         this.appendRecord("work.plan_failed", { id: work.id, error: "调度器重启时规划中断，可以重试" });
@@ -475,13 +574,75 @@ export class SchedulerKernel {
   }
 
   private appendRecord(type: string, payload: Record<string, unknown>): LedgerEvent {
-    if (this.isStopped) {
+    if (this.isStopped && !["work.planner_receipt", "budget.receipt", "operation.audit", "operation.finished"].includes(type)) {
       return { seq: 0, at: this.clock(), type, ...payload } as LedgerEvent;
     }
     const saved = this.ledger.append(type, payload, this.clock());
     this.applyEvent(saved);
-    this.notifySubscribers();
+    if (type === "operation.sending") queueMicrotask(() => this.notifySubscribers());
+    else this.notifySubscribers();
     return saved;
+  }
+
+  reconcilePendingSend(workId: string, dispatchId: string) {
+    const work = this.works.get(workId);
+    if (!work) return;
+    if (work.pendingOperations?.some(p => p.dispatchId === dispatchId) ||
+        this.ledger.all().some(e => e.type === "operation.finished" && e.dispatchId === dispatchId))
+      this.reconcileSends(dispatchId);
+  }
+
+  private reconcileSends(onlyDispatch?: string) {
+    const records = this.ledger.all();
+    for (const sent of records) {
+      if (onlyDispatch && sent.dispatchId !== onlyDispatch) continue;
+      if (sent.type !== "operation.sending" || typeof sent.dispatchId !== "string" || typeof sent.operationId !== "string") continue;
+      const { operationId, dispatchId } = sent;
+      const work = this.works.get(String(sent.workId));
+      if (!work || this.startedOperations.get(operationId) !== dispatchId) continue;
+      const matches = (e: LedgerEvent) => e.taskId === work.id && e.stepId === sent.stepId &&
+        (!e.operationId || e.operationId === operationId) &&
+        (e.dispatchId === dispatchId || (!e.dispatchId && e.seq > sent.seq));
+      const booked = records.filter(e => e.type === "budget.receipt" && matches(e)).at(-1);
+      if (booked && !booked.recoveredUnknown && !booked.usageIncomplete && typeof booked.tokens === "number") continue;
+      const bridge = records.filter(e => e.type === "send.settling" && (e.receipt as PortableTokenReceipt)?.receiptId === dispatchId + "-receipt").at(-1)?.receipt as PortableTokenReceipt | undefined;
+      const correction = records.find(e => e.type === "budget.receipt_resolved" && e.dispatchId === dispatchId)?.receipt as PortableTokenReceipt | undefined;
+      const settled = correction ?? records.filter(e => e.type === "local.budget").reverse().map(e => e.event as PortableTokenReceipt & { type: string })
+        .find(e => e.type === "budget.receipt" && e.operationId === operationId && e.taskId === work.id &&
+          (e.receiptId === dispatchId + "-receipt" || records.some(r => r.type === "local.budget" &&
+            (r.event as Record<string, unknown>)?.dispatchId === dispatchId && (r.event as Record<string, unknown>).reservationId === e.reservationId)))
+        ?? (bridge && records.some(e => e.type === "send.settled" && e.receiptId === bridge.receiptId) ? bridge : undefined);
+      const pending = records.find(e => e.type === "budget.run_started" && matches(e));
+      const known = settled && settled.operationId === operationId && settled.taskId === work.id &&
+        settled.stepId === sent.stepId && settled.engine === sent.engine ? settled : undefined;
+      let valid = false;
+      try {
+        valid = !!known?.rawUsage && !known.usageIncomplete && known.engine !== "deterministic_rule" &&
+          computePortableUsage1x8x(known.engine, known.rawUsage).budget1x === known.tokens;
+      } catch { /* Keep unverifiable usage pending. */ }
+      if (!valid) {
+        if (!work.pendingOperations?.some(p => p.dispatchId === dispatchId))
+          (work.pendingOperations ??= []).push({ operationId, dispatchId });
+        charge(work, 0, true);
+        work.used = null;
+        if (booked) continue;
+      }
+      this.appendRecord("budget.receipt", { taskId: work.id, stepId: sent.stepId, category: known?.category ?? "execution",
+        receiptId: (booked ? undefined : pending?.receiptId) ?? dispatchId + (valid ? "-replay" : "-unresolved"), engine: sent.engine, operationId, dispatchId, countInWork: true,
+        tokens: valid ? known!.tokens : null, ...(!valid && { recoveredUnknown: true }),
+        ...((!valid || known?.usageIncomplete) && { usageIncomplete: true }) });
+    }
+  }
+
+  private accountPlan(work: Work, receipts: readonly PortableTokenReceipt[], booked = false) {
+    for (const receipt of receipts) {
+      if (work.plannerReceipts?.some(p => p.receiptId === receipt.receiptId)) continue;
+      (work.plannerReceipts ??= []).push(receipt);
+      const incomplete = receipt.tokens === null || !!receipt.usageIncomplete;
+      if (incomplete) work.plannerUsageIncomplete = true;
+      charge(work, booked ? 0 : receipt.tokens ?? 0, incomplete);
+      if (work.usageIncomplete && (work.structured || !booked)) work.used = null;
+    }
   }
 
   private applyEvent(ev: LedgerEvent): void {
@@ -492,17 +653,35 @@ export class SchedulerKernel {
 
     switch (ev.type) {
       case "budget.run_started": {
-        const { receiptId, taskId, category, engine, stepId, countInWork, nativeSessionId, billing } = data;
-        this.pendingRunReceipts.set(receiptId, { receiptId, taskId, category, engine, stepId, countInWork, nativeSessionId, billing });
+        const { receiptId, taskId, category, engine, stepId, countInWork, nativeSessionId, billing, dispatchId, operationId } = data;
+        this.pendingRunReceipts.set(receiptId, { receiptId, taskId, category, engine, stepId, countInWork, nativeSessionId, billing, dispatchId, operationId });
         break;
       }
       case "budget.receipt": {
         this.pendingRunReceipts.delete(data.receiptId);
-        if (data.countInWork === true && typeof data.receiptId === "string" && !this.chargedRunReceipts.has(data.receiptId)) {
+        // Recompute pending usage on replay so a subsequent bridge settlement can resolve it.
+        if (data.recoveredUnknown) break;
+        if ((data.countInWork === true || this.works.get(data.taskId)?.structured) && typeof data.receiptId === "string" && !this.chargedRunReceipts.has(data.receiptId)) {
           const task = this.works.get(data.taskId);
           if (task) {
             this.chargedRunReceipts.add(data.receiptId);
-            task.used = clampCounter((task.used ?? 0) + clampCounter(data.tokens));
+            const incomplete = data.tokens === null || data.usageIncomplete === true;
+            if (data.dispatchId && incomplete && data.operationId) {
+              if (!task.pendingOperations?.some(p => p.dispatchId === data.dispatchId))
+                (task.pendingOperations ??= []).push({ dispatchId: data.dispatchId, operationId: data.operationId });
+            } else if (incomplete && data.category !== "scheduler") task.executionUsageIncomplete = true;
+            if (data.dispatchId && !incomplete && task.pendingOperations) {
+              task.pendingOperations = task.pendingOperations.filter(p => p.dispatchId !== data.dispatchId);
+              if (!task.pendingOperations.length) {
+                delete task.pendingOperations;
+                if (!task.plannerUsageIncomplete && !task.executionUsageIncomplete) delete task.usageIncomplete;
+              }
+            }
+            const prior = data.dispatchId && this.incompleteCharges.get(data.dispatchId);
+            if (prior && prior.taskId === task.id) task.knownUsedTokens = Math.max(0, (task.knownUsedTokens ?? 0) - prior.tokens);
+            if (data.dispatchId && incomplete) this.incompleteCharges.set(data.dispatchId, { taskId: task.id, tokens: clampCounter(data.tokens) });
+            else if (data.dispatchId) this.incompleteCharges.delete(data.dispatchId);
+            charge(task, clampCounter(data.tokens), incomplete);
           }
         }
         break;
@@ -547,6 +726,7 @@ export class SchedulerKernel {
               : [];
           const initialBudget =
             typeof data.budget === "number" && Number.isFinite(data.budget) ? data.budget : this.limits.budget;
+          if (typeof data.originSessionKey === "string") this.origins.set(data.id, { key: data.originSessionKey });
           this.works.set(data.id, {
             id: data.id,
             text: data.text,
@@ -556,6 +736,7 @@ export class SchedulerKernel {
             status: "planning",
             createdAt: ev.at,
             prefer: preferList,
+            ...(data.structured ? { structured: true } : {}),
             go: false,
             steps: [],
             changes: [],
@@ -569,6 +750,9 @@ export class SchedulerKernel {
         }
         break;
       }
+      case "work.planner_receipt":
+        if (work) this.accountPlan(work, [data.receipt], data.usageBooked === true);
+        break;
       case "work.planning": {
         if (work && typeof data.engine === "string" && typeof data.why === "string") {
           work.status = "planning";
@@ -610,11 +794,13 @@ export class SchedulerKernel {
             ...(data.by !== undefined ? { by: data.by } : {}),
             ...(Array.isArray(data.touch) ? { touch: [...data.touch] } : {}),
           };
+          const owner = data.ownerOriginSessionKey ?? data.originSessionKey;
+          if (owner) this.pledgeOrigins.set(createdPledge.id, owner);
           this.pledges.set(createdPledge.id, createdPledge);
           const ownerWork = data.workId ? this.works.get(data.workId) : undefined;
           if (ownerWork) {
             ownerWork.pledge = createdPledge;
-            if (data.usageBooked !== true) ownerWork.used = clampCounter((ownerWork.used ?? 0) + tokens(data.usage));
+            if (data.usageBooked !== true) charge(ownerWork, tokens(data.usage));
           }
         }
         break;
@@ -671,15 +857,46 @@ export class SchedulerKernel {
         break;
       }
       case "work.planned": {
+        if (work) this.cancelReports.get(work.id)?.();
         if (work && Array.isArray(data.steps)) {
           work.title = String(data.title ?? work.title);
           work.steps = sanitizeStepArray(data.steps);
           work.status = "planned";
+          if (data.executionPlan) {
+            const plan: ExecutionPlanV2 = data.executionPlan;
+            for (const [key, proof] of data.retainedEvidence ?? []) this.retainedEvidence.set(key, proof);
+            if (data.originSessionKey) this.origins.set(work.id, { key: data.originSessionKey, account: data.accountScope });
+            const prior = this.latestMatter.get(plan.matterId);
+            if (prior && prior.workId !== work.id) {
+              const older = this.works.get(prior.workId);
+              if (older && older.status !== "done" && older.status !== "cancelled")
+                this.applyEvent({ ...ev, type: "work.cancelled", id: older.id });
+            }
+            this.latestMatter.set(plan.matterId, { workId: work.id, revision: plan.matterRevision });
+            this.planDigests.set(work.id, data.planDigest);
+            work.report = undefined;
+            work.error = plan.clarificationQuestions?.join("\n");
+            if (typeof data.intentText === "string") work.text = data.intentText;
+            work.executionPlan = data.executionPlan;
+            this.accountPlan(work, plan.plannerReceipts);
+            work.reworkTicket = data.ticket;
+            work.go = false;
+            switch (data.executionPlan.topology) {
+              case "awaiting_user_confirmation":
+              case "clarify_needed": work.status = "waiting_you"; break;
+              case "cancelled_by_revision": work.status = "cancelled"; break;
+              case "blocked_no_planner":
+              case "blocked_max_redo":
+                work.status = "failed";
+                work.error = JSON.stringify(data.executionPlan.blockedDetail ?? data.executionPlan.topology);
+            }
+          }
           work.promising = undefined;
           work.billingPause = undefined;
           this.planningDrafts.delete(work.id);
           this.billingRetries.delete(work.id);
-          if (data.usageBooked !== true) work.used = clampCounter((work.used ?? 0) + tokens(data.usage));
+          if (data.plannerReceipts) this.accountPlan(work, data.plannerReceipts, data.usageBooked);
+          if (!data.executionPlan && !data.plannerReceipts && data.usageBooked !== true && data.usage) charge(work, tokens(data.usage));
           if (data.order) work.order = structuredClone(data.order);
           if (work.planner) work.planner.usage = data.usage ?? null;
         }
@@ -687,6 +904,7 @@ export class SchedulerKernel {
       }
       case "work.plan_failed": {
         if (work) {
+          this.accountPlan(work, data.plannerReceipts ?? [], data.usageBooked);
           work.status = "failed";
           work.promising = undefined;
           work.error = typeof data.error === "string" ? data.error : "规划失败";
@@ -718,10 +936,52 @@ export class SchedulerKernel {
           step.status = "queued";
           step.queuedUntil = data.until ?? null;
           step.why = typeof data.why === "string" ? data.why : undefined;
-          work.status = "queued";
+          work.status = work.steps.some(s => s.status === "run") ? "running" : "queued";
         }
         break;
       }
+      case "operation.created_files": {
+        const artifacts = this.createdArtifacts.get(data.matterId) ?? new Map<string, string>();
+        for (const [file, digest] of data.files) artifacts.set(file, digest);
+        this.createdArtifacts.set(data.matterId, artifacts);
+        break;
+      }
+      case "operation.baseline": {
+        const baseline = this.matterBaselines.get(data.matterId) ?? new Map<string, boolean>();
+        for (const [name, present] of Object.entries(data.files)) {
+          if (typeof present === "boolean" && !baseline.has(name)) baseline.set(name, present);
+        }
+        this.matterBaselines.set(data.matterId, baseline);
+        break;
+      }
+      case "operation.route_failed": {
+        const failed = this.failedRoutes.get(data.operationId) ?? new Set<SchedulerEngineId>();
+        failed.add(data.engine);
+        this.failedRoutes.set(data.operationId, failed);
+        break;
+      }
+      case "operation.rerouted": {
+        if (!work || work.executionPlan?.planId !== data.plan.planId) break;
+        const plan: ExecutionPlanV2 = data.plan;
+        const active = plan.steps.filter(s => s.requiredForAcceptance);
+        work.steps.forEach((row, i) => {
+          if (row.id !== active[i].stepId) {
+            row.id = active[i].stepId;
+            row.proposed = active[i].pinnedEngine;
+            row.engine = undefined;
+          }
+        });
+        work.executionPlan = plan;
+        work.owner = active[0]?.pinnedEngine;
+        this.planDigests.set(work.id, data.planDigest);
+        break;
+      }
+      case "operation.sending":
+        this.startedOperations.set(data.operationId, data.dispatchId);
+        break;
+      case "operation.not_sent":
+        if (this.startedOperations.get(data.operationId) === data.dispatchId) this.startedOperations.delete(data.operationId);
+        break;
       case "step.started": {
         if (step && work) {
           step.status = "run";
@@ -738,6 +998,7 @@ export class SchedulerKernel {
         break;
       }
       case "step.done": {
+        if (step && data.evidence) this.evidence.set(step.id, canonicalJsonStringify(data.evidence));
         if (step) {
           step.status = "done";
           step.out = typeof data.out === "string" ? data.out : undefined;
@@ -753,7 +1014,7 @@ export class SchedulerKernel {
         }
         if (work) {
           const unbooked = data.unbookedTokens === undefined ? tokens(data.usage) : clampCounter(data.unbookedTokens);
-          work.used = clampCounter((work.used ?? 0) + unbooked);
+          charge(work, unbooked);
         }
         break;
       }
@@ -788,6 +1049,13 @@ export class SchedulerKernel {
             const prev = existingById.get(incoming.id);
             return prev ? Object.assign(prev, incoming) : incoming;
           });
+        }
+        break;
+      }
+      case "local.budget": {
+        if (data.event?.type === "budget.resumed_approved") {
+          const owner = this.works.get(data.event.taskId);
+          if (owner) owner.budget = data.event.newMaxTokens;
         }
         break;
       }
@@ -854,11 +1122,29 @@ export class SchedulerKernel {
         }
         break;
       }
+      case "review.waiting":
+      case "report.waiting":
+        if (work && work.executionPlan?.planId === data.planId) {
+          work.status = "waiting_you";
+          work.error = data.error ?? "report_pending";
+        }
+        break;
+      case "report.confirmed":
+        if (data.written && data.actualMessageCountForReportId === 1) this.reports.add(data.reportId);
+        break;
       case "work.done": {
-        if (work) work.status = "done";
+        if (work) {
+          work.status = "done";
+          if (data.report) {
+            work.error = undefined;
+            work.report = data.report;
+            this.reports.add(data.report.reportId);
+          }
+        }
         break;
       }
       case "work.cancelled": {
+        if (work) this.cancelReports.get(work.id)?.();
         if (work) {
           work.status = "cancelled";
           work.billingPause = undefined;
@@ -991,7 +1277,7 @@ export class SchedulerKernel {
       prefs: this.prefs,
       picked: this.picked,
       down: this.down,
-      works: orderedWorks,
+      works: orderedWorks.map(work => work.usageIncomplete ? { ...work, used: null } : work),
       pledges: [...this.livePledges(), ...recentCompletedPledges],
       keep: this.keep(),
       agentFacts: this.agentFacts(),
@@ -1059,7 +1345,7 @@ export class SchedulerKernel {
    */
   async changeOwner(id: string, to: SchedulerEngineId): Promise<Work | null> {
     const work = this.works.get(id);
-    if (this.isStopped || !work || work.status === "cancelled" || work.owner === to) return null;
+    if (this.isStopped || !work || work.executionPlan || work.status === "cancelled" || work.owner === to) return null;
     this.appendRecord("work.override", {
       id,
       when: work.status === "done" ? "after" : work.status === "running" ? "during" : "before",
@@ -1091,6 +1377,7 @@ export class SchedulerKernel {
   }
 
   stop(): void {
+    for (const cancel of this.cancelReports.values()) cancel();
     this.isStopped = true;
     for (const timer of this.wakeTimers.values()) clearTimeout(timer);
     this.wakeTimers.clear();
@@ -1125,9 +1412,25 @@ export class SchedulerKernel {
     text: string,
     cwd?: string,
     prefer: SchedulerEngineId[] = this.picked,
-    options: { budget?: number; replaces?: string; decidedBy?: string; reviewPlanFirst?: boolean } = {},
+    options: { originSessionKey?: string; request?: { id: string; digest: string }; budget?: number; replaces?: string; decidedBy?: string; reviewPlanFirst?: boolean } = {},
   ): Promise<Work> {
     if (this.isStopped) throw new Error("scheduler_stopped");
+    const explicitOrigin = options.originSessionKey ?? this.opts.originSessionKey;
+    if (this.opts.requireOrigin && !explicitOrigin?.trim()) throw Error("origin_session_required");
+    if (this.opts.originSessionKey && explicitOrigin !== this.opts.originSessionKey) throw Error("origin_mismatch");
+    const originSessionKey = explicitOrigin;
+    if (originSessionKey !== undefined && (typeof originSessionKey !== "string" || !originSessionKey.trim() || originSessionKey.length > 200))
+      throw Error("invalid_origin");
+    if (options.request) {
+      const previous = this.ledger.all().find(e => e.type === "work.created" && e.requestId === options.request!.id &&
+        (explicitOrigin ? e.originSessionKey === explicitOrigin : !e.callerOrigin));
+      if (previous) {
+        const replay = this.works.get(String(previous.id));
+        if (!replay || previous.requestDigest !== options.request.digest) throw Error("request_replay_mismatch");
+        return replay;
+      }
+    }
+    if ((this.opts.requireReportSink || (this.opts.planning && explicitOrigin)) && !this.opts.reportOnce) throw Error("origin_report_sink_unavailable");
     if (this.countActiveWorks() >= MAX_ACTIVE_WORKS) throw new Error("too_many_active_works");
 
     const scratchBase = path.join(this.opts.root, "scratch");
@@ -1142,7 +1445,10 @@ export class SchedulerKernel {
     }
 
     this.appendRecord("work.created", {
+      ...(originSessionKey ? { originSessionKey, callerOrigin: !!explicitOrigin } : {}),
       id: workId,
+      ...(this.opts.planning ? { structured: true } : {}),
+      ...(options.request && { requestId: options.request.id, requestDigest: options.request.digest }),
       text,
       cwd: resolvedCwd,
       workdir,
@@ -1158,16 +1464,20 @@ export class SchedulerKernel {
     return created;
   }
 
-  approve(workId: string, stepId: string): boolean {
+  approve(workId: string, stepId: string, expectedAcceptanceDigest?: string): boolean {
     const work = this.works.get(workId);
     const gate = work?.steps.find((item) => item.id === stepId);
     if (!work || this.isStopped || isWorkCancelled(work) || work.status !== "waiting_you" || !gate || gate.status !== "you") {
       return false;
     }
 
+    if (gate.reason === "accept" && (!work.executionPlan || !gate.acceptanceDigest ||
+        gate.acceptanceDigest !== expectedAcceptanceDigest || gate.planId !== work.executionPlan.planId ||
+        gate.matterId !== work.executionPlan.matterId || gate.matterRevision !== work.executionPlan.matterRevision ||
+        this.acceptanceDigest(work, work.executionPlan, gate.brief) !== expectedAcceptanceDigest)) return false;
     const expandedBudget =
       gate.reason === "budget"
-        ? clampCounter(Math.max((work.budget ?? this.limits.budget) * 1.5, (work.used ?? 0) + (work.budget ?? this.limits.budget) * 0.5))
+        ? clampCounter(Math.max((work.budget ?? this.limits.budget) * 1.5, (work.knownUsedTokens ?? work.used ?? 0) + (work.budget ?? this.limits.budget) * 0.5))
         : undefined;
     const scopeAdd = gate.reason === "scope" && gate.outside?.length ? [...gate.outside] : undefined;
 
@@ -1176,6 +1486,7 @@ export class SchedulerKernel {
     this.appendRecord("gate.approved", {
       workId,
       stepId,
+      ...(gate.reason === "accept" && { acceptanceDigest: gate.acceptanceDigest, matterRevision: gate.matterRevision, planId: gate.planId, matterId: gate.matterId }),
       ...(expandedBudget !== undefined ? { budget: expandedBudget } : {}),
       ...(scopeAdd ? { scopeAdd } : {}),
     });
@@ -1247,6 +1558,14 @@ export class SchedulerKernel {
     }
   }
 
+  canRetryBudget(workId: string): boolean {
+    const work = this.works.get(workId);
+    const failed = work?.steps.find(s => !s.superseded && s.status === "failed" && s.error?.includes("budget_exceeded"));
+    const frozen = work?.executionPlan?.steps.find(s => s.stepId === failed?.id && s.requiredForAcceptance);
+    return !!work && !!frozen && work.status === "failed" && !work.billingPause && !this.isStopped &&
+      this.isCurrent(work) && !this.startedOperations.has(frozen.operationId) && this.countActiveWorks() < MAX_ACTIVE_WORKS;
+  }
+
   retry(workId: string, stepId?: string, billingConfirmation?: string): boolean {
     const work = this.works.get(workId);
     if (!work || this.isStopped || isWorkCancelled(work) || work.status === "done") return false;
@@ -1256,6 +1575,10 @@ export class SchedulerKernel {
       ? work.steps.find((item) => item.id === stepId && item.status === "failed" && !item.superseded)
       : work.steps.find((item) => item.status === "failed" && !item.superseded);
     const replan = work.steps.length === 0 && stepId === undefined;
+    if (work.executionPlan) {
+      const frozen = work.executionPlan.steps.find(s => s.stepId === failedStep?.id);
+      if (!frozen || this.startedOperations.has(frozen.operationId) || !this.isCurrent(work)) return false;
+    }
     if (replan ? this.activePlans.has(work.id) : !failedStep) return false;
 
     let resumeBilling: BillingResume | undefined;
@@ -1279,8 +1602,51 @@ export class SchedulerKernel {
     return true;
   }
 
+  reviewChallenge(workId: string) {
+    const work = this.works.get(workId);
+    const plan = work?.executionPlan;
+    if (!work || work.error !== "review_pending" || work.status !== "waiting_you" || !plan || !this.isCurrent(work)) return;
+    for (const step of plan.steps.filter(s => s.requiredForAcceptance && s.role === "reviewer")) {
+      const dispatchId = this.startedOperations.get(step.operationId);
+      const event = this.ledger.all().find(e => e.type === "operation.verified" && e.dispatchId === dispatchId);
+      if (!event?.pendingReview || !Array.isArray(event.checks)) continue;
+      const proof = sha256Hex(canonicalJsonStringify(event.checks));
+      if (this.ledger.all().some(e => (e.type === "review.validated" || e.type === "review.attested") &&
+          e.dispatchId === dispatchId && e.proof === proof && e.workId === workId)) continue;
+      const brief = canonicalJsonStringify({ workId, planId: plan.planId, matterRevision: plan.matterRevision,
+        stepId: step.stepId, dispatchId, reviewer: step.pinnedEngine, delivery: this.deliverable(work, plan), checks: event.checks });
+      return { stepId: step.stepId, dispatchId, proof, brief, planId: plan.planId, matterRevision: plan.matterRevision };
+    }
+  }
+
+  async attestReview(workId: string, expected: NonNullable<ReturnType<SchedulerKernel["reviewChallenge"]>>) {
+    const challenge = this.reviewChallenge(workId);
+    if (!challenge || challenge.brief !== expected.brief || this.isStopped) return false;
+    const work = this.works.get(workId)!;
+    const { brief, planId, ...identity } = challenge;
+    if (this.reviewRechecks.has(planId)) return false;
+    this.reviewRechecks.add(planId);
+    try {
+      this.verifyBeforeDone(work, work.executionPlan!, true);
+      if (this.reviewChallenge(workId)?.brief !== brief) return false;
+      this.appendRecord("review.attested", { ...identity, planId, workId, digest: sha256Hex(brief) });
+      await this.completePlan(work);
+      return true;
+    } finally { this.reviewRechecks.delete(planId); }
+  }
+
   async recheckReview(workId: string, stepId: string): Promise<boolean> {
     const work = this.works.get(workId);
+    if (work?.executionPlan && work.error === "review_pending" && !this.isStopped && this.isCurrent(work) &&
+        work.executionPlan.steps.some(s => s.requiredForAcceptance && s.role === "reviewer" && s.stepId === stepId)) {
+      const { planId } = work.executionPlan;
+      if (this.reviewRechecks.has(planId)) return false;
+      this.reviewRechecks.add(planId);
+      try {
+        await this.completePlan(work);
+        return work.executionPlan?.planId === planId && work.error !== "review_pending";
+      } finally { this.reviewRechecks.delete(planId); }
+    }
     if (!work || this.isBlockedFromAdvancing(work)) return false;
     const current = () => work.steps.find(step => step.status === "wait" || step.status === "queued");
     const review = current();
@@ -1318,16 +1684,24 @@ export class SchedulerKernel {
 
     this.appendRecord("work.cancelled", { id, ...(activeHoldIds.length > 0 ? { holdIds: activeHoldIds } : {}) });
     for (const hid of activeHoldIds) this.tide.endHold(hid);
+    if (work.executionPlan) this.releasePledges(work);
     if (work.pledge?.status === "live") {
       this.dropInternalPledge(work.pledge, "这件事取消了", "you");
     }
     this.tick();
   }
 
-  followUp(id: string, text: string): boolean {
-    if (this.isStopped || this.countActiveWorks() >= MAX_ACTIVE_WORKS) return false;
+  followUp(id: string, text: string, requestRef?: { id: string; digest: string }): boolean {
     const work = this.works.get(id);
-    const message = text.trim().slice(0, 2000);
+    if (this.isStopped || !work || (!ACTIVE_STATUSES.has(work.status) &&
+        this.countActiveWorks() >= MAX_ACTIVE_WORKS && !(work.executionPlan && /^(取消|停止|cancel|stop)[。.!！]?$/i.test(text.trim())))) return false;
+    const message = work?.executionPlan && text.trim() ? text : text.trim().slice(0, 2000);
+    if (work?.executionPlan && message) {
+      const request = this.opts.followUpRequest?.(work, message);
+      if (!request) return false;
+      this.revisePlan(id, request, requestRef);
+      return true;
+    }
     if (!work || work.status !== "done" || !message || work.steps.length + 2 > MAX_WORK_STEPS) {
       return false;
     }
@@ -1505,7 +1879,11 @@ export class SchedulerKernel {
   }
 
   private withinBudget(work: Work): boolean {
-    return (work.used ?? 0) < (work.budget ?? this.limits.budget);
+    if (work.executionPlan) {
+      const ctx = this.opts.planning?.(work)?.context;
+      return !!ctx && !ctx.budget.readonlyView(ctx.taskId).halted;
+    }
+    return (work.knownUsedTokens ?? work.used ?? 0) < (work.budget ?? this.limits.budget);
   }
 
   private billingError(work: Work, engine: SchedulerEngineId): Extract<StepRunEvent, { kind: "error" }> | undefined {
@@ -1571,37 +1949,105 @@ export class SchedulerKernel {
       ...(options.step ? { stepId: options.step.id } : {}),
       countInWork: true,
     };
-    const handle = this.runner(
-      {
-        engine,
-        prompt,
-        cwd,
-        ...(options.step && options.workId ? { execution: { workId: options.workId, stepId: options.step.id } } : {}),
-        ...(options.model ? { model: options.model } : {}),
-        ...(billing ? { billing } : {}),
-        ...(options.readOnly ? { readOnly: true } : {}),
-        ...(options.scope !== undefined ? { scope: options.scope } : {}),
-        ...(options.scratchDir ? { scratchDir: options.scratchDir } : {}),
-      },
-      (event) => {
-        if (this.isStopped) return;
-        if (event.kind === "quota") {
-          if (accountStillCurrent()) this.tide.observeFromEngine(engine, event.windows);
-        } else if (event.kind === "usage_started" && receipt && tracksUsage && !this.pendingRunReceipts.has(receipt.receiptId)) {
-          this.appendRecord("budget.run_started", { ...receipt, nativeSessionId: event.nativeSessionId });
-        } else if (options.step?.status === "run" && (event.kind === "text" || event.kind === "tool")) {
-          options.step.live = event.text;
-          this.notifySubscribers();
-        }
-      },
-    );
+    const contract = work?.executionPlan?.steps.find(s => s.stepId === options.step?.id);
+    const admissionPrecondition = contract && work && buildBridgeAdmissionPrecondition(contract, work.executionPlan,
+      this.opts.planning?.(work)?.context.hostAuth.defaultComputerId ?? undefined);
+    if (work?.executionPlan) {
+      try {
+        const host = this.opts.planning?.(work);
+        if (!this.isCurrent(work) || !host || !contract || !admissionPrecondition || contract.pinnedEngine !== engine
+          || host.intent.accountScope !== host.context.hostAuth.accountScope
+          || host.intent.pinnedSessionId || !host.context.hostAuth.defaultComputerId
+          || !host.context.hostAuth.authorizedComputerIds.includes(host.context.hostAuth.defaultComputerId)
+          || (host.intent.pinnedComputerId && host.intent.pinnedComputerId !== host.context.hostAuth.defaultComputerId)
+          || !host.context.engineCapabilities.deliverableEngines.includes(engine)
+          || (host.context.currentMatter && host.context.currentMatter.currentRevision > contract.matterRevision)
+          || host.context.activePledges.some(p => !contract.readOnly && (p.expiresAt === null || p.expiresAt > this.clock())
+            && scopesConflict(p.lockedPaths, contract.touchScope))) throw Error("stale_or_conflicting_step");
+        const view = host.context.budget.readonlyView(host.context.taskId);
+        if (view.halted || view.usedTokens >= view.maxTokens || view.usedTokens >= (view.budgetGeneration > 1 ? view.maxTokens : work.executionPlan.stopConditions.maxBudgetTokens))
+          throw Error("budget_exceeded");
+        this.checkPledge(work, contract.stepId);
+        assertPlanIntegrity(work.executionPlan, host.context.hostAuth);
+        assertDispatchAdmission(admissionPrecondition, host.context.hostAuth, this.clock(), !this.queryInUse().includes(engine));
+      } catch (error) { return Promise.resolve({ kind: "error", text: String(error) }); }
+    }
+    const dispatchId = randomUUID();
+    if (receipt && contract) Object.assign(receipt, { dispatchId, operationId: contract.operationId });
+    const dispatchAbort = new AbortController();
+    const slot = options.step && this.activeDispatches.get(options.step.id);
+    const planAtLaunch = work?.executionPlan;
+    if (slot) slot.dispatchId = dispatchId;
+    const assertLive = () => {
+      if (!work || !slot || slot.abort.signal.aborted || dispatchAbort.signal.aborted || this.isStopped ||
+          options.step?.status !== "run" || this.activeDispatches.get(options.step.id)?.dispatchId !== dispatchId ||
+          work.executionPlan !== planAtLaunch || !this.isCurrent(work, planAtLaunch)) throw Error("send_forbidden_expired");
+    };
+    let sent = false;
+    const beforeSend = contract && work ? () => {
+      assertLive();
+      if (this.startedOperations.has(contract.operationId)) throw Error("send_forbidden");
+      this.checkPledge(work, contract.stepId);
+      const live = this.opts.planning?.(work)?.context;
+      if (!live || this.prefs.off.includes(engine) || !accountStillCurrent() || (live.currentMatter && live.currentMatter.currentRevision > contract.matterRevision)
+          || !live.engineCapabilities.deliverableEngines.includes(engine)
+          || live.activePledges.some(p => !contract.readOnly && (p.expiresAt === null || p.expiresAt > this.clock())
+            && scopesConflict(p.lockedPaths, contract.touchScope))) throw Error("stale_send");
+      assertDispatchAdmission(admissionPrecondition!, live.hostAuth, this.clock(), true);
+      assertLive();
+      this.appendRecord("operation.sending", { accountScope: live.hostAuth.accountScope, computerId: live.hostAuth.defaultComputerId, workId: work.id, operationId: contract.operationId, stepId: contract.stepId, dispatchId, engine, promptDigest: sha256Hex(prompt) });
+      sent = true;
+    } : undefined;
+    let handle: StepRunHandle;
+    try {
+      if (!this.opts.deferredSend) beforeSend?.();
+      handle = this.runner(
+        {
+          ...(admissionPrecondition ? { admissionPrecondition, beforeSend, dispatchId,
+            onLaunchFailure: () => {
+              if (!sent || !contract) return;
+              sent = false;
+              this.appendRecord("operation.not_sent", { operationId: contract.operationId, dispatchId });
+            } } : {}),
+          engine,
+          prompt,
+          cwd,
+          ...(options.step && options.workId ? { execution: { workId: options.workId, stepId: options.step.id } } : {}),
+          ...(options.model ? { model: options.model } : {}),
+          ...(billing ? { billing } : {}),
+          ...(options.readOnly ? { readOnly: true } : {}),
+          ...(options.scope !== undefined ? { scope: options.scope } : {}),
+          ...(options.scratchDir ? { scratchDir: options.scratchDir } : {}),
+        },
+        (event) => {
+          if (this.isStopped) return;
+          if (event.kind === "quota") {
+            if (accountStillCurrent()) this.tide.observeFromEngine(engine, event.windows);
+          } else if (event.kind === "usage_started" && receipt && tracksUsage && !this.pendingRunReceipts.has(receipt.receiptId)) {
+            this.appendRecord("budget.run_started", { ...receipt, nativeSessionId: event.nativeSessionId });
+          } else if (options.step?.status === "run" && (event.kind === "text" || event.kind === "tool")) {
+            options.step.live = event.text;
+            this.notifySubscribers();
+          }
+        },
+      );
+    } catch (error) {
+      dispatchAbort.abort();
+      if (contract) this.appendRecord(sent ? "operation.uncertain" : "operation.not_sent", { operationId: contract.operationId, dispatchId });
+      return Promise.resolve({ kind: "error", text: String(error) });
+    }
 
-    if (options.step) this.stepHandles.set(options.step.id, handle);
+    if (options.step) {
+      const runner = handle;
+      handle = { done: runner.done, stop() { dispatchAbort.abort(); runner.stop(); } };
+      this.stepHandles.set(options.step.id, handle);
+    }
     if (options.planWorkId) this.planHandles.set(options.planWorkId, handle);
 
     let didTimeout = false;
     const deadlineTimer = setTimeout(() => {
       didTimeout = true;
+      dispatchAbort.abort();
       handle.stop();
     }, timeoutMs);
     deadlineTimer.unref?.();
@@ -1609,10 +2055,11 @@ export class SchedulerKernel {
     return handle.done
       .then(
         (result): RunOutcome => {
+          dispatchAbort.abort();
           clearTimeout(deadlineTimer);
           const pending = receipt && this.pendingRunReceipts.get(receipt.receiptId);
           let usageBooked = false;
-          if (receipt && (result.kind === "done" || ("usage" in result && result.usage) || (tracksUsage && (pending || "nativeSessionId" in result)))) {
+          if (receipt && (sent || result.kind === "done" || ("usage" in result && result.usage) || ("usageIncomplete" in result && result.usageIncomplete) || (tracksUsage && (pending || "nativeSessionId" in result)))) {
             const usage = "usage" in result || "nativeSessionId" in result || "usageIncomplete" in result ? result : {};
             this.recordRunReceipt(pending ?? receipt, usage);
             usageBooked = receipt.countInWork === true;
@@ -1622,16 +2069,17 @@ export class SchedulerKernel {
             this.lingeringDirs.add(cwd);
             return result;
           }
-          if (didTimeout) return { kind: "timeout" };
+          if (didTimeout && !byokRunError(engine, result, "step")) return { ...result, kind: "timeout" };
           if (result.kind === "limit" && !accountStillCurrent()) {
             return { ...result, quotaAccountChanged: true };
           }
           return result.kind === "done" && usageBooked ? { ...result, usageBooked: true } : result;
         },
         (err): RunOutcome => {
+          dispatchAbort.abort();
           clearTimeout(deadlineTimer);
           const pending = receipt && this.pendingRunReceipts.get(receipt.receiptId);
-          if (pending) this.recordRunReceipt(pending, { usageIncomplete: true });
+          if (pending || (sent && receipt)) this.recordRunReceipt(pending ?? receipt!, { usageIncomplete: true });
           const msg = String(err?.message ?? err);
           if (msg.includes("process_group_linger")) {
             this.lingerError = new Error(msg);
@@ -1659,13 +2107,14 @@ export class SchedulerKernel {
     const { nativeSessionId: startedSession, ...receipt } = run;
     const session = startedSession ?? result.nativeSessionId;
     const nativeSessionId = typeof session === "string" && session ? session : undefined;
-    if (!result.usage && !nativeSessionId) return;
+    const structured = !!this.works.get(run.taskId)?.executionPlan;
+    if (!structured && !result.usage && !nativeSessionId && !result.usageIncomplete) return;
     const u = result.usage;
     const tracksUsage = tracksSessionUsage(run.engine);
-    const usageIncomplete = result.usageIncomplete || (tracksUsage && !u);
+    const usageIncomplete = result.usageIncomplete || ((structured || tracksUsage) && !u);
     const data = {
       ...receipt,
-      tokens: tokens(u),
+      tokens: !u && usageIncomplete && this.works.get(run.taskId)?.executionPlan ? null : tokens(u),
       ...(u ? { usage: { input: clampCounter(u.input), cacheRead: clampCounter(u.cacheRead), cacheWrite: clampCounter(u.cacheWrite), output: clampCounter(u.output) } } : {}),
       ...(nativeSessionId ? { nativeSessionId } : {}),
       ...(usageIncomplete ? { usageIncomplete: true } : {}),
@@ -1689,7 +2138,361 @@ export class SchedulerKernel {
     return task;
   }
 
-  private async runPlanningFlow(work: Work, attempt = 0): Promise<void> {
+  private isCurrent(work: Work, plan = work.executionPlan): boolean {
+    if (isWorkCancelled(work) || plan !== work.executionPlan) return false;
+    if (!plan) return true;
+    const current = this.latestMatter.get(plan.matterId);
+    const proposal = proposalFromPlan(plan);
+    const active = plan.steps.filter(s => !s.cancelledInRevision);
+    const steps = work.steps.at(-1)?.reason === "accept" && work.steps.at(-1)?.kind === "gate" ? work.steps.slice(0,-1) : work.steps;
+    if (steps.length !== active.length || canonicalJsonStringify(work.order) !== canonicalJsonStringify(proposal.order)
+        || steps.some(({ id, i, act, brief, acceptance, kind, size, inputs }, index) =>
+          id !== active[index].stepId || i !== index || active[index].workspaceDir !== work.workdir
+          || canonicalJsonStringify({ act, brief, acceptance, kind, size, inputs }) !== canonicalJsonStringify(proposal.steps[index]))) return false;
+    return current?.workId === work.id && current.revision === plan.matterRevision
+      && this.planDigests.get(work.id) === sha256Hex(canonicalJsonStringify([plan, work.text]));
+  }
+
+  private releasePledges(work: Work, kept = false): void {
+    for (const pledge of this.pledges.values()) {
+      if (pledge.workId !== work.id || pledge.status !== "live") continue;
+      this.appendRecord(kept ? "promise.kept" : "promise.dropped", { id: pledge.id, why: "revision" });
+      this.notifyPledgeDependents(pledge, kept ? "兑现了" : "已释放");
+    }
+  }
+
+  private checkPledge(work: Work, id: string): void {
+    const step = work.executionPlan?.steps.find(s => s.stepId === id);
+    if (!step?.requiresPledge) return;
+    const own = this.pledges.get("pledge-" + id);
+    if (!own || !this.isLive(own) || own.workId !== work.id || own.who !== step.pinnedEngine
+        || own.cwd !== work.workdir || canonicalJsonStringify(own.touch) !== canonicalJsonStringify(step.touchScope)
+        || this.livePledges().some(p => p.workId !== work.id && p.cwd === work.workdir && p.touch && scopesConflict(p.touch, step.touchScope)))
+      throw Error("invalid_or_conflicting_pledge");
+  }
+
+  private executionEvidence(work: Work, step: Step, out: string, detail: string) {
+    const frozen = work.executionPlan!.steps.find(s => s.stepId === step.id)!;
+    const dispatchId = this.startedOperations.get(frozen.operationId);
+    if (!dispatchId || frozen.pinnedEngine !== step.engine) throw Error("missing_dispatch");
+    const inputs = step.inputs.map(i => {
+      const source = work.steps[i];
+      const record = this.evidence.get(source.id);
+      if (!record || source.status !== "done") throw Error("missing_input_evidence");
+      return { stepId: source.id, receiptDigest: sha256Hex(record) };
+    });
+    const execution = this.ledger.all().find(e => e.type === "operation.finished" && e.dispatchId === dispatchId
+      && e.operationId === frozen.operationId && e.outcome === "done");
+    if (!execution || execution.engine !== step.engine || !execution.computerId ||
+        [execution.nativeTurnId, execution.nativeSessionId, execution.deliveryId].some(v => typeof v !== "string" || !v.trim()))
+      throw Error("missing_delivery_evidence");
+    if (this.ledger.all().some(e => e.type === "operation.finished" && e.seq < execution.seq &&
+        (e.deliveryId === execution.deliveryId || (e.accountScope === execution.accountScope && e.computerId === execution.computerId &&
+        e.engine === execution.engine && e.nativeSessionId === execution.nativeSessionId && e.nativeTurnId === execution.nativeTurnId))))
+      throw Error("duplicate_delivery_evidence");
+    const artifact = this.ledger.all().find(e => e.type === "operation.verified" && e.dispatchId === dispatchId);
+    if (!artifact?.digest || (artifact.ok !== true && artifact.pendingReview !== true))
+      throw Error("missing_verification");
+    return { operationId: frozen.operationId, dispatchId, participantId: frozen.participantId, engine: step.engine,
+      accountScope: execution.accountScope, computerId: execution.computerId, nativeTurnId: execution.nativeTurnId, nativeSessionId: execution.nativeSessionId, deliveryId: execution.deliveryId,
+      inputs, artifactDigest: artifact.digest,
+      ...(Array.isArray(artifact.files) && { files: artifact.files.map(([path, digest]: [string, string]) => {
+        const text = digest === "deleted" ? null : readArtifactText(work.workdir, path);
+        return { path, digest, ...(Array.isArray(artifact.existing) && { existedBefore: artifact.existing.includes(path), createdByMatter: Array.isArray(artifact.created) && artifact.created.includes(path) }), kind: digest === "deleted" ? "deleted" : text === "" ? "empty" :
+          text === null || text.includes("\0") ? "binary" : "text" };
+      }) }),
+      responseDigest: sha256Hex(canonicalJsonStringify([out, detail])) };
+  }
+
+  private deliverable(work: Work, plan: ExecutionPlanV2): string {
+    const deliveries = work.steps.filter(s => s.kind !== "review" && s.kind !== "gate");
+    return deliveries.map(s => deliveries.length > 1 && plan.aggregationMode === "single_summary"
+      ? s.act + " " + (s.out ?? "") : s.out ?? "").join("\n");
+  }
+
+  private acceptanceDigest(work: Work, plan: ExecutionPlanV2, brief: string) {
+    return sha256Hex(canonicalJsonStringify([plan.planId, plan.matterRevision, this.deliverable(work, plan), brief]));
+  }
+
+  private verifyBeforeDone(work: Work, plan: ExecutionPlanV2, allowGate = false) {
+    const host = this.opts.planning?.(work);
+    if (!host || !this.isCurrent(work, plan) || host.intent.accountScope !== host.context.hostAuth.accountScope ||
+        (host.context.currentMatter && host.context.currentMatter.currentRevision > plan.matterRevision)) throw Error("stale_completion");
+    assertPlanIntegrity(plan, host.context.hostAuth);
+    const required = plan.steps.filter(s => s.requiredForAcceptance);
+    const reviewers = new Set<SchedulerEngineId>();
+    const pendingReviewers = new Set<SchedulerEngineId>();
+    const pendingAcceptance: string[] = [];
+    const artifacts = new Map<string, string>();
+    for (const frozen of required) {
+      const actual = work.steps.find(s => s.id === frozen.stepId);
+      assertDispatchAdmission(buildBridgeAdmissionPrecondition(frozen, plan), host.context.hostAuth, this.clock(), true);
+      if (!actual || actual.status !== "done" || actual.engine !== frozen.pinnedEngine || !actual.engine
+          || this.evidence.get(actual.id) !== canonicalJsonStringify(this.executionEvidence(work, actual, actual.out ?? "", actual.detail ?? "")))
+        throw Error("missing_step_evidence");
+      const dispatch = this.startedOperations.get(frozen.operationId);
+      const event = this.ledger.all().find(e => e.type === "operation.verified" && e.dispatchId === dispatch);
+      if (event?.pendingReview && frozen.role !== "reviewer") pendingAcceptance.push(...frozen.acceptanceCriteria, actual.out ?? "");
+      if ((!frozen.readOnly && frozen.kind !== "external") || event?.retained) {
+        if (!Array.isArray(event?.files) || !event.files.length || sha256Hex(canonicalJsonStringify(event.files)) !== event.digest)
+          throw Error("missing_artifact");
+        for (const [file, hash] of event.files) {
+          artifacts.set(file, hash);
+          if (event.pendingReview) pendingAcceptance.push(file, readArtifactText(work.workdir, file) ?? hash);
+        }
+      }
+      if (frozen.role === "reviewer") {
+        if (!actual.check?.pass || frozen.excludeEngines.includes(actual.engine)
+            || reviewers.has(actual.engine) || pendingReviewers.has(actual.engine)) throw Error("invalid_independent_judgment");
+        if (event?.ok === true && !event.pendingReview) reviewers.add(actual.engine);
+        if (event?.pendingReview) {
+          if (!Array.isArray(event.checks) || !event.checks.length) throw Error("missing_review_evidence");
+          const proof = sha256Hex(canonicalJsonStringify(event.checks));
+          const verified = this.ledger.all().some(e => (e.type === "review.validated" ||
+            (e.type === "review.attested" && e.planId === plan.planId && e.matterRevision === plan.matterRevision)) &&
+            e.workId === work.id && e.stepId === actual.id && e.dispatchId === dispatch && e.proof === proof);
+          if (verified) reviewers.add(actual.engine);
+          else if (event.checks.every(check => verifyAnswer([check.criterion], check.actual) === true ||
+              this.opts.verifyDelivery?.([check.criterion], check.actual, work.workdir) === true)) {
+            this.appendRecord("review.validated", { workId: work.id, stepId: actual.id, dispatchId: dispatch, proof });
+            reviewers.add(actual.engine);
+          } else pendingReviewers.add(actual.engine);
+          pendingAcceptance.push("验收仅确认交付，以下独立复核意见另行核验（" + actual.engine + "）",
+            ...event.checks.map(check => [check.criterion, check.actual, ...(check.verifiedFacts ?? []).map(
+              (fact: { clause: string; evidence: string }) => fact.clause + " — " + fact.evidence)].join("\n")));
+        } else if (pendingAcceptance.length) pendingAcceptance.push(actual.out ?? "");
+      }
+    }
+    for (const [file, hash] of artifactHashes(work.workdir, [...artifacts.keys()])) {
+      if (artifacts.get(file) !== hash) throw Error("artifact_changed");
+    }
+    if (pendingAcceptance.length) {
+      const brief = pendingAcceptance.join("\n");
+      const gate = work.steps.at(-1);
+      if (gate?.reason !== "accept") {
+        if (!allowGate) throw Error("missing_user_acceptance");
+        this.insertUserGate(work, work.steps.length, { reason: "accept", act: "请验收交付内容", brief, text: "等待你验收" });
+        this.appendRecord("step.gate", { workId: work.id, stepId: work.steps.at(-1)!.id });
+        return;
+      }
+      const digest = this.acceptanceDigest(work, plan, brief);
+      if (!this.ledger.all().some(e => e.type === "gate.approved" && e.workId === work.id &&
+          e.stepId === gate.id && e.acceptanceDigest === digest)) throw Error("missing_user_acceptance");
+      if (pendingReviewers.size) {
+        if (!allowGate) throw Error("missing_judgments");
+        if (work.error !== "review_pending")
+          this.appendRecord("review.waiting", { workId: work.id, planId: plan.planId, error: "review_pending" });
+        return;
+      }
+    }
+    if (plan.acceptanceSteps.some(spec => spec.minIndependentJudgments > reviewers.size))
+      throw Error("missing_judgments");
+    return host.intent;
+  }
+
+  private async completePlan(work: Work): Promise<void> {
+    const plan = work.executionPlan!;
+    const intent = this.verifyBeforeDone(work, plan, true);
+    if (!intent) return;
+    this.releasePledges(work, true);
+    const { originSessionKey } = intent;
+    const { matterId, matterRevision } = plan;
+    const reportId = sha256Hex(canonicalJsonStringify([originSessionKey, matterId, matterRevision]));
+    const text = this.deliverable(work, plan);
+    const report = { reportId, originSessionKey, matterId, matterRevision, text };
+    if (!this.reports.has(reportId)) {
+      const pending = this.ledger.all().find(e => e.type === "report.pending" && e.reportId === reportId);
+      if (pending && pending.text !== text) throw Error("report_changed");
+      if (!pending) this.appendRecord("report.pending", { workId: work.id, ...report });
+      if (!this.isCurrent(work, plan) || this.isStopped) return;
+      let ack: ReportAck | undefined;
+      let cancel!: () => void;
+      const interrupted = new Promise<undefined>(resolve => { cancel = () => resolve(undefined); });
+      this.cancelReports.set(work.id, cancel);
+      const timer = setTimeout(cancel, 5000);
+      try {
+        this.reportWrites.add(reportId);
+        const delivery = Promise.resolve().then(() => this.validReport(work, plan, report) ? this.opts.reportOnce?.(report) : undefined).finally(() => this.reportWrites.delete(reportId)).then(result => {
+          this.confirmReport(work, plan, report, result);
+          return result;
+        });
+        ack = await Promise.race([delivery, interrupted]);
+      }
+      catch { ack = undefined; }
+      finally {
+        clearTimeout(timer);
+        this.cancelReports.delete(work.id);
+      }
+      if (this.isStopped || !this.isCurrent(work, plan) || this.reports.has(reportId) || work.error === "stale_or_tampered_before_done") return;
+      if (ack?.written !== true || ack.actualMessageCountForReportId !== 1) {
+        this.appendRecord("report.waiting", { workId: work.id, reportId, planId: plan.planId });
+        return;
+      }
+      return;
+    }
+    this.confirmReport(work, plan, report, { written: true, actualMessageCountForReportId: 1 });
+  }
+
+  private validReport(work: Work, plan: ExecutionPlanV2, report: NonNullable<Work["report"]>) {
+    if (this.isStopped || !this.isCurrent(work, plan)) return false;
+    try {
+      const intent = this.verifyBeforeDone(work, plan);
+      if (intent?.originSessionKey !== report.originSessionKey || report.text !== this.deliverable(work, plan) ||
+          report.reportId !== sha256Hex(canonicalJsonStringify([report.originSessionKey, plan.matterId, plan.matterRevision])))
+        throw Error("stale_report");
+      return !this.isStopped && this.isCurrent(work, plan);
+    } catch {
+      this.appendRecord("report.waiting", { workId: work.id, planId: plan.planId, reportId: report.reportId, error: "stale_or_tampered_before_done" });
+      return false;
+    }
+  }
+
+  private confirmReport(work: Work, plan: ExecutionPlanV2, report: NonNullable<Work["report"]>, ack?: ReportAck): boolean {
+    if (this.isStopped || !this.isCurrent(work, plan) || !ack?.written || ack.actualMessageCountForReportId !== 1) return false;
+    if (!this.validReport(work, plan, report)) return false;
+    if (!this.reports.has(report.reportId)) {
+      this.reports.add(report.reportId);
+      try { this.appendRecord("report.confirmed", { workId: work.id, reportId: report.reportId, written: true, actualMessageCountForReportId: 1 }); }
+      catch (error) { this.reports.delete(report.reportId); throw error; }
+    }
+    if (!this.validReport(work, plan, report)) return false;
+    if (work.report?.reportId !== report.reportId) this.appendRecord("work.done", { id: work.id, report });
+    return true;
+  }
+
+  syncBudget(workId: string): void {
+    const work = this.works.get(workId);
+    const context = work && this.opts.planning?.(work)?.context;
+    if (work && context) work.budget = context.budget.readonlyView(context.taskId).maxTokens;
+  }
+
+  private async reportDeadline(action: Promise<ReportAck | undefined>) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([action, new Promise<undefined>(resolve => {
+        timer = setTimeout(() => resolve(undefined), 5000);
+      })]);
+    } catch { return undefined; }
+    finally { clearTimeout(timer); }
+  }
+
+  async recheckReport(workId: string): Promise<boolean> {
+    const work = this.works.get(workId);
+    const plan = work?.executionPlan;
+    if (!work || !plan || !this.isCurrent(work, plan) || this.isStopped) return false;
+    if (work.report?.matterRevision === plan.matterRevision) return true;
+    if (work.error !== "report_pending") return false;
+    const pending = this.ledger.all().find(e => e.type === "report.pending" && e.workId === workId &&
+      e.matterId === plan.matterId && e.matterRevision === plan.matterRevision);
+    if (!pending) return false;
+    const { reportId, originSessionKey, matterId, matterRevision, text } = pending as unknown as NonNullable<Work["report"]>;
+    const report = { reportId, originSessionKey, matterId, matterRevision, text };
+    if (this.reports.has(reportId)) return this.confirmReport(work, plan, report, { written: true, actualMessageCountForReportId: 1 });
+    if (!this.opts.readReport) return false;
+    const ack = await this.reportDeadline(Promise.resolve().then(() => this.opts.readReport!(report)));
+    if (ack?.actualMessageCountForReportId !== 0) return this.confirmReport(work, plan, report, ack);
+    if (!this.opts.reportOnce || this.reportWrites.has(reportId) || this.reports.has(reportId) || !this.validReport(work, plan, report)) return false;
+    this.reportWrites.add(reportId);
+    // A timed-out write remains in flight until its actual settlement.
+    const delivery = Promise.resolve().then(() => this.opts.reportOnce!(report))
+      .finally(() => this.reportWrites.delete(reportId));
+    return this.confirmReport(work, plan, report, await this.reportDeadline(delivery));
+  }
+
+  private installPlan(work: Work, executionPlan: ExecutionPlanV2, ticket?: ReworkTicketV2, resume = false, intentText = work.text, requestRef?: { id: string; digest: string }, intent?: HostPlanningRequest["intent"], completed: readonly CompletedStep[] = []): void {
+    const binding = this.origins.get(work.id);
+    if (intent && binding && (intent.originSessionKey !== binding.key ||
+        (binding.account !== undefined && intent.accountScope !== binding.account))) throw Error("origin_mismatch");
+    // Replaying a request must not create another runnable copy, even in a fresh scratch directory.
+    for (const existing of this.works.values()) {
+      const prior = existing.executionPlan;
+      if (existing !== work && prior?.matterId === executionPlan.matterId && prior.matterRevision >= executionPlan.matterRevision)
+        throw Error("duplicate_or_stale_matter");
+    }
+    const prev = this.latestMatter.get(executionPlan.matterId);
+    const replaced = prev && prev.workId !== work.id ? this.works.get(prev.workId) : undefined;
+    if (replaced && replaced.status !== "done") this.cancel(replaced.id);
+    const proposal = proposalFromPlan(executionPlan);
+    const active = executionPlan.steps.filter(s => s.cancelledInRevision === undefined);
+    const steps = proposal.steps.map((s, i): Step => ({
+      ...s, id: active[i].stepId, i, proposed: active[i].pinnedEngine,
+      status: "wait", origin: ticket ? "redo" : "plan",
+    }));
+    if (work.executionPlan && work.executionPlan !== executionPlan) {
+      for (const step of work.steps) {
+        this.activeDispatches.get(step.id)?.abort.abort();
+        this.stepHandles.get(step.id)?.stop();
+      }
+      if (!resume) this.releasePledges(work);
+    }
+    const priorWorkers = work.executionPlan?.steps.filter(s => s.requiredForAcceptance && s.role !== "reviewer");
+    const retainedEvidence = ticket && !resume ? active.flatMap((step, i) => {
+      const old = priorWorkers?.[i];
+      const proof = old && completed.find(e => e.stepId === old.stepId);
+      return step.readOnly && proof?.files?.length && !ticket.failedStepIds.includes(proof.stepId)
+        ? [[this.evidenceKey(step), proof]] : [];
+    }) : [];
+    this.appendRecord("work.planned", {
+      retainedEvidence,
+      ...(intent && { originSessionKey: intent.originSessionKey, accountScope: intent.accountScope, constraints: { pinnedEngine: intent.pinnedEngine, explicitCollaboration: intent.explicitCollaboration,
+        hardConstraints: intent.hardConstraints, forbiddenActions: intent.forbiddenActions } }),
+      ...(requestRef && { followupId: requestRef.id, followupDigest: requestRef.digest }),
+      planDigest: sha256Hex(canonicalJsonStringify([executionPlan, intentText])),
+      id: work.id, title: proposal.title, steps, order: proposal.order, executionPlan, ticket, resume, intentText,
+    });
+    const owner = active.find(s => s.role === "owner")?.pinnedEngine;
+    if (owner) this.appendRecord("work.owner", { id: work.id, engine: owner, why: "执行计划" });
+    if (work.status === "planned" && !work.reviewPlanFirst && (resume || this.mode === "auto")) this.go(work.id);
+  }
+
+  resumeApproved(workId: string, grant: ApprovalGrant | readonly ApprovalGrant[]): ExecutionPlanV2 {
+    const work = this.works.get(workId);
+    const host = work && this.opts.planning?.(work);
+    if (this.isStopped || !work?.executionPlan || work.status !== "waiting_you" || !host) throw Error("not_awaiting_confirmation");
+    const grants: readonly ApprovalGrant[] = Array.isArray(grant) ? grant : [grant as ApprovalGrant];
+    if (!this.isCurrent(work) || !grants.every(g => this.opts.verifyIssued?.(work, g))) throw Error("untrusted_approval");
+    if (host.intent.accountScope !== host.context.hostAuth.accountScope) throw Error("account_changed");
+    const plan = attachApprovalGrantAndResume(work.executionPlan, grant, host.context.hostAuth, this.clock());
+    this.installPlan(work, plan, work.reworkTicket, true);
+    return plan;
+  }
+
+  revisePlan(workId: string, request: HostPlanningRequest, requestRef?: { id: string; digest: string }): ExecutionPlanV2 {
+    const work = this.works.get(workId);
+    const previous = work?.executionPlan;
+    if (!work || !previous || !this.isCurrent(work) || this.isStopped || request.context.currentMatter?.matterId !== previous.matterId
+      || request.context.currentMatter.currentRevision !== previous.matterRevision) throw Error("stale_matter");
+    const completed: CompletedStep[] = work.steps.flatMap(step => {
+        if (step.kind === "gate") return [];
+        const record = this.evidence.get(step.id);
+        const verified = record ? this.ledger.all().find(e => e.type === "operation.verified" && e.dispatchId === JSON.parse(record).dispatchId) : undefined;
+        const files = verified?.files;
+        return step.status === "done" && record && record === canonicalJsonStringify(this.executionEvidence(work, step, step.out ?? "", step.detail ?? ""))
+          ? [{ stepId: step.id, evidenceDigest: sha256Hex(record), accepted: verified?.ok === true && !verified.pendingReview, output: step.out ?? "", ...(Array.isArray(files) && { files }) }] : [];
+    });
+    const plan = planFromHost({ ...request, inputs: { ...request.inputs, previousPlan: previous, completed },
+      context: { ...request.context, currentMatter: { ...request.context.currentMatter,
+        activeStepIds: previous.steps.filter(s => s.requiredForAcceptance).map(s => s.stepId) } } }, work.workdir, this.clock());
+    this.installPlan(work, plan, request.context.reworkTicket ?? undefined, false, request.intent.rawText, requestRef, request.intent, completed);
+    return plan;
+  }
+
+  private rework(work: Work, target: Step, failedCriteria: string[], counterexample?: string): void {
+    const previous = work.executionPlan!;
+    const host = this.opts.planning?.(work);
+    const failed = previous.steps.find(s => s.stepId === target.id);
+    if (!host || !failed) { this.markStepFailed(work, target, "missing_rework_context"); return; }
+    const ticket: ReworkTicketV2 = { matterId: previous.matterId, fromMatterRevision: previous.matterRevision,
+      failedStepIds: [target.id], failedCriteria, counterexample, requiresNewOperationIds: true };
+    this.revisePlan(work.id, {
+      intent: { ...host.intent, followUpKind: "rework", initialApprovalGrant: null },
+      inputs: { executionEngines: host.inputs?.executionEngines, reviewerEngines: host.inputs?.reviewerEngines },
+      context: { ...host.context, reworkTicket: ticket, reworkCount: previous.reworkCount + 1,
+        currentMatter: { matterId: previous.matterId, currentRevision: previous.matterRevision, activePlanId: previous.planId, activeStepIds: [] } },
+    });
+  }
+
+  private async runPlanningFlow(work: Work, attempt = 0, tried: SchedulerEngineId[] = [], lastError = ""): Promise<void> {
     if (this.isStopped || isWorkCancelled(work)) return;
     if (attempt === 0) {
       if (this.planHandles.has(work.id)) return;
@@ -1697,6 +2500,20 @@ export class SchedulerKernel {
     }
 
     try {
+      if (this.opts.planning) {
+        try {
+          const host = this.opts.planning(work);
+          if (!host) throw Error("missing_planning_context");
+          this.installPlan(work, planFromHost(host, work.workdir, this.clock()), host.context.reworkTicket ?? undefined, false, host.intent.rawText, undefined, host.intent);
+        } catch (err) {
+          this.appendRecord("work.plan_failed", { id: work.id, error: String(err) });
+        }
+        return;
+      }
+      if (work.structured) {
+        this.appendRecord("work.plan_failed", { id: work.id, error: "missing_planning_context" });
+        return;
+      }
       const draft = this.planningDrafts.get(work.id);
       if (draft) {
         await this.finishPlanning(work, draft);
@@ -1714,14 +2531,14 @@ export class SchedulerKernel {
         prefs: this.prefsFor(work),
         picked: work.prefer,
         down: this.down,
-        available: retryEngine ? [retryEngine] : this.readOnlyPool,
+        available: retryEngine ? [retryEngine] : this.readOnlyPool.filter(e => !tried.includes(e)),
         now: this.clock(),
       });
 
       if (plannerPick.decision === "wait") {
         this.appendRecord("work.plan_failed", {
           id: work.id,
-          error: `现在没有 Agent 有额度来排计划：${plannerPick.why}`,
+          error: lastError || `现在没有 Agent 有额度来排计划：${plannerPick.why}`,
         });
         return;
       }
@@ -1740,48 +2557,45 @@ export class SchedulerKernel {
           ...(!work.cwd ? { scratchDir: work.workdir } : {}),
         },
       );
+      const usage = "usage" in planResult ? planResult.usage : null;
+      const receipt = plannerReceipt(work.id, work.id + "-" + (work.plannerReceipts?.length ?? 0),
+        plannerPick.engine, this.clock(), this.opts.budgetGeneration?.(work) ?? 1, usage ? {
+          uncachedInput: usage.input, cacheRead: usage.cacheRead, cacheWrite: usage.cacheWrite,
+          output: usage.output, reasoningIncludedInOutput: true, dedupStrategy: "message_or_turn_delta",
+        } : null);
+      this.appendRecord("work.planner_receipt", { id: work.id, usageBooked: !!usage || planResult.kind === "done", receipt: {
+        ...receipt, ...("nativeSessionId" in planResult ? { nativeSessionId: planResult.nativeSessionId ?? null } : {}),
+        ...("usageIncomplete" in planResult && planResult.usageIncomplete ? { usageIncomplete: true } : {}),
+      } });
       if (this.isStopped || isWorkCancelled(work)) return;
 
       if (planResult.kind === "limit") {
         if (!planResult.quotaAccountChanged) this.tide.markExhausted(plannerPick.engine, planResult.until);
       }
-      if (planResult.kind === "flaky" && attempt < 2) {
+      if (planResult.kind === "flaky" && attempt < 2 && this.withinBudget(work)) {
         await new Promise<void>((res) => {
           const t = setTimeout(res, FLAKY_BACKOFF_MS);
           t.unref?.();
         });
         if (this.isStopped || isWorkCancelled(work)) return;
-        await this.runPlanningFlow(work, attempt + 1);
-        return;
-      }
-      if (planResult.kind === "down" && !retryEngine && attempt < this.readOnlyPool.length) {
-        this.recordEngineDown(plannerPick.engine, planResult.text);
-        this.appendRecord("work.change", {
-          workId: work.id,
-          kind: "down",
-          by: "next",
-          text: `${ENGINE_NAME[plannerPick.engine]} 现在用不了（${this.down[plannerPick.engine]!.why}），换人排计划`,
-        });
-        await this.runPlanningFlow(work, attempt + 1);
-        return;
-      }
-      if (planResult.kind === "timeout") {
-        this.appendRecord("work.change", {
-          workId: work.id,
-          kind: "timeout",
-          by: "next",
-          text: `${ENGINE_NAME[plannerPick.engine]} 排计划超时停掉了`,
-        });
-        this.appendRecord("work.plan_failed", { id: work.id, error: "排计划超时了，可以重试" });
+        await this.runPlanningFlow(work, attempt + 1, tried, lastError);
         return;
       }
       if (planResult.kind !== "done") {
-        const detail = "text" in planResult ? planResult.text : "";
+        const detail = "text" in planResult ? planResult.text : "排计划超时了，可以重试";
         const issue = byokRunError(plannerPick.engine, planResult, "plan");
-        this.appendRecord("work.plan_failed", {
-          id: work.id, error: issue?.message ?? `排计划失败：${detail}`,
-          ...(issue ? { billingPause: issue } : {}),
-        });
+        const engines = [...tried, plannerPick.engine];
+        const error = plannerPick.engine + " 排计划失败 " + planResult.kind + " " + (issue?.message ?? detail)
+          + " triedEngines=" + engines.join(",");
+        if (planResult.kind === "down") this.recordEngineDown(plannerPick.engine, detail);
+        if (!issue && !retryEngine && !this.lingerError && this.withinBudget(work)
+          && this.readOnlyPool.some(e => !engines.includes(e))) {
+          this.appendRecord("work.change", { workId: work.id, kind: planResult.kind === "timeout" ? "timeout" : "down",
+            by: "next", text: error + "，换人排计划" });
+          await this.runPlanningFlow(work, attempt + 1, engines, error);
+          return;
+        }
+        this.appendRecord("work.plan_failed", { id: work.id, error, ...(issue ? { billingPause: issue } : {}) });
         return;
       }
 
@@ -1926,7 +2740,8 @@ export class SchedulerKernel {
 
   private allocateStepNumber(work: Work): number {
     let highest = -1;
-    for (const step of work.steps) {
+    const historical = this.ledger.all().flatMap(e => (e.workId ?? e.id) === work.id && Array.isArray(e.steps) ? e.steps : []);
+    for (const step of [...historical, ...work.steps]) {
       const suffix = step.id.slice(work.id.length);
       const match = suffix.match(/^s(\d+)$/);
       if (match) highest = Math.max(highest, Number(match[1]));
@@ -2051,9 +2866,11 @@ export class SchedulerKernel {
       await Promise.resolve();
       while (!this.isStopped) {
         this.pendingReAdvance.delete(work.id);
+        const evaluating = work.executionPlan;
         try {
           await this.evaluateWorkProgress(work);
         } catch (err) {
+          if (evaluating && (evaluating !== work.executionPlan || isWorkCancelled(work))) continue;
           const message = err instanceof Error ? err.message : String(err);
           const pendingStep = work.steps.find((item) => item.status === "wait" || item.status === "queued");
           try {
@@ -2095,7 +2912,7 @@ export class SchedulerKernel {
     }
     if (nextStep.kind === "gate" || nextStep.kind === "review") return false;
     const workBudget = candidate.budget ?? this.limits.budget;
-    if ((candidate.used ?? 0) >= workBudget) return false;
+    if ((candidate.knownUsedTokens ?? candidate.used ?? 0) >= workBudget) return false;
     if (nextStep.retryOn && nextStep.queuedUntil && nextStep.queuedUntil > this.clock()) return false;
     if (candidate.pledge) {
       for (const depPledgeId of refs(candidate.pledge.given)) {
@@ -2188,6 +3005,7 @@ export class SchedulerKernel {
       }
       return workTargetsOverlap(work.cwd, workScope, otherCwd, otherScope);
     };
+    const hiddenConflict = "工作区存在占用或冲突，暂停等待释放";
     const reapingConflict = [...this.activeDispatches.values()].find(
       (slot) =>
         slot.workId !== work.id &&
@@ -2196,7 +3014,7 @@ export class SchedulerKernel {
     );
     if (reapingConflict) {
       const holderTitle = this.works.get(reapingConflict.workId)?.title ?? reapingConflict.workId;
-      this.enqueueStepWait(work, candidateStep, null, `和「${holderTitle}」要动的文件撞了，排在它后面`);
+      this.enqueueStepWait(work, candidateStep, null, this.sameOrigin(work.id, reapingConflict.workId) ? `和「${holderTitle}」要动的文件撞了，排在它后面` : hiddenConflict);
       return true;
     }
 
@@ -2241,7 +3059,10 @@ export class SchedulerKernel {
     if (!blockerTitle) return false;
 
     const waitUntil = pledgeConflict?.by ?? null;
-    this.enqueueStepWait(work, candidateStep, waitUntil, `和「${blockerTitle}」要动的文件撞了，排在它后面`);
+    const visible = pledgeConflict
+      ? this.ownsPledge(pledgeConflict.id, this.workOrigin(work.id)) && this.origins.get(work.id)?.account == null
+      : earlierOpenConflict && this.sameOrigin(work.id, earlierOpenConflict.id);
+    this.enqueueStepWait(work, candidateStep, waitUntil, visible ? `和「${blockerTitle}」要动的文件撞了，排在它后面` : hiddenConflict);
     if (waitUntil) this.scheduleWakeTimer(work, waitUntil, 1_000);
     return true;
   }
@@ -2263,7 +3084,7 @@ export class SchedulerKernel {
   }
 
   private isBlockedFromAdvancing(work: Work): boolean {
-    if (this.isStopped || this.mode === "dryrun" || !work.go || Boolean(work.promising)) return true;
+    if (!this.isCurrent(work) || this.isStopped || this.mode === "dryrun" || !work.go || Boolean(work.promising)) return true;
     if (
       work.status === "done" ||
       work.status === "cancelled" ||
@@ -2273,10 +3094,15 @@ export class SchedulerKernel {
     ) {
       return true;
     }
-    if (work.steps.some((st) => st.status === "run") || this.hasDispatchForWork(work.id)) {
-      return true;
-    }
-    return false;
+    const running = work.steps.filter(st => st.status === "run");
+    if (!running.length) return this.hasDispatchForWork(work.id);
+    // A shared directory has one diff baseline. Only independent readers may overlap here.
+    const plan = work.executionPlan;
+    const next = work.steps.find(s => s.status === "wait" || s.status === "queued");
+    return plan?.topology !== "parallel_dag" || !next || next.inputs.length > 0
+      || this.countOccupiedSlots() >= MAX_CONCURRENT_STEPS
+      || !plan.steps.find(s => s.stepId === next.id)?.readOnly
+      || running.some(st => st.engine === next.proposed || !plan.steps.find(s => s.stepId === st.id)?.readOnly);
   }
 
   private isFinalReviewSatisfied(work: Work): boolean {
@@ -2299,6 +3125,7 @@ export class SchedulerKernel {
     const nextStep = work.steps.find((item) => item.status === "wait" || item.status === "queued");
     if (!nextStep) {
       if (!work.steps.every((item) => item.status === "done" || item.superseded)) return;
+      if (work.executionPlan) { await this.completePlan(work); return; }
       if (!this.isFinalReviewSatisfied(work)) {
         this.insertUserGate(work, work.steps.at(-1)!.i + 1, {
           reason: "redo_limit",
@@ -2319,6 +3146,35 @@ export class SchedulerKernel {
       return;
     }
 
+    const plan = work.executionPlan;
+    if (nextStep.status === "queued" && nextStep.why === "awaiting_parallel_reservation") {
+      const ctx = this.opts.planning?.(work)?.context;
+      if (ctx && ctx.budget.readonlyView(ctx.taskId).reservedTokens > 0) return;
+    }
+    const route = plan?.steps.find(s => s.stepId === nextStep.id);
+    const failed = route && this.failedRoutes.get(route.operationId);
+    if (plan && route?.pinnedEngine && failed?.has(route.pinnedEngine)) {
+      // Do not change sibling contracts while their runner still holds the previous snapshot.
+      if (this.hasDispatchForWork(work.id)) return;
+      const host = this.opts.planning?.(work);
+      const alternate = host?.context.availablePlannerEngines.find(e => e.healthy && e.authStatus === "ok" &&
+        !failed.has(e.engine) && !this.prefs.off.includes(e.engine) && this.readOnlyPool.includes(e.engine) &&
+        host.context.hostAuth.authorizedEngines.includes(e.engine) && host.context.engineCapabilities.deliverableEngines.includes(e.engine) &&
+        !plan.steps.some(s => s.requiredForAcceptance && s.pinnedEngine === e.engine));
+      if (!host || !alternate || !host.intent.allowEngineFallback || host.intent.pinnedEngine ||
+          host.inputs?.reviewerEngines?.includes(route.pinnedEngine) || this.startedOperations.has(route.operationId)) {
+        this.markStepFailed(work, nextStep, route.pinnedEngine + " no_safe_fallback");
+        return;
+      }
+      const retry = rerouteUnsentStep(plan, route.operationId, alternate.engine, host.context.hostAuth);
+      this.appendRecord("operation.rerouted", { workId: work.id, plan: retry, operationId: route.operationId,
+        planDigest: sha256Hex(canonicalJsonStringify([retry, work.text])) });
+      this.appendRecord("work.change", { workId: work.id, kind: "down", by: "next", userVisible: true,
+        text: route.pinnedEngine + " 未送达，改派 " + alternate.engine });
+      this.pendingReAdvance.add(work.id);
+      return;
+    }
+
     if (!Array.isArray(nextStep.inputs) || nextStep.inputs.some((depIdx) => work.steps[depIdx]?.status !== "done")) {
       return;
     }
@@ -2329,11 +3185,12 @@ export class SchedulerKernel {
 
     const workBudget = work.budget ?? this.limits.budget;
     if (!this.withinBudget(work)) {
+      if (work.executionPlan) { this.markStepFailed(work, nextStep, "budget_exceeded"); return; }
       this.insertUserGate(work, nextStep.i, {
         reason: "budget",
         act: "预算用完了，要不要继续",
-        brief: `已用 ${fmtTokens(work.used ?? 0)} token，预算 ${fmtTokens(workBudget)}。`,
-        text: `用了 ${fmtTokens(work.used ?? 0)} token，到了预算 ${fmtTokens(workBudget)}`,
+        brief: `已用 ${fmtTokens(work.knownUsedTokens ?? work.used ?? 0)} token，预算 ${fmtTokens(workBudget)}。`,
+        text: `用了 ${fmtTokens(work.knownUsedTokens ?? work.used ?? 0)} token，到了预算 ${fmtTokens(workBudget)}`,
       });
       this.pendingReAdvance.add(work.id);
       return;
@@ -2399,6 +3256,41 @@ export class SchedulerKernel {
       ...(!isOwnerStep ? { available: this.readOnlyPool } : {}),
       now: this.clock(),
     };
+
+    if (work.executionPlan) {
+      const contract = work.executionPlan.steps.find(s => s.stepId === nextStep.id);
+      const engine = contract?.pinnedEngine;
+      if (!engine || this.prefs.off.includes(engine) || excluded.includes(engine) || (contract.readOnly && !this.readOnlyPool.includes(engine))) {
+        this.markStepFailed(work, nextStep, "no_authorized_engine");
+        return;
+      }
+      if ((work.executionPlan.topology === "parallel_dag" && baseAlloc.inUse.includes(engine)) ||
+          this.opts.occupied?.().includes(engine) || [...this.works.values()].some(other =>
+          other !== work && other.steps.some(s => s.engine === engine && s.status === "run"))) {
+        this.enqueueStepWait(work, nextStep, null, "等待目标空闲");
+        return;
+      }
+      const pick = allocate({ ...baseAlloc, available: [engine] });
+      if (pick.decision === "wait") {
+        this.enqueueStepWait(work, nextStep, pick.until, pick.why);
+        this.scheduleWakeTimer(work, pick.until);
+        return;
+      }
+      if (contract.requiresPledge) {
+        if (this.livePledges().some(p => p.workId !== work.id && p.cwd === work.workdir && p.touch && scopesConflict(p.touch, contract.touchScope))) {
+          this.enqueueStepWait(work, nextStep, null, "等待写入范围释放");
+          return;
+        }
+        const id = "pledge-" + contract.stepId;
+        if (!this.pledges.has(id)) this.appendRecord("promise.made", {
+          id, workId: work.id, who: engine, cwd: work.workdir, make: contract.act,
+          touch: [...contract.touchScope], given: [], madeBy: "next", usageBooked: true,
+        });
+      }
+      void this.executeDispatchedStep(work, nextStep, engine, pick.why);
+      if (contract.readOnly && work.executionPlan.topology === "parallel_dag") this.pendingReAdvance.add(work.id);
+      return;
+    }
 
     const billingRetry = this.billingRetries.get(work.id);
     const resumeEngine = billingRetry?.stepId === nextStep.id ? billingRetry.engine : undefined;
@@ -2628,6 +3520,16 @@ export class SchedulerKernel {
     return totalMs;
   }
 
+  private visiblePeer(work: Work, pledge: Pledge) {
+    if (pledge === work.pledge) return false;
+    const peer = pledge.workId && this.works.get(pledge.workId);
+    if (!work.structured) return !peer || !peer.structured;
+    const origin = this.origins.get(work.id);
+    const other = peer && this.origins.get(peer.id);
+    return !!peer && !!origin && !!other && peer.workdir === work.workdir &&
+      origin.account !== undefined && origin.account === other.account && origin.key === other.key;
+  }
+
   private async requestPledgeFromEngine(
     work: Work,
     engine: SchedulerEngineId,
@@ -2635,7 +3537,7 @@ export class SchedulerKernel {
     again?: { said: string; before: string },
   ) {
     const peerLines = this.livePledges()
-      .filter((p) => p !== work.pledge)
+      .filter(p => this.visiblePeer(work, p))
       .slice(0, 12)
       .map((p) => pledgeLine(p, this.clock()))
       .join("\n");
@@ -2740,6 +3642,7 @@ export class SchedulerKernel {
   }
 
   makePledge(input: {
+    originSessionKey?: string;
     who: string;
     make: string;
     minutes: number;
@@ -2747,6 +3650,8 @@ export class SchedulerKernel {
     touch?: unknown;
     given?: unknown;
   }): { pledge: Pledge; clashes: string[] } | { error: string } {
+    if (this.opts.planning && (!input.originSessionKey?.trim() || input.originSessionKey.length > 200 ||
+        (this.opts.originSessionKey && input.originSessionKey !== this.opts.originSessionKey))) return { error: "origin_session_required" };
     const who = String(input.who ?? "").trim().slice(0, 40);
     const make = String(input.make ?? "").replace(/\s+/g, " ").trim().slice(0, 160);
     const minutes = Math.round(Number(input.minutes));
@@ -2789,14 +3694,15 @@ export class SchedulerKernel {
                 Boolean(other.touch?.length) &&
                 workTargetsOverlap(resolvedCwd, touch, other.cwd, other.touch),
             )
-            .map((other) => pledgeLine(other, this.clock()))
+            .map(other => this.ownsPledge(other.id, input.originSessionKey) ? pledgeLine(other, this.clock()) : "文件已有活动承诺")
         : touch?.length && !resolvedCwd
           ? this.livePledges()
               .filter((other) => !other.cwd && Boolean(other.touch?.length) && workTargetsOverlap("/", touch, "/", other.touch))
-              .map((other) => pledgeLine(other, this.clock()))
+              .map(other => this.ownsPledge(other.id, input.originSessionKey) ? pledgeLine(other, this.clock()) : "文件已有活动承诺")
           : [];
 
     this.appendRecord("promise.made", {
+      ...(input.originSessionKey && { originSessionKey: input.originSessionKey, ownerOriginSessionKey: input.originSessionKey }),
       id,
       who,
       cwd: resolvedCwd,
@@ -2898,11 +3804,18 @@ export class SchedulerKernel {
       gitHelperLingered = true;
     });
 
+    const plan = work.executionPlan;
+    const contract = plan?.steps.find(s => s.stepId === step.id);
+    const scope = contract ? (contract.readOnly ? [] : [...contract.touchScope]) : work.order?.scope;
+    if (contract && this.startedOperations.has(contract.operationId)) {
+      this.markStepFailed(work, step, "operation_already_started");
+      return Promise.resolve();
+    }
     const slot: DispatchSlot = {
       workId: work.id,
       cwd: targetDir,
-      scope: work.order?.scope,
-      readOnly: step.kind === "review",
+      scope,
+      readOnly: contract?.readOnly ?? step.kind === "review",
       abort,
       done: Promise.resolve(),
     };
@@ -2914,6 +3827,7 @@ export class SchedulerKernel {
       this.appendRecord("step.started", {
         workId: work.id,
         stepId: step.id,
+        ...(contract ? { operationId: contract.operationId } : {}),
         engine,
         why,
         holdId: preparedHold.id,
@@ -2934,12 +3848,69 @@ export class SchedulerKernel {
         const preRunRestrictedScope = Boolean(step.kind !== "review" && work.order && !work.order.scope.includes("**"));
 
         const beforeMark: DirMark | null =
-          step.kind !== "review" ? await markDir(work.workdir, useGit, gitCtx).catch(() => null) : null;
+          (contract || step.kind !== "review") ? await markDir(work.workdir, useGit, gitCtx).catch(() => null) : null;
         await Promise.allSettled(stepAuxTasks.splice(0));
         if (this.isStopped || isWorkCancelled(work) || step.status !== "run") return;
         if (gitHelperLingered) {
           this.markStepFailed(work, step, "Git 辅助进程组未能干净退出（process_group_linger），已隔离工作目录");
           return;
+        }
+        if (plan !== work.executionPlan) return;
+        if (contract && !contract.readOnly && !beforeMark) { this.markStepFailed(work, step, "missing_scope_baseline"); return; }
+        const createdByMatter = new Set<string>();
+        let initialExistence: ReadonlyMap<string, boolean> | undefined;
+        if (beforeMark && !contract?.readOnly && step.kind !== "review" && step.kind !== "gate" &&
+            (contract || beforeMark.repoTop)) {
+          // Clean tracked files do not appear in Git status.
+          const targets = (contract?.acceptanceCriteria ?? [step.acceptance]).flatMap(criterionFiles);
+          const patterns = targets.filter(patternTarget);
+          const names = targets.filter(name => !patternTarget(name) && (!scope || inScope(name, scope)) &&
+            !name.split("/").some(p => !p || p === "." || p === ".."));
+          if (patterns.length) {
+            const prefix = beforeMark.prefix ?? "";
+            for (const key of new Set([...(beforeMark.tracked ?? []), ...Object.keys(beforeMark.files ?? {})])) {
+              if (!key.startsWith(prefix)) continue;
+              const file = key.slice(prefix.length);
+              if (inScope(file, patterns) && (!scope || inScope(file, scope)) && hasBeforeFile(beforeMark, file)) names.push(file);
+            }
+          }
+          const beforeHashes = artifactHashes(work.workdir, names);
+          beforeMark.existence = new Map(beforeHashes.map(([name, digest]) => [name, digest !== "deleted"]));
+          if (contract) {
+            const matterId = contract.matterId;
+            const baseline = this.matterBaselines.get(matterId);
+            const additions = [...beforeMark.existence].filter(([name]) => !baseline?.has(name));
+            if (step.origin === "redo") {
+              const previous = this.createdArtifacts.get(matterId);
+              for (const [name, hash] of beforeHashes) {
+                if (baseline?.get(name) === false && previous?.get(name) === hash) createdByMatter.add(name);
+              }
+            }
+            if (additions.length) this.appendRecord("operation.baseline", { matterId, files: Object.fromEntries(additions) });
+            if (plan !== work.executionPlan || this.isStopped || isWorkCancelled(work)) return;
+            initialExistence = this.matterBaselines.get(matterId);
+            if (step.kind !== "external") {
+              for (const rule of contract.acceptanceCriteria.flatMap(fileRequirements)) {
+                if (rule.unresolved) { this.markStepFailed(work, step, "无法解析交付路径"); return; }
+                if (rule.actionKind === "delete" && rule.paths.some(name =>
+                    !patternTarget(name) && !hasBeforeFile(beforeMark, name))) {
+                  this.markStepFailed(work, step, "原目标文件不存在"); return;
+                }
+                if (rule.actionKind !== "create") continue;
+                for (const name of rule.paths) {
+                  if (patternTarget(name) || !beforeMark.existence.has(name)) {
+                    this.markStepFailed(work, step, "新建需要明确的文件路径"); return;
+                  }
+                  if (conflictingCreation(work.workdir, name)) {
+                    this.markStepFailed(work, step, "文件名与已有目标存在歧义，请确认完整路径"); return;
+                  }
+                  const problem = actionProblem("create", initialExistence?.get(name) === true || hasBeforeFile(beforeMark, name),
+                    createdByMatter.has(name));
+                  if (problem) { this.markStepFailed(work, step, problem); return; }
+                }
+              }
+            }
+          }
         }
         if (preRunRestrictedScope && beforeMark === null) {
           const msg = "步骤启动前无法建立目录改动基线（批准后放宽工单范围为 ** 继续）";
@@ -2960,17 +3931,43 @@ export class SchedulerKernel {
           : undefined;
         const peerPledges =
           this.livePledges()
-            .filter((p) => p !== work.pledge)
+            .filter(p => this.visiblePeer(work, p))
             .slice(0, 12)
             .map((p) => pledgeLine(p, this.clock()))
             .join("\n") || undefined;
 
+        const reviewTargets = contract && step.kind === "review" ? step.inputs.flatMap(i => {
+          const input = work.steps[i];
+          const record = this.evidence.get(input.id);
+          const frozen = plan!.steps.find(s => s.stepId === input.id);
+          if (!record || !frozen) throw Error("missing_review_input");
+          const receipt = frozen.kind === "external" ? this.ledger.all().find(e =>
+            e.type === "operation.verified" && e.dispatchId === this.startedOperations.get(frozen.operationId))?.external : undefined;
+          const files = JSON.parse(record).files as { path: string; digest: string; kind: string; existedBefore?: boolean; createdByMatter?: boolean }[] | undefined;
+          const targets = [...new Set(frozen.acceptanceCriteria)].flatMap(criterion => {
+            const rules = fileRequirements(criterion);
+            if (files && rules.some(rule => rule.unresolved)) throw Error("unresolved_review_target");
+            const names = files ? rules.flatMap(rule => rule.paths) : [];
+            if (names.some(name => !files?.some(file => matchesTarget(name, file.path)))) throw Error("missing_review_input");
+            const selected = names.length ? files!.filter(file => names.some(name => matchesTarget(name, file.path))) : files?.length ? files : [undefined];
+            return selected.map(file => ({
+              stepId: input.id, receiptDigest: sha256Hex(record), criterion,
+              ...(receipt ? { external: receipt, actionReceiptId: (receipt as { actionReceiptId: string }).actionReceiptId } : {}),
+              file, ...(file && { actionKind: rules.find(rule => rule.paths.some(name => matchesTarget(name, file.path)))?.actionKind,
+                existedBefore: file.existedBefore }), retainedFiles: file ? [file.path] : undefined, ...(!file && frozen.readOnly && { output: input.out }) }));
+          });
+          if (files?.some(file => !targets.some(target => target.file === file))) throw Error("missing_review_evidence");
+          return targets;
+        }) : [];
         const prompt =
           step.kind === "review"
             ? reviewBrief({
                 workText: work.text,
                 act: step.act,
-                brief: step.brief,
+                brief: contract ? step.brief + "\n反例须附 failedStepId，选择 " +
+                  step.inputs.map(i => work.steps[i].id + " " + work.steps[i].act).join("、") +
+                  "\n通过时必须独立核验每项，在单独一行输出 checks: JSON数组，依序保留下列字段并逐项补充 expected、actual。文本任务的 actual 必须是交付原文，文件任务逐项给出 path 和实际文件内容，删除或二进制文件用 file.digest 作为观察值，空文件使用空串。保留文件必须读取 retainedFiles 原文件。外部动作须返回 actionReceiptId 和规范化 external JSON 原文，expected 必须是 sent。无法直接计算时须附 observationDigest（原文 SHA256）和 verifiedFacts 数组，每项包含 clause（条件原文片段）、satisfied（布尔值）、evidence（交付原文片段），片段至少两个字符，单字交付可引用该字。\n" +
+                  "reviewTargets: " + JSON.stringify(reviewTargets) : step.brief,
                 acceptance: step.acceptance,
                 workdir: work.workdir,
                 order: work.order,
@@ -2994,6 +3991,7 @@ export class SchedulerKernel {
                 pledge: work.pledge ? pledgeLine(work.pledge, this.clock()) : undefined,
               })
             : stepBrief({
+                fullDelivery: !!contract,
                 kind: step.kind,
                 workText: work.text,
                 act: step.act,
@@ -3014,15 +4012,58 @@ export class SchedulerKernel {
                   })),
               });
 
+        if (plan !== work.executionPlan) return;
         const outcome = await this.invokeRunner(engine, prompt, work.workdir, this.limits.stepMs, {
           step, workId: work.id,
           account: { taskId: work.id, category: step.kind === "review" ? "verification" : "execution" },
           ...(!work.cwd ? { scratchDir: work.workdir } : {}),
-          ...(step.kind === "review" ? { readOnly: true } : work.order ? { scope: work.order.scope } : {}),
+          ...(step.kind === "review" || contract?.readOnly ? { readOnly: true } : scope ? { scope } : {}),
         });
-        if (this.isStopped || isWorkCancelled(work)) return;
-
+        if (contract) {
+          const dispatchId = this.startedOperations.get(contract.operationId);
+          const sent = dispatchId && this.ledger.all().find(e => e.type === "operation.sending" && e.dispatchId === dispatchId);
+          this.appendRecord(dispatchId ? "operation.finished" : "operation.not_sent", {
+            operationId: contract.operationId, dispatchId, outcome: outcome.kind, engine,
+            ...(sent && { accountScope: sent.accountScope, computerId: sent.computerId }),
+            ...(outcome.kind === "done" && { nativeSessionId: outcome.nativeSessionId, nativeTurnId: outcome.nativeTurnId, deliveryId: outcome.deliveryId }),
+          });
+        }
+        if (contract && !contract.readOnly && (outcome.kind !== "done" || !this.isCurrent(work, plan) || this.isStopped)) {
+          const files = beforeMark ? await changedFiles(work.workdir, useGit, beforeMark).catch(() => null) : null;
+          const violation = !files || files.some(f => !inScope(f, scope!));
+          this.appendRecord("operation.audit", { operationId: contract.operationId, files, violation, outcome: outcome.kind });
+          if (violation && this.isCurrent(work, plan)) { this.markStepFailed(work, step, "scope_violation"); return; }
+        }
+        if (this.isStopped || !this.isCurrent(work, plan)) return;
+        if (contract && outcome.kind !== "done") {
+          const issue = byokRunError(engine, outcome, "step");
+          const reason = "text" in outcome ? outcome.text : outcome.kind;
+          if (reason.includes("awaiting_parallel_reservation") && !this.startedOperations.has(contract.operationId)) {
+            this.enqueueStepWait(work, step, null, "awaiting_parallel_reservation");
+            return;
+          }
+          const host = this.opts.planning?.(work);
+          if (!issue && host && !this.startedOperations.has(contract.operationId) && host.intent.allowEngineFallback
+              && contract.readOnly && !contract.requiresConfirmBeforeSideEffect && !host.intent.pinnedEngine
+              && !host.inputs?.reviewerEngines?.includes(engine)
+              && (outcome.kind === "down" || /oauth_expired|rate_limited/.test(reason))) {
+            this.appendRecord("operation.route_failed", { operationId: contract.operationId, engine, reason });
+            this.appendRecord("step.retry", { workId: work.id, stepId: step.id, holdId: step.holdId });
+            return;
+          }
+          this.markStepFailed(work, step, issue?.message ?? engine + " " + reason, issue ?? undefined);
+          return;
+        }
+        if (contract && outcome.kind === "done" && (!outcome.nativeTurnId || !outcome.deliveryId || !outcome.nativeSessionId)) {
+          this.markStepFailed(work, step, "missing_delivery_evidence");
+          return;
+        }
         if (outcome.kind === "done" && step.kind === "review") {
+          if (contract) {
+            const changes = await changedFiles(work.workdir, useGit, beforeMark, gitCtx).catch(() => null);
+            if (!this.isCurrent(work, plan) || this.isStopped) return;
+            if (!changes || changes.length) { this.markStepFailed(work, step, "review_scope_violation"); return; }
+          }
           let combinedText = outcome.text;
           let combinedUsage = outcome.usage;
           let usageBooked = outcome.usageBooked === true;
@@ -3031,7 +4072,7 @@ export class SchedulerKernel {
             step.followup ? raw.replace(/^.*性质\s*[:：].*$/gm, "") : raw;
           let parsedVerdict = parseVerdict(stripNatureLine(combinedText));
 
-          if (!parsedVerdict && this.withinBudget(work)) {
+          if (!contract && !parsedVerdict && this.withinBudget(work)) {
             const retryOutcome = await this.invokeRunner(
               engine,
               verdictRetryPrompt(combinedText),
@@ -3060,6 +4101,7 @@ export class SchedulerKernel {
             : undefined;
 
           // Persist follow-on gates / redo steps BEFORE step.done so crash recovery never skips them
+          if (contract && !parsedVerdict) { this.markStepFailed(work, step, "missing_review_verdict"); return; }
           if (!parsedVerdict) {
             this.insertUserGate(work, step.i + 1, {
               reason: "bad_check",
@@ -3072,6 +4114,15 @@ export class SchedulerKernel {
               .map((idx) => work.steps[idx])
               .filter((st): st is Step => Boolean(st) && st.kind !== "gate" && st.kind !== "review")
               .at(-1);
+            if (contract && reviewedTarget) {
+              const ref = parsedVerdict.counterexample?.failedStepId;
+              const matches = step.inputs.map(i => work.steps[i]).filter(s => s.id === ref || s.act === ref);
+              const failed = matches.length === 1 ? matches[0] : !ref && step.inputs.length === 1 ? reviewedTarget : undefined;
+              if (!failed) { this.markStepFailed(work, step, "ambiguous_review_target"); return; }
+              if (!parsedVerdict.counterexample) { this.markStepFailed(work, step, "missing_counterexample"); return; }
+              this.rework(work, failed, parsedVerdict.problems, JSON.stringify(parsedVerdict.counterexample));
+              return;
+            }
             this.scheduleRedoOrGate(work, step, reviewedTarget, parsedVerdict.problems, "check");
             this.recordPledgeBreach(
               work,
@@ -3080,10 +4131,70 @@ export class SchedulerKernel {
             );
           }
 
+          if (contract) {
+            let pendingReview = false;
+            const checks: unknown = JSON.parse(combinedText.match(/^checks\s*[:：]\s*(\[.*\])\s*$/m)?.[1] ?? "null");
+            if (!parsedVerdict?.pass || !reviewTargets.length || !Array.isArray(checks) || checks.length !== reviewTargets.length ||
+                reviewTargets.some(({ stepId, receiptDigest, criterion, file }, i) => {
+                  const check = checks[i];
+                  if (check?.stepId !== stepId || check.receiptDigest !== receiptDigest || check.criterion !== criterion ||
+                      typeof check.expected !== "string" || (!check.expected.length && file?.kind !== "empty")) return true;
+                  const source = plan!.steps.find(s => s.stepId === stepId)!;
+                  const input = work.steps.find(s => s.id === stepId)!;
+                  const action = source.kind === "external" && this.ledger.all().find(e => e.type === "operation.verified"
+                    && e.dispatchId === this.startedOperations.get(source.operationId) && e.ok === true);
+                  if (source.kind === "external" && (!action || !action.external || check.actionReceiptId !== action.actionReceiptId)) return true;
+                  if (file && (check.path !== file.path || artifactHashes(work.workdir, [file.path])[0][1] !== file.digest)) return true;
+                  const observation = action ? canonicalJsonStringify(action.external) : file ?
+                    file.kind === "deleted" || file.kind === "binary" ? file.digest : readArtifactText(work.workdir, file.path)
+                    : source.readOnly ? input.out : null;
+                  if (typeof observation !== "string" || observation !== check.actual) return true;
+                  if (file) {
+                    const rules = fileRequirements(criterion);
+                    const rule = rules.find(r => r.paths.some(name => matchesTarget(name, file.path))) ??
+                      (rules.length === 1 && !rules[0].paths.length ? rules[0] : undefined);
+                    if (rule?.actionKind && (file.existedBefore === undefined ||
+                        actionProblem(rule.actionKind, file.existedBefore || (rule.actionKind === "create" &&
+                          this.matterBaselines.get(source.matterId)?.get(file.path) === true),
+                          !!file.createdByMatter && this.matterBaselines.get(source.matterId)?.get(file.path) === false) || rule.deleted !== (file.kind === "deleted"))) return true;
+                    if (rule?.expected !== undefined) return check.expected !== observation || observation !== rule.expected;
+                    if (rule?.simple && rule.paths.length)
+                      return check.expected !== observation || (rule.deleted ? file.kind !== "deleted" : file.kind !== "text" || !observation.trim());
+                    if (file.kind !== "text") {
+                      if (check.expected !== observation || check.observationDigest !== sha256Hex(observation)) return true;
+                      const valid = this.opts.verifyDelivery?.([criterion], observation, work.workdir);
+                      if (valid === false) return true;
+                      if (!valid) pendingReview = true;
+                      return false;
+                    }
+                  }
+                  const verdict = verifyAnswer([criterion], observation);
+                  if (verdict !== null) return !verdict || check.expected !== observation || verifyAnswer([criterion], check.expected) !== true;
+                  if (action) return check.expected !== "sent" || action.digest !== sha256Hex(observation);
+                  if (check.expected !== observation) return true;
+                  const oracle = this.opts.verifyDelivery?.([criterion], observation, work.workdir);
+                  if (oracle === false) return true;
+                  if (oracle !== true) {
+                    if (/翻译|translate/i.test(criterion) &&
+                        (!/\p{L}/u.test(observation) || (/中文|汉语/.test(criterion) && !/\p{Script=Han}/u.test(observation)))) return true;
+                    pendingReview = true;
+                  }
+                  return check.observationDigest !== sha256Hex(observation) || !Array.isArray(check.verifiedFacts) ||
+                    !check.verifiedFacts.length || !check.verifiedFacts.every((fact: { clause?: unknown; evidence?: unknown; satisfied?: unknown }) =>
+                      fact?.satisfied === true && typeof fact.clause === "string" && typeof fact.evidence === "string" &&
+                      [...fact.clause.trim()].length >= 2 && criterion.includes(fact.clause) &&
+                      (oracle === true || (/\p{L}/u.test(fact.clause) && /\p{L}/u.test(fact.evidence) &&
+                        (!/翻译|translate/i.test(criterion) || (/翻译|translate/i.test(fact.clause) && fact.evidence.trim() === observation.trim())))) &&
+                      [...fact.evidence.trim()].length >= ([...observation.trim()].length === 1 ? 1 : 2) && observation.includes(fact.evidence) && fact.evidence !== fact.clause);
+                })) { this.markStepFailed(work, step, "missing_review_evidence"); return; }
+            this.appendRecord("operation.verified", { dispatchId: this.startedOperations.get(contract.operationId),
+              ok: pendingReview ? null : true, pendingReview, checks, digest: sha256Hex(combinedText) });
+          }
           this.appendRecord("step.done", {
             workId: work.id,
             stepId: step.id,
-            out: handBack(combinedText),
+            ...(contract && { evidence: this.executionEvidence(work, step, fullDeliveryText(combinedText), combinedText.slice(0, 6000)) }),
+            out: contract ? fullDeliveryText(combinedText) : handBack(combinedText),
             detail: combinedText.slice(0, 6000),
             usage: combinedUsage,
             ...(usageBooked ? { unbookedTokens: tokens(unbookedUsage) } : {}),
@@ -3104,24 +4215,32 @@ export class SchedulerKernel {
             this.appendRecord("work.verdict", { id: work.id, verdict: "edit" });
           }
         } else if (outcome.kind === "done") {
-          const summaryOut = handBack(outcome.text);
+          const summaryOut = contract ? fullDeliveryText(outcome.text) : handBack(outcome.text);
+          // Scope attribution and change verification must see the same snapshot.
+          const afterMark = beforeMark ? await markDir(work.workdir, useGit, gitCtx).catch(() => null) : null;
           const detectedDiff = beforeMark
-            ? await changedFiles(work.workdir, useGit, beforeMark, gitCtx).catch(() => null)
+            ? await changedFiles(work.workdir, useGit, beforeMark, gitCtx, afterMark).catch(() => null)
             : null;
-          if (this.isStopped || isWorkCancelled(work)) return;
+          if (contract && !contract.readOnly) this.appendRecord("operation.audit", {
+            operationId: contract.operationId, files: detectedDiff, violation: !detectedDiff || detectedDiff.some(f => !inScope(f, scope!)), outcome: outcome.kind,
+          });
+          if (this.isStopped || !this.isCurrent(work, plan)) return;
 
           const attributedChanged = detectedDiff;
 
-          const verification = await verifyStep({
+          let verification = await verifyStep({
             kind: step.kind,
             workdir: work.workdir,
             useGit,
             before: beforeMark,
+            after: afterMark,
             brief: step.brief,
             acceptance: step.acceptance,
+            acceptanceCriteria: contract?.acceptanceCriteria,
             out: summaryOut,
-            redo: step.origin === "redo",
-            scope: work.order?.scope,
+            redo: step.origin === "redo", createdByMatter, initialExistence,
+            requireChange: !!contract && !contract.readOnly,
+            scope,
             ctx: gitCtx,
           }).catch(() => null);
 
@@ -3149,6 +4268,76 @@ export class SchedulerKernel {
             }
           }
 
+          if (plan !== work.executionPlan) return;
+          if (contract && scope) {
+            if (!attributedChanged || attributedChanged.some(f => !inScope(f, scope))) {
+              this.markStepFailed(work, step, "scope_violation");
+              return;
+            }
+            const retained = contract.readOnly && this.retainedEvidence.get(this.evidenceKey(contract)) && step.origin === "redo";
+            let files = contract.readOnly || contract.kind === "external" ? undefined : artifactHashes(work.workdir, attributedChanged);
+            let existing = files?.filter(([name]) => hasBeforeFile(beforeMark!, name)).map(([name]) => name);
+            // A retry may continue only the bytes actually left by this matter.
+            const produced = files?.filter(([name, digest]) => initialExistence?.get(name) === false && digest !== "deleted" &&
+              (!hasBeforeFile(beforeMark!, name) || createdByMatter.has(name)));
+            if (produced?.length) {
+              this.appendRecord("operation.created_files", { matterId: contract.matterId, operationId: contract.operationId, files: produced });
+              if (plan !== work.executionPlan || this.isStopped || isWorkCancelled(work)) return;
+            }
+            let created = [...createdByMatter];
+            if (contract.kind === "external") {
+              const dispatchId = this.startedOperations.get(contract.operationId)!;
+              const action = this.opts.verifyExternal?.({ operationId: contract.operationId, dispatchId,
+                nativeSessionId: outcome.nativeSessionId!, nativeTurnId: outcome.nativeTurnId!, action: contract.act });
+              if (attributedChanged.length || !action?.delivered || action.dispatchId !== dispatchId ||
+                  action.nativeSessionId !== outcome.nativeSessionId || action.nativeTurnId !== outcome.nativeTurnId ||
+                  action.operationId !== contract.operationId || !action.actionReceiptId?.trim() ||
+                  this.ledger.all().some(e => e.type === "operation.verified" && e.actionReceiptId === action.actionReceiptId))
+                throw Error("external_receipt_missing");
+              verification = { ok: true, facts: [action.actionReceiptId], problems: [] };
+              const { operationId, nativeSessionId, nativeTurnId, actionReceiptId } = action;
+              const external = { operationId, nativeSessionId, nativeTurnId, dispatchId, actionReceiptId };
+              this.appendRecord("operation.verified", { dispatchId, ok: true, actionReceiptId, external,
+                digest: sha256Hex(canonicalJsonStringify(external)) });
+            }
+            if (retained) {
+              const prior = this.retainedEvidence.get(this.evidenceKey(contract))!;
+              if (!prior.files?.length) throw Error("invalid_retained_evidence");
+              const evidence = this.evidence.get(prior.stepId);
+              if (!evidence || sha256Hex(evidence) !== prior.evidenceDigest ||
+                  JSON.parse(evidence).artifactDigest !== sha256Hex(canonicalJsonStringify(prior.files))) throw Error("invalid_retained_evidence");
+              files = artifactHashes(work.workdir, prior.files.map(([file]) => file));
+              if (!files.length || canonicalJsonStringify(files) !== canonicalJsonStringify(prior.files)) throw Error("artifact_changed");
+              const priorEvent = this.ledger.all().find(e => e.type === "operation.verified" && e.dispatchId === JSON.parse(evidence).dispatchId);
+              existing = priorEvent?.existing as string[] | undefined;
+              created = (priorEvent?.created as string[] | undefined) ?? [];
+              const accepted = prior.accepted && priorEvent?.ok === true && !priorEvent.pendingReview;
+              verification = { ok: accepted ? true : null, facts: ["原文件摘要匹配"], problems: [] };
+            } else if (contract.readOnly && verification && verification.ok !== false) {
+              const verdict = verifyAnswer(contract.acceptanceCriteria, summaryOut);
+              verification = { ...verification, ok: verdict, facts: [...verification.facts,
+                verdict === true ? "验收条件匹配" : "未能验证交付结果"] };
+            }
+            if (verification?.ok === null && this.opts.verifyDelivery)
+              verification = { ...verification, ok: this.opts.verifyDelivery(contract.acceptanceCriteria,
+                files?.length === 1 ? readArtifactText(work.workdir, files[0][0]) ?? "" : summaryOut, work.workdir) };
+            const pendingReview = verification?.ok === null;
+            if (!verification || (!pendingReview && typeof verification.ok !== "boolean")) {
+              this.markStepFailed(work, step, "unverified");
+              return;
+            }
+            if (verification.ok === false) {
+              if (contract.readOnly) this.markStepFailed(work, step, "invalid_output");
+              else this.rework(work, step, verification.problems);
+              return;
+            }
+            if (contract.kind !== "external") {
+              const digest = contract.readOnly && !retained ? sha256Hex(summaryOut) : sha256Hex(canonicalJsonStringify(files));
+              if (!this.isCurrent(work, plan) || this.isStopped) return;
+              if (!digest || (!contract.readOnly && !attributedChanged.length)) { this.markStepFailed(work, step, "missing_artifact"); return; }
+              this.appendRecord("operation.verified", { dispatchId: this.startedOperations.get(contract.operationId), ok: pendingReview ? null : true, pendingReview, digest, files, retained, existing, created });
+            }
+          }
           // Persist redo / scope gate BEFORE step.done so crash between writes can never bypass approval
           if (verification?.ok === false) {
             if (PERMISSION_DENIED_RE.test(summaryOut) && work.owner === engine && !work.cant?.includes(engine)) {
@@ -3170,6 +4359,7 @@ export class SchedulerKernel {
           this.appendRecord("step.done", {
             workId: work.id,
             stepId: step.id,
+            ...(contract && { evidence: this.executionEvidence(work, step, summaryOut, outcome.text.slice(0, 6000)) }),
             out: summaryOut,
             detail: outcome.text.slice(0, 6000),
             usage: outcome.usage,
@@ -3343,6 +4533,9 @@ export class SchedulerKernel {
             return;
           }
         }
+      } catch (error) {
+        if (!this.isStopped && this.isCurrent(work, plan) && step.status === "run")
+          this.markStepFailed(work, step, "execution_verification_failed: " + shorten(String(error), 160));
       } finally {
         await Promise.allSettled(stepAuxTasks);
         if (quotaHold) {
@@ -3406,6 +4599,10 @@ export class SchedulerKernel {
       status: "wait",
       origin: "next",
       reason: spec.reason,
+      ...(spec.reason === "accept" && work.executionPlan && {
+        planId: work.executionPlan.planId, matterId: work.executionPlan.matterId, matterRevision: work.executionPlan.matterRevision,
+        acceptanceDigest: this.acceptanceDigest(work, work.executionPlan, spec.brief),
+      }),
       ...(spec.outside ? { outside: spec.outside } : {}),
       ...(spec.dep ? { dep: spec.dep } : {}),
     };

@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { TaskBudgetController, type TaskLedgerView } from "./budget.js";
 import { OperatorModelClient, type ChatMessage, type ChatToolDefinition, type OperatorModelConfig } from "./operator-model.js";
+import { parseAuthorizedRelativeSegments } from "./portable/contracts-v2.js";
 import type { Ledger } from "./scheduler/ledger.js";
 import type { SchedulerEngineId, Usage } from "./scheduler/types.js";
 import { SessionSnapshotStore, type SessionCard } from "./snapshot.js";
@@ -59,22 +60,11 @@ export function resolveWorkspaceRoot(workspaceDir: string): string {
 }
 
 function parseRelativeSegments(rawRel: unknown): string[] {
-  const rel = typeof rawRel === "string" ? rawRel.trim() : "";
-  const win = process.platform === "win32";
-  if (!rel || rel.includes("\0") || path.isAbsolute(rel) || /^[a-zA-Z]:/.test(rel) || rel.startsWith("/") || (win && rel.startsWith("\\"))) {
-    throw new Error("workspace_path_outside_root");
-  }
-  const splitRe = win ? /[\\/]+/ : /\/+/;
-  const stack: string[] = [];
-  for (const seg of rel.split(splitRe)) {
-    if (!seg || seg === ".") continue;
-    if (seg === "..") {
-      if (stack.length === 0) throw new Error("workspace_path_outside_root");
-      stack.pop();
-    } else {
-      stack.push(seg);
-    }
-  }
+  const stack = parseAuthorizedRelativeSegments(rawRel, {
+    platform: process.platform === "win32" ? "win32" : "posix",
+    allowInternalDotDot: true,
+  });
+  if (!stack) throw new Error("workspace_path_outside_root");
   return stack;
 }
 

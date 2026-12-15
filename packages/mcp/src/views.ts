@@ -39,15 +39,15 @@ function gateView(work: Json, step: Json): Json {
   // A tool asking permission is shown as a step whose id starts with "tool-"; every other waiting step is a gate the scheduler raised.
   const toolRequest = typeof step.id === "string" && step.id.startsWith("tool-");
   return compact({
-    step_id: step.id,
+    step_id: step.id, fullLength: step.fullLength, truncated: step.truncated,
     asks: clip(step.act, 400),
     reason: step.reason,
-    details: clip(step.brief ?? step.detail ?? step.error, 6_000),
+    details: step.reason === "accept" ? step.brief : clip(step.brief ?? step.detail ?? step.error, 6_000),
     outside_agreed_files: step.outside,
     // Sent back unchanged with nexting_approve, so an answer can only apply to the request that was shown.
     gate: toolRequest
-      ? { scope: order.scope ?? [], toolBrief: step.brief }
-      : compact({ reason: step.reason, outside: step.outside, scope: order.scope ?? [] }),
+      ? compact({ acceptanceDigest: step.acceptanceDigest, matterRevision: step.matterRevision, scope: order.scope ?? [], toolBrief: step.brief })
+      : compact({ acceptanceDigest: step.acceptanceDigest, matterRevision: step.matterRevision, reason: step.reason, outside: step.outside, scope: order.scope ?? [] }),
   });
 }
 
@@ -56,9 +56,12 @@ export function workSummary(work: Json, now: number): Json {
   const running = steps.find(step => step.status === "run");
   const waiting = steps.filter(step => step.status === "you");
   return compact({
-    work_id: work.id,
+    work_id: work.id, pendingOperations: work.pendingOperations, pendingReportId: work.pendingReportId, pendingBudgetRequest: work.pendingBudgetRequest, budgetGeneration: work.budgetGeneration,
+    matter_id: work.matterId, matter_revision: work.matterRevision, clarification_questions: work.clarificationQuestions,
     title: work.title || clip(work.text, 80),
     status: work.status,
+    reportId: (work.report as Json | undefined)?.reportId, reportDigest: work.reportDigest,
+    reportTruncated: work.reportTruncated, reportLength: work.reportLength,
     started: work.go === true,
     owner: work.owner,
     folder: work.cwd || undefined,
@@ -76,7 +79,7 @@ export function workDetail(work: Json, now: number): Json {
   const lastOwnerStep = [...steps].reverse().find(step => step.status === "done" && step.kind !== "review" && typeof step.out === "string");
   const result = (card.result as Json | undefined)
     ?? (work.status === "done" && lastOwnerStep
-      ? { text: lastOwnerStep.out, changed: [...new Set(steps.flatMap(step => (Array.isArray(step.changed) ? step.changed as string[] : [])))] }
+      ? { text: (work.report as Json | undefined)?.text ?? lastOwnerStep.out, changed: [...new Set(steps.flatMap(step => (Array.isArray(step.changed) ? step.changed as string[] : [])))] }
       : undefined);
   const order = work.order as Json | undefined;
   return compact({
@@ -86,20 +89,21 @@ export function workDetail(work: Json, now: number): Json {
     decided_by: work.decidedBy ?? (work.decided ? "scheduler" : undefined),
     cannot_take_it: work.cant,
     agreed: order ? compact({ goal: order.goal, deliverable: order.deliverable, done_when: order.done, may_touch: order.scope, ask_when: order.askWhen }) : undefined,
-    tokens: compact({ used: work.used, budget: work.budget }),
+    tokens: { used: work.used, budget: work.budget, usageIncomplete: work.usageIncomplete, knownUsedTokens: work.knownUsedTokens,
+      budgetGeneration: work.budgetGeneration },
     steps: steps.map(step => compact({
-      step_id: step.id,
+      step_id: step.id, fullLength: step.fullLength, truncated: step.truncated,
       does: clip(step.act, 200),
       kind: step.kind,
       status: step.status,
       by: step.engine ?? step.proposed,
-      handed_back: clip(step.out, 4_000),
+      handed_back: clip(step.out, 65536),
       review: step.check ? compact({ passed: (step.check as Json).pass, problems: (step.check as Json).problems }) : undefined,
       checked_facts: (step.verify as Json | undefined)?.facts,
       changed_files: step.changed,
       error: clip(step.error, 600),
     })),
-    result: result ? compact({ text: clip(result.text, 8_000), changed_files: result.changed }) : undefined,
+    result: result ? compact({ text: clip((work.report as Json | undefined)?.text ?? result.text, 65536), changed_files: result.changed }) : undefined,
     history: list(work.changes).slice(-12).map(change => clip(change.text, 300)),
     follow_ups: list(work.followups).map(item => clip(item.text, 300)),
   });
