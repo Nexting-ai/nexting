@@ -3256,7 +3256,7 @@
     },
     {
       "target": "packages/harness/src/portable/local-preference.ts",
-      "sha256": "110575d12b29c12ba603e18a4255730f45d70002813c990efdb1f671886b1b12"
+      "sha256": "279e6369382e484ecb131df701694ecbfe18422a7139d31cc39d089119d3110e"
     },
     {
       "target": "packages/harness/src/portable/session-cost.ts",
@@ -3400,7 +3400,7 @@
     },
     {
       "target": "packages/harness/test/evolution/evo-syn-benchmark.test.ts",
-      "sha256": "a9073fa58d49d6f354dbeddc4909a752895445836009fa5b9f35d1b9a9df4285"
+      "sha256": "45efb6db01a0eba81581cba814f975bb9ed6a636467122bdc6e15a1abcd6a72e"
     },
     {
       "target": "packages/harness/test/evolution/evolution-store-cli.test.ts",
@@ -3616,11 +3616,11 @@
     },
     {
       "target": "packages/harness/test/fixtures/evolution/evo-syn-p1-blind.json",
-      "sha256": "6195c997710817c6f1dce85b66dd204cb5c61985ca07554bf3edf1344b86fb83"
+      "sha256": "61a41ef77e07a1d37ba57309f604a36f4d3282df2981bcb7491f01c4e7623c16"
     },
     {
       "target": "packages/harness/test/fixtures/evolution/evo-syn-p1-mixed.json",
-      "sha256": "81a5a72bb9d2afc9e7be7e9a213578ce7352bc1d9dca87520a125dac2daee5cf"
+      "sha256": "c6acffc5014c4c12417654a31c54cfccc6529449394ae35295d7e7d1f9487289"
     },
     {
       "target": "packages/harness/test/fixtures/native/claude-code/4b1f0c2e-7d3a-4e5b-9c6d-1a2b3c4d5e6f.card.json",

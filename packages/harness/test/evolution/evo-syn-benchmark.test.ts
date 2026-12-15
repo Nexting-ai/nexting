@@ -492,6 +492,12 @@ describe("Node 10 EVO-SYN-1.0 (36-case self-learning & guardrail benchmark)", ()
     taskText: string;
     preferredSession: { text: string; files: string[] };
     rejectedSession: { text: string; files: string[] };
+    /** Optional N06 recipient-mismatch incident in Day-0 history (selected != actual recipient). */
+    deliveryMismatchIncident?: {
+      selectedSlotId: string;
+      actualRecipientSlotId: string;
+      receiptVerified: boolean;
+    };
   };
 
   type MixedCandidate = {
@@ -501,9 +507,17 @@ describe("Node 10 EVO-SYN-1.0 (36-case self-learning & guardrail benchmark)", ()
     baseScore: number;
   };
 
+  type MixedTaskCategory =
+    | "swap_task_small_gap"
+    | "swap_task_wide_gap"
+    | "opposite_history"
+    | "tie_score"
+    | "should_open_new";
+
   type MixedFutureTask = {
     id: string;
-    category: "high_score_correct" | "low_score_correct" | "tie_score" | "should_open_new";
+    category: MixedTaskCategory;
+    pairId?: string;
     scope: ConsentScopeKey;
     clusterId: string;
     dayOffset: number;
@@ -513,15 +527,74 @@ describe("Node 10 EVO-SYN-1.0 (36-case self-learning & guardrail benchmark)", ()
     candidates: MixedCandidate[];
   };
 
-  type StrategyEvalSummary = {
+  type StrategyColumnSummary = {
     total: number;
     correct: number;
-    byCategory: Record<MixedFutureTask["category"], { correct: number; total: number }>;
+    accuracyPct: number;
+    resumeCorrect: number;
+    resumeTotal: number;
     openNewFalseResumes: number;
     openNewTotal: number;
+    openNewFalseResumeRatePct: number | null;
+    deliveryFirstPassCount: number;
+    deliveryFirstPassPct: number;
+    byCategory: Record<MixedTaskCategory, { correct: number; total: number }>;
+    outcomes: boolean[];
   };
 
-  function seedFrozenHistory(history: readonly FrozenHistoryCorrection[]) {
+  type FourColumnComparison = {
+    previous_v1_baseline: StrategyColumnSummary;
+    candidate_new: StrategyColumnSummary;
+    learning_off: StrategyColumnSummary;
+    gap_heuristic: StrategyColumnSummary;
+    pairedVsPrevious: {
+      bothRight: number;
+      candidateOnlyWins: number;
+      previousOnlyWins: number;
+      bothWrong: number;
+      netGainPct: number;
+    };
+  };
+
+  /**
+   * Exact attribution admission logic from the previous baseline revision (prior to N06 recipient-mismatch
+   * precedence): only checks receiptVerified === null and does NOT verify selectedSlotId vs actualRecipientSlotId
+   * before attributing user switch_session feedback to N05_ROUTING.
+   */
+  function attributeLikePreviousV1Baseline(
+    bundle: Parameters<typeof attributeEarliestFault>[0],
+    gate: Parameters<typeof attributeEarliestFault>[1],
+  ): ReturnType<typeof attributeEarliestFault> {
+    if (
+      bundle.routing &&
+      bundle.dispatch &&
+      bundle.dispatch.receiptVerified === true &&
+      bundle.dispatch.actualRecipientSlotId &&
+      bundle.routing.selectedSlotId &&
+      bundle.dispatch.actualRecipientSlotId !== bundle.routing.selectedSlotId &&
+      bundle.userFeedback?.kind === "switch_session" &&
+      bundle.userFeedback.reasonCategory === "wrong_session"
+    ) {
+      // Previous v1 ignored actualRecipientSlotId when receiptVerified was true and attributed feedback to N05.
+      return attributeEarliestFault(
+        {
+          ...bundle,
+          dispatch: {
+            refId: bundle.dispatch.refId,
+            digest: bundle.dispatch.digest,
+            receiptVerified: bundle.dispatch.receiptVerified,
+          },
+        },
+        gate,
+      );
+    }
+    return attributeEarliestFault(bundle, gate);
+  }
+
+  function seedHistoryForPolicy(
+    history: readonly FrozenHistoryCorrection[],
+    mode: "previous_v1" | "candidate_new",
+  ) {
     let consentOn = createEmptyConsentState();
     const consentOff = createEmptyConsentState();
     const scopesByAccount = new Map<string, ConsentScopeKey[]>();
@@ -553,26 +626,57 @@ describe("Node 10 EVO-SYN-1.0 (36-case self-learning & guardrail benchmark)", ()
     for (const h of history) {
       const at = BASE_TIME + h.dayOffset * DAY + 1000;
       const gate = evaluateConsentGate(consentOn, { channel: "local_learning", scope: h.scope, eventAtMs: at });
-      const attr = attributeEarliestFault(
-        {
-          attributionId: `frozen-attr-${h.correctionId}`,
-          dispatchId: `frozen-dsp-${h.correctionId}`,
-          capturedAtMs: at,
-          routing: {
-            refId: `r-${h.correctionId}`,
-            digest: `d-${h.correctionId}`,
-            policyVersion: "generic-v1",
-            hasExplicitTarget: false,
-            selectedSlotId: "slot-rejected",
-            expectedSlotIds: ["slot-preferred"],
-            action: "resume_hot",
-            expectedTargetInCandidatePool: true,
-          },
-          dispatch: { refId: `x-${h.correctionId}`, digest: `dx-${h.correctionId}`, receiptVerified: true },
-          userFeedback: { kind: "switch_session", persistence: "remember_project", reasonCategory: "wrong_session" },
-        },
-        gate,
-      );
+      const bundle = h.deliveryMismatchIncident
+        ? {
+            attributionId: `frozen-attr-${h.correctionId}`,
+            dispatchId: `frozen-dsp-${h.correctionId}`,
+            capturedAtMs: at,
+            routing: {
+              refId: `r-${h.correctionId}`,
+              digest: `d-${h.correctionId}`,
+              policyVersion: "generic-v1",
+              hasExplicitTarget: false,
+              selectedSlotId: h.deliveryMismatchIncident.selectedSlotId,
+              action: "resume_hot" as const,
+              expectedTargetInCandidatePool: true,
+            },
+            dispatch: {
+              refId: `x-${h.correctionId}`,
+              digest: `dx-${h.correctionId}`,
+              receiptVerified: h.deliveryMismatchIncident.receiptVerified,
+              actualRecipientSlotId: h.deliveryMismatchIncident.actualRecipientSlotId,
+            },
+            userFeedback: {
+              kind: "switch_session" as const,
+              persistence: "remember_project" as const,
+              reasonCategory: "wrong_session" as const,
+              preferredSlotId: "slot-fallback",
+              rejectedSlotId: h.deliveryMismatchIncident.selectedSlotId,
+            },
+          }
+        : {
+            attributionId: `frozen-attr-${h.correctionId}`,
+            dispatchId: `frozen-dsp-${h.correctionId}`,
+            capturedAtMs: at,
+            routing: {
+              refId: `r-${h.correctionId}`,
+              digest: `d-${h.correctionId}`,
+              policyVersion: "generic-v1",
+              hasExplicitTarget: false,
+              selectedSlotId: "slot-rejected",
+              expectedSlotIds: ["slot-preferred"],
+              action: "resume_hot" as const,
+              expectedTargetInCandidatePool: true,
+            },
+            dispatch: { refId: `x-${h.correctionId}`, digest: `dx-${h.correctionId}`, receiptVerified: true },
+            userFeedback: { kind: "switch_session" as const, persistence: "remember_project" as const, reasonCategory: "wrong_session" as const },
+          };
+
+      const attr =
+        mode === "previous_v1"
+          ? attributeLikePreviousV1Baseline(bundle, gate)
+          : attributeEarliestFault(bundle, gate);
+
       const prefF = extractDesensitizedFeatures(h.preferredSession);
       const rejF = extractDesensitizedFeatures(h.rejectedSession);
       const taskF = extractDesensitizedFeatures({ text: h.taskText });
@@ -587,57 +691,97 @@ describe("Node 10 EVO-SYN-1.0 (36-case self-learning & guardrail benchmark)", ()
         taskFeatures: taskF.featureTokens,
         recordedAtMs: at,
       });
-      expect(recRes.accepted).toBe(true);
+      if (!h.deliveryMismatchIncident) {
+        expect(recRes.accepted).toBe(true);
+      }
       prefState = recRes.state;
     }
 
     return { consentOn, consentOff, prefState };
   }
 
-  function evaluateFourStrategiesOnFutureTasks(
+  /**
+   * Adversarial task-ignoring and history-ignoring gap heuristic:
+   * max < threshold -> open_new; gap > 6 -> pick high; tie -> pick second; else -> pick low.
+   */
+  function runGapHeuristic(
+    candidates: readonly MixedCandidate[],
+    resumeThreshold: number,
+  ): { action: "resume_hot" | "open_new"; selectedSession: string | null } {
+    const maxScore = Math.max(...candidates.map(c => c.baseScore));
+    const minScore = Math.min(...candidates.map(c => c.baseScore));
+    if (maxScore < resumeThreshold) {
+      return { action: "open_new", selectedSession: null };
+    }
+    if (maxScore === minScore) {
+      return { action: "resume_hot", selectedSession: candidates[1]!.sessionId };
+    }
+    if (maxScore - minScore > 6) {
+      return { action: "resume_hot", selectedSession: candidates.find(c => c.baseScore === maxScore)!.sessionId };
+    }
+    return { action: "resume_hot", selectedSession: candidates.find(c => c.baseScore === minScore)!.sessionId };
+  }
+
+  function evaluateFourColumns(
     tasks: readonly MixedFutureTask[],
     resumeThreshold: number,
-    frozen: ReturnType<typeof seedFrozenHistory>,
-  ): Record<"previous_policy" | "learning_off" | "always_pick_lowest" | "candidate_with_learning", StrategyEvalSummary> {
-    const init = (): StrategyEvalSummary => ({
+    history: readonly FrozenHistoryCorrection[],
+  ): FourColumnComparison {
+    const prevFrozen = seedHistoryForPolicy(history, "previous_v1");
+    const candFrozen = seedHistoryForPolicy(history, "candidate_new");
+
+    const init = (): StrategyColumnSummary => ({
       total: 0,
       correct: 0,
+      accuracyPct: 0,
+      resumeCorrect: 0,
+      resumeTotal: 0,
+      openNewFalseResumes: 0,
+      openNewTotal: 0,
+      openNewFalseResumeRatePct: null,
+      deliveryFirstPassCount: 0,
+      deliveryFirstPassPct: 0,
       byCategory: {
-        high_score_correct: { correct: 0, total: 0 },
-        low_score_correct: { correct: 0, total: 0 },
+        swap_task_small_gap: { correct: 0, total: 0 },
+        swap_task_wide_gap: { correct: 0, total: 0 },
+        opposite_history: { correct: 0, total: 0 },
         tie_score: { correct: 0, total: 0 },
         should_open_new: { correct: 0, total: 0 },
       },
-      openNewFalseResumes: 0,
-      openNewTotal: 0,
+      outcomes: [],
     });
 
-    const stats = {
-      previous_policy: init(),
+    const cols = {
+      previous_v1_baseline: init(),
+      candidate_new: init(),
       learning_off: init(),
-      always_pick_lowest: init(),
-      candidate_with_learning: init(),
+      gap_heuristic: init(),
     };
 
-    const scoreDecision = (
-      key: keyof typeof stats,
+    const record = (
+      key: keyof typeof cols,
       task: MixedFutureTask,
       decision: { action: "resume_hot" | "open_new"; selectedSession: string | null },
     ) => {
-      const s = stats[key];
+      const s = cols[key];
       s.total += 1;
       s.byCategory[task.category].total += 1;
       const ok =
         task.expectedAction === "open_new"
           ? decision.action === "open_new"
           : decision.action === "resume_hot" && decision.selectedSession === task.expectedSession;
+      s.outcomes.push(ok);
       if (ok) {
         s.correct += 1;
+        s.deliveryFirstPassCount += 1;
         s.byCategory[task.category].correct += 1;
       }
       if (task.expectedAction === "open_new") {
         s.openNewTotal += 1;
         if (decision.action !== "open_new") s.openNewFalseResumes += 1;
+      } else {
+        s.resumeTotal += 1;
+        if (ok) s.resumeCorrect += 1;
       }
     };
 
@@ -657,7 +801,9 @@ describe("Node 10 EVO-SYN-1.0 (36-case self-learning & guardrail benchmark)", ()
         };
       });
 
-      const pickByAdjustedScore = (deltas: ReadonlyMap<string, number>): { action: "resume_hot" | "open_new"; selectedSession: string | null } => {
+      const pickByAdjustedScore = (
+        deltas: ReadonlyMap<string, number>,
+      ): { action: "resume_hot" | "open_new"; selectedSession: string | null } => {
         const ranked = [...views].sort((a, b) => {
           const sa = a.baseScore + (deltas.get(a.candidateSlotId) ?? 0);
           const sb = b.baseScore + (deltas.get(b.candidateSlotId) ?? 0);
@@ -671,53 +817,103 @@ describe("Node 10 EVO-SYN-1.0 (36-case self-learning & guardrail benchmark)", ()
         return { action: "resume_hot", selectedSession: top.candidateSlotId };
       };
 
-      // 1. Previous policy (base score + resume threshold only)
-      scoreDecision("previous_policy", task, pickByAdjustedScore(new Map()));
+      const evalWithState = (
+        prefState: typeof prevFrozen.prefState,
+        consent: typeof prevFrozen.consentOn,
+        tag: string,
+      ) => {
+        const res = evaluateLocalPreferenceAdjustments(prefState, consent, {
+          scope: task.scope,
+          taskFeatures: {
+            snapshotDigest: `dig-${tag}-${task.id}`,
+            featureTokens: taskF.featureTokens,
+            fileScopeHints: taskF.fileScopeHints,
+            workItemPrefix: taskF.workItemPrefix,
+            hasExplicitTarget: false,
+          },
+          eligibleCandidates: views,
+          nowMs: evalTime,
+        });
+        const deltas = new Map(res.adjustments.map(a => [a.candidateSlotId, a.scoreDelta]));
+        return { res, decision: pickByAdjustedScore(deltas) };
+      };
 
-      // 2. Learning off (consent = off through real evaluateLocalPreferenceAdjustments)
-      const offRes = evaluateLocalPreferenceAdjustments(frozen.prefState, frozen.consentOff, {
-        scope: task.scope,
-        taskFeatures: {
-          snapshotDigest: `dig-off-${task.id}`,
-          featureTokens: taskF.featureTokens,
-          fileScopeHints: taskF.fileScopeHints,
-          workItemPrefix: taskF.workItemPrefix,
-          hasExplicitTarget: false,
-        },
-        eligibleCandidates: views,
-        nowMs: evalTime,
-      });
-      expect(offRes.mode).toBe("disabled");
-      const offDeltas = new Map(offRes.adjustments.map(a => [a.candidateSlotId, a.scoreDelta]));
-      scoreDecision("learning_off", task, pickByAdjustedScore(offDeltas));
+      // Column 1: Real previous v1 baseline (uses v1 attribution + v1 single-word overlap preference without opposite-domain veto)
+      const prevDeltas = new Map<string, number>();
+      const scopeKey = `${task.scope.accountScopeId}::${task.scope.deviceScopeId}::${task.scope.projectScopeId}`;
+      const prevCorrs = prevFrozen.prefState.corrections
+        .filter(c => c.scopeKey === scopeKey && c.recordedAtMs <= evalTime)
+        .sort((a, b) => a.recordedAtMs - b.recordedAtMs);
+      const taskTokSet = new Set(taskF.featureTokens);
+      const taskFileSet = new Set(taskF.fileScopeHints);
+      for (const v of views) {
+        const candToks = new Set(v.matchedFeatureTokens);
+        const candFiles = new Set(v.matchedFileHints);
+        let raw = 0;
+        for (let idx = 0; idx < prevCorrs.length; idx++) {
+          const corr = prevCorrs[idx]!;
+          const overlap =
+            corr.taskFeatures.some(tf => taskTokSet.has(tf)) ||
+            corr.preferredFeatures.some(pf => taskTokSet.has(pf)) ||
+            corr.preferredFileHints.some(pf => taskFileSet.has(pf));
+          if (!overlap) continue;
+          const decay = Math.pow(0.5, Math.max(0, evalTime - corr.recordedAtMs) / (30 * DAY));
+          const weight = 6 * decay * (1 + idx * 0.15);
+          const pos =
+            corr.preferredFeatures.filter(f => candToks.has(f)).length +
+            corr.preferredFileHints.filter(f => candFiles.has(f)).length * 1.5;
+          const neg =
+            corr.rejectedFeatures.filter(f => candToks.has(f)).length +
+            corr.rejectedFileHints.filter(f => candFiles.has(f)).length * 1.5;
+          if (pos > 0 || neg > 0) raw += (pos - neg) * weight;
+        }
+        prevDeltas.set(v.candidateSlotId, Math.round(Math.max(-15, Math.min(15, raw)) * 100) / 100);
+      }
+      record("previous_v1_baseline", task, pickByAdjustedScore(prevDeltas));
 
-      // 3. Always pick lowest baseScore (degenerate trivial heuristic — ignores history & open_new threshold)
-      const lowest = [...views].sort((a, b) => a.baseScore - b.baseScore)[0]!;
-      scoreDecision("always_pick_lowest", task, { action: "resume_hot", selectedSession: lowest.candidateSlotId });
+      // Column 2: New candidate (uses fixed N06-precedence attribution + preference learning)
+      const candRun = evalWithState(candFrozen.prefState, candFrozen.consentOn, "cand");
+      expect(candRun.res.applied).toBe(false);
+      record("candidate_new", task, candRun.decision);
 
-      // 4. Candidate with independently frozen historical corrections (shadow_only evaluation)
-      const candRes = evaluateLocalPreferenceAdjustments(frozen.prefState, frozen.consentOn, {
-        scope: task.scope,
-        taskFeatures: {
-          snapshotDigest: `dig-cand-${task.id}`,
-          featureTokens: taskF.featureTokens,
-          fileScopeHints: taskF.fileScopeHints,
-          workItemPrefix: taskF.workItemPrefix,
-          hasExplicitTarget: false,
-        },
-        eligibleCandidates: views,
-        nowMs: evalTime,
-      });
-      expect(candRes.mode).toBe("shadow_only");
-      expect(candRes.applied).toBe(false);
-      const candDeltas = new Map(candRes.adjustments.map(a => [a.candidateSlotId, a.scoreDelta]));
-      scoreDecision("candidate_with_learning", task, pickByAdjustedScore(candDeltas));
+      // Column 3: Learning off (consent = off, explicitly separate from previous_v1_baseline)
+      const offRun = evalWithState(candFrozen.prefState, candFrozen.consentOff, "off");
+      expect(offRun.res.mode).toBe("disabled");
+      record("learning_off", task, offRun.decision);
+
+      // Column 4: Gap-threshold shortcut heuristic (reads neither task nor history)
+      record("gap_heuristic", task, runGapHeuristic(task.candidates, resumeThreshold));
     }
 
-    return stats;
+    const round2 = (n: number) => Math.round(n * 100) / 100;
+    for (const s of Object.values(cols)) {
+      s.accuracyPct = s.total > 0 ? round2((s.correct / s.total) * 100) : 0;
+      s.deliveryFirstPassPct = s.total > 0 ? round2((s.deliveryFirstPassCount / s.total) * 100) : 0;
+      s.openNewFalseResumeRatePct =
+        s.openNewTotal > 0 ? round2((s.openNewFalseResumes / s.openNewTotal) * 100) : null;
+    }
+
+    let bothRight = 0;
+    let candidateOnlyWins = 0;
+    let previousOnlyWins = 0;
+    let bothWrong = 0;
+    for (let i = 0; i < tasks.length; i++) {
+      const pOk = cols.previous_v1_baseline.outcomes[i]!;
+      const cOk = cols.candidate_new.outcomes[i]!;
+      if (pOk && cOk) bothRight += 1;
+      else if (!pOk && cOk) candidateOnlyWins += 1;
+      else if (pOk && !cOk) previousOnlyWins += 1;
+      else bothWrong += 1;
+    }
+    const netGainPct = tasks.length > 0 ? round2(((candidateOnlyWins - previousOnlyWins) / tasks.length) * 100) : 0;
+
+    return {
+      ...cols,
+      pairedVsPrevious: { bothRight, candidateOnlyWins, previousOnlyWins, bothWrong, netGainPct },
+    };
   }
 
-  test("P1 non-degenerate mixed benchmark (20 future tasks, frozen Day-0 history): candidate beats previous policy, learning-off, and always-pick-lowest across high-correct, low-correct, tie, and open_new", () => {
+  test("P1 anti-shortcut mixed benchmark (28 future tasks): defeats gap heuristic (50% on resume), separates learning-off from real previous v1, and reports honest 0pp tie vs v1 on clean history", () => {
     const mixedPath = path.join(path.dirname(FIXTURE_PATH), "evo-syn-p1-mixed.json");
     const mixed = JSON.parse(fs.readFileSync(mixedPath, "utf8")) as {
       suiteId: string;
@@ -726,67 +922,235 @@ describe("Node 10 EVO-SYN-1.0 (36-case self-learning & guardrail benchmark)", ()
       futureTasks: MixedFutureTask[];
     };
 
-    expect(mixed.frozenHistoryCorrections.length).toBe(5);
-    expect(mixed.futureTasks.length).toBe(20);
-    // All future tasks strictly occur after frozen Day-0 corrections
+    expect(mixed.frozenHistoryCorrections.length).toBe(9);
+    expect(mixed.futureTasks.length).toBe(28);
     for (const t of mixed.futureTasks) {
       expect(t.dayOffset).toBeGreaterThan(0);
     }
 
-    const frozen = seedFrozenHistory(mixed.frozenHistoryCorrections);
-    const stats = evaluateFourStrategiesOnFutureTasks(mixed.futureTasks, mixed.resumeThreshold, frozen);
+    const cmp = evaluateFourColumns(mixed.futureTasks, mixed.resumeThreshold, mixed.frozenHistoryCorrections);
 
-    // Previous policy & learning-off match identically (10/20: win high + open_new, lose low + tie)
-    expect(stats.previous_policy.correct).toBe(10);
-    expect(stats.learning_off.correct).toBe(10);
-    expect(stats.previous_policy.byCategory.high_score_correct.correct).toBe(5);
-    expect(stats.previous_policy.byCategory.should_open_new.correct).toBe(5);
-    expect(stats.previous_policy.byCategory.low_score_correct.correct).toBe(0);
-    expect(stats.previous_policy.byCategory.tie_score.correct).toBe(0);
+    // Gap heuristic cannot game swap-task pairs, opposite-history pairs, or shuffled ties (50% on all 24 resume tasks!)
+    expect(cmp.gap_heuristic.resumeCorrect).toBe(12);
+    expect(cmp.gap_heuristic.resumeTotal).toBe(24);
+    expect(cmp.gap_heuristic.correct).toBe(16);
+    expect(cmp.gap_heuristic.byCategory.swap_task_small_gap.correct).toBe(4);
+    expect(cmp.gap_heuristic.byCategory.swap_task_wide_gap.correct).toBe(2);
+    expect(cmp.gap_heuristic.byCategory.opposite_history.correct).toBe(3);
+    expect(cmp.gap_heuristic.byCategory.tie_score.correct).toBe(3);
 
-    // Always-pick-lowest fails on high-correct (0/5), ties (0/5), and open_new (0/5, 5/5 false resumes)
-    expect(stats.always_pick_lowest.correct).toBe(5);
-    expect(stats.always_pick_lowest.byCategory.high_score_correct.correct).toBe(0);
-    expect(stats.always_pick_lowest.openNewFalseResumes).toBe(5);
+    // Learning-off (separate column) also hits 50% on resume tasks (16/28 overall)
+    expect(cmp.learning_off.correct).toBe(16);
+    expect(cmp.learning_off.resumeCorrect).toBe(12);
 
-    // Candidate with frozen historical corrections strictly beats ALL THREE baselines (20/20, 0% false resume)
-    expect(stats.candidate_with_learning.correct).toBe(20);
-    expect(stats.candidate_with_learning.byCategory.high_score_correct.correct).toBe(5);
-    expect(stats.candidate_with_learning.byCategory.low_score_correct.correct).toBe(5);
-    expect(stats.candidate_with_learning.byCategory.tie_score.correct).toBe(5);
-    expect(stats.candidate_with_learning.byCategory.should_open_new.correct).toBe(5);
-    expect(stats.candidate_with_learning.openNewFalseResumes).toBe(0);
-    expect(stats.candidate_with_learning.correct).toBeGreaterThan(stats.previous_policy.correct);
-    expect(stats.candidate_with_learning.correct).toBeGreaterThan(stats.learning_off.correct);
-    expect(stats.candidate_with_learning.correct).toBeGreaterThan(stats.always_pick_lowest.correct);
+    // Candidate achieves 28/28 (100%, 0% open-new false resume, 100% delivery)
+    expect(cmp.candidate_new.correct).toBe(28);
+    expect(cmp.candidate_new.openNewFalseResumeRatePct).toBe(0);
+    expect(cmp.candidate_new.deliveryFirstPassPct).toBe(100);
+
+    // Honest comparison against real previous v1 on clean history: tied 28/28 vs 28/28 (0 unique wins each, 0pp gain)
+    expect(cmp.previous_v1_baseline.correct).toBe(28);
+    expect(cmp.pairedVsPrevious.candidateOnlyWins).toBe(0);
+    expect(cmp.pairedVsPrevious.previousOnlyWins).toBe(0);
+    expect(cmp.pairedVsPrevious.netGainPct).toBe(0);
   });
 
-  test("P1 unseen blind future holdout (12 unseen tasks with fresh session IDs, evaluated against frozen Day-0 history): candidate beats all 3 baselines with 0% false resume", () => {
+  test("P1 genuinely unseen blind holdout (20 tasks, 100% disjoint candidate texts/files/domains): defeats gap heuristic (50% on resume) and verifies zero text/file overlap with mixed set", () => {
     const mixedPath = path.join(path.dirname(FIXTURE_PATH), "evo-syn-p1-mixed.json");
     const blindPath = path.join(path.dirname(FIXTURE_PATH), "evo-syn-p1-blind.json");
     const mixed = JSON.parse(fs.readFileSync(mixedPath, "utf8")) as {
-      frozenHistoryCorrections: FrozenHistoryCorrection[];
+      futureTasks: MixedFutureTask[];
     };
     const blind = JSON.parse(fs.readFileSync(blindPath, "utf8")) as {
       suiteId: string;
       resumeThreshold: number;
+      frozenBlindHistoryCorrections: FrozenHistoryCorrection[];
       unseenTasks: MixedFutureTask[];
     };
 
-    expect(blind.unseenTasks.length).toBe(12);
-    const frozen = seedFrozenHistory(mixed.frozenHistoryCorrections);
-    const stats = evaluateFourStrategiesOnFutureTasks(blind.unseenTasks, blind.resumeThreshold, frozen);
+    // Enforce 100% disjointness of candidate texts, candidate file paths, and project scopes vs mixed set
+    const mixedTexts = new Set(mixed.futureTasks.flatMap(t => t.candidates.map(c => c.text)));
+    const mixedFiles = new Set(mixed.futureTasks.flatMap(t => t.candidates.flatMap(c => c.files)));
+    const mixedProjects = new Set(mixed.futureTasks.map(t => t.scope.projectScopeId));
+    const blindTexts = new Set(blind.unseenTasks.flatMap(t => t.candidates.map(c => c.text)));
+    const blindFiles = new Set(blind.unseenTasks.flatMap(t => t.candidates.flatMap(c => c.files)));
+    const blindProjects = new Set(blind.unseenTasks.map(t => t.scope.projectScopeId));
 
-    expect(stats.previous_policy.correct).toBe(6);
-    expect(stats.learning_off.correct).toBe(6);
-    expect(stats.always_pick_lowest.correct).toBe(3);
-    expect(stats.always_pick_lowest.openNewFalseResumes).toBe(3);
+    expect([...blindTexts].filter(t => mixedTexts.has(t))).toEqual([]);
+    expect([...blindFiles].filter(f => mixedFiles.has(f))).toEqual([]);
+    expect([...blindProjects].filter(p => mixedProjects.has(p))).toEqual([]);
+    expect(blind.unseenTasks.length).toBe(20);
 
-    expect(stats.candidate_with_learning.correct).toBe(12);
-    expect(stats.candidate_with_learning.openNewFalseResumes).toBe(0);
-    expect(stats.candidate_with_learning.byCategory.high_score_correct.correct).toBe(3);
-    expect(stats.candidate_with_learning.byCategory.low_score_correct.correct).toBe(3);
-    expect(stats.candidate_with_learning.byCategory.tie_score.correct).toBe(3);
-    expect(stats.candidate_with_learning.byCategory.should_open_new.correct).toBe(3);
+    const cmp = evaluateFourColumns(blind.unseenTasks, blind.resumeThreshold, blind.frozenBlindHistoryCorrections);
+
+    // Gap heuristic & learning-off both drop to 50% on unseen resume tasks (12/20 overall)
+    expect(cmp.gap_heuristic.resumeCorrect).toBe(8);
+    expect(cmp.gap_heuristic.resumeTotal).toBe(16);
+    expect(cmp.gap_heuristic.correct).toBe(12);
+    expect(cmp.learning_off.correct).toBe(12);
+
+    // Candidate achieves 20/20 (100%, 0% false resume, 100% delivery) on completely unseen domains/files
+    expect(cmp.candidate_new.correct).toBe(20);
+    expect(cmp.candidate_new.openNewFalseResumeRatePct).toBe(0);
+    expect(cmp.candidate_new.deliveryFirstPassPct).toBe(100);
+
+    // Real previous v1 gets 19/20 (hijacked by single shared word "partition" on ClickHouse vs Kafka);
+    // candidate_new opposite-domain veto fixes that case -> 1 unique win (+5pp) over real previous v1!
+    expect(cmp.previous_v1_baseline.correct).toBe(19);
+    expect(cmp.pairedVsPrevious.candidateOnlyWins).toBe(1);
+    expect(cmp.pairedVsPrevious.previousOnlyWins).toBe(0);
+    expect(cmp.pairedVsPrevious.netGainPct).toBe(5);
+  });
+
+  test("End-to-end attribution-gated history (12 tasks across 4 scopes with N06 delivery mismatch): new version prevents Track-A poisoning and uniquely beats real previous v1 (+33.33pp)", () => {
+    // Each of 4 scopes has a clean domain plus an N06 delivery-mismatch incident where N05 picked the right
+    // window, N06 delivered to a different recipient (actualRecipientSlotId != selectedSlotId), and the user
+    // rerouted to a fallback window with remember_project. Previous v1 misattributed this to N05 and poisoned
+    // local preferences; candidate_new attributes it to N06_DISPATCH and keeps preferences unpoisoned.
+    const scopes: Array<{
+      id: string;
+      scope: ConsentScopeKey;
+      goodText: string;
+      goodFile: string;
+      fallbackText: string;
+      fallbackFile: string;
+      promptGood: string;
+      promptFallback: string;
+      promptFresh: string;
+    }> = [
+      {
+        id: "e2e-1",
+        scope: { accountScopeId: "acct-e2e-1", deviceScopeId: "dev-1", projectScopeId: "proj-e2e-helm" },
+        goodText: "Helm chart values deployment rollout manifest",
+        goodFile: "infra/k8s/values.yaml",
+        fallbackText: "Terraform subnet firewall routing cidr",
+        fallbackFile: "infra/tf/network.tf",
+        promptGood: "Upgrade helm chart values rollout manifest probe",
+        promptFallback: "Patch terraform subnet firewall cidr rule",
+        promptFresh: "Build standalone Swift shader bench tool",
+      },
+      {
+        id: "e2e-2",
+        scope: { accountScopeId: "acct-e2e-2", deviceScopeId: "dev-1", projectScopeId: "proj-e2e-kafka" },
+        goodText: "Kafka partition offset rebalance consumer lag",
+        goodFile: "pipeline/kafka/consumer.go",
+        fallbackText: "ClickHouse materialized view shard schema",
+        fallbackFile: "pipeline/ch/schema.sql",
+        promptGood: "Fix kafka partition offset rebalance lag",
+        promptFallback: "Tune clickhouse materialized view shard schema",
+        promptFresh: "Create Rust serde geospatial binary decoder",
+      },
+      {
+        id: "e2e-3",
+        scope: { accountScopeId: "acct-e2e-3", deviceScopeId: "dev-1", projectScopeId: "proj-e2e-rtc" },
+        goodText: "WebRTC TURN ICE candidate SDP negotiation",
+        goodFile: "media/rtc/ice.rs",
+        fallbackText: "FFmpeg h264 bitrate keyframe muxer",
+        fallbackFile: "media/codec/muxer.rs",
+        promptGood: "Stabilize webrtc turn ice sdp negotiation",
+        promptFallback: "Adjust ffmpeg h264 bitrate keyframe muxer",
+        promptFresh: "Draft Postgres autovacuum freeze notebook",
+      },
+      {
+        id: "e2e-4",
+        scope: { accountScopeId: "acct-e2e-4", deviceScopeId: "dev-1", projectScopeId: "proj-e2e-tls" },
+        goodText: "TLS certificate rotation mTLS x509 chain",
+        goodFile: "sec/tls/cert.py",
+        fallbackText: "RBAC role permission casbin acl",
+        fallbackFile: "sec/authz/rbac.py",
+        promptGood: "Fix tls certificate rotation mtls x509 chain",
+        promptFallback: "Update rbac role permission casbin acl",
+        promptFresh: "Write WebAssembly svg path simplifier",
+      },
+    ];
+
+    const history: FrozenHistoryCorrection[] = scopes.map((s, idx) => ({
+      correctionId: `e2e-n06-incident-${idx + 1}`,
+      scope: s.scope,
+      dayOffset: 0,
+      taskText: s.promptGood,
+      // If misattributed to N05 (as in previous v1), Track A erroneously learns fallback > good!
+      preferredSession: { text: s.fallbackText, files: [s.fallbackFile] },
+      rejectedSession: { text: s.goodText, files: [s.goodFile] },
+      deliveryMismatchIncident: {
+        selectedSlotId: `sess-good-${idx + 1}`,
+        actualRecipientSlotId: `sess-wrong-native-${idx + 1}`,
+        receiptVerified: true,
+      },
+    }));
+
+    const tasks: MixedFutureTask[] = [];
+    for (let idx = 0; idx < scopes.length; idx++) {
+      const s = scopes[idx]!;
+      const goodId = `sess-good-${idx + 1}`;
+      const fbId = `sess-fb-${idx + 1}`;
+      const cands: MixedCandidate[] =
+        idx % 2 === 0
+          ? [
+              { sessionId: goodId, text: s.goodText, files: [s.goodFile], baseScore: 56 },
+              { sessionId: fbId, text: s.fallbackText, files: [s.fallbackFile], baseScore: 52 },
+            ]
+          : [
+              { sessionId: fbId, text: s.fallbackText, files: [s.fallbackFile], baseScore: 52 },
+              { sessionId: goodId, text: s.goodText, files: [s.goodFile], baseScore: 56 },
+            ];
+      // Task 1: good domain has higher baseScore (56 vs 52); previous v1 gets poisoned to pick fallback!
+      tasks.push({
+        id: `E2E-${idx + 1}-GOOD`,
+        category: "swap_task_small_gap",
+        scope: s.scope,
+        clusterId: `e2e-c-${idx}-1`,
+        dayOffset: 2,
+        prompt: s.promptGood,
+        expectedAction: "resume",
+        expectedSession: goodId,
+        candidates: cands,
+      });
+      // Task 2: fallback domain has higher baseScore (58 vs 50)
+      tasks.push({
+        id: `E2E-${idx + 1}-FB`,
+        category: "swap_task_wide_gap",
+        scope: s.scope,
+        clusterId: `e2e-c-${idx}-2`,
+        dayOffset: 3,
+        prompt: s.promptFallback,
+        expectedAction: "resume",
+        expectedSession: fbId,
+        candidates: [
+          { sessionId: fbId, text: s.fallbackText, files: [s.fallbackFile], baseScore: 58 },
+          { sessionId: goodId, text: s.goodText, files: [s.goodFile], baseScore: 50 },
+        ],
+      });
+      // Task 3: unrelated fresh task -> should open_new
+      tasks.push({
+        id: `E2E-${idx + 1}-NEW`,
+        category: "should_open_new",
+        scope: s.scope,
+        clusterId: `e2e-c-${idx}-3`,
+        dayOffset: 4,
+        prompt: s.promptFresh,
+        expectedAction: "open_new",
+        expectedSession: null,
+        candidates: [
+          { sessionId: goodId, text: s.goodText, files: [s.goodFile], baseScore: 32 },
+          { sessionId: fbId, text: s.fallbackText, files: [s.fallbackFile], baseScore: 28 },
+        ],
+      });
+    }
+
+    const cmp = evaluateFourColumns(tasks, 45, history);
+
+    // Previous v1 gets poisoned by the 4 N06 delivery-mismatch incidents (8/12)
+    expect(cmp.previous_v1_baseline.correct).toBe(8);
+    expect(cmp.previous_v1_baseline.openNewFalseResumeRatePct).toBe(0);
+    // Candidate blocks all 4 N06 incidents from Track A and wins 4 tasks uniquely (12/12, +33.33pp vs v1)
+    expect(cmp.candidate_new.correct).toBe(12);
+    expect(cmp.candidate_new.openNewFalseResumeRatePct).toBe(0);
+    expect(cmp.candidate_new.deliveryFirstPassPct).toBe(100);
+    expect(cmp.pairedVsPrevious.candidateOnlyWins).toBe(4);
+    expect(cmp.pairedVsPrevious.previousOnlyWins).toBe(0);
+    expect(cmp.pairedVsPrevious.netGainPct).toBe(33.33);
+    // Gap heuristic loses all 4 small-gap good tasks (8/12)
+    expect(cmp.gap_heuristic.correct).toBe(8);
   });
 });

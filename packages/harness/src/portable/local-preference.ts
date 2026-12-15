@@ -543,13 +543,23 @@ export function evaluateLocalPreferenceAdjustments(
 
     for (let idx = 0; idx < scopeCorrections.length; idx++) {
       const corr = scopeCorrections[idx]!;
-      // Task relevance check: a correction only activates when the incoming task shares at least one
-      // specific (non-generic) task feature or file hint with the correction context.
-      const taskOverlap =
-        corr.taskFeatures.some(tf => taskTokenSet.has(tf)) ||
-        corr.preferredFeatures.some(pf => taskTokenSet.has(pf)) ||
-        corr.preferredFileHints.some(pf => taskFileSet.has(pf));
-      if (!taskOverlap) continue;
+      // Task relevance check: a correction only activates when the incoming task shares specific
+      // (non-generic) features or file hints with the correction context AND is not predominantly
+      // about the rejected session's distinct domain (prevents a single accidental shared word from
+      // letting a correction hijack an unrelated domain's task).
+      const taskFeatureSet = new Set(corr.taskFeatures);
+      const positiveContextTokens = new Set([...corr.taskFeatures, ...corr.preferredFeatures]);
+      const taskPosTokenHits = [...positiveContextTokens].filter(t => taskTokenSet.has(t)).length;
+      const taskPosFileHits = corr.preferredFileHints.filter(pf => taskFileSet.has(pf)).length;
+      const taskPosScore = taskPosTokenHits + taskPosFileHits * 1.5;
+      if (taskPosScore <= 0) continue;
+
+      const taskRejTokenHits = corr.rejectedFeatures.filter(
+        rf => !taskFeatureSet.has(rf) && taskTokenSet.has(rf),
+      ).length;
+      const taskRejFileHits = corr.rejectedFileHints.filter(rf => taskFileSet.has(rf)).length;
+      const taskRejScore = taskRejTokenHits + taskRejFileHits * 1.5;
+      if (taskRejScore > taskPosScore) continue;
 
       const decay = computeDecayFactor(input.nowMs - corr.recordedAtMs, halfLifeMs);
       // Newer corrections on overlapping features naturally carry higher recency weight (supports preference flip X05).

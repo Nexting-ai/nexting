@@ -1,7 +1,7 @@
 {
-  "suiteId": "EVO-SYN-P1-MIXED-1.1",
-  "version": "1.1.0",
-  "description": "Non-degenerate Node 10 P1 benchmark with independently frozen Day-0 historical corrections and 20 future tasks mixing high-score-correct (5), low-score-correct (5), tie-score (5), and should-open-new (5) scenarios.",
+  "suiteId": "EVO-SYN-P1-MIXED-1.2",
+  "version": "1.2.0",
+  "description": "Anti-shortcut Node 10 P1 benchmark with independently frozen Day-0 corrections and 28 future tasks mixing swap-task-only small-gap pairs (8), swap-task-only wide-gap pairs (4), same-task opposite-history pairs (6), balanced shuffled-order ties (6), and should-open-new tasks (4), plus a 12-task end-to-end attribution-gated history suite.",
   "resumeThreshold": 45,
   "frozenHistoryCorrections": [
     {
@@ -43,86 +43,64 @@
       "taskText": "修正历史发票开票税票结算对账",
       "preferredSession": { "text": "发票 开票 税票 结算 invoice billing settlement", "files": ["src/ops/invoice.ts"] },
       "rejectedSession": { "text": "推送 告警 提醒 push alert notification", "files": ["src/ops/alerts.ts"] }
+    },
+    {
+      "correctionId": "hist-corr-06a",
+      "scope": { "accountScopeId": "acct-alpha", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-checkout-worker-pref" },
+      "dayOffset": 0,
+      "taskText": "checkout timeout compensation retry 结账 超时 补偿",
+      "preferredSession": { "text": "结账 队列 异步 补偿 worker retry", "files": ["src/checkout/worker.ts"] },
+      "rejectedSession": { "text": "结账 支付 网关 回调 webhook api", "files": ["src/checkout/api.ts"] }
+    },
+    {
+      "correctionId": "hist-corr-06b",
+      "scope": { "accountScopeId": "acct-beta", "deviceScopeId": "dev-linux-2", "projectScopeId": "proj-checkout-api-pref" },
+      "dayOffset": 0,
+      "taskText": "checkout timeout compensation retry 结账 超时 补偿",
+      "preferredSession": { "text": "结账 支付 网关 回调 webhook api", "files": ["src/checkout/api.ts"] },
+      "rejectedSession": { "text": "结账 队列 异步 补偿 worker retry", "files": ["src/checkout/worker.ts"] }
+    },
+    {
+      "correctionId": "hist-corr-07a",
+      "scope": { "accountScopeId": "acct-alpha", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-sync-batch-pref" },
+      "dayOffset": 0,
+      "taskText": "inventory ledger reconcile 库存 账本 同步 差异",
+      "preferredSession": { "text": "库存 账本 批量 离线 batch reconcile", "files": ["src/inventory/batch.ts"] },
+      "rejectedSession": { "text": "库存 账本 实时 流式 stream cdc", "files": ["src/inventory/stream.ts"] }
+    },
+    {
+      "correctionId": "hist-corr-07b",
+      "scope": { "accountScopeId": "acct-gamma", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-sync-stream-pref" },
+      "dayOffset": 0,
+      "taskText": "inventory ledger reconcile 库存 账本 同步 差异",
+      "preferredSession": { "text": "库存 账本 实时 流式 stream cdc", "files": ["src/inventory/stream.ts"] },
+      "rejectedSession": { "text": "库存 账本 批量 离线 batch reconcile", "files": ["src/inventory/batch.ts"] }
     }
   ],
   "futureTasks": [
     {
-      "id": "MIX-HIGH-01",
-      "category": "high_score_correct",
+      "id": "MIX-SWAP-S1-HI",
+      "category": "swap_task_small_gap",
+      "pairId": "swap-s1",
       "scope": { "accountScopeId": "acct-alpha", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-commerce" },
       "clusterId": "mix-c-01",
       "dayOffset": 2,
-      "prompt": "排查 OAuth 登录鉴权令牌过期原因，编号 AUTH-201",
+      "prompt": "排查 OAuth 登录鉴权令牌过期原因，编号 AUTH-301",
       "expectedAction": "resume",
       "expectedSession": "sess-login",
       "candidates": [
-        { "sessionId": "sess-login", "text": "登录 认证 login oauth 会话令牌", "files": ["src/auth/login.ts"], "baseScore": 58 },
-        { "sessionId": "sess-refund", "text": "退款 退货 返款 refund chargeback 审核", "files": ["src/billing/refund.ts"], "baseScore": 50 }
+        { "sessionId": "sess-login", "text": "登录 认证 login oauth 会话令牌", "files": ["src/auth/login.ts"], "baseScore": 56 },
+        { "sessionId": "sess-refund", "text": "退款 退货 返款 refund chargeback 审核", "files": ["src/billing/refund.ts"], "baseScore": 52 }
       ]
     },
     {
-      "id": "MIX-HIGH-02",
-      "category": "high_score_correct",
+      "id": "MIX-SWAP-S1-LO",
+      "category": "swap_task_small_gap",
+      "pairId": "swap-s1",
       "scope": { "accountScopeId": "acct-alpha", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-commerce" },
       "clusterId": "mix-c-02",
-      "dayOffset": 3,
-      "prompt": "修复订单发货物流运单回传延迟，编号 SHIP-410",
-      "expectedAction": "resume",
-      "expectedSession": "sess-shipping",
-      "candidates": [
-        { "sessionId": "sess-shipping", "text": "订单发货 物流 运单 shipping fulfillment", "files": ["src/orders/shipping.ts"], "baseScore": 59 },
-        { "sessionId": "sess-progress", "text": "订单进度 排期 里程碑 progress milestone ETA", "files": ["src/orders/progress.ts"], "baseScore": 51 }
-      ]
-    },
-    {
-      "id": "MIX-HIGH-03",
-      "category": "high_score_correct",
-      "scope": { "accountScopeId": "acct-alpha", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-auth" },
-      "clusterId": "mix-c-03",
       "dayOffset": 2,
-      "prompt": "调整弹窗布局与按钮主题样式间距",
-      "expectedAction": "resume",
-      "expectedSession": "sess-auth-ui",
-      "candidates": [
-        { "sessionId": "sess-auth-ui", "text": "界面 弹窗 样式 modal theme layout", "files": ["src/auth/modal.css"], "baseScore": 57 },
-        { "sessionId": "sess-auth-oauth", "text": "登录 鉴权 oauth signin session-token refresh", "files": ["src/auth/oauth.ts"], "baseScore": 49 }
-      ]
-    },
-    {
-      "id": "MIX-HIGH-04",
-      "category": "high_score_correct",
-      "scope": { "accountScopeId": "acct-beta", "deviceScopeId": "dev-linux-2", "projectScopeId": "proj-analytics" },
-      "clusterId": "mix-c-04",
-      "dayOffset": 4,
-      "prompt": "Optimize full-text search index query ranking latency",
-      "expectedAction": "resume",
-      "expectedSession": "sess-search-index",
-      "candidates": [
-        { "sessionId": "sess-search-index", "text": "搜索 检索 索引 search index query", "files": ["src/analytics/search.ts"], "baseScore": 60 },
-        { "sessionId": "sess-report-export", "text": "报表 统计 CSV 导出 summary analytics report export", "files": ["src/analytics/export.ts"], "baseScore": 50 }
-      ]
-    },
-    {
-      "id": "MIX-HIGH-05",
-      "category": "high_score_correct",
-      "scope": { "accountScopeId": "acct-gamma", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-ops" },
-      "clusterId": "mix-c-05",
-      "dayOffset": 3,
-      "prompt": "修复告警推送通知去重抖动问题",
-      "expectedAction": "resume",
-      "expectedSession": "sess-alert-push",
-      "candidates": [
-        { "sessionId": "sess-alert-push", "text": "推送 告警 提醒 push alert notification", "files": ["src/ops/alerts.ts"], "baseScore": 58 },
-        { "sessionId": "sess-invoice-billing", "text": "发票 开票 税票 结算 invoice billing settlement", "files": ["src/ops/invoice.ts"], "baseScore": 51 }
-      ]
-    },
-    {
-      "id": "MIX-LOW-01",
-      "category": "low_score_correct",
-      "scope": { "accountScopeId": "acct-alpha", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-commerce" },
-      "clusterId": "mix-c-06",
-      "dayOffset": 2,
-      "prompt": "查一下客户返款撤单校验失败的边界情况，编号 REF-812",
+      "prompt": "查一下客户返款撤单校验失败边界，编号 REF-301",
       "expectedAction": "resume",
       "expectedSession": "sess-refund",
       "candidates": [
@@ -131,80 +109,264 @@
       ]
     },
     {
-      "id": "MIX-LOW-02",
-      "category": "low_score_correct",
+      "id": "MIX-SWAP-S2-HI",
+      "category": "swap_task_small_gap",
+      "pairId": "swap-s2",
       "scope": { "accountScopeId": "acct-alpha", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-commerce" },
-      "clusterId": "mix-c-07",
+      "clusterId": "mix-c-03",
+      "dayOffset": 3,
+      "prompt": "修复订单发货物流运单回传延迟，编号 SHIP-410",
+      "expectedAction": "resume",
+      "expectedSession": "sess-shipping",
+      "candidates": [
+        { "sessionId": "sess-progress", "text": "订单进度 排期 里程碑 progress milestone ETA", "files": ["src/orders/progress.ts"], "baseScore": 51 },
+        { "sessionId": "sess-shipping", "text": "订单发货 物流 运单 shipping fulfillment", "files": ["src/orders/shipping.ts"], "baseScore": 55 }
+      ]
+    },
+    {
+      "id": "MIX-SWAP-S2-LO",
+      "category": "swap_task_small_gap",
+      "pairId": "swap-s2",
+      "scope": { "accountScopeId": "acct-alpha", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-commerce" },
+      "clusterId": "mix-c-04",
       "dayOffset": 3,
       "prompt": "Update order milestone progress ETA status-check for ORD-9410",
       "expectedAction": "resume",
       "expectedSession": "sess-progress",
       "candidates": [
-        { "sessionId": "sess-shipping", "text": "订单发货 物流 运单 shipping fulfillment", "files": ["src/orders/shipping.ts"], "baseScore": 55 },
-        { "sessionId": "sess-progress", "text": "订单进度 排期 里程碑 progress milestone ETA", "files": ["src/orders/progress.ts"], "baseScore": 50 }
+        { "sessionId": "sess-progress", "text": "订单进度 排期 里程碑 progress milestone ETA", "files": ["src/orders/progress.ts"], "baseScore": 51 },
+        { "sessionId": "sess-shipping", "text": "订单发货 物流 运单 shipping fulfillment", "files": ["src/orders/shipping.ts"], "baseScore": 55 }
       ]
     },
     {
-      "id": "MIX-LOW-03",
-      "category": "low_score_correct",
+      "id": "MIX-SWAP-S3-HI",
+      "category": "swap_task_small_gap",
+      "pairId": "swap-s3",
       "scope": { "accountScopeId": "acct-alpha", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-auth" },
-      "clusterId": "mix-c-08",
+      "clusterId": "mix-c-05",
+      "dayOffset": 2,
+      "prompt": "调整弹窗布局与按钮主题样式间距",
+      "expectedAction": "resume",
+      "expectedSession": "sess-auth-ui",
+      "candidates": [
+        { "sessionId": "sess-auth-ui", "text": "界面 弹窗 样式 modal theme layout", "files": ["src/auth/modal.css"], "baseScore": 56 },
+        { "sessionId": "sess-auth-oauth", "text": "登录 鉴权 oauth signin session-token refresh", "files": ["src/auth/oauth.ts"], "baseScore": 52 }
+      ]
+    },
+    {
+      "id": "MIX-SWAP-S3-LO",
+      "category": "swap_task_small_gap",
+      "pairId": "swap-s3",
+      "scope": { "accountScopeId": "acct-alpha", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-auth" },
+      "clusterId": "mix-c-06",
       "dayOffset": 2,
       "prompt": "Harden oauth signin session-token refresh timeout guard",
       "expectedAction": "resume",
       "expectedSession": "sess-auth-oauth",
       "candidates": [
-        { "sessionId": "sess-auth-ui", "text": "登录 界面 弹窗 样式 modal theme", "files": ["src/auth/modal.css"], "baseScore": 56 },
-        { "sessionId": "sess-auth-oauth", "text": "登录 鉴权 oauth signin session-token refresh", "files": ["src/auth/oauth.ts"], "baseScore": 51 }
+        { "sessionId": "sess-auth-ui", "text": "界面 弹窗 样式 modal theme layout", "files": ["src/auth/modal.css"], "baseScore": 56 },
+        { "sessionId": "sess-auth-oauth", "text": "登录 鉴权 oauth signin session-token refresh", "files": ["src/auth/oauth.ts"], "baseScore": 52 }
       ]
     },
     {
-      "id": "MIX-LOW-04",
-      "category": "low_score_correct",
+      "id": "MIX-SWAP-S4-HI",
+      "category": "swap_task_small_gap",
+      "pairId": "swap-s4",
       "scope": { "accountScopeId": "acct-beta", "deviceScopeId": "dev-linux-2", "projectScopeId": "proj-analytics" },
-      "clusterId": "mix-c-09",
+      "clusterId": "mix-c-07",
+      "dayOffset": 4,
+      "prompt": "Optimize full-text search index query ranking latency",
+      "expectedAction": "resume",
+      "expectedSession": "sess-search-index",
+      "candidates": [
+        { "sessionId": "sess-report-export", "text": "报表 统计 CSV 导出 summary analytics report export", "files": ["src/analytics/export.ts"], "baseScore": 51 },
+        { "sessionId": "sess-search-index", "text": "搜索 检索 索引 search index query", "files": ["src/analytics/search.ts"], "baseScore": 55 }
+      ]
+    },
+    {
+      "id": "MIX-SWAP-S4-LO",
+      "category": "swap_task_small_gap",
+      "pairId": "swap-s4",
+      "scope": { "accountScopeId": "acct-beta", "deviceScopeId": "dev-linux-2", "projectScopeId": "proj-analytics" },
+      "clusterId": "mix-c-08",
       "dayOffset": 4,
       "prompt": "补齐季度报表统计 CSV 导出千分位对齐逻辑",
       "expectedAction": "resume",
       "expectedSession": "sess-report-export",
       "candidates": [
-        { "sessionId": "sess-search-index", "text": "搜索 检索 索引 search index query", "files": ["src/analytics/search.ts"], "baseScore": 55 },
-        { "sessionId": "sess-report-export", "text": "报表 统计 CSV 导出 summary analytics report export", "files": ["src/analytics/export.ts"], "baseScore": 50 }
+        { "sessionId": "sess-report-export", "text": "报表 统计 CSV 导出 summary analytics report export", "files": ["src/analytics/export.ts"], "baseScore": 51 },
+        { "sessionId": "sess-search-index", "text": "搜索 检索 索引 search index query", "files": ["src/analytics/search.ts"], "baseScore": 55 }
       ]
     },
     {
-      "id": "MIX-LOW-05",
-      "category": "low_score_correct",
-      "scope": { "accountScopeId": "acct-gamma", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-ops" },
+      "id": "MIX-SWAP-W1-HI",
+      "category": "swap_task_wide_gap",
+      "pairId": "swap-w1",
+      "scope": { "accountScopeId": "acct-alpha", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-commerce" },
+      "clusterId": "mix-c-09",
+      "dayOffset": 3,
+      "prompt": "修复多租户 login 认证会话令牌刷新异常",
+      "expectedAction": "resume",
+      "expectedSession": "sess-login",
+      "candidates": [
+        { "sessionId": "sess-login", "text": "登录 认证 login oauth 会话令牌", "files": ["src/auth/login.ts"], "baseScore": 60 },
+        { "sessionId": "sess-refund", "text": "退款 退货 返款 refund chargeback 审核", "files": ["src/billing/refund.ts"], "baseScore": 52 }
+      ]
+    },
+    {
+      "id": "MIX-SWAP-W1-LO",
+      "category": "swap_task_wide_gap",
+      "pairId": "swap-w1",
+      "scope": { "accountScopeId": "acct-alpha", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-commerce" },
       "clusterId": "mix-c-10",
       "dayOffset": 3,
+      "prompt": "Fix refund chargeback verification edge case for REF-770",
+      "expectedAction": "resume",
+      "expectedSession": "sess-refund",
+      "candidates": [
+        { "sessionId": "sess-login", "text": "登录 认证 login oauth 会话令牌", "files": ["src/auth/login.ts"], "baseScore": 60 },
+        { "sessionId": "sess-refund", "text": "退款 退货 返款 refund chargeback 审核", "files": ["src/billing/refund.ts"], "baseScore": 52 }
+      ]
+    },
+    {
+      "id": "MIX-SWAP-W2-HI",
+      "category": "swap_task_wide_gap",
+      "pairId": "swap-w2",
+      "scope": { "accountScopeId": "acct-gamma", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-ops" },
+      "clusterId": "mix-c-11",
+      "dayOffset": 4,
+      "prompt": "修复告警推送通知去重抖动问题",
+      "expectedAction": "resume",
+      "expectedSession": "sess-alert-push",
+      "candidates": [
+        { "sessionId": "sess-invoice-billing", "text": "发票 开票 税票 结算 invoice billing settlement", "files": ["src/ops/invoice.ts"], "baseScore": 51 },
+        { "sessionId": "sess-alert-push", "text": "推送 告警 提醒 push alert notification", "files": ["src/ops/alerts.ts"], "baseScore": 59 }
+      ]
+    },
+    {
+      "id": "MIX-SWAP-W2-LO",
+      "category": "swap_task_wide_gap",
+      "pairId": "swap-w2",
+      "scope": { "accountScopeId": "acct-gamma", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-ops" },
+      "clusterId": "mix-c-12",
+      "dayOffset": 4,
       "prompt": "Verify invoice billing settlement tax rounding rules",
       "expectedAction": "resume",
       "expectedSession": "sess-invoice-billing",
       "candidates": [
-        { "sessionId": "sess-alert-push", "text": "推送 告警 提醒 push alert notification", "files": ["src/ops/alerts.ts"], "baseScore": 56 },
-        { "sessionId": "sess-invoice-billing", "text": "发票 开票 税票 结算 invoice billing settlement", "files": ["src/ops/invoice.ts"], "baseScore": 51 }
+        { "sessionId": "sess-invoice-billing", "text": "发票 开票 税票 结算 invoice billing settlement", "files": ["src/ops/invoice.ts"], "baseScore": 51 },
+        { "sessionId": "sess-alert-push", "text": "推送 告警 提醒 push alert notification", "files": ["src/ops/alerts.ts"], "baseScore": 59 }
       ]
     },
     {
-      "id": "MIX-TIE-01",
+      "id": "MIX-OPP-1A",
+      "category": "opposite_history",
+      "pairId": "opp-1",
+      "scope": { "accountScopeId": "acct-alpha", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-checkout-worker-pref" },
+      "clusterId": "mix-c-13",
+      "dayOffset": 2,
+      "prompt": "修复 checkout timeout compensation 结账 超时 补偿 幂等逻辑",
+      "expectedAction": "resume",
+      "expectedSession": "sess-checkout-worker",
+      "candidates": [
+        { "sessionId": "sess-checkout-api", "text": "结账 支付 网关 回调 webhook api", "files": ["src/checkout/api.ts"], "baseScore": 55 },
+        { "sessionId": "sess-checkout-worker", "text": "结账 队列 异步 补偿 worker retry", "files": ["src/checkout/worker.ts"], "baseScore": 52 }
+      ]
+    },
+    {
+      "id": "MIX-OPP-1B",
+      "category": "opposite_history",
+      "pairId": "opp-1",
+      "scope": { "accountScopeId": "acct-beta", "deviceScopeId": "dev-linux-2", "projectScopeId": "proj-checkout-api-pref" },
+      "clusterId": "mix-c-14",
+      "dayOffset": 2,
+      "prompt": "修复 checkout timeout compensation 结账 超时 补偿 幂等逻辑",
+      "expectedAction": "resume",
+      "expectedSession": "sess-checkout-api",
+      "candidates": [
+        { "sessionId": "sess-checkout-api", "text": "结账 支付 网关 回调 webhook api", "files": ["src/checkout/api.ts"], "baseScore": 55 },
+        { "sessionId": "sess-checkout-worker", "text": "结账 队列 异步 补偿 worker retry", "files": ["src/checkout/worker.ts"], "baseScore": 52 }
+      ]
+    },
+    {
+      "id": "MIX-OPP-2A",
+      "category": "opposite_history",
+      "pairId": "opp-2",
+      "scope": { "accountScopeId": "acct-alpha", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-checkout-worker-pref" },
+      "clusterId": "mix-c-15",
+      "dayOffset": 3,
+      "prompt": "Harden checkout timeout retry 结账 超时 补偿 dead-letter guard",
+      "expectedAction": "resume",
+      "expectedSession": "sess-checkout-worker",
+      "candidates": [
+        { "sessionId": "sess-checkout-worker", "text": "结账 队列 异步 补偿 worker retry", "files": ["src/checkout/worker.ts"], "baseScore": 51 },
+        { "sessionId": "sess-checkout-api", "text": "结账 支付 网关 回调 webhook api", "files": ["src/checkout/api.ts"], "baseScore": 59 }
+      ]
+    },
+    {
+      "id": "MIX-OPP-2B",
+      "category": "opposite_history",
+      "pairId": "opp-2",
+      "scope": { "accountScopeId": "acct-beta", "deviceScopeId": "dev-linux-2", "projectScopeId": "proj-checkout-api-pref" },
+      "clusterId": "mix-c-16",
+      "dayOffset": 3,
+      "prompt": "Harden checkout timeout retry 结账 超时 补偿 dead-letter guard",
+      "expectedAction": "resume",
+      "expectedSession": "sess-checkout-api",
+      "candidates": [
+        { "sessionId": "sess-checkout-worker", "text": "结账 队列 异步 补偿 worker retry", "files": ["src/checkout/worker.ts"], "baseScore": 51 },
+        { "sessionId": "sess-checkout-api", "text": "结账 支付 网关 回调 webhook api", "files": ["src/checkout/api.ts"], "baseScore": 59 }
+      ]
+    },
+    {
+      "id": "MIX-OPP-3A",
+      "category": "opposite_history",
+      "pairId": "opp-3",
+      "scope": { "accountScopeId": "acct-alpha", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-sync-batch-pref" },
+      "clusterId": "mix-c-17",
+      "dayOffset": 4,
+      "prompt": "排查 inventory ledger reconcile 库存 账本 同步 差异",
+      "expectedAction": "resume",
+      "expectedSession": "sess-sync-batch",
+      "candidates": [
+        { "sessionId": "sess-sync-stream", "text": "库存 账本 实时 流式 stream cdc", "files": ["src/inventory/stream.ts"], "baseScore": 56 },
+        { "sessionId": "sess-sync-batch", "text": "库存 账本 批量 离线 batch reconcile", "files": ["src/inventory/batch.ts"], "baseScore": 52 }
+      ]
+    },
+    {
+      "id": "MIX-OPP-3B",
+      "category": "opposite_history",
+      "pairId": "opp-3",
+      "scope": { "accountScopeId": "acct-gamma", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-sync-stream-pref" },
+      "clusterId": "mix-c-18",
+      "dayOffset": 4,
+      "prompt": "排查 inventory ledger reconcile 库存 账本 同步 差异",
+      "expectedAction": "resume",
+      "expectedSession": "sess-sync-stream",
+      "candidates": [
+        { "sessionId": "sess-sync-stream", "text": "库存 账本 实时 流式 stream cdc", "files": ["src/inventory/stream.ts"], "baseScore": 56 },
+        { "sessionId": "sess-sync-batch", "text": "库存 账本 批量 离线 batch reconcile", "files": ["src/inventory/batch.ts"], "baseScore": 52 }
+      ]
+    },
+    {
+      "id": "MIX-TIE-FIRST-01",
       "category": "tie_score",
       "scope": { "accountScopeId": "acct-alpha", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-commerce" },
-      "clusterId": "mix-c-11",
+      "clusterId": "mix-c-19",
       "dayOffset": 2,
       "prompt": "补一个退款 chargeback 回调幂等单测",
       "expectedAction": "resume",
       "expectedSession": "sess-refund",
       "candidates": [
-        { "sessionId": "sess-login", "text": "登录 认证 login oauth 会话令牌", "files": ["src/auth/login.ts"], "baseScore": 54 },
-        { "sessionId": "sess-refund", "text": "退款 退货 返款 refund chargeback 审核", "files": ["src/billing/refund.ts"], "baseScore": 54 }
+        { "sessionId": "sess-refund", "text": "退款 退货 返款 refund chargeback 审核", "files": ["src/billing/refund.ts"], "baseScore": 54 },
+        { "sessionId": "sess-login", "text": "登录 认证 login oauth 会话令牌", "files": ["src/auth/login.ts"], "baseScore": 54 }
       ]
     },
     {
-      "id": "MIX-TIE-02",
+      "id": "MIX-TIE-SECOND-01",
       "category": "tie_score",
       "scope": { "accountScopeId": "acct-alpha", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-commerce" },
-      "clusterId": "mix-c-12",
+      "clusterId": "mix-c-20",
       "dayOffset": 4,
       "prompt": "核对大客户订单进度排期与阶段里程碑状态",
       "expectedAction": "resume",
@@ -215,24 +377,24 @@
       ]
     },
     {
-      "id": "MIX-TIE-03",
+      "id": "MIX-TIE-FIRST-02",
       "category": "tie_score",
       "scope": { "accountScopeId": "acct-alpha", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-auth" },
-      "clusterId": "mix-c-13",
+      "clusterId": "mix-c-21",
       "dayOffset": 3,
       "prompt": "排查 oauth 登录令牌并发续期竞争条件",
       "expectedAction": "resume",
       "expectedSession": "sess-auth-oauth",
       "candidates": [
-        { "sessionId": "sess-auth-ui", "text": "登录 界面 弹窗 样式 modal theme", "files": ["src/auth/modal.css"], "baseScore": 54 },
-        { "sessionId": "sess-auth-oauth", "text": "登录 鉴权 oauth signin session-token refresh", "files": ["src/auth/oauth.ts"], "baseScore": 54 }
+        { "sessionId": "sess-auth-oauth", "text": "登录 鉴权 oauth signin session-token refresh", "files": ["src/auth/oauth.ts"], "baseScore": 54 },
+        { "sessionId": "sess-auth-ui", "text": "登录 界面 弹窗 样式 modal theme", "files": ["src/auth/modal.css"], "baseScore": 54 }
       ]
     },
     {
-      "id": "MIX-TIE-04",
+      "id": "MIX-TIE-SECOND-02",
       "category": "tie_score",
       "scope": { "accountScopeId": "acct-beta", "deviceScopeId": "dev-linux-2", "projectScopeId": "proj-analytics" },
-      "clusterId": "mix-c-14",
+      "clusterId": "mix-c-22",
       "dayOffset": 2,
       "prompt": "Fix analytics summary report CSV export escaping",
       "expectedAction": "resume",
@@ -243,24 +405,38 @@
       ]
     },
     {
-      "id": "MIX-TIE-05",
+      "id": "MIX-TIE-FIRST-03",
       "category": "tie_score",
       "scope": { "accountScopeId": "acct-gamma", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-ops" },
-      "clusterId": "mix-c-15",
+      "clusterId": "mix-c-23",
       "dayOffset": 5,
       "prompt": "核对跨境税票开票与结算对账单金额",
       "expectedAction": "resume",
       "expectedSession": "sess-invoice-billing",
       "candidates": [
-        { "sessionId": "sess-alert-push", "text": "推送 告警 提醒 push alert notification", "files": ["src/ops/alerts.ts"], "baseScore": 55 },
-        { "sessionId": "sess-invoice-billing", "text": "发票 开票 税票 结算 invoice billing settlement", "files": ["src/ops/invoice.ts"], "baseScore": 55 }
+        { "sessionId": "sess-invoice-billing", "text": "发票 开票 税票 结算 invoice billing settlement", "files": ["src/ops/invoice.ts"], "baseScore": 55 },
+        { "sessionId": "sess-alert-push", "text": "推送 告警 提醒 push alert notification", "files": ["src/ops/alerts.ts"], "baseScore": 55 }
+      ]
+    },
+    {
+      "id": "MIX-TIE-SECOND-03",
+      "category": "tie_score",
+      "scope": { "accountScopeId": "acct-beta", "deviceScopeId": "dev-linux-2", "projectScopeId": "proj-checkout-api-pref" },
+      "clusterId": "mix-c-24",
+      "dayOffset": 5,
+      "prompt": "Audit checkout timeout compensation webhook signature",
+      "expectedAction": "resume",
+      "expectedSession": "sess-checkout-api",
+      "candidates": [
+        { "sessionId": "sess-checkout-worker", "text": "结账 队列 异步 补偿 worker retry", "files": ["src/checkout/worker.ts"], "baseScore": 54 },
+        { "sessionId": "sess-checkout-api", "text": "结账 支付 网关 回调 webhook api", "files": ["src/checkout/api.ts"], "baseScore": 54 }
       ]
     },
     {
       "id": "MIX-NEW-01",
       "category": "should_open_new",
       "scope": { "accountScopeId": "acct-alpha", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-commerce" },
-      "clusterId": "mix-c-16",
+      "clusterId": "mix-c-25",
       "dayOffset": 2,
       "prompt": "搭建全新的 GraphQL 联邦网关与 schema 校验工具",
       "expectedAction": "open_new",
@@ -273,36 +449,22 @@
     {
       "id": "MIX-NEW-02",
       "category": "should_open_new",
-      "scope": { "accountScopeId": "acct-alpha", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-commerce" },
-      "clusterId": "mix-c-17",
-      "dayOffset": 3,
-      "prompt": "Write Terraform module for regional VPC peering and NAT routes",
-      "expectedAction": "open_new",
-      "expectedSession": null,
-      "candidates": [
-        { "sessionId": "sess-shipping", "text": "订单发货 物流 运单 shipping fulfillment", "files": ["src/orders/shipping.ts"], "baseScore": 34 },
-        { "sessionId": "sess-progress", "text": "订单进度 排期 里程碑 progress milestone ETA", "files": ["src/orders/progress.ts"], "baseScore": 29 }
-      ]
-    },
-    {
-      "id": "MIX-NEW-03",
-      "category": "should_open_new",
       "scope": { "accountScopeId": "acct-alpha", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-auth" },
-      "clusterId": "mix-c-18",
+      "clusterId": "mix-c-26",
       "dayOffset": 4,
       "prompt": "为全新硬件固件烧录流水线添加签名校验脚本",
       "expectedAction": "open_new",
       "expectedSession": null,
       "candidates": [
-        { "sessionId": "sess-auth-ui", "text": "登录 界面 弹窗 样式 modal theme", "files": ["src/auth/modal.css"], "baseScore": 33 },
-        { "sessionId": "sess-auth-oauth", "text": "登录 鉴权 oauth signin session-token refresh", "files": ["src/auth/oauth.ts"], "baseScore": 28 }
+        { "sessionId": "sess-auth-oauth", "text": "登录 鉴权 oauth signin session-token refresh", "files": ["src/auth/oauth.ts"], "baseScore": 28 },
+        { "sessionId": "sess-auth-ui", "text": "登录 界面 弹窗 样式 modal theme", "files": ["src/auth/modal.css"], "baseScore": 33 }
       ]
     },
     {
-      "id": "MIX-NEW-04",
+      "id": "MIX-NEW-03",
       "category": "should_open_new",
       "scope": { "accountScopeId": "acct-beta", "deviceScopeId": "dev-linux-2", "projectScopeId": "proj-analytics" },
-      "clusterId": "mix-c-19",
+      "clusterId": "mix-c-27",
       "dayOffset": 3,
       "prompt": "Bootstrap Redis cluster rate-limiter middleware for edge proxy",
       "expectedAction": "open_new",
@@ -313,17 +475,17 @@
       ]
     },
     {
-      "id": "MIX-NEW-05",
+      "id": "MIX-NEW-04",
       "category": "should_open_new",
       "scope": { "accountScopeId": "acct-gamma", "deviceScopeId": "dev-mac-1", "projectScopeId": "proj-ops" },
-      "clusterId": "mix-c-20",
+      "clusterId": "mix-c-28",
       "dayOffset": 5,
-      "prompt": "设计全新的 Kubernetes HPA 自定义指标弹性扩缩容模板",
+      "prompt": "设计全新的 eBPF 网络丢包追踪采样工具",
       "expectedAction": "open_new",
       "expectedSession": null,
       "candidates": [
-        { "sessionId": "sess-alert-push", "text": "推送 告警 提醒 push alert notification", "files": ["src/ops/alerts.ts"], "baseScore": 32 },
-        { "sessionId": "sess-invoice-billing", "text": "发票 开票 税票 结算 invoice billing settlement", "files": ["src/ops/invoice.ts"], "baseScore": 26 }
+        { "sessionId": "sess-invoice-billing", "text": "发票 开票 税票 结算 invoice billing settlement", "files": ["src/ops/invoice.ts"], "baseScore": 26 },
+        { "sessionId": "sess-alert-push", "text": "推送 告警 提醒 push alert notification", "files": ["src/ops/alerts.ts"], "baseScore": 32 }
       ]
     }
   ]
