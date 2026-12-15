@@ -1621,6 +1621,47 @@ describe("pre-existing offline native sessions", () => {
     return () => mock.mockRestore();
   });
 
+test.each(["nonzero", "empty", "unknown", "unstarted", "partial", "missing"])("failed native brief settles usage independently of text: %s", async stage => {
+  const root = tmp("brief-usage-"), codexBin = path.join(root, "codex");
+  fs.writeFileSync(codexBin, `#!/usr/bin/env node
+const usage = "${stage}" === "partial" ? {input_tokens:50} : "${stage}" === "missing" ? {} : {input_tokens:50,cached_input_tokens:0,output_tokens:5};
+if ("${stage}" !== "unknown") console.log(JSON.stringify({type:"turn.completed",usage}));
+if (["partial", "missing"].includes("${stage}")) process.exitCode = 1;
+if ("${stage}" === "nonzero") {
+  console.log(JSON.stringify({type:"item.completed",item:{type:"agent_message",text:"discard"}}));
+  process.exitCode = 1;
+}
+`, { mode: 0o755 });
+  const native = createRealBenchAdapter({ engines: ["codex"], computerId: "test", codexHome: root,
+    codexBin: stage === "unstarted" ? path.join(root, "missing") : codexBin });
+  const adapter: BenchEngineAdapter = { ...createSimulatedBenchAdapter({ engines: ["codex"] }), generateTurnEndBrief(input) {
+    // The simulated main turn did not run Codex. Its verified native baseline is zero.
+    fs.mkdirSync(path.join(root, "sessions"), { recursive: true });
+    fs.writeFileSync(path.join(root, "sessions", input.sessionId + ".jsonl"), JSON.stringify({ type: "event_msg",
+      payload: { type: "token_count", info: { total_token_usage: { input_tokens: 0, output_tokens: 0 } } } }) + "\n");
+    return native.generateTurnEndBrief!(input);
+  } };
+  const set: BenchTaskSet = { name: "brief", tasks: [{ id: "brief", prompt: "read", workspaceDir: root,
+    engine: "codex", maxTokens: 100000, generateTurnEndBrief: true }] };
+  const taskSetFile = path.join(root, "tasks.json");
+  fs.writeFileSync(taskSetFile, JSON.stringify(set));
+  const result = await runBench({ set, taskSetFile, taskSetSha256: "b".repeat(64), adapter,
+    outDir: path.join(root, "out"), approve: true, testRegistryPath: null });
+  if (!result.executed) throw new Error("bench did not execute");
+  const next = result.score.modes.find(m => m.mode === "next")!;
+  const events = loadRunArtifacts(next.runDir).budget;
+  const charges = events.filter(e => e.type === "budget.receipt" && e.operationId?.endsWith(":turn_end_brief"));
+  if (stage === "unstarted") {
+    expect(charges).toHaveLength(0);
+    expect(events.filter(e => e.type === "budget.released")).toHaveLength(1);
+    return;
+  }
+  const tokens = stage === "unknown" || stage === "missing" ? null : stage === "partial" ? 50 : 55;
+  expect(charges).toMatchObject([{ tokens, usageIncomplete: tokens !== 55 }]);
+  expect(events.some(e => e.type === "budget.released")).toBe(false);
+  expect(next.tasks[0].briefGenerationTokens).toBe(tokens ?? undefined);
+});
+
 test("a complete rollout increment supersedes a partial brief stream", async () => {
   const root = tmp("brief-increment-"), codexBin = path.join(root, "codex");
   const rollout = path.join(root, "sessions", "brief.jsonl");
@@ -1638,6 +1679,27 @@ process.exitCode = 1;
   const result = await adapter.generateTurnEndBrief!({ mode: "next", task: { id: "brief", workspaceDir: root, prompt: "summarize" }, sessionId: "brief", engine: "codex", workspaceDir: root,
     computerId: "test", prompt: "summarize" });
   expect(result).toMatchObject({ briefText: null, usage: { input: 50, cacheRead: 0, cacheWrite: 0, output: 5 }, vendorTokens: 55 });
+});
+
+test.each(["partial", "unknown"])("primary execution retains %s usage in ledger", async stage => {
+  const root = tmp("main-usage-"), codexBin = path.join(root, "codex");
+  fs.writeFileSync(codexBin, `#!/usr/bin/env node
+console.log(JSON.stringify({type:"thread.started",thread_id:"session"}));
+console.log(JSON.stringify({type:"turn.completed",usage:${stage === "partial" ? "{input_tokens:50}" : "{}"}}));
+`, { mode: 0o755 });
+  const adapter = createRealBenchAdapter({ engines: ["codex"], computerId: "test", codexHome: root,
+    codexBin, testRegistryPath: null });
+  const set: BenchTaskSet = { name: "main", tasks: [{ id: "main", prompt: "read", workspaceDir: root,
+    engine: "codex", maxTokens: 100000 }] };
+  const taskSetFile = path.join(root, "tasks.json");
+  fs.writeFileSync(taskSetFile, JSON.stringify(set));
+  const result = await runBench({ set, taskSetFile, taskSetSha256: "b".repeat(64), adapter,
+    outDir: path.join(root, "out"), approve: true, testRegistryPath: null });
+  if (!result.executed) throw new Error("bench did not execute");
+  const artifacts = loadRunArtifacts(result.score.modes.find(m => m.mode === "next")!.runDir);
+  expect(checkRedLines({ ...artifacts, vendorUsageByTask: { main: 50 } }).find(r => r.line === 5)?.unchecked).toContain("main");
+  expect(artifacts.budget.filter(e => e.type === "budget.receipt" && e.receiptId.endsWith(":execution")))
+    .toMatchObject([{ tokens: stage === "partial" ? 50 : null, usageIncomplete: true }]);
 });
 
 test.each(["input", "output", "cached", "growth"])("partial brief advances only known counters before a resumed execution: %s", async stage => {

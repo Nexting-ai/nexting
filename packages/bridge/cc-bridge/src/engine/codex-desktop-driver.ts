@@ -606,6 +606,7 @@ export function createDesktopDriver(deps: DesktopDriverDeps) {
     params: Record<string, unknown>,
     expectedOwnerId?: string,
     version = 1,
+    admitWrite?: () => boolean,
   ): Promise<any> {
     assertCodexDesktopControlEnabled(env);
     if (method !== "thread-follower-interrupt-turn") deps.accountFollower?.guard(conversationId)();
@@ -620,6 +621,7 @@ export function createDesktopDriver(deps: DesktopDriverDeps) {
       );
     }
     if (!owner) throw new DesktopThreadNotOpenError(conversationId);
+    if (admitWrite && !admitWrite()) throw new Error("admission_revoked");
     try {
       const res = await deps.client.request(
         method,
@@ -698,6 +700,7 @@ export function createDesktopDriver(deps: DesktopDriverDeps) {
     text: string,
     clientUserMessageId?: string,
     input?: CodexUserInput[],
+    admitWrite?: () => boolean,
   ): Promise<any> {
     assertCodexDesktopControlEnabled(env);
     const checkAccount = deps.accountFollower?.guard(conversationId);
@@ -710,6 +713,7 @@ export function createDesktopDriver(deps: DesktopDriverDeps) {
       turnParams(conversationId, text, clientUserMessageId, input),
       undefined,
       2,
+      admitWrite,
     );
   }
 
@@ -1619,6 +1623,7 @@ export function createDesktopDriver(deps: DesktopDriverDeps) {
   return {
     sessionSettingsRequest,
     submitTurn,
+    submitTurnGuarded: submitTurn,
     steerTurn,
     interruptTurn,
     respondToControl,

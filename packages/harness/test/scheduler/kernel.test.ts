@@ -46,6 +46,26 @@ test("order sanitizes traversal, injects review before external, parses verdicts
   const before = await markDir(repo, true);
   expect((await verifyStep({ kind: "code", workdir: repo, useGit: true, before, brief: "", acceptance: "src/out.ts", out: "" })).problems).toEqual(["改动为空", "src/out.ts 不存在"]);
   fs.writeFileSync(path.join(repo, "a.ts"), "2\n"); expect(await changedFiles(repo, true, before)).toEqual(["a.ts"]);
+  wsDirs.push(repo);
+  for (const action of ["修改", "创建", "删除"]) {
+    fs.writeFileSync(path.join(repo, "a.ts"), "1\n");
+    expect(git("status", "--porcelain").toString()).toBe("");
+    const acceptance = action + " a.ts";
+    const { k } = await setup(o => {
+      if (o.readOnly && /写一张工单/.test(o.prompt)) return done(JSON.stringify({ title: acceptance,
+        order: { ...ORDER, scope: ["a.ts"], deliverable: "a.ts", done: [acceptance] },
+        steps: [{ act: acceptance, kind: "code", size: "S", brief: acceptance, inputs: [], acceptance }] }));
+      if (o.readOnly) return done(/你是检查员/.test(o.prompt) ? "结论：通过" : "");
+      if (action === "删除") fs.unlinkSync(path.join(repo, "a.ts"));
+      else fs.writeFileSync(path.join(repo, "a.ts"), "updated");
+      return done("交回：完成");
+    });
+    try {
+      const work = await k.create(acceptance, repo);
+      await vi.waitFor(() => expect(work.steps[0]?.verify?.ok, work.error).toBe(action !== "创建"));
+      if (action === "创建") expect(work.steps[0].verify?.facts.join()).toContain("目标文件已存在");
+    } finally { await k.shutdown(); }
+  }
 });
 
 test("prior fit covers all 11 engines; tide manages holds, retryAfterMs, sourceMode, wake, and shadow-price allocation", async () => {

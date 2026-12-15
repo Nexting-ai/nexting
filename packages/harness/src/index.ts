@@ -1,8 +1,7 @@
 export * from "./scheduler/index.js";
 export * from "./snapshot.js";
 export * from "./test-registry.js";
-export * from "./routing-budget.js";
-export { RoutingBudgetController as TaskBudgetController } from "./routing-budget.js";
+export * from "./budget.js";
 export * from "./codex-shadow.js";
 export * from "./dispatch.js";
 export * from "./relevance.js";
@@ -21,3 +20,8 @@ export { extractSessionClues, extractSessionCues } from "./snapshot-evidence.js"
 export * from "./dispatch-v2.js";
 export * from "./portable/estimate.js";
 export type { VerifiedExecutionPlanV2 as ExecutionPlanV2, VerifiedDispatchDecisionPacketV2 as DispatchDecisionPacketV2, VerifiedDispatchDecisionInputV2 as DispatchDecisionInputV2, VerifiedDispatchExecutionInputV2 as DispatchExecutionInputV2, VerifiedHandoffLifecyclePort as HandoffLifecyclePort, VerifiedPreparedDeliveryPayload as PreparedDeliveryPayload, VerifiedRawBridgeDeliveryAck as RawBridgeDeliveryAck, VerifiedDeliveryReceiptV2 as DeliveryReceiptV2, VerifiedHandoffAcceptanceCredential as HandoffAcceptanceCredential, VerifiedPlannerContextFromHost as PlannerContextFromHost } from "./portable/contracts-v2.js";
+export type { ExecutionPlanV2 as PlanningExecutionPlanV2, PlannerContextFromHost as PlanningPlannerContextFromHost } from "./portable/contracts-v2.js";
+export { InMemoryDispatchOperationStore } from "./budget.js";
+export { InMemoryDispatchOperationStore as InMemoryHandoffOperationStore } from "./handoff-dispatch.js";
+export type { RawBridgeDeliveryAck as HandoffRawBridgeDeliveryAck, DispatchExecutionInputV2 as HandoffDispatchExecutionInputV2, DeliveryReceiptV2 as HandoffDeliveryReceiptV2, PreparedDeliveryPayload as HandoffPreparedDeliveryPayload } from "./portable/contracts-v2.js";
+export { executeBridgeDispatchWithBudget, type BridgeExecution } from "./verification-delivery.js";

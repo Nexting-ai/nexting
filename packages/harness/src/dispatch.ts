@@ -1,4 +1,5 @@
 import type { RoutingBudgetController } from "./routing-budget.js";
+import { executeDispatchV2, prepareQueuedHandoff } from "./handoff-dispatch.js";
 import type { DispatchExecutionInputV2, DeliveryReceiptV2 } from "./portable/contracts-v2.js";
 import { decoratePromptWithProvenanceV2, stripProvenanceBanners } from "./portable/contracts-v2.js";
 import { createHash, randomUUID } from "node:crypto";
@@ -6,9 +7,12 @@ import {
   canonicalJsonStringify, validateStepApprovalGrant7Checks, verifyBridgeAdmissionPrecondition,
   type BridgeAdmissionPrecondition, type HostAuthContext, type SessionRef,
 } from "./portable/contracts-v2.js";
+import { DispatchDecisionEngine as PlanningDispatch, type FrozenDispatch } from "./planning-dispatch.js";
 import { DispatchDecisionEngine as SnapshotDispatch, type DispatchReader } from "./snapshot-dispatch.js";
 import type { HandoffSourceEvidenceBundle, TrustedSnapshotAuthScope } from "./portable/contracts-v2.js";
 export { authorizedDispatchReader, evaluateHandoffSourceEvidence } from "./snapshot-dispatch.js";
+export type { FrozenDispatch };
+export * from "./handoff-dispatch.js";
 
 import { DEFAULT_QUOTA_PRESSURE_PERCENT, validateUsageTokens, type TaskBudgetController } from "./budget.js";
 import {
@@ -1491,6 +1495,61 @@ class SmartDispatch {
     this.syncFromLedger();
   }
 
+  async dispatchStepDecisionV2(input: Omit<DispatchExecutionInputV2, "budget">): Promise<{
+    status: DispatchStatus; receipt: DeliveryReceiptV2 | null;
+  }> {
+    const { decision: d, operationStore: store } = input;
+    if (d.decisionKind === "clarify") return { status: "clarify", receipt: null };
+    if (d.decisionKind === "refuse") {
+      const status = d.refusal?.status ?? "target_unavailable";
+      if (status === "budget_exceeded") {
+        if (!this.budget || !("beginInitialDispatch" in this.budget)) throw new Error("Precondition: task budget required");
+        this.budget.haltExceeded(d.taskId, d.operationId);
+      }
+      return { status: status === "contract_cancelled" ? "cancelled" : status, receipt: null };
+    }
+    if (!this.budget || !("beginInitialDispatch" in this.budget)) throw new Error("Precondition: task budget required");
+    if (d.decisionKind === "enqueue") {
+      const t = d.selectedTarget;
+      if (!t?.sessionId) return { status: "target_unavailable", receipt: null };
+      const executorId = randomUUID();
+      const end = this.budget.beginInitialDispatch(d.taskId, d.operationId, d.dispatchId, executorId);
+      if (!end) return { status: "target_unavailable", receipt: null };
+      try {
+        const attempt = await store.reserveAttempt(d, this.budget, executorId);
+        if (attempt.outcome === "conflict_existing") {
+          const receipt = attempt.existing;
+          return { status: receipt.status === "confirmed" ? "dispatched" : receipt.status, receipt };
+        }
+        if (store.isOperationCancelled(d.operationId)) {
+          this.budget.cancelBeforeReserve(d.taskId, d.operationId, d.dispatchId, executorId);
+          return { status: "cancelled", receipt: null };
+        }
+        if (!store.bindExecutor?.(d, this.budget, executorId)) return { status: "target_unavailable", receipt: null };
+        const check = await store.isAuthorizedAndActive(d.stepContract, d, input.hostAuth, this.budget, null, this.now());
+        if (!check.ok || this.budget.readonlyView(d.taskId).halted) {
+          await store.markOperationCancelled(d.operationId, d.stepContract.matterId, d.stepContract.matterRevision, this.now());
+          return { status: check.ok ? "budget_exceeded" : check.cause === "approval_missing" ? "approval_required" : "cancelled", receipt: null };
+        }
+        const contentDigest = await prepareQueuedHandoff({ ...input, budget: this.budget });
+        if (!contentDigest) {
+          await store.markOperationCancelled(d.operationId, d.stepContract.matterId, d.stepContract.matterRevision, this.now());
+          return { status: "target_unavailable", receipt: null };
+        }
+        if (typeof contentDigest !== "string") {
+          const { stale } = contentDigest;
+          const result = await store.commitAttemptResult(d.dispatchId, d.operationId, stale);
+          return { status: "target_unavailable", receipt: result.committed ? stale : null };
+        }
+        const receipt = await store.enqueueAtomic(d, { ...t, sessionId: t.sessionId }, "local_session_queue", randomUUID(), contentDigest);
+        return { status: receipt.status === "confirmed" ? "dispatched" : receipt.status, receipt };
+      } finally { end(); }
+    }
+    const receipt = await executeDispatchV2({ ...input, budget: this.budget });
+    const status = receipt.status === "confirmed" ? "dispatched" :
+      receipt.status === "target_unavailable" && this.budget.readonlyView(d.taskId).halted ? "budget_exceeded" : receipt.status;
+    return { status, receipt };
+  }
 
   selectCandidates(req: Omit<DispatchRequest, "deliver">): DispatchCandidate[] {
     this.syncFromLedger();
@@ -9142,13 +9201,14 @@ function requestBanner(req: Omit<DispatchRequest, "deliver">, meta: Parameters<t
 type EngineOptions = Omit<ConstructorParameters<typeof SmartDispatch>[0], "snapshots"> & {
   snapshots: DispatchReader;
   hostAuth?: () => HostAuthContext;
+  resolveOperation?: (operationId: string) => FrozenDispatch | undefined;
   authScope?: () => TrustedSnapshotAuthScope;
 };
 
 // Bind a queue to one authority for its lifetime. A request cannot switch
 // authority by omitting a precondition on retry or during a drain.
 export class DispatchDecisionEngine {
-  private readonly engine: SmartDispatch | SnapshotDispatch;
+  private readonly engine: SmartDispatch | PlanningDispatch | SnapshotDispatch;
   private readonly options: EngineOptions;
   private evidence?: SnapshotDispatch;
   constructor(options: EngineOptions) {
@@ -9160,17 +9220,20 @@ export class DispatchDecisionEngine {
         ("decoratedPrompt" in r && r.decoratedPrompt === ""));
     });
     if (scoped || boundJournal) {
-      if (options.hostAuth) throw Error("conflicting_dispatch_authority");
+      if (options.hostAuth || options.resolveOperation) throw Error("conflicting_dispatch_authority");
       this.engine = new SnapshotDispatch(options);
     } else {
       const snapshots = options.snapshots as SessionSnapshotReader;
-      this.engine = new SmartDispatch({ ...options, snapshots });
+      this.engine = options.hostAuth || options.resolveOperation
+        ? new PlanningDispatch({ ...options, snapshots })
+        : new SmartDispatch({ ...options, snapshots });
     }
   }
 
   private forRequest(req: Omit<DispatchRequest, "deliver">) {
-    if (req.admissionPrecondition) throw Error("missing_dispatch_authority");
+    if (req.admissionPrecondition && !(this.engine instanceof PlanningDispatch)) throw Error("missing_dispatch_authority");
     if (req.handoffEvidence || req.handoffAuth || req.expectedSnapshotDigest !== undefined) {
+      if (this.engine instanceof PlanningDispatch) throw Error("conflicting_dispatch_authority");
       if (this.engine instanceof SmartDispatch) return this.evidence ??= new SnapshotDispatch(this.options);
     }
     return this.engine;
@@ -9178,6 +9241,10 @@ export class DispatchDecisionEngine {
   selectCandidates(req: Omit<DispatchRequest, "deliver">) { return this.forRequest(req).selectCandidates(req); }
   decide(req: DispatchRequest) { return this.forRequest(req).decide(req); }
   decideAsync(req: AsyncDispatchRequest) { return this.forRequest(req).decideAsync(req); }
+  dispatchStepDecisionV2(input: Omit<DispatchExecutionInputV2, "budget">) {
+    if (!(this.engine instanceof SmartDispatch)) throw Error("conflicting_dispatch_authority");
+    return this.engine.dispatchStepDecisionV2(input);
+  }
   queuedForSession(id: string) { return this.engine.queuedForSession(id); }
   drainNextIfIdle(id: string, deliver?: DispatchRequest["deliver"]) { return this.engine.drainNextIfIdle(id, deliver); }
   reconcileTokens(id: string, actual: Usage | number) { return this.engine.reconcileTokens(id, actual); }

@@ -36,7 +36,7 @@ export function isCodexAuthExpiryText(text: string | null | undefined): boolean 
  * object. The app-server schema has drifted across versions, so check the
  * known homes of the error text instead of one pinned field.
  */
-export function codexAuthExpiryFromTurn(params: unknown): string | null {
+export function codexAuthExpiryFromTurn(params: unknown, markerOnly = false): string | null {
   if (!params || typeof params !== "object") return null;
   const record = params as Record<string, unknown>;
   const turn = (record.turn ?? record) as Record<string, unknown>;
@@ -48,8 +48,10 @@ export function codexAuthExpiryFromTurn(params: unknown): string | null {
     (record.error as Record<string, unknown> | undefined)?.message,
   ];
   for (const candidate of candidates) {
-    if (typeof candidate === "string" && isCodexAuthExpiryText(candidate)) {
-      return candidate;
+    if (typeof candidate !== "string") continue;
+    for (const pattern of AUTH_EXPIRY_PATTERNS) {
+      const match = pattern.exec(candidate);
+      if (match) return markerOnly ? match[0] : candidate;
     }
   }
   return null;

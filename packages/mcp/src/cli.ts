@@ -15,8 +15,10 @@ Manual registration:
   codex mcp add nexting -- node /path/to/nexting-mcp.mjs
 
 Environment:
+  NEXTING_ORIGIN_SESSION_KEY  Stable key for a single conversation (or use CODEX_THREAD_ID / CLAUDE_SESSION_ID)
+  NEXTING_MCP_SHARED_PROCESS=1 Require a trusted per-transport server binding
   NEXTING_MCP_AGENT           Name this agent signs decisions and pledges with (default: the MCP client's name)
-  NEXTING_MCP_APPROVALS=off   Leave out the tool that passes on approval answers
+  NEXTING_MCP_APPROVALS=on    Enable forwarding trusted one-time confirmations
   NEXTING_SCHEDULER_HOME      Where the local scheduler keeps its ledger (default ~/.nexting-harness)
   NEXTING_SCHEDULER_HOST      Path of the scheduler host program (default: next to this file)
   NEXTING_INSTALL_HOME        Where install/uninstall places MCP files (default ~/.nexting)
@@ -36,7 +38,7 @@ async function main(): Promise<void> {
   }
   const agentName = process.env.NEXTING_MCP_AGENT?.trim() || undefined;
   const connection = new SchedulerConnection({ clientName: agentName ?? "mcp" });
-  const server = createNextingMcpServer({ connection, agentName, approvals: process.env.NEXTING_MCP_APPROVALS !== "off" });
+  const server = createNextingMcpServer({ connection, agentName, approvals: process.env.NEXTING_MCP_APPROVALS === "on" });
   const close = () => {
     connection.close();
     void server.close().finally(() => process.exit(0));

@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ACP_ENGINES, SCHEDULER_CHANNEL, isSchedulerChannel, usesAgentChannel } from "../src/selfhost/agent-engines.js";
 import { SELF_HOSTED_CHANNELS, SELF_HOSTED_ENGINES, parseSelfHostedConnection, selfHostedBridgeUrl } from "../src/selfhost/config.js";
@@ -9,7 +9,7 @@ import { sequenceScopeKey } from "../src/selfhost/sequence-protocol.js";
 import {
   SCHEDULER_ENGINES,
   SelfHostedSchedulerChannel,
-  compactSchedulerSnapshot,
+  compactSchedulerSnapshot, gateDocument,
   parseSchedulerInboundPayload,
   parseSchedulerOutboundPayload,
   parseSchedulerSnapshot,
@@ -167,7 +167,7 @@ describe("scheduler strict Zod contracts", () => {
       { type: "scheduler_get_snapshot", requestId: "r1" },
       { type: "scheduler_work_create", requestId: "r2", text: "build", cwd: "/repo", prefer: ["cc"], budget: 500_000 },
       { type: "scheduler_work_go", requestId: "r3", workId: "w1" },
-      { type: "scheduler_work_approve", requestId: "r4", workId: "w1", stepId: "w1s1", expectedRevision: 3, expectedReason: "scope", expectedOutside: ["extra.ts"], expectedScope: ["src/**"] },
+      { type: "scheduler_work_approve", requestId: "r4", decision: "allow", workId: "w1", stepId: "w1s1", expectedRevision: 3, expectedReason: "scope", expectedOutside: ["extra.ts"], expectedScope: ["src/**"] },
       { type: "scheduler_work_retry", requestId: "r5", workId: "w1", stepId: "w1s1" },
       { type: "scheduler_work_cancel", requestId: "r6", workId: "w1" },
       { type: "scheduler_work_verdict", requestId: "r7", workId: "w1", verdict: "good" },
@@ -222,6 +222,44 @@ describe("SelfHostedSchedulerChannel encrypted transport", () => {
     expect(() => channel.decrypt(stalePeerWire)).toThrow("selfhost_scheduler_frame_rejected");
     channel.pause();
     expect(() => channel.encrypt(out)).toThrow("selfhost_scheduler_channel_not_ready");
+  });
+
+  it("transports a large Unicode report within the encrypted frame limit", async () => {
+    const { channel, keyStore } = channelFixture();
+    await channel.synchronize();
+    const reader = new EnvelopeCodec(keyStore, () => true);
+    const text = "始" + "🌏".repeat(320000);
+    const digest = createHash("sha256").update(text).digest("hex");
+    const meta = { reportId: "report", originSessionKey: "conversation", matterId: "matter", matterRevision: 1,
+      transferId: randomUUID(), totalLength: text.length, digest, chunkCount: Math.ceil(text.length / 65536) };
+    let received = "";
+    for (let chunkIndex = 0; chunkIndex < meta.chunkCount; chunkIndex++) {
+      const origin = { ...meta, chunkIndex, chunk: text.slice(chunkIndex * 65536, (chunkIndex + 1) * 65536) };
+      const wire = channel.encrypt({ type: "scheduler_event", revision: chunkIndex + 1, requestId: randomUUID(), kind: "origin_report", origin });
+      expect(Buffer.byteLength(JSON.stringify(wire))).toBeLessThanOrEqual(1500000);
+      const decoded = reader.decryptOutbound(wire) as { payload: { origin: typeof origin } };
+      expect(decoded.payload.origin).toEqual(origin);
+      received += decoded.payload.origin.chunk;
+    }
+    expect(received.length).toBe(meta.totalLength);
+    expect(createHash("sha256").update(received).digest("hex")).toBe(digest);
+  });
+
+  it("seals origin delivery and rejects forged or replayed receiver reads", async () => {
+    const { channel, keyStore } = channelFixture();
+    await channel.synchronize();
+    const address = { reportId: "report", originSessionKey: "conversation" };
+    const message = { ...address, matterId: "matter", matterRevision: 1, transferId: randomUUID(), chunkIndex: 0, chunkCount: 1, totalLength: 14, digest: "d".repeat(64), chunk: "private result" };
+    const payload = { type: "scheduler_event", revision: 1, requestId: randomUUID(), kind: "origin_report", origin: message };
+    const wire = channel.encrypt(payload);
+    expect(JSON.stringify(wire)).not.toContain(message.chunk);
+    expect(new EnvelopeCodec(keyStore, () => true).decryptOutbound(wire)).toMatchObject({ payload });
+    const result = { type: "scheduler_origin_result", requestId: payload.requestId, ...address,
+      transferId: message.transferId, chunkIndex: 0, actualMessageCountForReportId: 1, storedDigest: message.digest };
+    const sealed = sealedRequest(channel, keyStore, result);
+    expect(() => channel.decrypt({ ...sealed, payload: result })).toThrow();
+    expect(channel.decrypt(sealed)).toEqual(result);
+    expect(() => channel.decrypt(sealed)).toThrow();
   });
 
   it("completes sequence recovery for scheduler scope and rotates control key on restart", async () => {
@@ -394,6 +432,7 @@ describe("SelfHostedSchedulerChannel encrypted transport", () => {
     const lvl0Gate = compactSchedulerSnapshot({ ...base, works: [earlyGateWork] }, 0);
     expect(lvl0Gate.works[0]!.steps[0]!.outside).toEqual(deepOutside);
 
+    const digest = lvl0Gate.works[0]!.steps[0]!.acceptanceDigest!;
     const lvl3 = compactSchedulerSnapshot({ ...base, works: [earlyGateWork] }, 3);
     expect(lvl3.works[0]!.steps).toHaveLength(12);
     expect(lvl3.works[0]!.steps[0]!.id).toBe(longGateId);
@@ -406,7 +445,7 @@ describe("SelfHostedSchedulerChannel encrypted transport", () => {
     expect(lvl4.works[0]!.steps[0]).toMatchObject({
       id: longGateId,
       status: "you",
-      reason: "scope",
+      reason: "scope", acceptanceDigest: digest,
       outside: deepOutside,
     });
     expect(lvl4.works[0]!.steps[0]!.brief).toContain("secrets/prod.env");
@@ -427,12 +466,12 @@ describe("SelfHostedSchedulerChannel encrypted transport", () => {
     expect(channel.canApproveGate({
       workId: longWorkId,
       stepId: longGateId,
-      expectedRevision: 12,
+      expectedRevision: 12, expectedAcceptanceDigest: digest,
       expectedReason: "scope",
       expectedOutside: deepOutside,
       expectedScope: earlyGateWork.order?.scope,
     }, {
-      reason: "scope",
+      reason: "scope", acceptanceDigest: digest,
       outside: deepOutside,
       scope: earlyGateWork.order?.scope,
     })).toBe(false);
@@ -441,15 +480,42 @@ describe("SelfHostedSchedulerChannel encrypted transport", () => {
     expect(channel.canApproveGate({
       workId: longWorkId,
       stepId: longGateId,
-      expectedRevision: 12,
+      expectedRevision: 12, expectedAcceptanceDigest: digest,
       expectedReason: "scope",
       expectedOutside: deepOutside,
       expectedScope: earlyGateWork.order?.scope,
     }, {
-      reason: "scope",
+      reason: "scope", acceptanceDigest: digest,
       outside: deepOutside,
       scope: earlyGateWork.order?.scope,
     })).toBe(true);
+
+    const longStep = { ...earlyGateWork.steps[0]!, act: "发送" + "正文".repeat(10000) + "收件人" };
+    const longWork = { ...earlyGateWork, steps: [longStep] };
+    const snapshot = { ...base, works: [longWork] };
+    const doc = gateDocument(longStep, longWork);
+    const preview = compactSchedulerSnapshot(snapshot).works[0]!.steps[0]!;
+    expect(preview.truncated).toBe(true);
+    const canApprove = (revision: number) => channel.canApproveGate({
+      workId: longWorkId, stepId: longGateId, expectedRevision: revision, expectedAcceptanceDigest: preview.acceptanceDigest,
+      expectedReason: "scope", expectedOutside: deepOutside, expectedScope: longWork.order?.scope,
+    }, { reason: "scope", acceptanceDigest: preview.acceptanceDigest, outside: deepOutside, scope: longWork.order?.scope });
+    const page = (offset: number, revision: number) => channel.prepareOutbound({
+      type: "scheduler_event", kind: "command_receipt", ok: true, revision, snapshot, workId: longWorkId,
+      page: { stepId: longGateId, digest: preview.acceptanceDigest, fullLength: doc.length, offset, text: doc.slice(offset, offset + 16384) },
+    });
+    page(16384, 20).commitSent();
+    const deny = { workId: longWorkId, stepId: longGateId, expectedRevision: 20,
+      expectedAcceptanceDigest: preview.acceptanceDigest, decision: "deny" as const };
+    expect(channel.canApproveGate(deny, { acceptanceDigest: preview.acceptanceDigest })).toBe(true);
+    expect(channel.canApproveGate(deny, { acceptanceDigest: "stale" })).toBe(false);
+    expect(canApprove(20)).toBe(false);
+    page(0, 21).commitSent();
+    expect(canApprove(21)).toBe(false);
+    const last = page(16384, 22);
+    expect(canApprove(22)).toBe(false);
+    last.commitSent();
+    expect(canApprove(22)).toBe(true);
 
     // If a newer snapshot (revision 13) widens outside to ["**"], a client still viewing revision 12 is rejected!
     const widenedGateWork = {
@@ -462,27 +528,28 @@ describe("SelfHostedSchedulerChannel encrypted transport", () => {
       snapshot: { ...base, works: [widenedGateWork] },
     });
     prepared13.commitSent();
+    const widened = compactSchedulerSnapshot({ ...base, works: [widenedGateWork] }).works[0]!.steps[0]!.acceptanceDigest!;
     expect(channel.canApproveGate({
       workId: longWorkId,
       stepId: longGateId,
-      expectedRevision: 12,
+      expectedRevision: 12, expectedAcceptanceDigest: digest,
       expectedReason: "scope",
       expectedOutside: deepOutside,
       expectedScope: earlyGateWork.order?.scope,
     }, {
-      reason: "scope",
+      reason: "scope", acceptanceDigest: widened,
       outside: ["**"],
       scope: earlyGateWork.order?.scope,
     })).toBe(false);
     expect(channel.canApproveGate({
       workId: longWorkId,
       stepId: longGateId,
-      expectedRevision: 13,
+      expectedRevision: 13, expectedAcceptanceDigest: widened,
       expectedReason: "scope",
       expectedOutside: ["**"],
       expectedScope: earlyGateWork.order?.scope,
     }, {
-      reason: "scope",
+      reason: "scope", acceptanceDigest: widened,
       outside: ["**"],
       scope: earlyGateWork.order?.scope,
     })).toBe(true);
@@ -511,4 +578,49 @@ it("invalidates tool approvals on abort, cancellation and timeout", async () => 
       expect(broker.project(source)).toBe(source);
     }
   } finally { vi.useRealTimers(); }
+});
+
+it("mobile approval requires an explicit decision", () => {
+  for (const decision of [undefined, null, "yes", true]) {
+    expect(() => parseSchedulerInboundPayload({ type: "scheduler_work_approve", requestId: "r", workId: "w",
+      stepId: "tool", expectedRevision: 1, decision })).toThrow("selfhost_scheduler_frame_rejected");
+  }
+});
+
+it("indexes every omitted completed task", () => {
+  const base = sampleSnapshot();
+  const works = Array.from({ length: 100 }, (_, i) => ({ ...base.works[0], status: "done" as const, id: "history-" + i }));
+  const snapshot = compactSchedulerSnapshot({ ...base, works });
+  expect(snapshot.works).toHaveLength(50);
+  expect(snapshot).toMatchObject({ omittedWorks: 50, omittedHistoryWorks: 50, omittedActiveWorks: 0 });
+  expect(snapshot.workIndex?.ids).toEqual(works.map(w => w.id));
+});
+
+it("keeps waiting_you confirmation works ahead of saturated pendingBudgetRequest failures under page limits", () => {
+  const base = sampleSnapshot();
+  const seed = base.works[0]!;
+  const failed = Array.from({ length: 101 }, (_, i) => ({
+    ...seed,
+    id: `budget-${i}`,
+    status: "failed" as const,
+    createdAt: seed.createdAt + i,
+    pendingBudgetRequest: {
+      planId: `plan-${i}`,
+      matterRevision: 1,
+      challengeDigest: "d",
+      oldMaxTokens: 100,
+      suggestedNewMaxTokens: 10100,
+      budgetGeneration: 1,
+    },
+  }));
+  const waiting = {
+    ...seed,
+    id: "waiting-unread",
+    status: "waiting_you" as const,
+    createdAt: seed.createdAt + 200,
+    steps: [{ ...seed.steps[0]!, status: "you" as const, reason: "scope" as const }],
+  };
+  const snapshot = compactSchedulerSnapshot({ ...base, works: [...failed, waiting] }, 0, 80);
+  expect(snapshot.works).toHaveLength(80);
+  expect(snapshot.works.some(w => w.id === waiting.id)).toBe(true);
 });

@@ -1,3 +1,7 @@
+import {
+  canonicalJsonStringify, planDeterministicExecutionV2, type ExecutionPlanV2, type StructuredIntentFrom03,
+  type PlannerContextFromHost, type PlanningInputs,
+} from "../portable/contracts-v2.js";
 import path from "node:path";
 import type { StepKind, StepSize, WorkOrder } from "./types.js";
 
@@ -11,7 +15,8 @@ export type ProposedStep = {
   byCode?: boolean;
 };
 export type Proposal = { title: string; steps: ProposedStep[]; order?: WorkOrder };
-export type Verdict = { pass: boolean; problems: string[]; asks?: string[] };
+export type DefectEvidence = { failedStepId?: string; failingInput: string; expected: string; actual: string };
+export type Verdict = { counterexample?: DefectEvidence; pass: boolean; problems: string[]; asks?: string[] };
 
 const ALLOWED_PROPOSED_KINDS = new Set(["research", "code", "write", "review", "test", "external"]);
 const ALLOWED_STEP_SIZES = new Set(["S", "M", "L"]);
@@ -71,11 +76,11 @@ export function parseOrder(rawOrder: unknown, workdir?: string): WorkOrder | nul
   return { goal, deliverable, done, scope: dedupedScope, askWhen };
 }
 
-export function withReview(proposal: Proposal, indexOffset = 0): Proposal {
+export function withReview(proposal: Proposal, indexOffset = 0, collaboration?: StructuredIntentFrom03["explicitCollaboration"]): Proposal {
   // Explicit read-only single-step small lookups (scope: []) skip an extra independent review step
   // so quick questions do not pay double coordination latency and tokens.
   if (
-    proposal.order
+    !collaboration && proposal.order
     && proposal.order.scope.length === 0
     && proposal.steps.length === 1
     && proposal.steps[0]!.size === "S"
@@ -159,6 +164,7 @@ export const planPrompt = (text: string, cwd: string): string =>
   `你是规划员。用户交来一件事，你写一张工单再拆成步骤，不要改文件。\n这件事：${text}\n工作目录：${cwd}\n规则：最多 ${MAX_STEPS} 步；不用排 review；离开本机的动作 kind 填 external；scope 只填会改动的文件或目录相对工作目录的路径，一项一个路径，不写说明，不改文件就填 []；只输出 JSON：{"title":"","order":{"goal":"","deliverable":"","done":[""],"scope":[""],"askWhen":[""]},"steps":[{"act":"","kind":"research|code|write|review|test|external","size":"S|M|L","brief":"","inputs":[],"acceptance":""}]}`;
 
 export const stepBrief = (ctx: {
+  fullDelivery?: boolean;
   kind?: string;
   workText: string;
   act: string;
@@ -177,7 +183,7 @@ export const stepBrief = (ctx: {
   const priorSection = ctx.inputs.length > 0
     ? `\n前序结果：\n${ctx.inputs.map(x => `- 第 ${x.n} 步（${x.who}，${x.act}）：${x.out}`).join("\n")}`
     : "";
-  return `你是负责人，只做当前一步。\n\n${orderText(ctx.order, ctx.workText)}${pledgeSection}${peerSection}\n\n这一步：${ctx.act}\n要求：${ctx.brief}\n标准：${ctx.acceptance || "按要求完成"}${priorSection}\n工作目录：${ctx.workdir}\n最后一行写：交回：一句话说结果`;
+  return `你是负责人，只做当前一步。\n\n${orderText(ctx.order, ctx.workText)}${pledgeSection}${peerSection}\n\n这一步：${ctx.act}\n要求：${ctx.brief}\n标准：${ctx.acceptance || "按要求完成"}${priorSection}\n工作目录：${ctx.workdir}\n${ctx.fullDelivery ? "按要求直接输出完整交付正文，保留原格式，不附加摘要或交回行。" : "最后一行写：交回：一句话说结果"}`;
 };
 
 export const reviewBrief = (ctx: {
@@ -197,14 +203,55 @@ export const reviewBrief = (ctx: {
   const handbackLines = ctx.handBacks.length > 0
     ? ctx.handBacks.map(x => `- 第 ${x.n} 步（${x.who}，${x.act}）：${x.out}${x.report && x.report.trim() !== x.out ? `\n  ${x.report.trim()}` : ""}`).join("\n")
     : "（没有）";
-  return `你是检查员，独立审查交付物，只检查不改文件。本步只能读文件，不能运行命令或测试：读代码核对，测试结果以负责人交回和系统记录为准，认为必须重跑才能确认的写进问题里。${prevIssues}\n${orderText(ctx.order, ctx.workText)}${ownerPledge}\n这一步：${ctx.act}\n要求：${ctx.brief}\n负责人交回：\n${handbackLines}\n改动的文件（系统记录）：\n${ctx.changed.join("\n") || "（没有改文件）"}\n工作目录：${ctx.workdir}\n回复格式：第一行「结论：通过」或「结论：不通过」，问题以「- 」开头，需用户拍板的写「需要你定：……」，最后一行「交回：……」`;
+  return `你是检查员，独立审查交付物，只检查不改文件。本步只能读文件，不能运行命令或测试：读代码核对，测试结果以负责人交回和系统记录为准，认为必须重跑才能确认的写进问题里。${prevIssues}\n${orderText(ctx.order, ctx.workText)}${ownerPledge}\n这一步：${ctx.act}\n要求：${ctx.brief}\n负责人交回：\n${handbackLines}\n改动的文件（系统记录）：\n${ctx.changed.join("\n") || "（没有改文件）"}\n工作目录：${ctx.workdir}\n独立推演边界输入，不采信自报通过。若发现反例，逐行给出 failingInput、expected、actual 三个字段及其值，用冒号分隔。回复格式：第一行「结论：通过」或「结论：不通过」，问题以「- 」开头，需用户拍板的写「需要你定：……」，最后一行「交回：……」`;
 };
 
 const HEADER_LABEL_RE = /^(?:结论|检查结论|verdict|result|conclusion)\s*[:：]/i;
 const BARE_DECISION_RE = /^(不通过|未通过|没通过|通过|不合格|合格|pass(?:ed)?|fail(?:ed)?)[。.!！]?$/i;
 const LABELED_DECISION_RE = /^(?:结论|检查结论|verdict|result|conclusion)?\s*[:：]?\s*(不通过|未通过|没通过|通过|不合格|合格|pass(?:ed)?|fail(?:ed)?)/i;
 
+export function parsePrompt(text: string): DefectEvidence | undefined {
+  const render = (v: unknown) => typeof v === "string" ? v : canonicalJsonStringify(v);
+  function evidence(value: unknown): DefectEvidence | undefined {
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        const found = evidence(item);
+        if (found) return found;
+      }
+    } else if (value && typeof value === "object") {
+      const row = value as Record<string, unknown>;
+      if ("failingInput" in row && "expected" in row && "actual" in row &&
+          canonicalJsonStringify(row.expected) !== canonicalJsonStringify(row.actual))
+        return { ...(typeof row.failedStepId === "string" && { failedStepId: row.failedStepId }), failingInput: render(row.failingInput), expected: render(row.expected), actual: render(row.actual) };
+      return evidence(row.counterexamples ?? row.counterexample);
+    }
+  }
+  const records: unknown[] = [];
+  const block = text.match(/^\s*[[{][\s\S]*[\]}]\s*$/m)?.[0] ?? "";
+  for (const candidate of [text, block, ...Array.from(text.matchAll(/\x60{3}(?:json)?\s*([\s\S]*?)\x60{3}/gi), m => m[1]), ...text.split(/\r?\n/)]) {
+    if (!/^\s*[[{]/.test(candidate)) continue;
+    try {
+      const parsed = JSON.parse(candidate);
+      records.push(...(Array.isArray(parsed) ? parsed : [parsed]));
+    } catch { /* a prose line */ }
+  }
+  let row: Record<string, unknown> = {};
+  for (const line of text.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    const match = line.replace(/\*\*|\x60/g, "").trim().match(/^[-*]?\s*(failedStepId|failingInput|expected|actual)\s*[:：=]\s*(.+)$/);
+    if (!match) { records.push(row); row = {}; continue; }
+    const [, key, raw] = match;
+    if (key in row) { records.push(row); row = {}; }
+    try { row[key] = JSON.parse(raw); } catch { row[key] = raw; }
+  }
+  records.push(row);
+  const valid = records.map(evidence).filter((item): item is DefectEvidence => !!item);
+  return valid.find(item => item.failedStepId?.trim()) ?? valid[0];
+}
+
 export function parseVerdict(rawReply: string): Verdict | null {
+  const counterexample = parsePrompt(rawReply);
+  if (counterexample) return { pass: false, problems: [JSON.stringify(counterexample)], counterexample };
   const splitPrepared = rawReply
     .replace(/(?<!^|\n)\s*((?:检查)?结论\s*[:：]|交回\s*[:：])/g, "\n$1")
     .split(/\r?\n/)
@@ -267,4 +314,28 @@ export function handBack(text: string): string {
   const match = text.match(/交回[:：]\s*(.+)/);
   const summary = (match ? match[1]! : text).replace(/\s+/g, " ").trim();
   return summary.length > 120 ? `${summary.slice(0, 119)}…` : summary;
+}
+
+export type HostPlanningRequest = {
+  intent: StructuredIntentFrom03;
+  context: PlannerContextFromHost;
+  inputs?: PlanningInputs;
+};
+
+export function planFromHost(request: HostPlanningRequest, workspaceDir: string, now: number): ExecutionPlanV2 {
+  return planDeterministicExecutionV2(request.intent, request.context, now, { ...request.inputs, workspaceDir });
+}
+
+export function proposalFromPlan(plan: ExecutionPlanV2): Proposal {
+  const active = plan.steps.filter(s => s.cancelledInRevision === undefined);
+  const indices = new Map(active.map((s, i) => [s.index, i]));
+  return {
+    title: plan.title,
+    order: { ...plan.workOrder, scope: [...plan.workOrder.scope], done: [...plan.workOrder.done], askWhen: [...plan.workOrder.askWhen] },
+    steps: active.map(s => ({
+      act: s.act, kind: s.kind, size: s.size,
+      brief: [s.brief, ...s.hardConstraints, ...s.forbiddenActions.map(a => "禁止 " + a)].join("\n"),
+      acceptance: s.acceptanceCriteria.join("\n"), inputs: s.inputs.map(i => indices.get(i)!),
+    })),
+  };
 }

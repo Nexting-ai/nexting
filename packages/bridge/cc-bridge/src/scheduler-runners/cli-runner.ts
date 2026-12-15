@@ -1,3 +1,4 @@
+import { compileScopePattern } from "../scheduler/index.js";
 import { approveTool } from "./tool-approval.js";
 import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
@@ -60,6 +61,19 @@ export const finiteInt = (v: unknown): number => {
   const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : 0;
   return Number.isFinite(n) && n >= 0 ? Math.min(1_000_000_000, Math.round(n)) : 0;
 };
+// Provider counters are observations. Missing fields cannot be rounded into a zero charge.
+export function readUsage(engine: SchedulerEngineId, row: Record<string, unknown>): Usage | null {
+  const input = row.input_tokens ?? row.inputTokens;
+  const output = row.output_tokens ?? row.outputTokens;
+  const cacheRead = engine === "codex" ? row.cached_input_tokens ?? row.cachedInputTokens
+    : row.cache_read_input_tokens ?? row.cacheReadTokens ?? row.cachedReadTokens;
+  const cacheWrite = engine === "codex" ? 0 : row.cache_creation_input_tokens ?? row.cacheWriteTokens ?? row.cachedWriteTokens;
+  const count = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
+  if (!count(input) || !count(output) || !count(cacheRead) || !count(cacheWrite) ||
+      (engine === "codex" && cacheRead > input)) return null;
+  return { input: engine === "codex" ? input - cacheRead : input, cacheRead, cacheWrite, output };
+}
+
 export const finiteCost = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.min(1_000_000, v) : null);
 
 const realpathNative = (p: string): string => (fs.realpathSync.native ? fs.realpathSync.native(p) : fs.realpathSync(p));
@@ -331,32 +345,6 @@ export function canonicalizePath(input: string, requireExists: boolean, opts?: C
   return phys;
 }
 
-function compileScopeGlob(pattern: string): RegExp {
-  const parts: string[] = ["^"];
-  let idx = 0;
-  while (idx < pattern.length) {
-    const ch = pattern[idx]!;
-    if (ch === "\\" && idx + 1 < pattern.length) {
-      const next = pattern[idx + 1]!;
-      parts.push(".+^${}()|[]\\*?".includes(next) ? `\\${next}` : next);
-      idx += 2;
-      continue;
-    }
-    if (ch === "*" && pattern[idx + 1] === "*") {
-      if (pattern[idx + 2] === "/") { parts.push("(?:.+/)?"); idx += 3; }
-      else { parts.push(".*"); idx += 2; }
-      continue;
-    }
-    if (ch === "*") parts.push("[^/\\0]*");
-    else if (ch === "?") parts.push("[^/\\0]");
-    else if (".+^${}()|[]\\".includes(ch)) parts.push(`\\${ch}`);
-    else parts.push(ch);
-    idx += 1;
-  }
-  parts.push("(?:/.*)?$");
-  return new RegExp(parts.join(""), "s");
-}
-
 /**
  * Whether a write lands in the agent program's own session folder rather than in the project.
  * Grok Build keeps the plan of a session there (`~/.grok/sessions/<folder>/<session>/plan.md`)
@@ -452,7 +440,7 @@ export function checkTargetInScope(
     if (scope === undefined) return { inWorkspace: true, inScope: true, rel: rel || "." };
     if (scope.length === 0) return { inWorkspace: true, inScope: false, rel: rel || "." };
     if (!rel) return { inWorkspace: true, inScope: scope.includes("**"), rel: "." };
-    return { inWorkspace: true, inScope: scope.some(p => compileScopeGlob(p).test(rel)), rel };
+    return { inWorkspace: true, inScope: scope.some(p => compileScopePattern(p).test(rel)), rel };
   };
   const results = [evalCand(physFollow), evalCand(physNoFollow), evalCand(lexFollow)];
   const outWs = results.find(r => !r.inWorkspace);
@@ -954,6 +942,21 @@ function runCodexAppServerStep(
   const { child, detachedGroup } = spawnPortableChild(launch.path, ["app-server", ...(deps.managedByok?.codexCliConfig ?? [])], cwd, launch.env, deps);
 
   let buf = "", stderr = "", lastText = "", streamedText = "", stopped = false, shuttingDown = false, scopeViolated = false;
+  let acceptedTurnId: string | undefined;
+  let turnStarted = false;
+  const countedRequests = new Set<string>();
+  let hasCumulativeUsage = false;
+  let incomplete = false;
+  function cumulativeUsage(reading: Usage | null | undefined) {
+    const previous = usage;
+    if (!reading || (previous && (["input","output","cacheRead","cacheWrite"] as const)
+        .some(key => reading[key] < previous[key]))) {
+      incomplete = true;
+      return;
+    }
+    hasCumulativeUsage = true;
+    usage = reading;
+  }
   let final: StepRunEvent | null = null, usage: Usage | null = null, nativeSessionId: string | null = null;
   let forceTimer: NodeJS.Timeout | undefined;
   let graceTimer: NodeJS.Timeout | undefined;
@@ -1042,7 +1045,12 @@ function runCodexAppServerStep(
   };
 
   const handleRpc = (msg: Record<string, any>) => {
-    if (scopeViolated) return;
+    if (scopeViolated || final) return;
+    function rejectIdentity() {
+      incomplete = true;
+      final = { kind: "error" as const, text: "native_turn_mismatch" };
+      shutdownServer();
+    }
     if (msg.id === 1 && !msg.method) {
       if (msg.error) {
         final = { kind: "down", text: "selfhost_codex_config_unavailable" };
@@ -1082,7 +1090,14 @@ function runCodexAppServerStep(
         shutdownServer();
         return;
       }
+      if (nativeSessionId) return rejectIdentity();
       nativeSessionId = threadId;
+      try { normalized.beforeSend?.(); }
+      catch (error) {
+        final = { kind: "error", text: String(error) };
+        shutdownServer();
+        return;
+      }
       writeRpc({
         id: 4,
         method: "turn/start",
@@ -1099,12 +1114,29 @@ function runCodexAppServerStep(
       return;
     }
     if (msg.id === 4 && !msg.method) {
+      if (!nativeSessionId || turnStarted) return rejectIdentity();
+      turnStarted = true;
+      if (typeof msg.result?.turn?.id === "string") acceptedTurnId = msg.result.turn.id;
       if (msg.error) {
-        final = classifyStepFailure(msg.error?.message ?? "codex_turn_start_failed");
+        final = !acceptedTurnId && !usage && !lastText && !streamedText && (msg.error.code === 401 || msg.error.data?.code === "oauth_expired")
+          ? { kind: "error", text: "oauth_expired", rejectedBeforeTurn: "oauth_expired" }
+          : classifyStepFailure(msg.error?.message ?? "codex_turn_start_failed");
         shutdownServer();
       }
       return;
     }
+
+    // Bind all notification payloads before touching output, quota, tools or file state.
+    const identity = msg.params ?? {};
+    const turns = [identity.turnId, identity.turn?.id, identity.item?.turnId].filter(id => id != null);
+    const needsTurn = /^(?:item\/|(?:thread\/)?tokenUsage\/|turn\/completed|applyPatchApproval|execCommandApproval)/.test(msg.method);
+    const controlled = !!(normalized.beforeSend || normalized.admissionPrecondition);
+    if ((needsTurn && (!turnStarted || (controlled && (!acceptedTurnId || identity.threadId !== nativeSessionId ||
+          !turns.length || (msg.method === "turn/completed" && !["completed", "interrupted", "failed"].includes(identity.turn?.status)))))) ||
+        [identity.threadId, identity.item?.threadId, identity.turn?.threadId].some(id => id != null && id !== nativeSessionId) ||
+        turns.some(id => !turnStarted || typeof id !== "string" || !id.trim() ||
+          (acceptedTurnId ? id !== acceptedTurnId : !!normalized.beforeSend) || id !== turns[0])) return rejectIdentity();
+    if (!acceptedTurnId && turns.length) acceptedTurnId = turns[0];
 
     // Server-initiated pre-execution approval requests
     if (msg.id !== undefined && typeof msg.method === "string") {
@@ -1179,7 +1211,7 @@ function runCodexAppServerStep(
             if (label) onEvent({ kind: "tool", text: label });
           }
         }
-      } else if ((item.type === "agentMessage" || item.type === "agent_message") && typeof item.text === "string" && item.text.trim()) {
+      } else if ((item.type === "agentMessage" || item.type === "agent_message") && typeof item.text === "string" && item.text.length) {
         lastText = item.text;
         onEvent({ kind: "text", text: shortText(deps.managedByok?.redact(item.text) ?? item.text) });
       } else if ((item.type === "commandExecution" || item.type === "command_execution") && method === "item/started") {
@@ -1198,29 +1230,54 @@ function runCodexAppServerStep(
       streamedText += params.delta;
       lastText = streamedText;
       if (params.delta.trim()) onEvent({ kind: "text", text: shortText(deps.managedByok?.redact(streamedText) ?? streamedText) });
+    } else if ((method === "thread/tokenUsage/updated" || method === "tokenUsage/updated" || method === "turn/completed") &&
+        (!nativeSessionId || (params.threadId != null && params.threadId !== nativeSessionId) ||
+         (params.turnId != null && params.turn?.id != null && params.turnId !== params.turn.id) ||
+         [params.turnId, params.turn?.id].some(id => id != null && id !== acceptedTurnId && (acceptedTurnId || method !== "turn/completed")))) {
+      incomplete = true;
+      return;
     } else if (method === "thread/tokenUsage/updated" || method === "tokenUsage/updated") {
       // `total` is the thread's cumulative usage (one fresh thread per step); `last` is only the latest model request.
-      const total = params.tokenUsage?.total ?? params.tokenUsage?.last ?? params.usage;
-      if (total && typeof total === "object") {
-        const inp = finiteInt(total.inputTokens ?? total.input_tokens);
-        const cached = finiteInt(total.cachedInputTokens ?? total.cached_input_tokens);
-        usage = { input: Math.max(0, inp - cached), cacheRead: cached, cacheWrite: 0, output: finiteInt(total.outputTokens ?? total.output_tokens) };
+      const counters = params.tokenUsage ?? params.usage ?? params;
+      const total = counters.total ?? counters.total_token_usage;
+      const last = counters.last ?? counters.last_token_usage;
+      const cumulative = total && readUsage("codex", total);
+      if (last && !cumulative) {
+        incomplete = true;
+        const reading = readUsage("codex", last);
+        const id = params.requestId ?? params.request_id ?? last.request_id ?? last.requestId ?? params.turnId ?? acceptedTurnId;
+        if (!hasCumulativeUsage && reading && id && !countedRequests.has(id)) {
+          countedRequests.add(id);
+          const prior: Usage = usage ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+          usage = { input: prior.input + reading.input, output: prior.output + reading.output,
+            cacheRead: prior.cacheRead + reading.cacheRead, cacheWrite: prior.cacheWrite + reading.cacheWrite };
+        }
+      } else {
+        const reading = cumulative ?? readUsage("codex", counters);
+        cumulativeUsage(reading);
       }
     } else if (method === "turn/completed") {
       const turn = params.turn ?? {};
       const u = turn.usage ?? params.usage;
+      const total = u?.total ?? u?.total_token_usage ?? u;
+      const terminal = total && readUsage("codex", total);
+      if (terminal && turn.status === "completed" && nativeSessionId && params.threadId === nativeSessionId &&
+          acceptedTurnId && turn.id === acceptedTurnId)
+        normalized.onNativeUsage?.(nativeSessionId, acceptedTurnId, terminal);
       if (u && typeof u === "object") {
-        const inp = finiteInt(u.inputTokens ?? u.input_tokens);
-        const cached = finiteInt(u.cachedInputTokens ?? u.cached_input_tokens);
-        usage = { input: Math.max(0, inp - cached), cacheRead: cached, cacheWrite: 0, output: finiteInt(u.outputTokens ?? u.output_tokens) };
+        const reading = readUsage("codex", u);
+        cumulativeUsage(reading);
       }
       if (!final) {
-        if (turn.status === "failed" || params.error) {
+        if (normalized.beforeSend && ((params.threadId && params.threadId !== nativeSessionId) ||
+            (acceptedTurnId && turn.id && turn.id !== acceptedTurnId))) {
+          final = { kind: "error", text: "native_turn_mismatch" };
+        } else if (turn.status === "failed" || params.error) {
           final = classifyStepFailure(turn.error?.message ?? params.error?.message ?? "error");
         } else if (turn.status === "interrupted" || stopped) {
           final = { kind: "error", text: "cancelled" };
         } else {
-          final = { kind: "done", text: lastText, usage, costUsd: null, ...(nativeSessionId ? { nativeSessionId } : {}) };
+          final = { kind: "done", text: lastText, usage, costUsd: null, ...(normalized.beforeSend && (turn.id || acceptedTurnId) ? { nativeTurnId: turn.id ?? acceptedTurnId } : {}), ...(nativeSessionId ? { nativeSessionId } : {}) };
         }
       }
       shutdownServer();
@@ -1253,6 +1310,11 @@ function runCodexAppServerStep(
     const finish = (event: StepRunEvent) => {
       if (settled) return;
       settled = true;
+      if (event.kind !== "text" && event.kind !== "tool" && event.kind !== "usage_started" && event.kind !== "quota") {
+        if (usage) event = { ...event, usage };
+        if (incomplete || (normalized.beforeSend && !usage && !event.rejectedBeforeTurn)) event = { ...event, usageIncomplete: true };
+        if (normalized.beforeSend && nativeSessionId) event = { ...event, nativeSessionId };
+      }
       if (graceTimer) { clearTimeout(graceTimer); graceTimer = undefined; }
       if (detachedGroup || realWin) {
         void waitForProcessGroupExit(child, detachedGroup, realWin).then(
@@ -1389,6 +1451,8 @@ export function runNativeCliStep(options: StepRunOptions & { engine: NativeStrea
   const restrictedScope = options.scope !== undefined && !options.scope.includes("**");
   const realWin = !deps.spawnImpl && process.platform === "win32";
 
+  if (options.beforeSend && (options.engine === "cursor" || options.engine === "grok"))
+    return { done: Promise.resolve({ kind: "down", text: "native_turn_evidence_unsupported" }), stop() {} };
   if ((options.engine === "cursor" || options.engine === "grok") && (!effectiveReadOnly || realWin)) {
     return { done: Promise.resolve({ kind: "down", text: `${options.engine}_scope_requires_acp` }), stop: () => {} };
   }
@@ -1397,7 +1461,7 @@ export function runNativeCliStep(options: StepRunOptions & { engine: NativeStrea
   if (!launch.ok) return { done: Promise.resolve(launch.event), stop: () => {} };
   const normalized = { ...options, cwd };
 
-  if (options.engine === "codex" && (!effectiveReadOnly || realWin)) {
+  if (options.engine === "codex" && (options.beforeSend || options.admissionPrecondition || !effectiveReadOnly || realWin)) {
     return runCodexAppServerStep({ ...normalized, engine: "codex" }, launch, onEvent, deps);
   }
 
@@ -1457,7 +1521,12 @@ function launchValidatedNativeCli(
   const winStreamKeepAlive = (deps.platform ?? process.platform) === "win32" && (!deps.spawnImpl || deps.platform === "win32");
   const ccStreamControl = options.engine === "cc" && (!effectiveReadOnly || winStreamKeepAlive);
   const { args, stdinPrompt, streamJsonInput } = buildCliArgs(normalized, [...codexExtraArgs, ...(deps.managedByok?.codexCliConfig ?? [])], ccStreamControl, Boolean(deps.managedByok));
-  const { child, detachedGroup } = spawnPortableChild(launch.path, args, cwd, launch.env, deps);
+  normalized.beforeSend?.();
+  let launched: ReturnType<typeof spawnPortableChild>;
+  try { launched = spawnPortableChild(launch.path, args, cwd, launch.env, deps); }
+  catch (error) { normalized.onLaunchFailure?.(); throw error; }
+  const { child, detachedGroup } = launched;
+  child.once("error", () => { if (child.pid === undefined) normalized.onLaunchFailure?.(); });
 
   child.stdin?.on("error", () => {});
   child.stdout?.on("error", () => {});
@@ -1473,9 +1542,12 @@ function launchValidatedNativeCli(
   }
 
   let buf = "", stderr = "", lastText = "", streamed = "", stopped = false, scopeViolated = false;
+  let incomplete = false;
   let final: StepRunEvent | null = null, usage: Usage | null = null;
   // Native session the run used (Claude Code session_id, Codex thread_id); booked with the usage so the ledger can be reconciled.
   let nativeSessionId: string | null = null;
+  let nativeTurnId: string | undefined;
+  let observedAssistant = false;
   const sessionRef = () => (nativeSessionId ? { nativeSessionId } : {});
   let forceTimer: NodeJS.Timeout | undefined;
   let graceTimer: NodeJS.Timeout | undefined;
@@ -1568,17 +1640,46 @@ function launchValidatedNativeCli(
     }
     return guardToolScope(toolName, input, true);
   };
-  const emitText = (t: unknown) => { if (!scopeViolated && typeof t === "string" && t.trim()) { lastText = t; onEvent({ kind: "text", text: shortText(deps.managedByok?.redact(t) ?? t) }); } };
+  const emitText = (t: unknown) => { if (!scopeViolated && typeof t === "string" && t.length) { lastText = t; onEvent({ kind: "text", text: shortText(deps.managedByok?.redact(t) ?? t) }); } };
   const emitTool = (name: unknown, detail?: unknown) => {
     if (!guardToolScope(name, detail)) return;
     const s = humanTool(name, detail);
     if (s) onEvent({ kind: "tool", text: s });
   };
 
+  let initializedClaude = false;
   const handleRecord = (rec: Record<string, any>) => {
+    const controlled = !!(normalized.beforeSend || normalized.admissionPrecondition);
+    const zeroTurn = rec.type === "result" && rec.is_error && rec.num_turns === 0 && !nativeSessionId &&
+      !observedAssistant && !usage && !lastText && !rec.usage && (rec.error === "authentication_failed" || rec.error === "oauth_expired");
+    if (options.engine === "cc" && (rec.session_id != null || (controlled && !zeroTurn &&
+        (rec.usage || ["assistant", "user", "result", "usage", "rate_limit_event"].includes(rec.type) ||
+          (rec.type === "system" && rec.subtype === "init") ||
+          (!initializedClaude && ["control_request", "control_cancel_request"].includes(rec.type)))))) {
+      if (typeof rec.session_id !== "string" || !rec.session_id.trim() || (nativeSessionId && rec.session_id !== nativeSessionId)) {
+        incomplete = true;
+        final = { kind: "error", text: "native_session_mismatch" };
+        stopProcessTree();
+        return;
+      }
+      nativeSessionId ??= rec.session_id;
+      if (rec.type === "system" && rec.subtype === "init") initializedClaude = true;
+    }
+    if (final?.kind === "error" && final.text === "native_session_mismatch") return;
+    if (rec.usage && typeof rec.usage === "object") {
+      const reading = readUsage(options.engine, rec.usage);
+      incomplete = !reading;
+      if (reading && options.engine === "cc" && nativeSessionId && rec.type === "result" && !rec.is_error && typeof rec.uuid === "string")
+        normalized.onNativeUsage?.(nativeSessionId, rec.uuid, reading);
+      usage = reading ?? usage;
+    }
     if (scopeViolated) return;
     if (options.engine === "cc") {
-      if (!nativeSessionId && typeof rec.session_id === "string" && rec.session_id) nativeSessionId = rec.session_id;
+      if (rec.type === "result" && rec.is_error && rec.num_turns === 0 && !observedAssistant && !usage && !lastText && !rec.usage &&
+          (rec.error === "authentication_failed" || rec.error === "oauth_expired")) {
+        final = { kind: "error", text: "oauth_expired", rejectedBeforeTurn: "oauth_expired" };
+        return;
+      }
       if (rec.type === "control_cancel_request") { stopProcessTree(); return; }
       if (rec.type === "control_request") {
         const reqId = typeof rec.request_id === "string" ? rec.request_id : "";
@@ -1611,11 +1712,13 @@ function launchValidatedNativeCli(
           : info.rateLimitType ? [{ id: String(info.rateLimitType), usedPercent: pct(info.utilization), resetsAt: toEpochMs(info.resetsAt), rejected: info.status === "rejected" }] : [];
         if (windows.length) onEvent({ kind: "quota", windows });
       } else if (rec.type === "assistant") {
+        observedAssistant = true;
         for (const c of rec.message?.content ?? []) { if (scopeViolated) return; if (c.type === "text") emitText(c.text); else if (c.type === "tool_use") emitTool(c.name, c.input); }
       } else if (rec.type === "result") {
-        const text = typeof rec.result === "string" ? rec.result : lastText, u = rec.usage;
-        usage = u ? { input: finiteInt(u.input_tokens), cacheRead: finiteInt(u.cache_read_input_tokens), cacheWrite: finiteInt(u.cache_creation_input_tokens), output: finiteInt(u.output_tokens) } : null;
-        final = rec.is_error ? classifyStepFailure(text || rec.subtype || "error") : { kind: "done", text, usage, costUsd: finiteCost(rec.total_cost_usd), ...sessionRef() };
+        const text = typeof rec.result === "string" ? rec.result : lastText;
+        final = rec.is_error ? classifyStepFailure(text || rec.subtype || "error")
+          : controlled && rec.subtype !== "success" ? { kind: "error", text: "native_result_not_successful" }
+          : { kind: "done", text, usage, costUsd: finiteCost(rec.total_cost_usd), ...(normalized.beforeSend && rec.uuid ? { nativeTurnId: rec.uuid } : {}), ...sessionRef() };
         if (streamJsonInput) {
           if (realWin) terminateChildTree(child, "SIGTERM", detachedGroup, realWin);
           else { try { child.stdin?.end(); } catch { /* ignore */ } }
@@ -1623,16 +1726,20 @@ function launchValidatedNativeCli(
       }
     } else if (options.engine === "codex") {
       const item = rec.item;
+      if (rec.type === "turn.started" || rec.type === "turn.completed") {
+        const id = rec.turn_id ?? rec.turn?.id;
+        if (typeof id === "string" && id.trim()) nativeTurnId = id;
+      }
       if (rec.type === "thread.started" && !nativeSessionId && typeof rec.thread_id === "string" && rec.thread_id) nativeSessionId = rec.thread_id;
-      if ((rec.type === "item.completed" || rec.type === "item.updated") && item?.type === "agent_message") emitText(item.text);
+      if ((rec.type === "item.completed" || rec.type === "item.updated") && item?.type === "agent_message") {
+        emitText(item.text);
+      }
       else if (rec.type === "item.started" && item?.type === "command_execution") emitTool("bash", item.command);
       else if ((rec.type === "item.started" || rec.type === "item.completed") && item?.type === "file_change") {
         for (const chg of item.changes ?? []) { if (scopeViolated) return; emitTool("edit", chg?.path ?? chg); }
       }
       else if (rec.type === "turn.completed") {
-        const u = rec.usage, inp = finiteInt(u?.input_tokens), cached = finiteInt(u?.cached_input_tokens);
-        usage = u ? { input: Math.max(0, inp - cached), cacheRead: cached, cacheWrite: 0, output: finiteInt(u.output_tokens) } : null;
-        final = { kind: "done", text: lastText, usage, costUsd: null, ...sessionRef() };
+        final = { kind: "done", text: lastText, usage, costUsd: null, ...(normalized.beforeSend && nativeTurnId ? { nativeTurnId } : {}), ...sessionRef() };
       } else if (rec.type === "turn.failed" || rec.type === "error") final = classifyStepFailure(rec.error?.message ?? rec.message ?? "error");
     } else if (options.engine === "cursor") {
       if (rec.type === "assistant") for (const c of rec.message?.content ?? []) if (c.type === "text") emitText(c.text);
@@ -1641,8 +1748,6 @@ function launchValidatedNativeCli(
         emitTool(key ? key.replace(/ToolCall$/, "") : rec.name, key ? (call[key]?.args ?? call[key]) : rec.args);
       }
       if (rec.type === "result") {
-        const u = rec.usage;
-        usage = u ? { input: finiteInt(u.inputTokens), cacheRead: finiteInt(u.cacheReadTokens), cacheWrite: finiteInt(u.cacheWriteTokens), output: finiteInt(u.outputTokens) } : null;
         final = rec.is_error ? classifyStepFailure(rec.result ?? "error") : { kind: "done", text: typeof rec.result === "string" && rec.result ? rec.result : lastText, usage, costUsd: finiteCost(rec.total_cost_usd) };
       }
     } else if (rec.type === "text" && typeof rec.data === "string") {
@@ -1651,8 +1756,6 @@ function launchValidatedNativeCli(
     } else if (rec.type === "tool_call") {
       streamed = ""; emitTool(rec.toolName ?? rec.title ?? rec.name, rec.rawInput ?? rec.args ?? rec.input);
     } else if (rec.type === "end") {
-      const u = rec.usage;
-      usage = u ? { input: finiteInt(u.input_tokens), cacheRead: finiteInt(u.cache_read_input_tokens), cacheWrite: finiteInt(u.cache_creation_input_tokens), output: finiteInt(u.output_tokens) } : null;
       final = rec.stopReason === "error" || rec.stopReason === "cancelled" ? classifyStepFailure(rec.error ?? rec.message ?? rec.stopReason) : { kind: "done", text: streamed || lastText, usage, costUsd: null };
     } else if (rec.type === "error") final = classifyStepFailure(rec.message ?? rec.data ?? "error");
   };
@@ -1673,6 +1776,11 @@ function launchValidatedNativeCli(
     const finish = (event: StepRunEvent) => {
       if (settled) return;
       settled = true;
+      if (event.kind !== "text" && event.kind !== "tool" && event.kind !== "usage_started" && event.kind !== "quota") {
+        if (usage) event = { ...event, usage };
+        if (incomplete || (normalized.beforeSend && !usage && !event.rejectedBeforeTurn)) event = { ...event, usageIncomplete: true };
+        if (normalized.beforeSend && nativeSessionId) event = { ...event, nativeSessionId };
+      }
       if (graceTimer) { clearTimeout(graceTimer); graceTimer = undefined; }
       if (detachedGroup || realWin) {
         void waitForProcessGroupExit(child, detachedGroup, realWin).then(

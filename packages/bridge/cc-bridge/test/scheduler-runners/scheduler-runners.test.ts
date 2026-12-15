@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { CliEngine } from "../../src/cli-paths.js";
 import type { EgressEngine, EngineEgress } from "../../src/engine-egress.js";
 import { accumulateAcpToolCall, awaitWindowsTaskkill, canonicalizePath, checkTargetInScope, createLocalQuotaSources, createPortableStepRunner, defaultAcpPermissionPolicy, extractToolTargetPaths, normalizeFileUriOrPath, prepareEngineLaunch, relativeIfSameOrUnder, validateStepWorkdir, waitForProcessGroupExit, type AcpToolCallHistoryEntry, type StepRunEvent } from "../../src/scheduler-runners/index.js";
+import { createSchedulerRuntime, type OriginReportSinkPort } from "../../src/selfhost/scheduler-runtime.js";
 import { ByokStore } from "../../src/scheduler/index.js";
 import { readKimiJournalUsage } from "../../src/scheduler-runners/kimi-usage.js";
 import type { DispatchQuotaContext, QuotaModel } from "../../src/scheduler-runners/types.js";
@@ -51,6 +52,9 @@ describe("portable step runner — native JSON stream engines", () => {
 
   test("reports the native session id with the vendor usage for cc, codex exec and codex app-server runs", async () => {
     const children: ReturnType<typeof makeFakeChild>[] = [];
+    let terminalTotal: object | undefined;
+    let deltasOnly = false;
+    let noise: object[] = [], early: object[] = [];
     const appServer = (c: ReturnType<typeof makeFakeChild>) => {
       let buf = "";
       c.stdin!.on("data", chunk => {
@@ -66,9 +70,14 @@ describe("portable step runner — native JSON stream engines", () => {
           else if (msg.id === 4) {
             // Two model requests in one turn: `last` is only the second, `total` is the run.
             c.stdout!.write([
-              { method: "thread/tokenUsage/updated", params: { threadId: "thread-app-1", tokenUsage: { last: { inputTokens: 300, cachedInputTokens: 200, outputTokens: 10 }, total: { inputTokens: 500, cachedInputTokens: 200, outputTokens: 30 } } } },
-              { method: "item/agentMessage/delta", params: { delta: "Edited" } },
-              { method: "turn/completed", params: { turn: { status: "completed" } } },
+              ...early,
+              { id: 4, result: { turn: { id: "native-turn" } } },
+              ...(deltasOnly ? ["first", "first", "second"].map(requestId => ({ method: "thread/tokenUsage/updated",
+                params: { requestId, tokenUsage: { last_token_usage: { input_tokens: 300, cached_input_tokens: 200, output_tokens: 10 } } } }))
+                : [{ method: "thread/tokenUsage/updated", params: { threadId: "thread-app-1", turnId: "native-turn", tokenUsage: { last: { inputTokens: 300, cachedInputTokens: 200, outputTokens: 10 }, total: { inputTokens: 500, cachedInputTokens: 200, outputTokens: 30 } } } }]),
+              ...noise,
+              { method: "item/agentMessage/delta", params: { threadId: "thread-app-1", turnId: "native-turn", delta: "Edited" } },
+              { method: "turn/completed", params: { threadId: "thread-app-1", turn: { id: "native-turn", status: "completed", ...(terminalTotal && { usage: { total: terminalTotal } }) } } },
             ].map(r => JSON.stringify(r)).join("\n") + "\n");
           }
         }
@@ -79,6 +88,31 @@ describe("portable step runner — native JSON stream engines", () => {
       spawnImpl: ((_bin: string, args: string[]) => { const c = makeFakeChild(); children.push(c); if (args[0] === "app-server") appServer(c); return c; }) as never,
     });
 
+    const home = fs.mkdtempSync(path.join(process.cwd(), ".native-reading-"));
+    try {
+      for (const complete of [true, false]) {
+        terminalTotal = complete ? { inputTokens: 500, cachedInputTokens: 200, outputTokens: 30 } : undefined;
+        const messages: Parameters<OriginReportSinkPort["writeOnce"]>[0][] = [];
+        const runtime = createSchedulerRuntime(path.join(home, String(complete)), { planningMode: "v2", originSessionKey: "test",
+          reportSink: { async writeOnce(message) { messages.push(message); }, async read() { return messages; } },
+          quotaSources: {}, stepRunner: runner }, { canAskForTools: () => false });
+        try {
+          runtime.kernel.setMode("auto");
+          noise = [{ method: "thread/tokenUsage/updated", params: { threadId: "thread-app-1", turnId: "native-turn",
+            tokenUsage: { last: { inputTokens: 200, cachedInputTokens: 100, outputTokens: 4 } } } }];
+          const work = await runtime.kernel.create("精确输出 Edited", undefined, ["codex"]);
+          await vi.waitFor(() => expect(work.status, work.error).toBe("done"));
+          expect(work.used).toBe(complete ? 350 : null);
+          const check = await runtime.executeCommand({ type: "scheduler_usage_recheck", workId: work.id, requestId: "r" }, () => false);
+          expect(check.ok).toBe(complete);
+          const journal = fs.readFileSync(path.join(home, String(complete), "ledger.jsonl"), "utf8");
+          expect(journal.includes("budget.receipt_resolved")).toBe(complete);
+          expect(journal.includes("budget.halted")).toBe(!complete);
+        } finally { await runtime.stop(); }
+      }
+    } finally { fs.rmSync(home, { recursive: true }); }
+    noise = [];
+    children.length = 0;
     const ccRun = runner({ engine: "cc", prompt: "audit", cwd: "/work", readOnly: true }, () => {});
     sendJsonLines(children[0]!,
       { type: "system", subtype: "init", session_id: "cc-session-1", cwd: "/work" },
@@ -95,6 +129,59 @@ describe("portable step runner — native JSON stream engines", () => {
 
     const appRun = runner({ engine: "codex", prompt: "edit", cwd: "/work" }, () => {});
     await expect(appRun.done).resolves.toEqual({ kind: "done", text: "Edited", usage: { input: 300, cacheRead: 200, cacheWrite: 0, output: 30 }, costUsd: null, nativeSessionId: "thread-app-1" });
+    const beforeSend = vi.fn();
+    const v2 = runner({ engine: "codex", prompt: "inspect", cwd: "/work", readOnly: true, beforeSend }, () => {});
+    await expect(v2.done).resolves.toMatchObject({ kind: "done", nativeSessionId: "thread-app-1", nativeTurnId: "native-turn" });
+    expect(beforeSend).toHaveBeenCalledOnce();
+    for (const params of [{ threadId: "foreign" }, { turnId: "foreign" }, { threadId: "thread-app-1" }]) {
+      const usage = { inputTokens: params.threadId === "thread-app-1" ? 250 : 900, cachedInputTokens: 200, outputTokens: 30 };
+      noise = [{ method: "tokenUsage/updated", params: { ...params, tokenUsage: { total: usage } } }];
+      await expect(runner({ engine: "codex", prompt: "audit", cwd: "/work" }, () => {}).done).resolves.toMatchObject({
+        kind: params.threadId === "thread-app-1" ? "done" : "error", usageIncomplete: true, usage: { input: 300, cacheRead: 200, output: 30 },
+      });
+    }
+    noise = [];
+    for (const event of [
+      { method: "item/agentMessage/delta", params: { delta: "unbound" } },
+      { method: "thread/tokenUsage/updated", params: { threadId: "thread-app-1" } },
+      { method: "turn/completed", params: {} },
+      { method: "turn/completed", params: { threadId: "thread-app-1", turn: { id: "native-turn" } } },
+    ]) {
+      noise = [event];
+      await expect(runner({ engine: "codex", prompt: "audit", cwd: "/work", beforeSend: vi.fn() }, () => {}).done)
+        .resolves.toMatchObject({ kind: "error", text: "native_turn_mismatch" });
+    }
+    early = [{ method: "turn/completed", params: { turn: { id: "foreign", status: "completed" } } }];
+    await expect(runner({ engine: "codex", prompt: "audit", cwd: "/work", beforeSend: vi.fn() }, () => {}).done)
+      .resolves.toMatchObject({ kind: "error", text: "native_turn_mismatch" });
+    early = [];
+    for (const method of ["item/started", "item/completed", "item/agentMessage/delta", "item/fileChange/patchUpdated", "turn/completed", "item/commandExecution/requestApproval"]) {
+      const events: unknown[] = [];
+      noise = [{ method, ...(method.includes("requestApproval") && { id: 99 }),
+        params: { ...(method.includes("delta") ? { threadId: "other" } : method === "item/completed" ? {} : { turnId: "other" }),
+        item: { type: "agentMessage", text: "foreign body", turnId: "other" }, delta: "foreign body" } }];
+      const run = runner({ engine: "codex", prompt: "audit", cwd: "/work", beforeSend: vi.fn() }, e => events.push(e));
+      await expect(run.done).resolves.toMatchObject({ kind: "error", text: "native_turn_mismatch" });
+      expect(JSON.stringify(events)).not.toContain("foreign body");
+    }
+    noise = [];
+    for (const type of ["assistant", "result", "user"]) {
+      const run = runner({ engine: "cc", prompt: "audit", cwd: "/work", readOnly: true }, () => {});
+      sendJsonLines(children.at(-1)!, { type: "system", subtype: "init", session_id: "a" },
+        { type, session_id: "b", result: "foreign", uuid: "bad", usage: { input_tokens: 900, output_tokens: 2 } });
+      const outcome = await run.done;
+      expect(outcome).toMatchObject({ kind: "error", text: "native_session_mismatch" });
+      expect(JSON.stringify(outcome)).not.toContain("900");
+    }
+    deltasOnly = true;
+    await expect(runner({ engine: "codex", prompt: "audit", cwd: "/work" }, () => {}).done).resolves.toMatchObject({
+      kind: "done", usage: { input: 200, cacheRead: 400, cacheWrite: 0, output: 20 }, usageIncomplete: true,
+    });
+    for (const engine of ["cursor", "grok"] as const) {
+      const unsupported = runner({ engine, prompt: "inspect", cwd: "/work", readOnly: true, beforeSend }, () => {});
+      await expect(unsupported.done).resolves.toMatchObject({ kind: "down", text: "native_turn_evidence_unsupported" });
+    }
+    expect(beforeSend).toHaveBeenCalledOnce();
   });
 
   test("normalizes cc, codex, cursor and grok streams, flags, stdin and usage", async () => {
@@ -995,6 +1082,7 @@ describe("local quota sources & BYOK detection", () => {
               if (msg.id === 1) c.stdout!.write(JSON.stringify({ id: 1, result: {} }) + "\n");
               else if (msg.id === 3) c.stdout!.write(JSON.stringify({ id: 3, result: { thread: { id: "t-lit" } } }) + "\n");
               else if (msg.id === 4) {
+                c.stdout!.write(JSON.stringify({ id: 4, result: { turn: { id: "u-1" } } }) + "\n");
                 c.stdout!.write(JSON.stringify({ method: "item/started", params: { item: { id: "fc-1", type: "fileChange", changes: [{ path: "**" }] } } }) + "\n");
                 c.stdout!.write(JSON.stringify({ id: 77, method: "item/fileChange/requestApproval", params: { threadId: "t-lit", turnId: "u-1", itemId: "fc-1", startedAtMs: 1 } }) + "\n");
               }
@@ -1233,7 +1321,7 @@ describe("local quota sources & BYOK detection", () => {
               } else if (msg.id === 77) {
                 winEditDenied = msg.result?.outcome?.optionId === "deny";
                 c.stdout!.write(JSON.stringify({ jsonrpc: "2.0", method: "session/update", params: { sessionId: "win-ro", update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "结论：通过" } } } }) + "\n");
-                c.stdout!.write(JSON.stringify({ jsonrpc: "2.0", id: 2, result: { stopReason: "end_turn" } }) + "\n");
+                c.stdout!.write(JSON.stringify({ jsonrpc: "2.0", id: 2, result: { stopReason: "end_turn", usage: { inputTokens: 4, outputTokens: 2 } } }) + "\n");
               }
             }
           });
@@ -1243,7 +1331,7 @@ describe("local quota sources & BYOK detection", () => {
       const winRes = await winReadOnlyRunner({ engine: winEng, prompt: "review", cwd: safeProject, readOnly: true }, () => {}).done;
       expect(winArgs).toEqual(expectedWinArgs);
       expect(winEditDenied).toBe(true);
-      expect(winRes).toEqual({ kind: "done", text: "结论：通过", usage: null, costUsd: null });
+      expect(winRes).toEqual({ kind: "done", text: "结论：通过", usage: null, usageIncomplete: true, costUsd: null });
     }
     const winKimiRunner = createPortableStepRunner({
       platform: "win32",
@@ -2341,4 +2429,102 @@ describe("managed BYOK launch and quota paths", () => {
     expect(await sources.dsh()).toMatchObject({ error: "byok_key_missing" });
     expect(calls).toHaveLength(3);
   });
+});
+
+test("V2 CLI preserves failed usage, invalid counters, and authenticated zero-turn refusal", async () => {
+  const child = makeFakeChild();
+  const run = createPortableStepRunner({ resolveCliImpl: okCli, probeEgressImpl: directEgress, spawnImpl: (() => child) as never });
+  const options = { engine: "cc" as const, readOnly: true, beforeSend: vi.fn(), cwd: "/work", prompt: "audit" };
+  const result = run(options, () => {});
+  sendJsonLines(child, { type: "result", session_id: "s", is_error: true, result: "rate limit",
+    usage: { input_tokens: 5, output_tokens: 3, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } });
+  expect(await result.done).toMatchObject({ kind: "limit", nativeSessionId: "s", usage: { input: 5, output: 3, cacheRead: 0, cacheWrite: 0 } });
+  for (const invalid of [undefined, -1, "unknown"]) {
+    const c = makeFakeChild();
+    const attempt = createPortableStepRunner({ resolveCliImpl: okCli, probeEgressImpl: directEgress, spawnImpl: (() => c) as never })(options, () => {});
+    sendJsonLines(c, { type: "result", subtype: "success", session_id: "s", uuid: "t", is_error: false, result: "ok",
+      usage: { input_tokens: 3, output_tokens: 1, cache_read_input_tokens: invalid, cache_creation_input_tokens: 0 } });
+    expect(await attempt.done).toMatchObject({ kind: "done", nativeSessionId: "s", nativeTurnId: "t", usage: null, usageIncomplete: true });
+  }
+  const refused = makeFakeChild();
+  const attempt = createPortableStepRunner({ resolveCliImpl: okCli, probeEgressImpl: directEgress, spawnImpl: (() => refused) as never })(options, () => {});
+  sendJsonLines(refused, { type: "result", is_error: true, error: "authentication_failed", num_turns: 0 });
+  expect(await attempt.done).toMatchObject({ kind: "error", rejectedBeforeTurn: "oauth_expired" });
+  expect(options.beforeSend).toHaveBeenCalledTimes(5);
+});
+
+test.each(["error", "cancelled"])("V2 retains observed counters on %s", async mode => {
+  const child = makeFakeChild();
+  const run = createPortableStepRunner({ resolveCliImpl: okCli, probeEgressImpl: directEgress, spawnImpl: (() => child) as never });
+  const attempt = run({ engine: "cc", readOnly: true, beforeSend() {}, cwd: "/work", prompt: "audit" }, () => {});
+  child.stdout!.write(JSON.stringify({ type: "usage", session_id: "native",
+    usage: { input_tokens: 7, output_tokens: 3, cache_read_input_tokens: 1, cache_creation_input_tokens: 0 } }) + "\n");
+  if (mode === "cancelled") attempt.stop();
+  else sendJsonLines(child, { type: "result", is_error: true, result: "failure" });
+  expect(await attempt.done).toMatchObject({ kind: "error", nativeSessionId: "native",
+    usage: { input: 7, output: 3, cacheRead: 1, cacheWrite: 0 } });
+});
+
+test("V2 runtime accepts a native stream through the CLI adapter, settlement and sink readback", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "planning-stream-"));
+  const reports: Parameters<OriginReportSinkPort["writeOnce"]>[0][] = [];
+  const runtime = createSchedulerRuntime(root, {
+    planningMode: "v2", quotaSources: {}, originSessionKey: "test-origin",
+    reportSink: {
+      async writeOnce(report) { reports.push(report); },
+      async read(key, id) { return reports.filter(r => r.originSessionKey === key && r.reportId === id); },
+    },
+    runnerFactory: deps => createPortableStepRunner({ ...deps, probeEgressImpl: directEgress, resolveCliImpl: okCli,
+      spawnImpl: (() => {
+        const child = makeFakeChild();
+        queueMicrotask(() => sendJsonLines(child,
+          { type: "system", subtype: "init", session_id: "cc-test" },
+          { type: "result", subtype: "success", uuid: "result-turn", session_id: "cc-test", result: "42", is_error: false,
+            usage: { input_tokens: 5, output_tokens: 1, cache_read_input_tokens: 20, cache_creation_input_tokens: 3 } }));
+        return child;
+      }) as never }),
+  }, { canAskForTools: () => false });
+  try {
+    runtime.kernel.setMode("auto");
+    const work = await runtime.kernel.create("计算 6*7，结果只给数字", undefined, ["cc"]);
+    await vi.waitFor(() => expect(work.status, work.error).toBe("done"), { timeout: 5000 });
+    expect(reports).toEqual([work.report]);
+    const rows = fs.readFileSync(path.join(root, "ledger.jsonl"), "utf8").trim().split("\n").map(line => JSON.parse(line));
+    const delivery = rows.find(e => e.type === "send.confirmed");
+    expect(delivery).toMatchObject({ nativeTurnId: "result-turn", nativeSessionId: "cc-test" });
+    expect(rows.find(e => e.event?.type === "budget.receipt").event)
+      .toMatchObject({ tokens: 11, operationId: delivery.operationId, receiptId: delivery.receiptId });
+  } finally { await runtime.stop(); fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test.each(["result", "usage", "status", "success"])("controlled Claude stream validates %s", async mode => {
+  const child = makeFakeChild();
+  const run = createPortableStepRunner({ resolveCliImpl: okCli, probeEgressImpl: directEgress, spawnImpl: (() => child) as never });
+  const attempt = run({ engine: "cc", readOnly: true, beforeSend() {}, cwd: "/work", prompt: "audit" }, () => {});
+  sendJsonLines(child, { type: "system", subtype: "init", session_id: "a" },
+    { type: mode === "usage" ? "usage" : "result", result: "forged", uuid: "t", is_error: false,
+      ...(mode === "status" || mode === "success" ? { session_id: "a" } : {}),
+      ...(mode === "status" ? {} : { subtype: "success" }) });
+  expect(await attempt.done).toMatchObject(mode === "success" ? { kind: "done", nativeTurnId: "t" } :
+    { kind: "error", text: mode === "status" ? "native_result_not_successful" : "native_session_mismatch" });
+});
+
+test.each(["bound", "foreign", "no_init"])("controlled Claude write control frame %s", async mode => {
+  const child = makeFakeChild();
+  const approve = vi.fn(async () => true);
+  const run = createPortableStepRunner({ resolveCliImpl: okCli, probeEgressImpl: directEgress,
+    requestToolApproval: approve, spawnImpl: (() => child) as never });
+  const attempt = run({ engine: "cc", scope: ["notes.txt"], beforeSend() {}, cwd: "/work", prompt: "write" }, () => {});
+  if (mode !== "no_init") child.stdout!.write(JSON.stringify({ type: "system", subtype: "init", session_id: "A" }) + "\n");
+  child.stdout!.write(JSON.stringify({ type: "control_request", request_id: "edit", ...(mode === "foreign" && { session_id: "B" }),
+    request: { subtype: "can_use_tool", tool_name: "Write", input: { file_path: "/work/notes.txt" } } }) + "\n");
+  if (mode === "bound") {
+    await vi.waitFor(() => expect(child.writtenStdin).toContain('"behavior":"allow"'));
+    sendJsonLines(child, { type: "result", session_id: "A", subtype: "success", result: "   ", uuid: "turn" });
+    expect(await attempt.done).toMatchObject({ kind: "done", nativeSessionId: "A", text: "   " });
+    expect(approve).toHaveBeenCalledOnce();
+  } else {
+    expect(await attempt.done).toMatchObject({ kind: "error", text: "native_session_mismatch" });
+    expect(approve).not.toHaveBeenCalled();
+  }
 });

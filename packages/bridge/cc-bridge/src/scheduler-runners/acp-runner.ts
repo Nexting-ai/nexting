@@ -2,7 +2,7 @@ import { approveTool } from "./tool-approval.js";
 import { randomUUID } from "node:crypto";
 import { PassThrough, Readable, Writable } from "node:stream";
 import { ClientSideConnection, PROTOCOL_VERSION, ndJsonStream, type AnyMessage, type RequestPermissionRequest, type RequestPermissionResponse } from "@agentclientprotocol/sdk";
-import { checkTargetInScope, classifyStepFailure, convertExplicitFileUri, extractToolTargetPaths, finiteInt, humanTool, normalizeFileUriOrPath, prepareEngineLaunch, shortText, spawnPortableChild, terminateChildTree, validateStepWorkdir, waitForProcessGroupExit } from "./cli-runner.js";
+import { checkTargetInScope, classifyStepFailure, convertExplicitFileUri, extractToolTargetPaths, readUsage, humanTool, normalizeFileUriOrPath, prepareEngineLaunch, shortText, spawnPortableChild, terminateChildTree, validateStepWorkdir, waitForProcessGroupExit } from "./cli-runner.js";
 import { dshDataDir, readDshSessionUsage } from "./dsh-usage.js";
 import { kimiDataDir, readKimiJournalUsage } from "./kimi-usage.js";
 import { readOpenCodeSessionUsage } from "./opencode-usage.js";
@@ -894,21 +894,19 @@ export function runAcpStep(options: StepRunOptions & { engine: AcpStepEngineId |
         await flushWithin(connection.cancel({ sessionId: activeSessionId }), 40);
         outcome = { kind: "error", text: "cancelled" };
       } else {
+        options.beforeSend?.();
         const res = await connection.prompt({ sessionId: activeSessionId, prompt: [{ type: "text", text: options.prompt }] });
+        const reportedSession = (res as { sessionId?: string }).sessionId;
+        if (reportedSession != null && reportedSession !== activeSessionId) throw Error("native_session_mismatch");
         const u = (res as Record<string, any>).usage;
         if (u && typeof u === "object") {
-          usage = {
-            input: finiteInt(u.inputTokens ?? u.input_tokens),
-            cacheRead: finiteInt(u.cachedReadTokens ?? u.cache_read_input_tokens),
-            cacheWrite: finiteInt(u.cachedWriteTokens ?? u.cache_creation_input_tokens),
-            output: finiteInt(u.outputTokens ?? u.output_tokens),
-          };
+          usage = readUsage(options.engine, u);
         }
         outcome = stopped || res.stopReason === "cancelled"
           ? { kind: "error", text: "cancelled" }
           : res.stopReason === "refusal"
             ? { kind: "error", text: "acp_refused" }
-            : { kind: "done", text: streamedText, usage, costUsd: null };
+            : { kind: "done", text: streamedText, usage, costUsd: null, ...(options.beforeSend ? { nativeSessionId: activeSessionId, nativeTurnId: (res as { turnId?: string }).turnId } : {}) };
       }
     } catch (error) {
       if (stopped) {
@@ -934,7 +932,7 @@ export function runAcpStep(options: StepRunOptions & { engine: AcpStepEngineId |
       outcome = { kind: "error", text: err instanceof Error ? err.message : "process_group_linger" };
     }
     clearAllTimers();
-    if (!journalSessionId) return outcome;
+    if (!journalSessionId) return usage ? { ...outcome, usage } : { ...outcome, usage: null, usageIncomplete: true };
     if (stopped && outcome.kind === "done") outcome = { kind: "error", text: "cancelled" };
 
     // ACP may omit usage. The fresh native session preserves individual model receipts.
@@ -945,6 +943,8 @@ export function runAcpStep(options: StepRunOptions & { engine: AcpStepEngineId |
     else journal = await readOpenCodeSessionUsage(env, cwd, journalSessionId);
     if (journal.models?.length) deps.observeQuotaModels?.(journal.models);
     const acpUsage = usage && Object.values(usage).some(count => count > 0) ? usage : null;
+    if (journal.usage && !journal.incomplete && !forcedStop && outcome.kind === "done" && outcome.nativeTurnId)
+      options.onNativeUsage?.(journalSessionId, outcome.nativeTurnId, journal.usage);
     const incomplete = forcedStop || journal.incomplete || (!kimiHome && outcome.kind !== "done");
     return {
       ...outcome,

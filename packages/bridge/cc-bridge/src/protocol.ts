@@ -1,3 +1,4 @@
+import type { HandoffBridgeAdmissionPrecondition as BridgeAdmissionPrecondition, HandoffRawBridgeDeliveryAck as RawBridgeDeliveryAck } from "./scheduler/index.js";
 // Wire protocol between the cc-bridge (user's Mac) and Nexting cloud.
 // The control service implements the other side of this protocol.
 
@@ -599,7 +600,27 @@ export type CcInterrupt = E2ERouting & {
   expectedTurnId?: string;
   requestId: string;
 };
-export type CcSend = E2ERouting & {
+export type DispatchAdmission = {
+  operationId?: string;
+  dispatchId?: string;
+  dispatchAdmittedSeq?: number;
+  queueTicket?: string | null;
+  idleOnly?: boolean;
+  admissionPrecondition?: BridgeAdmissionPrecondition;
+};
+
+export type DispatchReceiptPayload = Partial<RawBridgeDeliveryAck> & {
+  ok: boolean;
+  dispatchAdmittedSeq?: number;
+  error?: string;
+} & ({ requestId: string } | { intentId: string });
+
+export type DispatchReceiptEvent = CcEvent & {
+  kind: "send_receipt" | "create_turn_receipt";
+  payload: DispatchReceiptPayload;
+};
+
+export type CcSend = E2ERouting & DispatchAdmission & {
   type: "cc_send";
   sessionId: string;
   requestId: string;
@@ -611,7 +632,7 @@ export type CcSend = E2ERouting & {
 };
 /** Atomic creation command. `provisionalSessionId` is unique per intent, so
  * concurrent new-thread requests never share the legacy global "new" slot. */
-export type CcCreateTurn = E2ERouting & {
+export type CcCreateTurn = E2ERouting & DispatchAdmission & {
   type: "cc_create_turn";
   provisionalSessionId: string;
   intentId: string;

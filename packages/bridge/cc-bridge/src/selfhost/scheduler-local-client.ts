@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
@@ -138,6 +139,7 @@ export class SchedulerLocalClient {
 
   request(op: string, fields: Record<string, unknown> = {}): Promise<SchedulerLocalReply> {
     if (this.closedError) return Promise.reject(this.closedError);
+    if ((op === "dispatch" || op === "dispatch_for_review") && fields.requestId === undefined) fields = { ...fields, requestId: randomUUID() };
     const id = `r${++this.nextId}`;
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject });

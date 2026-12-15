@@ -1,6 +1,12 @@
+import { createHash } from "node:crypto";
+import type { DispatchAdmission } from "./protocol.js";
+import { accessSync, constants, realpathSync, statSync } from "node:fs";
+import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 // Owns adapter-attached sessions. Existing live Claude TUI sessions receive
 // serialized typed input; --print is allowed only before anything was typed.
 
+import { verifyBridgeAdmissionPrecondition7Way, type HandoffBridgeAdmissionPrecondition as BridgeAdmissionPrecondition, type BridgeLiveSessionState, type PortableDispatchAction } from "./scheduler/index.js";
 import type { CodexGoalAction, CodexGoalIntent, CodexGoalResult } from "./engine/codex-thread-goal.js";
 import {
   createSessionRunner,
@@ -15,7 +21,7 @@ import {
 } from "./network-execution-fence.js";
 import type { TranslatedFrame } from "./stream-translate.js";
 import { createRelayLease, type BusRelayIssuer } from "./bus-relay.js";
-import type { EngineAdapterFactory } from "./engine/adapter.js";
+import { nativeWriteCorrelation, type EngineAdapterFactory } from "./engine/adapter.js";
 import type { ObservedControlReply } from "./engine/codex-desktop-observed-controls.js";
 import {
   applyCodexLiveStatusFrame,
@@ -92,7 +98,40 @@ function abortableDelay(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
+function authorizedCreateCwd(cwd?: string, root?: string): string | null {
+  if (!root || !cwd || !path.isAbsolute(root) || !path.isAbsolute(cwd)) return null;
+  try {
+    const workspace = realpathSync(root), target = realpathSync(cwd);
+    const relative = path.relative(workspace, target);
+    if (target === path.parse(target).root || relative === ".." || relative.startsWith(".." + path.sep) ||
+        path.isAbsolute(relative) || !statSync(target).isDirectory()) return null;
+    accessSync(target, constants.R_OK | constants.X_OK);
+    return target;
+  } catch { return null; }
+}
+
+export type TrustedAdmissionState = BridgeLiveSessionState & {
+  expectedAction: PortableDispatchAction;
+  expectedPromptSha256: string;
+  /** Host-local, single-use budget gate. Never read this from a wire message. */
+  admitWrite: (checkBridge?: () => boolean, registerUnwritten?: (rollback: () => void) => void,
+    registerCommit?: (commit: () => boolean) => void) => boolean;
+  /** Trusted project root, required when creating a new native thread. */
+  workspaceDir?: string;
+  nativeComputerId: string;
+  nativeSessionId: string;
+  /** Existing durable ticket for this operation. Never enqueue the payload twice. */
+  queueTicket?: string;
+  dispatchAdmittedSeq: number;
+  dispatchId: string;
+  activeGrant?: BridgeAdmissionPrecondition["approvalGrant"];
+
+};
+
 export type AttachManagerDeps = {
+  /** Compare and consume the attempt and its approval in one durable transaction. */
+  consumeAdmission?: (claim: import("./admission-consumer.js").AdmissionClaim) => boolean | Promise<boolean>;
+  getTrustedAdmissionState?: (sessionId: string, operationId: string, dispatchId: string) => TrustedAdmissionState | null;
   send: (msg: unknown) => void;
   spawn: SpawnFn;
   /** Clock for the pending-input settle window (tests). */
@@ -140,9 +179,13 @@ export type AttachManagerDeps = {
           blockers?: string[];
         };
       };
+  onManagedTurnStart?: (sessionId: string, cwd: string) => void;
+  onManagedSessionRekey?: (oldId: string, newId: string) => void;
   /** Viewer-only notify after a managed turn completes. Must not release the
    * runner or transfer the send lease. */
   onManagedTurnComplete?: (realId: string) => void;
+  onCodexRunnerExit?: (sessionId: string) => void;
+  onClaudeRunnerExit?: (sessionId: string) => void;
   /** Codex runtime-lease hooks. Kept structurally neutral so Claude paths do not
    * import or branch inside Codex state machines. */
   onSessionRekey?: (oldId: string, newId: string) => void;
@@ -237,14 +280,14 @@ type AttachMsg = {
   /** Official Fast: "priority" or "default". */
   serviceTier?: string;
 };
-type SendMsg = {
+type SendMsg = DispatchAdmission & {
   type: "cc_send";
   sessionId: string;
   requestId: string;
   content: string;
   cwd?: string;
 };
-type CreateTurnMsg = {
+type CreateTurnMsg = DispatchAdmission & {
   type: "cc_create_turn";
   provisionalSessionId: string;
   intentId: string;
@@ -349,6 +392,7 @@ export type AttachManager = {
   controllableIds: () => string[];
   /** Managed/stdio turns in flight — overlay onto snapshot status=running. */
   runningIds: () => string[];
+  claudeTurnWorkspaces: () => ReadonlyMap<string, string>;
   /** A turn is running, or phone input/answers are still being delivered.
    * Replacing the bridge process now would kill or drop that work. */
   hasPendingWork: () => boolean;
@@ -399,7 +443,12 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
     if (state === "retryable") seenSendRequests.delete(key); else if (seenSendRequests.has(key)) rememberSendRequest(key, state);
   };
   const settleSend = (m: SendMsg, state: "accepted" | "unconfirmed" | "retryable"): void => settleSendKey(sendRequestKey(senderOf(m), m.sessionId, m.requestId), state);
-  const releasePendingSend = (m: SendMsg): void => { const key = sendRequestKey(senderOf(m), m.sessionId, m.requestId); if (key && seenSendRequests.get(key) === "pending") seenSendRequests.delete(key); };
+  const releasePendingSend = (m: SendMsg): void => {
+    const key = sendRequestKey(senderOf(m), m.sessionId, m.requestId);
+    if (key && seenSendRequests.get(key) === "pending") seenSendRequests.delete(key);
+    const id = receiptKey(m.sessionId, m.requestId);
+    reportControlledFailure(m, !!admissions.get(id)?.runner);
+  };
   const enqueueRunnerSendKey = (sid: string, requestId: string | undefined, key: string): void => { if (requestId && key) runnerSendKeys.set(sid, [...(runnerSendKeys.get(sid) ?? []), { requestId, key }]); };
   const popRunnerSendKey = (sid: string, requestId: string): string => {
     const list = runnerSendKeys.get(sid), idx = list ? list.findIndex((x) => x.requestId === requestId) : -1;
@@ -422,11 +471,196 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
   const runTuiTask = deps.runTuiTask ?? runOfficialTuiTask;
   const owned = new Set<string>(); // session ids owned by the local terminal shell
   const runningTurns = new Set<string>();
+  const claudeTurnWorkspaces = new Map<string, string>();
   // A send is accepted before the engine reports term_turn running. Count that
   // gap as pending so a relaunch cannot kill a just-submitted phone message.
   const now = deps.now ?? Date.now;
   let lastTurnInputAt = Number.NEGATIVE_INFINITY;
   const liveLatches = new Map<string, CodexLiveStatusLatch>();
+
+  // Recheck after every asynchronous lease/media boundary. No message field
+  // supplies the live account, reservation, writer lease, or native identity.
+  const admissions = new Map<string, { msg: SendMsg; live: TrustedAdmissionState;
+    correlation: symbol; runner?: SessionRunner; runtimeSessionId?: string; provenTurn?: string }>();
+  const denied = new WeakSet<SendMsg>();
+  const creates = new WeakSet<SendMsg>();
+  const usedAdmissions = new Set<string>();
+  const usedGrants = new Set<string>();
+  const receiptKey = (sid: string, id: string) => JSON.stringify([sid, id]);
+  const send = deps.send;
+  deps = { ...deps, send(frame) {
+    const event = frame as { kind?: string; sessionId: string; payload?: Record<string, unknown> };
+    const payload = event.payload;
+    const creation = event.kind === "create_turn_receipt";
+    const request = creation ? payload?.intentId : payload?.requestId;
+    if (!payload || (!creation && event.kind !== "send_receipt") || typeof request !== "string") return send(frame);
+    const key = receiptKey(event.sessionId, request);
+    const entry = admissions.get(key);
+    if (!entry) return send(frame);
+    const { msg, live } = entry;
+    if (creates.has(msg) && !creation) return;
+    if (payload.ok === true && payload.turnId && payload.turnId !== entry.provenTurn) return;
+    Reflect.deleteProperty(payload, nativeWriteCorrelation);
+    admissions.delete(key);
+    const queued = payload.queued === true;
+    const ticket = queued && typeof payload.queueTicket === "string" ? payload.queueTicket : null;
+    const turn = payload.turnId ?? null;
+    const transportStatus = payload.error === "session_busy" ? "busy" : queued ? (ticket ? "queued" : "uncertain") :
+      payload.ok === true && turn ? "acked" : (payload.error === "not_attached" || payload.error === "controlled_write_failed") ? "target_unavailable" : "uncertain";
+    send({ ...event, payload: { ...payload, operationId: msg.operationId, dispatchId: msg.dispatchId, dispatchAdmittedSeq: live.dispatchAdmittedSeq, transportStatus,
+      nativeAccountScopePresent: true, nativeAccountScope: live.currentAccountScope,
+      nativeComputerId: live.nativeComputerId, nativeEngine: deps.engine === "codex" ? "codex" : "cc",
+      nativeSessionId: creation ? payload.canonicalSessionId ?? null : live.nativeSessionId, nativeTurnId: turn, queueTicket: ticket } });
+  } };
+
+  // The receipt wrapper consumes this exact admission before notifying the host.
+  function reportControlledFailure(m: SendMsg, uncertain = false, sessionId = m.sessionId) {
+    if (!m.requestId || admissions.get(receiptKey(sessionId, m.requestId))?.msg !== m) return;
+    denied.add(m);
+    const create = creates.has(m);
+    try {
+      deps.send({ type: "cc_event", sessionId, kind: create ? "create_turn_receipt" : "send_receipt",
+        payload: { ...(create ? { intentId: m.requestId } : { requestId: m.requestId }),
+          ok: false, error: uncertain ? "process_error_unconfirmed" : "controlled_write_failed", safeToRetry: false } });
+    } catch { /* The wrapper consumed the admission before the disconnected transport threw. */ }
+  }
+
+  function settleControlledAdmissions(sessionId?: string) {
+    for (const entry of [...admissions.values()]) {
+      if (sessionId !== undefined && (entry.runtimeSessionId ?? entry.live.nativeSessionId) !== sessionId) continue;
+      reportControlledFailure(entry.msg, !!entry.runner, entry.live.nativeSessionId);
+    }
+  }
+
+  function admitSend(m: SendMsg): boolean;
+  function admitSend(m: SendMsg, consume: true): boolean | Promise<() => boolean>;
+  function admitSend(m: SendMsg, consume: false, prior: TrustedAdmissionState): boolean;
+  function admitSend(m: SendMsg, consume = false, prior?: TrustedAdmissionState): boolean | Promise<() => boolean> {
+    if (denied.has(m)) return false;
+    const pre = m.admissionPrecondition;
+    const v2 = pre !== undefined || m.dispatchId !== undefined || m.operationId !== undefined || m.dispatchAdmittedSeq !== undefined || m.queueTicket !== undefined;
+    if (!v2 && !m.idleOnly && !admissions.has(receiptKey(m.sessionId, m.requestId))) return true;
+    const key = receiptKey(m.sessionId, m.requestId);
+    function refuse(transportStatus: string, error: string, queueTicket: string | null = null) {
+      denied.add(m);
+      if (admissions.get(key)?.msg === m) admissions.delete(key);
+      send({ type: "cc_event", sessionId: m.sessionId, kind: creates.has(m) ? "create_turn_receipt" : "send_receipt", payload: {
+        ...(creates.has(m) ? { intentId: m.requestId } : { requestId: m.requestId }),
+        ...(v2 ? { operationId: m.operationId, dispatchId: m.dispatchId } : {}), ok: transportStatus === "queued",
+        transportStatus, error, detail: error, queueTicket, nativeAccountScopePresent: false, nativeAccountScope: null,
+        nativeComputerId: null, nativeEngine: null, nativeSessionId: null, nativeTurnId: null,
+      } });
+      return false;
+    }
+    const existing = admissions.get(key);
+    if (existing && existing.msg !== m) return refuse("uncertain", "request_in_flight");
+    const requestSuffix = sendRequestKey("", m.sessionId, m.requestId);
+    if (!existing && v2 && requestSuffix && [...seenSendRequests.keys()].some(id => id.endsWith(requestSuffix)))
+      return refuse("uncertain", "request_in_flight");
+    const waiting = !!officialTuiWatches.get(m.sessionId)?.question || questionOperations.has(m.sessionId);
+    const busy = runningTurns.has(m.sessionId) ||
+      [...(pendingCodexSendIds.get(m.sessionId) ?? [])].some(id => id !== m.requestId) ||
+      [...admissions.values()].some(a => a.msg !== m && a.live.nativeSessionId === m.sessionId);
+    if (!v2) return waiting ? refuse("waiting_user", "session_waiting_user") : busy ? refuse("busy", "session_busy") : true;
+    try {
+      if (!pre || !Number.isSafeInteger(m.dispatchAdmittedSeq) || m.dispatchAdmittedSeq! <= 0 ||
+          typeof pre.idleOnly !== "boolean" || !m.operationId?.trim() || !m.dispatchId?.trim() || !m.requestId?.trim())
+        return refuse("revoked", "invalid_admission");
+      if (!deps.consumeAdmission) return refuse("revoked", "missing_admission_consumer");
+      const live = deps.getTrustedAdmissionState?.(m.sessionId, m.operationId, m.dispatchId);
+      const initial = existing?.live;
+      if (live && (creates.has(m) ? live.expectedAction !== "open_new" :
+          live.expectedAction !== "resume_hot" && live.expectedAction !== "resume_cold"))
+        return refuse("revoked", initial ? "admission_changed" : "invalid_admission");
+      if (live && (typeof m.content !== "string" ||
+          createHash("sha256").update(m.content).digest("hex") !== live.expectedPromptSha256 ||
+          (initial && initial.expectedPromptSha256 !== live.expectedPromptSha256)))
+        return refuse("revoked", initial ? "admission_changed" : "invalid_admission");
+      if ((prior && prior !== initial) || (initial && (!live || initial.currentAccountScope !== live.currentAccountScope ||
+          initial.expectedAction !== live.expectedAction || initial.workspaceDir !== live.workspaceDir || initial.nativeSessionId !== live.nativeSessionId || initial.dispatchId !== live.dispatchId ||
+          initial.operationId !== live.operationId || initial.currentBudgetGeneration !== live.currentBudgetGeneration ||
+          initial.nativeComputerId !== live.nativeComputerId || initial.matterId !== live.matterId ||
+          initial.activeReservationId !== live.activeReservationId || initial.dispatchAdmittedSeq !== live.dispatchAdmittedSeq)))
+        return refuse("revoked", "admission_changed");
+      if (!live || typeof live.admitWrite !== "function" || live.operationId !== m.operationId || live.nativeSessionId !== m.sessionId ||
+          !live.nativeComputerId?.trim() || live.currentAccountScope === undefined ||
+          !live.activeReservationId?.trim() || !Number.isSafeInteger(live.currentBudgetGeneration) ||
+          !Number.isSafeInteger(live.currentAuthorizationRevision) || !Number.isSafeInteger(live.currentMatterRevision) ||
+          typeof live.cancelled !== "boolean" || typeof live.waitingUser !== "boolean" || typeof live.busy !== "boolean" ||
+          !live.matterId?.trim() || !Number.isFinite(live.now) || typeof live.readOnly !== "boolean" ||
+          typeof live.requiresConfirmBeforeSideEffect !== "boolean" || live.dispatchId !== m.dispatchId ||
+          live.dispatchAdmittedSeq !== m.dispatchAdmittedSeq)
+        return refuse("revoked", "trusted_admission_missing");
+      if (creates.has(m) && !authorizedCreateCwd(m.cwd, live.workspaceDir)) return refuse("revoked", "invalid_admission");
+      if (!creates.has(m) && m.sessionId === "new") return refuse("revoked", "invalid_admission");
+      const token = JSON.stringify([live.currentAccountScope, live.activeReservationId, live.dispatchAdmittedSeq]);
+      const grant = pre.approvalGrant;
+      if ((!prior && usedAdmissions.has(token)) ||
+          (grant && ((!prior && usedGrants.has(grant.grantId)) || !isDeepStrictEqual(grant, live.activeGrant))))
+        return refuse("revoked", "admission_revoked");
+      // Check revocation and approval before reporting busy (which may allow local queuing).
+      const result = verifyBridgeAdmissionPrecondition7Way({ ...pre, idleOnly: false }, live);
+      if (!result.admitted) return refuse(result.transportStatus, result.detail);
+      if (waiting || live.waitingUser) return refuse("waiting_user", "session_waiting_user");
+      if (live.queueTicket?.trim()) return refuse("queued", "already_queued", live.queueTicket);
+      if (busy || live.busy) return refuse("busy", "session_busy");
+      if (!existing) admissions.set(key, { msg: m, live: Object.freeze({ ...live }), correlation: Symbol() });
+      if (!consume) return true;
+      const claim = { operationId: live.operationId, dispatchId: live.dispatchId, accountScope: live.currentAccountScope,
+        reservationId: live.activeReservationId, dispatchAdmittedSeq: live.dispatchAdmittedSeq,
+        budgetGeneration: live.currentBudgetGeneration, grantId: grant?.grantId ?? null };
+      const commit = (ok: boolean) => {
+        if (denied.has(m)) return false;
+        if (ok !== true) return refuse("revoked", "admission_revoked");
+        usedAdmissions.add(token);
+        if (grant) usedGrants.add(grant.grantId);
+        return true;
+      };
+      const consumed = deps.consumeAdmission(claim);
+      if (typeof consumed === "boolean") return commit(consumed);
+      // The runner invokes this continuation synchronously at the write boundary.
+      return consumed.then(ok => () => {
+        if (ok !== true) return commit(false);
+        if (!admitSend(m)) return false;
+        const current = admissions.get(key)?.live;
+        return commit(current?.currentAccountScope === claim.accountScope && current?.nativeComputerId === live.nativeComputerId &&
+          current?.activeReservationId === claim.reservationId && current?.dispatchAdmittedSeq === claim.dispatchAdmittedSeq);
+      }, () => () => commit(false));
+    } catch { return refuse("revoked", "invalid_admission"); }
+  }
+
+  function confirmNativeWrite(m: SendMsg, runner: SessionRunner, current: () => boolean,
+    registerUnwritten: (rollback: () => void) => void): boolean {
+    const key = receiptKey(m.sessionId, m.requestId);
+    const entry = admissions.get(key);
+    if (!entry || entry.msg !== m) return false;
+    let checked: boolean | undefined;
+    let commit: (() => boolean) | undefined, rollback: (() => void) | undefined;
+    // A wrapper dropping the commit hook must not let the budget finalize
+    // during preparation, even if the host still reports a live session.
+    const checkBridge = () => checked = current() && admitSend(m, false, entry.live) && current() && !!commit;
+    try {
+      const prepared = entry.live.admitWrite(checkBridge, undo => {
+        rollback = undo;
+        registerUnwritten(() => { const fn = rollback; rollback = undefined; fn?.(); });
+      }, fn => { commit = fn; });
+      if (prepared === true && checked === true && commit?.() === true) {
+        entry.runner = runner;
+        return true;
+      }
+    } catch { /* fail closed */ }
+    const undo = rollback;
+    rollback = undefined;
+    try { undo?.(); } catch { /* still refuse the native write */ }
+    if (denied.has(m)) return false;
+    admissions.delete(key);
+    denied.add(m);
+    send({ type: "cc_event", sessionId: m.sessionId, kind: creates.has(m) ? "create_turn_receipt" : "send_receipt",
+      payload: { ...(creates.has(m) ? { intentId: m.requestId } : { requestId: m.requestId }),
+        operationId: m.operationId, dispatchId: m.dispatchId, ok: false, transportStatus: "revoked",
+        error: "admission_revoked", detail: "admission_revoked" } });
+    return false;
+  }
 
   function liveLatchKey(sessionId: string): string {
     return sessionId.toLowerCase();
@@ -506,6 +740,8 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
   // Runners we are killing ON PURPOSE (detach / shutdown / WS-disconnect
   // cleanup): their exit must NOT be reported as a session death.
   const stopping = new WeakSet<SessionRunner>();
+  // A runner may still emit ACKs after its session bookkeeping was removed.
+  const controlledRequests = new WeakMap<SessionRunner, Set<string>>();
   const healedCreateIntents = new Set<string>();
   const failedOverSends = new Set<string>();
   // The create-turn intent's own content, captured at cc_create_turn. The heal
@@ -513,7 +749,7 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
   // cc_send that landed on the same unminted provisional session.
   const atomicSendBySession = new Map<
     string,
-    { requestId: string; content: string }
+    { requestId: string; content: string; controlled: boolean }
   >();
   const pendingCodexSendIds = new Map<string, Set<string>>();
   function forgetPendingCodexSend(sessionId: string, requestId?: string) {
@@ -527,6 +763,7 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
     {
       requestId: string;
       content: string;
+      controlled: boolean;
       cwd: string;
       approvalMode?: string;
       effort?: string;
@@ -1004,8 +1241,23 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
       const box = idBox.get(r);
       if (box) box.current = newId;
     }
+    for (const [key, entry] of admissions) {
+      if ((entry.runtimeSessionId ?? entry.live.nativeSessionId) !== oldId) continue;
+      if (creates.has(entry.msg)) {
+        entry.runtimeSessionId = newId;
+        continue;
+      }
+      admissions.delete(key);
+      admissions.set(receiptKey(newId, entry.msg.requestId), { ...entry, live: { ...entry.live, nativeSessionId: newId } });
+    }
     if (owned.delete(oldId)) owned.add(newId);
     if (runningTurns.delete(oldId)) runningTurns.add(newId);
+    deps.onManagedSessionRekey?.(oldId, newId);
+    const workspace = claudeTurnWorkspaces.get(oldId);
+    if (workspace !== undefined) {
+      claudeTurnWorkspaces.delete(oldId);
+      claudeTurnWorkspaces.set(newId, workspace);
+    }
     // The heal/failover bookkeeping belongs to the conversation, not the
     // provisional id — carry it across the mint rekey.
     const pendingIds = pendingCodexSendIds.get(oldId);
@@ -1064,7 +1316,18 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
   /** Forget every heal/failover crumb for a session (runner death / detach /
    * remote cleanup) — including the one-shot guards keyed by its last send's
    * requestId, so the Sets cannot grow for the life of the bridge process. */
+  function cleanupFailedLaunch(m: SendMsg, error: unknown) {
+    if (!m.admissionPrecondition) throw error;
+    const failed = runners.get(m.sessionId);
+    runners.delete(m.sessionId);
+    forgetSendBookkeeping(m.sessionId);
+    if (failed) stopRunner(failed);
+  }
+
   function forgetSendBookkeeping(sessionId: string) {
+    // A normal Codex term_turn(false) has already relinquished this turn.
+    if (runningTurns.delete(sessionId) && deps.engine === "codex") deps.onCodexRunnerExit?.(sessionId);
+    if (claudeTurnWorkspaces.delete(sessionId)) deps.onClaudeRunnerExit?.(sessionId);
     const pending = lastSendBySession.get(sessionId);
     if (pending) {
       failedOverSends.delete(pending.requestId);
@@ -1074,6 +1337,7 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
       healedCreateIntents.delete(atomic.requestId);
     }
     lastSendBySession.delete(sessionId);
+    settleControlledAdmissions(sessionId);
     pendingCodexSendIds.delete(sessionId);
     for (const item of runnerSendKeys.get(sessionId) ?? []) settleSendKey(item.key, "unconfirmed");
     runnerSendKeys.delete(sessionId);
@@ -1090,7 +1354,7 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
     forceNew = false,
     atomicIntentId?: string,
     serviceTier?: string,
-    spawnOpts?: { preferStdio?: boolean },
+    spawnOpts?: { preferStdio?: boolean; validateCreateCwd?: () => boolean },
   ): SessionRunner | undefined {
     const isNew = forceNew || sessionId === "new";
     const provisionalSessionId = sessionId;
@@ -1098,6 +1362,7 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
     let canonicalSessionId: string | undefined;
     let atomicReceiptSent = false;
     let runnerFailed = false;
+    const controlledIds = new Set<string>();
     // Evaluate desktop handoff exactly once, at the first completed-turn boundary
     // with no queued follow-up already continuing on this fallback runner.
     let desktopHandoffEvaluated = false;
@@ -1118,6 +1383,7 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
       routeSessionId: sessionId,
       preferDesktopForNew: forceNew,
       preferStdio: spawnOpts?.preferStdio,
+      validateCreateCwd: spawnOpts?.validateCreateCwd,
       ...(deps.engine === "codex" && deps.assertAccountAdmission ? {
         beforeSend: () => deps.assertAccountAdmission!(box.current),
         onSendError: (error: unknown, requestId?: string) => {
@@ -1156,14 +1422,24 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
         : undefined,
       onFrame: (frame) => {
         if (runnerFailed) return;
-        if (frame.type === "event" && frame.kind === "codex_goal" &&
-            runners.get(box.current) !== runner) return;
+        if (frame.type === "event" && (frame.kind === "codex_goal" || frame.kind === "term_turn") &&
+            (stopping.has(runner) || runners.get(box.current) !== runner)) return;
         if (deps.engine === "codex" && frame.type === "event" && frame.kind === "codex_observation" && typeof frame.payload.turnId === "string" && typeof frame.payload.status === "string") observeTurn(box.current, frame.payload.turnId, frame.payload.status);
         const receiptPayload = (frame.type === "event"
           ? frame.payload
           : undefined) as
-          | { requestId?: unknown; ok?: unknown; error?: unknown }
+          | { requestId?: unknown; ok?: unknown; error?: unknown; turnId?: unknown }
           | undefined;
+        if (frame.type === "event" && frame.kind === "send_receipt" && receiptPayload?.ok === true &&
+            typeof receiptPayload.requestId === "string" && typeof receiptPayload.turnId === "string") {
+          const sid = atomicIntentId === receiptPayload.requestId ? provisionalSessionId : box.current;
+          const admission = admissions.get(receiptKey(sid, receiptPayload.requestId));
+          if (admission) {
+            if (admission.runner !== runner || runners.get(box.current) !== runner ||
+                Reflect.get(receiptPayload, nativeWriteCorrelation) !== admission.correlation) return;
+            admission.provenTurn = receiptPayload.turnId;
+          }
+        }
         const receiptError =
           typeof receiptPayload?.error === "string"
             ? receiptPayload.error
@@ -1172,12 +1448,27 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
           typeof receiptPayload?.requestId === "string"
             ? receiptPayload.requestId
             : "";
+        // Revocation consumes the admission before the runner reports its failure.
+        // A late receipt must never turn a controlled attempt into a legacy retry.
+        const pendingSend = lastSendBySession.get(box.current);
+        const controlledCreate = atomicIntentId === receiptRequestId && !!spawnOpts?.validateCreateCwd;
+        const controlledSend = controlledIds.has(receiptRequestId) ||
+          (pendingSend?.requestId === receiptRequestId && pendingSend.controlled);
+        if (frame.type === "event" && frame.kind === "send_receipt" &&
+            (controlledCreate || controlledSend) &&
+            (stopping.has(runner) || runners.get(box.current) !== runner ||
+              !admissions.has(receiptKey(controlledCreate ? provisionalSessionId : box.current, receiptRequestId)))) {
+          if (controlledCreate) atomicReceiptSent = true;
+          return;
+        }
         if (
           deps.engine === "codex" &&
           frame.type === "event" &&
           frame.kind === "send_receipt" &&
           receiptPayload?.ok !== true &&
           receiptError === "session_not_ready_timeout" &&
+          !controlledCreate &&
+          !admissions.has(receiptKey(provisionalSessionId, receiptRequestId)) &&
           atomicIntentId &&
           receiptRequestId === atomicIntentId &&
           !healedCreateIntents.has(atomicIntentId) &&
@@ -1223,7 +1514,7 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
               const atomicSend = atomicSendBySession.get(provisionalSessionId);
               if (!atomicSend) return;
               if (
-                atomicSend.requestId !== atomicIntentId ||
+                atomicSend.controlled || atomicSend.requestId !== atomicIntentId ||
                 (runners.has(exceptId) && runners.get(exceptId) !== previous)
               ) {
                 failTerminal();
@@ -1270,6 +1561,8 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
           frame.kind === "send_receipt" &&
           receiptPayload?.ok !== true &&
           receiptError === "desktop_thread_not_open" &&
+          !admissions.has(receiptKey(box.current, receiptRequestId)) &&
+          !admissions.has(receiptKey(provisionalSessionId, receiptRequestId)) &&
           receiptRequestId
         ) {
           // The engine-select child deliberately withholds its result_error
@@ -1288,7 +1581,7 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
           };
           const pending = lastSendBySession.get(box.current);
           if (
-            pending &&
+            pending && !pending.controlled &&
             pending.requestId === receiptRequestId &&
             !failedOverSends.has(receiptRequestId)
           ) {
@@ -1355,7 +1648,10 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
         // moves. Always finish adoption, even when publication fails; otherwise
         // the first turn can succeed while every canonical continuation fails.
         try {
-          forward(box.current, frame);
+          // A guarded create emits a single receipt under the provisional key, including after adoption.
+          const guardedCreateReceipt = frame.type === "event" && frame.kind === "send_receipt" &&
+            atomicIntentId && receiptRequestId === atomicIntentId && admissions.has(receiptKey(provisionalSessionId, atomicIntentId));
+          if (!guardedCreateReceipt) forward(box.current, frame);
           rememberLiveStatus(box.current, frame);
         } finally {
           if (
@@ -1410,6 +1706,9 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
             payload: {
               intentId: atomicIntentId,
               ok: payload.ok === true,
+              ...(payload.error === "session_busy" ? { safeToRetry: true } : {}),
+              ...(admissions.has(receiptKey(provisionalSessionId, atomicIntentId)) && typeof receiptPayload?.turnId === "string"
+                ? { turnId: receiptPayload.turnId } : {}),
               ...(canonicalSessionId ? { canonicalSessionId } : {}),
               ...(typeof payload.error === "string"
                 ? { error: payload.error }
@@ -1426,6 +1725,8 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
           frame.type === "event" &&
           frame.kind === "term_turn"
         ) {
+          if (runners.get(box.current) !== runner) return;
+          if (deps.engine !== "codex") claudeTurnWorkspaces.set(box.current, canonicalCwd);
           const running =
             (frame.payload as { running?: unknown } | undefined)?.running ===
             true;
@@ -1433,7 +1734,15 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
             (frame.payload as { continued?: unknown } | undefined)
               ?.continued === true;
           if (running) {
+            const started = !runningTurns.has(box.current);
             runningTurns.add(box.current);
+            if (started) {
+              try {
+                deps.onManagedTurnStart?.(box.current, canonicalCwd);
+              } catch {
+                // Local indexing must not interrupt the runner.
+              }
+            }
           } else if (!continued) {
             runningTurns.delete(box.current);
             try {
@@ -1604,6 +1913,7 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
     });
     runners.set(sessionId, runner);
     idBox.set(runner, box);
+    controlledRequests.set(runner, controlledIds);
     // A model switch issued while the session had no live process applies now.
     // Claude: writes a set_model control_request after the initialize handshake;
     // Codex: the adapter stashes it for the next turn. Either way the phone's
@@ -1892,7 +2202,7 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
     const sendKey = sendRequestKey(senderOf(m), m.sessionId, m.requestId), state = { sendKey, handedOff: false };
     let asyncPending = false;
     const finalize = (): void => {
-      if (!sendKey || seenSendRequests.get(sendKey) !== "pending") return;
+      if (state.handedOff && (!sendKey || seenSendRequests.get(sendKey) !== "pending")) return;
       if (!state.handedOff) { forgetPendingCodexSend(m.sessionId, m.requestId); releasePendingSend(m); }
       else if (![...runnerSendKeys.values()].some((l) => l.some((x) => x.key === sendKey))) settleSendKey(sendKey, "unconfirmed");
     };
@@ -1910,6 +2220,7 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
       pendingCodexSendIds.set(m.sessionId, pending);
     }
     lastSendBySession.set(m.sessionId, {
+      controlled: !!m.admissionPrecondition,
       requestId: m.requestId,
       content: m.content,
       cwd: m.cwd || meta?.cwd || "",
@@ -1943,7 +2254,8 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
       typeof attachCwd === "string" &&
       attachCwd.length > 0
     ) {
-      attachRefused = attach(m.sessionId, attachCwd);
+      try { attachRefused = attach(m.sessionId, attachCwd); }
+      catch (error) { return cleanupFailedLaunch(m, error); }
       r = runners.get(m.sessionId);
     }
     if (!r) {
@@ -2005,11 +2317,23 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
       if (runners.get(sid) !== r || !isNetworkExecutionCurrent(m)) return;
       const markHandoff = () => { state.handedOff = true; if (deps.engine === "codex" && m.requestId) enqueueRunnerSendKey(idBox.get(r!)?.current ?? sid, m.requestId, state.sendKey); };
       const acceptPrint = () => { if (deps.engine !== "codex") { settleSendKey(state.sendKey, "accepted"); if (m.requestId) deps.send({ type: "cc_event", sessionId: m.sessionId, kind: "send_receipt", payload: { requestId: m.requestId, ok: true } }); } };
-      const outcome = r!.send(m.content, m.requestId, () => isNetworkExecutionCurrent(m), markHandoff);
+      if (m.admissionPrecondition && m.requestId) controlledRequests.get(r!)?.add(m.requestId);
+      const outcome = r!.send(m.content, m.requestId, () => isNetworkExecutionCurrent(m) && runners.get(idBox.get(r!)?.current ?? sid) === r, markHandoff,
+        m.admissionPrecondition || m.idleOnly ? () => admitSend(m, true) : undefined,
+        m.admissionPrecondition ? (current, register) => confirmNativeWrite(m, r!, current, register) : m.idleOnly ? () => admitSend(m) : undefined,
+        admissions.get(receiptKey(m.sessionId, m.requestId))?.correlation);
       if (outcome && typeof (outcome as Promise<unknown>).then === "function") {
         return (outcome as Promise<"dispatched" | "skipped" | "error">).then((status) => {
           if (status === "dispatched") acceptPrint();
-          else { dropRunnerSendKey(state.sendKey); forgetPendingCodexSend(idBox.get(r!)?.current ?? sid, m.requestId); if (status === "error") settleSendKey(state.sendKey, "unconfirmed"); }
+          else {
+            if (status === "skipped") {
+              state.handedOff = false;
+              reportControlledFailure(m);
+            }
+            dropRunnerSendKey(state.sendKey);
+            forgetPendingCodexSend(idBox.get(r!)?.current ?? sid, m.requestId);
+            if (status === "error") settleSendKey(state.sendKey, "unconfirmed");
+          }
         });
       }
       markHandoff(); acceptPrint();
@@ -2030,6 +2354,15 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
     return deps.ptyTermsForSession?.(sessionId) ?? [];
   }
 
+  // Interactive keystrokes cannot be fenced at the native writer.
+  function refuseControlledInjection(m: SendMsg) {
+    if (!m.admissionPrecondition) return false;
+    settleSend(m, "retryable");
+    deps.send({ type: "cc_event", sessionId: m.sessionId, kind: "send_receipt",
+      payload: { requestId: m.requestId, ok: false, error: "not_attached" } });
+    return true;
+  }
+
   /** The session lives in a Nexting-owned pty: type it there exactly like a
    * phone `/cc/term/input`. Holds this session's FIFO until the input_ack
    * (or the term closing) so queued sends never interleave. */
@@ -2039,6 +2372,7 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
     queue: TuiQueue,
     transportFenced: boolean,
   ): Promise<void> {
+    if (refuseControlledInjection(m)) return;
     const frame = {
       type: "cc_term_input" as const,
       termId,
@@ -2078,6 +2412,8 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
     // ~/.claude/sessions/<pid>.json, but it has no Ghostty/iTerm window, and
     // before that file exists a --print runner would fork a second Claude.
     const ptyTerms = ptyTermsFor(m.sessionId);
+    const live = ptyTerms.length ? null : liveClaudeHarness(m.sessionId);
+    if ((ptyTerms.length || live) && refuseControlledInjection(m)) return;
     if (ptyTerms.length > 1) { rejectPtyAmbiguous(m); return; }
     if (ptyTerms.length === 1) {
       // Same rule as the official window: never type into an open question
@@ -2093,7 +2429,6 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
       if (blocked === "composer-dirty") { rejectLiveTuiMiss(m, "composer-dirty"); return; }
       return sendThroughPty(m, ptyTerms[0], queue, transportFenced);
     }
-    const live = liveClaudeHarness(m.sessionId);
     if (!live) {
       deps.send({ type: "cc_event", sessionId: m.sessionId, kind: "tui_inject", payload: { status: "miss", reason: "no-live-tui", typed: false } });
       return dispatchCodexSend(m);
@@ -2122,6 +2457,7 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
       };
       if (watchStopped) await watchStopped;
       if (queue.controller.signal.aborted || !isNetworkExecutionCurrent(m)) { releasePendingSend(m); return; }
+      if (refuseControlledInjection(m)) return;
       let response = await attempt();
       // Nothing reached the terminal and Ghostty only looked slow: a busy
       // moment must not become the person's error. One later attempt, after
@@ -2132,6 +2468,7 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
           settleSend(m, "retryable");
           return;
         }
+        if (refuseControlledInjection(m)) return;
         response = await attempt();
       }
       if (queue.controller.signal.aborted || !isNetworkExecutionCurrent(m)) {
@@ -2218,6 +2555,7 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
         }
         case "cc_send": {
           const m = msg as SendMsg;
+          if (!admitSend(m)) break;
           const sendKey = sendRequestKey(senderOf(m), m.sessionId, m.requestId);
           if (sendKey) {
             const prior = seenSendRequests.get(sendKey);
@@ -2243,14 +2581,24 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
           if (
             !m.provisionalSessionId ||
             !m.intentId ||
-            !m.cwd ||
+            (!m.cwd && !m.admissionPrecondition) ||
             typeof m.content !== "string"
           ) {
             break;
           }
+          const guard: SendMsg = { ...m, type: "cc_send", sessionId: m.provisionalSessionId, requestId: m.intentId };
+          creates.add(guard);
+          if (!admitSend(guard)) break;
+          // Claude emits no correlated native creation ACK. Refuse before
+          // launch or grant consumption instead of leaving the host waiting.
+          if (guard.admissionPrecondition && deps.engine !== "codex") {
+            reportControlledFailure(guard);
+            break;
+          }
           lastSendBySession.set(m.provisionalSessionId, {
+            controlled: !!guard.admissionPrecondition,
             requestId: m.intentId,
-            content: m.content,
+            content: guard.content,
             cwd: m.cwd,
             ...(m.approvalMode ? { approvalMode: m.approvalMode } : {}),
             ...(m.effort ? { effort: m.effort } : {}),
@@ -2294,30 +2642,57 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
             sendCapRefusal(m.provisionalSessionId);
             break;
           }
-          const runner = makeRunner(
-            m.provisionalSessionId,
-            m.cwd,
-            m.approvalMode,
-            m.effort,
-            m.model,
-            true,
-            m.intentId,
-            m.serviceTier,
-          );
+          const createRoot = admissions.get(receiptKey(m.provisionalSessionId, m.intentId))?.live.workspaceDir;
+          const cwd = guard.admissionPrecondition ? authorizedCreateCwd(m.cwd, createRoot) : m.cwd;
+          if (!cwd) { admitSend(guard); break; }
+          let runner: SessionRunner | undefined;
+          try {
+            runner = makeRunner(
+              m.provisionalSessionId,
+              cwd,
+              m.approvalMode,
+              m.effort,
+              m.model,
+              true,
+              m.intentId,
+              m.serviceTier,
+              guard.admissionPrecondition ? { validateCreateCwd: () =>
+                isNetworkExecutionCurrent(m) && authorizedCreateCwd(m.cwd, createRoot) === cwd && admitSend(guard) } : undefined,
+            );
+          } catch (error) {
+            cleanupFailedLaunch(guard, error);
+            break;
+          }
           // Only an ACCEPTED intent becomes the session's atomic send — a
           // rejected duplicate/cap refusal must not poison a rescue already in
           // flight for the original intent.
           if (runner) {
             atomicSendBySession.set(m.provisionalSessionId, {
+              controlled: !!guard.admissionPrecondition,
               requestId: m.intentId,
-              content: m.content,
+              content: guard.content,
             });
             const currentSessionId = () => idBox.get(runner)?.current ?? m.provisionalSessionId;
-            dispatchAfterLease(m.provisionalSessionId, m, () => {
-              if (runners.get(currentSessionId()) === runner) {
-                runner.send(m.content, m.intentId, () => isNetworkExecutionCurrent(m));
-              }
+            let sent = false;
+            const cleanup = () => {
+              const sid = currentSessionId();
+              if (!guard.admissionPrecondition || sent || runners.get(sid) !== runner) return;
+              runners.delete(sid);
+              forgetSendBookkeeping(sid);
+              reportControlledFailure(guard);
+              stopRunner(runner);
+            };
+            const dispatch = dispatchAfterLease(m.provisionalSessionId, m, async () => {
+              if (runners.get(currentSessionId()) !== runner) return;
+              const status = await runner.send(guard.content, m.intentId,
+                () => isNetworkExecutionCurrent(m) && runners.get(currentSessionId()) === runner, undefined,
+                guard.admissionPrecondition || guard.idleOnly ? () => admitSend(guard, true) : undefined,
+                guard.admissionPrecondition ? (current, register) => confirmNativeWrite(guard, runner, current, register) : guard.idleOnly ? () => admitSend(guard) : undefined,
+                admissions.get(receiptKey(guard.sessionId, guard.requestId))?.correlation);
+              sent = status !== "skipped";
+              if (!sent) reportControlledFailure(guard);
             }, currentSessionId);
+            void Promise.resolve(dispatch).then(cleanup, cleanup);
           }
           break;
         }
@@ -2485,8 +2860,12 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
       }
     },
     stopAll: () => {
+      settleControlledAdmissions();
       for (const r of runners.values()) stopRunner(r);
       runners.clear();
+      runningTurns.clear();
+      claudeTurnWorkspaces.clear();
+      pendingCodexSendIds.clear();
       owned.clear();
       liveLatches.clear();
       lastSendBySession.clear();
@@ -2521,6 +2900,7 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
     rekey: (oldId, newId) => rekey(oldId, newId),
     controllableIds: () => [...owned],
     runningIds: () => [...runningTurns],
+    claudeTurnWorkspaces: () => claudeTurnWorkspaces,
     hasPendingWork: () =>
       runningTurns.size > 0 ||
       tuiQueues.size > 0 ||
