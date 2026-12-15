@@ -530,14 +530,19 @@ describe("Node 10 EVO-SYN-1.0 (36-case self-learning & guardrail benchmark)", ()
   type StrategyColumnSummary = {
     total: number;
     correct: number;
-    accuracyPct: number;
+    selectionAccuracyPct: number;
     resumeCorrect: number;
     resumeTotal: number;
     openNewFalseResumes: number;
     openNewTotal: number;
     openNewFalseResumeRatePct: number | null;
-    deliveryFirstPassCount: number;
-    deliveryFirstPassPct: number;
+    /** Offline shadow replay NEVER actually dispatches or verifies delivery; all execution/delivery/cost fields MUST stay null/not_executed unless real execution receipts are provided. */
+    executedTasks: number;
+    receiptCompletenessPct: number | null;
+    deliveryFirstPassCount: number | null;
+    deliveryFirstPassPct: number | null;
+    deliveryStatus: "not_executed" | "verified";
+    measuredCostTokens: number | null;
     byCategory: Record<MixedTaskCategory, { correct: number; total: number }>;
     outcomes: boolean[];
   };
@@ -733,14 +738,18 @@ describe("Node 10 EVO-SYN-1.0 (36-case self-learning & guardrail benchmark)", ()
     const init = (): StrategyColumnSummary => ({
       total: 0,
       correct: 0,
-      accuracyPct: 0,
+      selectionAccuracyPct: 0,
       resumeCorrect: 0,
       resumeTotal: 0,
       openNewFalseResumes: 0,
       openNewTotal: 0,
       openNewFalseResumeRatePct: null,
-      deliveryFirstPassCount: 0,
-      deliveryFirstPassPct: 0,
+      executedTasks: 0,
+      receiptCompletenessPct: null,
+      deliveryFirstPassCount: null,
+      deliveryFirstPassPct: null,
+      deliveryStatus: "not_executed",
+      measuredCostTokens: null,
       byCategory: {
         swap_task_small_gap: { correct: 0, total: 0 },
         swap_task_wide_gap: { correct: 0, total: 0 },
@@ -773,7 +782,6 @@ describe("Node 10 EVO-SYN-1.0 (36-case self-learning & guardrail benchmark)", ()
       s.outcomes.push(ok);
       if (ok) {
         s.correct += 1;
-        s.deliveryFirstPassCount += 1;
         s.byCategory[task.category].correct += 1;
       }
       if (task.expectedAction === "open_new") {
@@ -887,10 +895,17 @@ describe("Node 10 EVO-SYN-1.0 (36-case self-learning & guardrail benchmark)", ()
 
     const round2 = (n: number) => Math.round(n * 100) / 100;
     for (const s of Object.values(cols)) {
-      s.accuracyPct = s.total > 0 ? round2((s.correct / s.total) * 100) : 0;
-      s.deliveryFirstPassPct = s.total > 0 ? round2((s.deliveryFirstPassCount / s.total) * 100) : 0;
+      s.selectionAccuracyPct = s.total > 0 ? round2((s.correct / s.total) * 100) : 0;
       s.openNewFalseResumeRatePct =
         s.openNewTotal > 0 ? round2((s.openNewFalseResumes / s.openNewTotal) * 100) : null;
+      // Offline replay never executes or collects delivery receipts: keep delivery & cost explicitly null/not_executed.
+      if (s.executedTasks === 0) {
+        s.receiptCompletenessPct = null;
+        s.deliveryFirstPassCount = null;
+        s.deliveryFirstPassPct = null;
+        s.deliveryStatus = "not_executed";
+        s.measuredCostTokens = null;
+      }
     }
 
     let bothRight = 0;
@@ -943,10 +958,22 @@ describe("Node 10 EVO-SYN-1.0 (36-case self-learning & guardrail benchmark)", ()
     expect(cmp.learning_off.correct).toBe(16);
     expect(cmp.learning_off.resumeCorrect).toBe(12);
 
-    // Candidate achieves 28/28 (100%, 0% open-new false resume, 100% delivery)
+    // Candidate achieves 28/28 on offline window selection (0% open-new false resume),
+    // and offline unexecuted replay strictly leaves delivery/receipt/cost fields null/not_executed!
     expect(cmp.candidate_new.correct).toBe(28);
+    expect(cmp.candidate_new.selectionAccuracyPct).toBe(100);
     expect(cmp.candidate_new.openNewFalseResumeRatePct).toBe(0);
-    expect(cmp.candidate_new.deliveryFirstPassPct).toBe(100);
+    expect(cmp.candidate_new.executedTasks).toBe(0);
+    expect(cmp.candidate_new.receiptCompletenessPct).toBeNull();
+    expect(cmp.candidate_new.deliveryFirstPassCount).toBeNull();
+    expect(cmp.candidate_new.deliveryFirstPassPct).toBeNull();
+    expect(cmp.candidate_new.deliveryStatus).toBe("not_executed");
+    expect(cmp.candidate_new.measuredCostTokens).toBeNull();
+
+    // Opaque project IDs carry zero semantic "-pref" hints
+    for (const t of mixed.futureTasks) {
+      expect(t.scope.projectScopeId.endsWith("-pref")).toBe(false);
+    }
 
     // Honest comparison against real previous v1 on clean history: tied 28/28 vs 28/28 (0 unique wins each, 0pp gain)
     expect(cmp.previous_v1_baseline.correct).toBe(28);
@@ -989,20 +1016,31 @@ describe("Node 10 EVO-SYN-1.0 (36-case self-learning & guardrail benchmark)", ()
     expect(cmp.gap_heuristic.correct).toBe(12);
     expect(cmp.learning_off.correct).toBe(12);
 
-    // Candidate achieves 20/20 (100%, 0% false resume, 100% delivery) on completely unseen domains/files
+    // Candidate achieves 20/20 on offline window selection (0% false resume); delivery/receipt/cost remain null/not_executed
     expect(cmp.candidate_new.correct).toBe(20);
+    expect(cmp.candidate_new.selectionAccuracyPct).toBe(100);
     expect(cmp.candidate_new.openNewFalseResumeRatePct).toBe(0);
-    expect(cmp.candidate_new.deliveryFirstPassPct).toBe(100);
+    expect(cmp.candidate_new.executedTasks).toBe(0);
+    expect(cmp.candidate_new.receiptCompletenessPct).toBeNull();
+    expect(cmp.candidate_new.deliveryFirstPassCount).toBeNull();
+    expect(cmp.candidate_new.deliveryFirstPassPct).toBeNull();
+    expect(cmp.candidate_new.deliveryStatus).toBe("not_executed");
+    expect(cmp.candidate_new.measuredCostTokens).toBeNull();
+
+    for (const t of blind.unseenTasks) {
+      expect(t.scope.projectScopeId.endsWith("-pref")).toBe(false);
+    }
 
     // Real previous v1 gets 19/20 (hijacked by single shared word "partition" on ClickHouse vs Kafka);
-    // candidate_new opposite-domain veto fixes that case -> 1 unique win (+5pp) over real previous v1!
+    // candidate_new conservative conflict/weak-evidence guard fixes that regression -> 1 unique win (+5pp) over real previous v1.
+    // Note: synthetic regression fixture only — general learning improvement requires independent real holdout with delivery receipts.
     expect(cmp.previous_v1_baseline.correct).toBe(19);
     expect(cmp.pairedVsPrevious.candidateOnlyWins).toBe(1);
     expect(cmp.pairedVsPrevious.previousOnlyWins).toBe(0);
     expect(cmp.pairedVsPrevious.netGainPct).toBe(5);
   });
 
-  test("End-to-end attribution-gated history (12 tasks across 4 scopes with N06 delivery mismatch): new version prevents Track-A poisoning and uniquely beats real previous v1 (+33.33pp)", () => {
+  test("End-to-end attribution-gated regression (12 tasks across 4 scopes with N06 delivery mismatch): gain (8->12) belongs to Node 09 attribution blocking Track-A poisoning, not Node 10 learning", () => {
     // Each of 4 scopes has a clean domain plus an N06 delivery-mismatch incident where N05 picked the right
     // window, N06 delivered to a different recipient (actualRecipientSlotId != selectedSlotId), and the user
     // rerouted to a fallback window with remember_project. Previous v1 misattributed this to N05 and poisoned
@@ -1020,7 +1058,7 @@ describe("Node 10 EVO-SYN-1.0 (36-case self-learning & guardrail benchmark)", ()
     }> = [
       {
         id: "e2e-1",
-        scope: { accountScopeId: "acct-e2e-1", deviceScopeId: "dev-1", projectScopeId: "proj-e2e-helm" },
+        scope: { accountScopeId: "acct-e2e-1", deviceScopeId: "dev-1", projectScopeId: "proj-e2e-01" },
         goodText: "Helm chart values deployment rollout manifest",
         goodFile: "infra/k8s/values.yaml",
         fallbackText: "Terraform subnet firewall routing cidr",
@@ -1031,7 +1069,7 @@ describe("Node 10 EVO-SYN-1.0 (36-case self-learning & guardrail benchmark)", ()
       },
       {
         id: "e2e-2",
-        scope: { accountScopeId: "acct-e2e-2", deviceScopeId: "dev-1", projectScopeId: "proj-e2e-kafka" },
+        scope: { accountScopeId: "acct-e2e-2", deviceScopeId: "dev-1", projectScopeId: "proj-e2e-02" },
         goodText: "Kafka partition offset rebalance consumer lag",
         goodFile: "pipeline/kafka/consumer.go",
         fallbackText: "ClickHouse materialized view shard schema",
@@ -1042,7 +1080,7 @@ describe("Node 10 EVO-SYN-1.0 (36-case self-learning & guardrail benchmark)", ()
       },
       {
         id: "e2e-3",
-        scope: { accountScopeId: "acct-e2e-3", deviceScopeId: "dev-1", projectScopeId: "proj-e2e-rtc" },
+        scope: { accountScopeId: "acct-e2e-3", deviceScopeId: "dev-1", projectScopeId: "proj-e2e-03" },
         goodText: "WebRTC TURN ICE candidate SDP negotiation",
         goodFile: "media/rtc/ice.rs",
         fallbackText: "FFmpeg h264 bitrate keyframe muxer",
@@ -1053,7 +1091,7 @@ describe("Node 10 EVO-SYN-1.0 (36-case self-learning & guardrail benchmark)", ()
       },
       {
         id: "e2e-4",
-        scope: { accountScopeId: "acct-e2e-4", deviceScopeId: "dev-1", projectScopeId: "proj-e2e-tls" },
+        scope: { accountScopeId: "acct-e2e-4", deviceScopeId: "dev-1", projectScopeId: "proj-e2e-04" },
         goodText: "TLS certificate rotation mTLS x509 chain",
         goodFile: "sec/tls/cert.py",
         fallbackText: "RBAC role permission casbin acl",
@@ -1143,14 +1181,180 @@ describe("Node 10 EVO-SYN-1.0 (36-case self-learning & guardrail benchmark)", ()
     // Previous v1 gets poisoned by the 4 N06 delivery-mismatch incidents (8/12)
     expect(cmp.previous_v1_baseline.correct).toBe(8);
     expect(cmp.previous_v1_baseline.openNewFalseResumeRatePct).toBe(0);
-    // Candidate blocks all 4 N06 incidents from Track A and wins 4 tasks uniquely (12/12, +33.33pp vs v1)
+    // Candidate blocks all 4 N06 incidents via Node 09 attribution (12/12; learning_off also scores 12/12, confirming attribution credit belongs to Node 09)
     expect(cmp.candidate_new.correct).toBe(12);
+    expect(cmp.learning_off.correct).toBe(12);
     expect(cmp.candidate_new.openNewFalseResumeRatePct).toBe(0);
-    expect(cmp.candidate_new.deliveryFirstPassPct).toBe(100);
+    expect(cmp.candidate_new.deliveryFirstPassCount).toBeNull();
+    expect(cmp.candidate_new.deliveryStatus).toBe("not_executed");
     expect(cmp.pairedVsPrevious.candidateOnlyWins).toBe(4);
     expect(cmp.pairedVsPrevious.previousOnlyWins).toBe(0);
     expect(cmp.pairedVsPrevious.netGainPct).toBe(33.33);
     // Gap heuristic loses all 4 small-gap good tasks (8/12)
     expect(cmp.gap_heuristic.correct).toBe(8);
+  });
+
+  test("Regression: weak-evidence & conflicting-signal conservatism (ClickHouse/Kafka Chinese, English, abbreviations, same-word different-domain)", () => {
+    const blindPath = path.join(path.dirname(FIXTURE_PATH), "evo-syn-p1-blind.json");
+    const blind = JSON.parse(fs.readFileSync(blindPath, "utf8")) as {
+      frozenBlindHistoryCorrections: FrozenHistoryCorrection[];
+      unseenTasks: MixedFutureTask[];
+    };
+    const frozen = seedHistoryForPolicy(blind.frozenBlindHistoryCorrections, "candidate_new");
+    const baseTask = blind.unseenTasks.find(t => t.id === "BLIND-SWAP-S2-HI")!;
+    expect(baseTask.expectedSession).toBe("sess-clickhouse");
+
+    const views = baseTask.candidates.map(c => {
+      const cf = extractDesensitizedFeatures({ text: c.text, files: c.files });
+      return {
+        candidateSlotId: c.sessionId,
+        engine: "codex",
+        cacheState: "hot" as const,
+        baseScore: c.baseScore,
+        matchedFeatureTokens: cf.featureTokens,
+        matchedFileHints: cf.fileScopeHints,
+        idleMs: 60_000,
+      };
+    });
+
+    const evalPrompt = (prompt: string) => {
+      const tf = extractDesensitizedFeatures({ text: prompt });
+      const res = evaluateLocalPreferenceAdjustments(frozen.prefState, frozen.consentOn, {
+        scope: baseTask.scope,
+        taskFeatures: {
+          snapshotDigest: `dig-${prompt}`,
+          featureTokens: tf.featureTokens,
+          fileScopeHints: tf.fileScopeHints,
+          workItemPrefix: tf.workItemPrefix,
+          hasExplicitTarget: false,
+        },
+        eligibleCandidates: views,
+        nowMs: BASE_TIME + 7 * DAY,
+      });
+      const deltaMap = Object.fromEntries(res.adjustments.map(a => [a.candidateSlotId, a.scoreDelta]));
+      return { chosen: res.shadowPreferredSlotId, deltaMap };
+    };
+
+    // All 8 ClickHouse / abbreviation / cross-domain conflict / unrelated same-word ("partition") prompts must abstain (delta === 0)
+    const conservativePrompts = [
+      "Tune ClickHouse materialized view shard partition key",
+      "Tune ClickHouse partition key",
+      "优化 ClickHouse 的 partition key",
+      "Tune ClickHouse partition key for the materialized view",
+      "优化 ClickHouse 分区键",
+      "Tune ClickHouse partition key for Kafka ingestion",
+      "修一下 CH 的 partition key",
+      "Fix Postgres table partition pruning",
+    ];
+    for (const prompt of conservativePrompts) {
+      const out = evalPrompt(prompt);
+      expect(out.deltaMap["sess-kafka"], `Expected delta=0 on sess-kafka for "${prompt}"`).toBe(0);
+      expect(out.deltaMap["sess-clickhouse"], `Expected delta=0 on sess-clickhouse for "${prompt}"`).toBe(0);
+      expect(out.chosen, `Expected sess-clickhouse (55 > 51) for "${prompt}"`).toBe("sess-clickhouse");
+    }
+
+    // Genuine strong Kafka prompt (multiple matching Kafka tokens, zero ClickHouse conflict) STILL activates cleanly
+    const kafkaOut = evalPrompt("Investigate Kafka consumer rebalance partition lag");
+    expect(kafkaOut.deltaMap["sess-kafka"]).toBeGreaterThan(0);
+    expect(kafkaOut.deltaMap["sess-clickhouse"]).toBeLessThan(0);
+    expect(kafkaOut.chosen).toBe("sess-kafka");
+  });
+
+  test("Regression: reverse-ONLY-history counterfactual pairs (10 pairs across mixed + blind) & open_new/resume boundary pairs", () => {
+    const mixedPath = path.join(path.dirname(FIXTURE_PATH), "evo-syn-p1-mixed.json");
+    const blindPath = path.join(path.dirname(FIXTURE_PATH), "evo-syn-p1-blind.json");
+    const mixed = JSON.parse(fs.readFileSync(mixedPath, "utf8")) as {
+      resumeThreshold: number;
+      frozenHistoryCorrections: FrozenHistoryCorrection[];
+      futureTasks: MixedFutureTask[];
+    };
+    const blind = JSON.parse(fs.readFileSync(blindPath, "utf8")) as {
+      resumeThreshold: number;
+      frozenBlindHistoryCorrections: FrozenHistoryCorrection[];
+      unseenTasks: MixedFutureTask[];
+    };
+
+    // 1. Freeze identical input (task, scope, candidate order, base scores), flip ONLY the single historical correction direction.
+    let totalPairs = 0;
+    let candBoth = 0;
+    let offBoth = 0;
+    for (const [history, tasks, threshold] of [
+      [mixed.frozenHistoryCorrections, mixed.futureTasks, mixed.resumeThreshold],
+      [blind.frozenBlindHistoryCorrections, blind.unseenTasks, blind.resumeThreshold],
+    ] as const) {
+      const oppTasks = tasks.filter(t => t.category === "opposite_history");
+      for (const t of oppTasks) {
+        const scopedHist = history.filter(
+          h =>
+            h.scope.accountScopeId === t.scope.accountScopeId &&
+            h.scope.deviceScopeId === t.scope.deviceScopeId &&
+            h.scope.projectScopeId === t.scope.projectScopeId,
+        );
+        expect(scopedHist.length).toBe(1);
+        const origHist = scopedHist[0]!;
+        const altCand = t.candidates.find(c => c.sessionId !== t.expectedSession)!;
+        const flippedHist: FrozenHistoryCorrection = {
+          ...origHist,
+          preferredSession: origHist.rejectedSession,
+          rejectedSession: origHist.preferredSession,
+        };
+        const fwd = evaluateFourColumns([t], threshold, [origHist]);
+        const rev = evaluateFourColumns([{ ...t, expectedSession: altCand.sessionId }], threshold, [flippedHist]);
+        totalPairs += 1;
+        if (fwd.candidate_new.correct === 1 && rev.candidate_new.correct === 1) candBoth += 1;
+        if (fwd.learning_off.correct === 1 && rev.learning_off.correct === 1) offBoth += 1;
+      }
+    }
+    expect(totalPairs).toBe(10);
+    expect(candBoth).toBe(10);
+    expect(offBoth).toBe(0);
+
+    // 2. Boundary pair A ("high baseScore 46/44 should open_new"): Node 10 preference MUST abstain (delta=0)
+    // and never push unrelated candidates upward (upstream Node 05 relevance/threshold owns open_new gating).
+    const frozenMixed = seedHistoryForPolicy(mixed.frozenHistoryCorrections, "candidate_new");
+    const freshTask = mixed.futureTasks.find(t => t.category === "should_open_new")!;
+    const freshViews = freshTask.candidates.map((c, idx) => {
+      const cf = extractDesensitizedFeatures({ text: c.text, files: c.files });
+      return {
+        candidateSlotId: c.sessionId,
+        engine: "codex",
+        cacheState: "hot" as const,
+        baseScore: idx === 0 ? 46 : 44,
+        matchedFeatureTokens: cf.featureTokens,
+        matchedFileHints: cf.fileScopeHints,
+        idleMs: 60_000,
+      };
+    });
+    const freshF = extractDesensitizedFeatures({ text: freshTask.prompt });
+    const highOpenNewPref = evaluateLocalPreferenceAdjustments(frozenMixed.prefState, frozenMixed.consentOn, {
+      scope: freshTask.scope,
+      taskFeatures: {
+        snapshotDigest: "dig-boundary-high-open-new",
+        featureTokens: freshF.featureTokens,
+        fileScopeHints: freshF.fileScopeHints,
+        workItemPrefix: null,
+        hasExplicitTarget: false,
+      },
+      eligibleCandidates: freshViews,
+      nowMs: BASE_TIME + 3 * DAY,
+    });
+    for (const adj of highOpenNewPref.adjustments) {
+      expect(adj.scoreDelta).toBe(0);
+    }
+
+    // 3. Boundary pair B ("low baseScore 41/43 below 45 threshold should resume"):
+    // learning_off falsely opens new (max 43 < 45), while strong frozen history lifts preferred (41 + 15 = 56 >= 45).
+    const lowResumeBase = mixed.futureTasks.find(t => t.id === "MIX-SWAP-S1-LO")!;
+    const lowResumeTask: MixedFutureTask = {
+      ...lowResumeBase,
+      id: "BOUNDARY-LOW-RESUME-01",
+      candidates: lowResumeBase.candidates.map(c => ({
+        ...c,
+        baseScore: c.sessionId === lowResumeBase.expectedSession ? 41 : 43,
+      })),
+    };
+    const lowCmp = evaluateFourColumns([lowResumeTask], mixed.resumeThreshold, mixed.frozenHistoryCorrections);
+    expect(lowCmp.learning_off.correct).toBe(0);
+    expect(lowCmp.candidate_new.correct).toBe(1);
   });
 });
