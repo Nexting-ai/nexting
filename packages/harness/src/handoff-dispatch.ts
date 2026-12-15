@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { TaskBudgetController } from "./budget.js";
 import { isDeepStrictEqual } from "node:util";
 import {
+  handoffContentDigest, handoffConstraintLines, portableHandoffLines,
   redactValueDeepV2, detectUnredactedSecretsDeepV2, type HandoffDeliveryProof, detectUnredactedSecretsV2, type DequeueProof, type DequeueReservation, buildPortableHandoffPacketV2, decoratePromptWithProvenanceV2, estimateHandoffTokensV2,
   evaluateHandoffSourceEvidenceBundle, redactTextDeepV2, sessionRefsEqual, stripProvenanceBanners,
   validatePortableHandoffPacketV2, verifyDispatchTargetAuthorization, verifyNativeDeliveryIdentity, verifyStepAuthorization7Way,
@@ -1654,15 +1655,17 @@ function prepare(input: Pick<DispatchExecutionInputV2, "decision" | "handoff" | 
         p.to.accountScope !== t.accountScope || p.to.engine !== t.engine || p.to.computerId !== t.computerId ||
         p.to.sessionId !== t.sessionId || p.operationId !== d.operationId || p.matterId !== s.matterId ||
         p.matterRevision !== s.matterRevision) return null;
-    const built = buildPortableHandoffPacketV2({ ...p, protectedConstraintsAndNegations:
-      [...p.protectedConstraintsAndNegations.map(clean), ...constraints.map(clean), ...s.forbiddenActions.map(a => "Forbidden: " + clean(a))] });
+    const protectedConstraintsAndNegations = [...p.protectedConstraintsAndNegations.map(clean),
+      ...handoffConstraintLines(constraints.map(clean), s.forbiddenActions.map(clean))];
+    const built = buildPortableHandoffPacketV2({ ...p, protectedConstraintsAndNegations, sections: {
+      ...p.sections, hardConstraints: [...p.sections.hardConstraints, ...protectedConstraintsAndNegations] } });
     if (!built.ok || !validatePortableHandoffPacketV2(built.packet).valid) return null;
     redactions.push(...built.packet.redactions);
     packet = { mode: h.mode, packet: built.packet, handoffId: p.handoffId };
-    body = [brief, JSON.stringify(built.packet.sections)].join("\n");
+    body = [brief, ...portableHandoffLines(built.packet.sections)].join("\n");
   } else {
     const hardConstraints = constraints.map(clean), forbiddenActions = s.forbiddenActions.map(clean);
-    const context = [...hardConstraints, ...forbiddenActions.map(a => "Forbidden: " + a)];
+    const context = handoffConstraintLines(hardConstraints, forbiddenActions);
     if (h.mode === "hot_brief") {
       const briefText = [clean(h.briefText), ...context].join("\n");
       const briefTokens = estimateHandoffTokensV2(briefText);
@@ -1996,6 +1999,8 @@ async function executeOwnedDispatch(input: DispatchExecutionInputV2, executorId:
   catch { return finish("target_unavailable"); }
   if (!gate.admitted) return finish("cancelled");
   const { dispatchAdmittedSeq } = gate;
+  const delivery = Object.freeze({ ...payload, dispatchAdmittedSeq });
+  const sentContentDigest = handoffContentDigest(delivery);
   const held = reservationId;
   let open = true;
   function stillActive() {
@@ -2048,7 +2053,7 @@ async function executeOwnedDispatch(input: DispatchExecutionInputV2, executorId:
         }
         if (!finalize(taskId, operationId, held, dispatchAdmittedSeq, executorId)) return false;
         written = true;
-        receipt = { ...receipt, reservationId: held, dispatchAdmittedSeq };
+        receipt = { ...receipt, reservationId: held, dispatchAdmittedSeq, sentContentDigest };
         return true;
       } finally { close(); }
     };
@@ -2065,7 +2070,6 @@ async function executeOwnedDispatch(input: DispatchExecutionInputV2, executorId:
   };
   let ack: RawBridgeDeliveryAck;
   try {
-    const delivery = { ...payload, dispatchAdmittedSeq };
     boundedText(JSON.stringify(delivery));
     ack = await input.transportDeliver(delivery, admitWrite);
   } catch { ack = { operationId, dispatchId, transportStatus: "uncertain" }; }

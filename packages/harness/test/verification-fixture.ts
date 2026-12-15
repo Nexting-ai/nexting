@@ -12,18 +12,21 @@ export const host: HostAuthContext = { userId: "owner", accountScope: null, proj
 export const raw = { uncachedInput: 20, cacheRead: 100, cacheWrite: 10, output: 50, reasoning: 10,
   reasoningIncludedInOutput: false, dedupStrategy: "raw_event" } as const;
 
-export function fixture(id = "task", goal = "Read the report", queue = false) {
+type Options = { constrained?: boolean; ceiling?: number; sameEngineReviewSession?: string };
+export function fixture(id = "task", goal = "Read the report", queue = false, options: Options = {}) {
+  const constraints = options.constrained ? { hardConstraints: ["禁止联网"], forbiddenActions: ["联网"] }
+    : { hardConstraints: [], forbiddenActions: [] };
   const budget = new InMemoryTaskBudgetLedger({ now: () => 20 });
   budget.configureTask(id, 3000);
   const pair = { stepId: "step", operationId: "worker" };
   const spec: AcceptanceStepSpec = { ...pair, participantId: "worker", role: "worker", matterRevision: 1,
     requiredForAcceptance: true, acceptanceCriteria: ["has answer"], touchScope: [], readOnly: true,
-    requiresIndependentReview: true, requiresHeterogeneousReviewer: true, minIndependentJudgments: 1,
+    requiresIndependentReview: true, requiresHeterogeneousReviewer: !options.sameEngineReviewSession, minIndependentJudgments: 1,
     excludeReviewerEngines: [], requiredEvidenceKinds: ["independent_reviewer_agent"], budget1xTokens: 1000 };
-  const constraint = { ...pair, accountScope: null, workspaceDir: "/sample", budget1xTokens: 1000, excludeEngines: [] };
+  const constraint = { ...pair, ...constraints, accountScope: null, workspaceDir: "/sample", budget1xTokens: 1000, excludeEngines: [] };
   const common = { planId: "plan-" + id, matterId: id, matterRevision: 1, plannerEngineUsed: "cc" as const,
-    plannerBudget1xTokens: 400, planBudgetCeilingTokens: 3000, expectedUsageParticipants: ["planner:cc", "worker", "reviewer"],
-    requirements: { goal, acceptanceCriteria: ["done", "has answer"], hardConstraints: [], forbiddenActions: [] } };
+    plannerBudget1xTokens: 400, planBudgetCeilingTokens: options.ceiling ?? 3000, expectedUsageParticipants: ["planner:cc", "worker", "reviewer"],
+    requirements: { goal, acceptanceCriteria: ["done", "has answer"], ...constraints } };
   const fields = { ...common, planTopology: "single_with_review" as const, planRequiresIndependentReview: true,
     expectedExecutionParticipants: ["worker"], acceptanceSteps: [spec], stepExecutionConstraints: [constraint] };
   const digest = serializeCanonicalAcceptancePlanDigestInput(fields);
@@ -35,7 +38,7 @@ export function fixture(id = "task", goal = "Read the report", queue = false) {
     operationId: pair.operationId, taskId: id, userRequestId: id, dispatchId: "attempt", snapshotDigest: sha256Utf8Hex(id),
     expectedBudgetGeneration: 1, authorizationRevision: 1, policyVersion: "current", decidedAt: 24, decisionKind: "dispatch_now",
     allowQueueMatchedBusy: queue, stepContract: { ...spec, ...constraint, planId: common.planId, matterId: id,
-      index: 1, act: "read", kind: "research", size: "S", brief: "Read report", hardConstraints: [], forbiddenActions: [],
+      index: 1, act: "read", kind: "research", size: "S", brief: "Read report",
       clarified: true, requiresConfirmBeforeSideEffect: false, allowQueueMatchedBusy: queue, expectedAuthorizationRevision: 1,
       expectedBudgetGeneration: 1, approvalGrant: null, approvalAttestation: null, requiresPledge: false, inputs: [] },
     selectedTarget: { accountScope: null, computerId: "desk", engine: "codex", model: null,
@@ -49,10 +52,10 @@ export function fixture(id = "task", goal = "Read the report", queue = false) {
   const readings: VendorUsageReadingV2[] = [];
   function bill(kind: "planner_call" | "independent_review" | "bridge_dispatch" | "brief_summary", key: string, at: number) {
     const bridge = kind === "bridge_dispatch", review = kind === "independent_review", planner = kind === "planner_call";
-    const a: PortableReservationAttribution = { engine: bridge ? "codex" : "cc", participantId: key,
+    const a: PortableReservationAttribution = { engine: bridge || (review && options.sameEngineReviewSession) ? "codex" : "cc", participantId: key,
       category: bridge ? "execution" : review ? "verification" : "scheduler",
       phaseTag: bridge ? "dispatch" : review ? "review" : planner ? "plan" : "handoff",
-      stepId: planner ? "plan" : review ? "review" : pair.stepId, nativeSessionId: bridge ? "native" : "session-" + key };
+      stepId: planner ? "plan" : review ? "review" : pair.stepId, nativeSessionId: bridge ? "native" : review && options.sameEngineReviewSession || "session-" + key };
     const invocationId = bridge ? packet.dispatchId : "call-" + key;
     if (!bridge) {
       const r = budget.reserveBudget(id, key, kind, invocationId, 400, 1, a, at);
@@ -75,13 +78,13 @@ export function fixture(id = "task", goal = "Read the report", queue = false) {
     expectedExecutionParticipants: ["worker"], acceptanceSteps: [spec], topology: "single_with_review", title: goal,
     workOrder: { goal, deliverable: "answer", scope: [], askWhen: [], done: ["done"] }, aggregationMode: "single_summary",
     requiresIndependentReview: true, steps: [packet.stepContract], reworkCount: 0,
-    stopConditions: { maxRedo: 1, maxBudgetTokens: 3000, stopOnScopeViolation: true },
+    stopConditions: { maxRedo: 1, maxBudgetTokens: common.planBudgetCeilingTokens, stopOnScopeViolation: true },
     plannerReceipts: [bill("planner_call", "planner:cc", 21)] };
   return { plan, packet, trusted, store, budget, bill, readings };
 }
 
-export async function scenario(id?: string, goal?: string) {
-  const f = fixture(id, goal);
+export async function scenario(id?: string, goal?: string, options: Options = {}) {
+  const f = fixture(id, goal, false, options);
   const { packet, budget, store, bill, readings, trusted, plan } = f;
   const delivery = await executeBridgeDispatchWithBudget({ operationStore: store, budget, decision: packet,
     now: 25, intent: { allowQueueMatchedBusy: false }, hostAuth: host,
@@ -92,10 +95,10 @@ export async function scenario(id?: string, goal?: string) {
   });
   if (delivery.status !== "confirmed") throw Error(JSON.stringify(delivery));
   bill("bridge_dispatch", "worker", 25);
-  bill("independent_review", "reviewer", 28);
+  const review = bill("independent_review", "reviewer", 28);
   const binding = { operationId: packet.operationId, stepId: "step", dispatchId: packet.dispatchId, matterRevision: 1 };
   const reviewer = { reviewOperationId: "reviewer", reviewStepId: "review", reviewReceiptId: "reviewer",
-    reviewerParticipantId: "reviewer", reviewerEngine: "cc" as const };
+    reviewerParticipantId: "reviewer", reviewerEngine: options.sameEngineReviewSession ? "codex" as const : "cc" as const };
   const text = "answer for " + packet.taskId, sha = sha256Utf8Hex(text);
   const sink = createStatefulOriginSink({ plans: [trusted], now: () => 32 });
   const runtime: VerificationRuntimeV2 = { originSessionKey: "origin", reportSink: sink, budgetEvents: budget.listEvents(packet.taskId),
@@ -106,7 +109,7 @@ export async function scenario(id?: string, goal?: string) {
     independentChecks: [{ ...binding, ...reviewer, checkerKind: "independent_reviewer_agent", checkId: "check",
       reviewerNativeTurnId: "review-turn", reviewedExecutionTurnId: "turn", executionReceiptId: "worker",
       checkedArtifactSha256s: [sha], coveredCriteria: plan.workOrder.done.concat("has answer"), passed: true, findings: [] }],
-    reviewExecutions: [{ ...reviewer, reviewedAt: 29, sessionId: "session-reviewer", nativeTurnId: "review-turn",
+    reviewExecutions: [{ ...reviewer, reviewedAt: 29, sessionId: review.nativeSessionId!, nativeTurnId: "review-turn",
       reviewedArtifactSha256s: [sha] }] };
   return { ...f, runtime, sink };
 }

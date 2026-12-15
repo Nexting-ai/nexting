@@ -3184,7 +3184,7 @@
     },
     {
       "target": "packages/harness/src/budget.ts",
-      "sha256": "724cc80a60433f512388f3871e2d027781f42d29c2787a831cc770c333e40c96"
+      "sha256": "da6f9fd90a55ca97e5917f3ba935037abf0b0ca997864790da1a8d51e9420754"
     },
     {
       "target": "packages/harness/src/byok-cli.ts",
@@ -3212,7 +3212,7 @@
     },
     {
       "target": "packages/harness/src/handoff-dispatch.ts",
-      "sha256": "2db1d443bcea84509c3ba096b36d60084a205f97f2764eb3055d3d0e509325b6"
+      "sha256": "d309df526dbdd2f302b6b7e2d2514957ed120db2aa62ae3417d6a11faff2b0c0"
     },
     {
       "target": "packages/harness/src/index.ts",
@@ -3268,7 +3268,7 @@
     },
     {
       "target": "packages/harness/src/portable/contracts-v2.ts",
-      "sha256": "fa9e9c8f2d730ee2f3be890d47fde5b7381e37caf788c593fa4f242912a59feb"
+      "sha256": "e1b9563f83fd2d192dcb27d3d951c9a9a498032ccfc9bab6ad71442168e6f899"
     },
     {
       "target": "packages/harness/src/portable/decisions.ts",
@@ -3304,7 +3304,7 @@
     },
     {
       "target": "packages/harness/src/portable/verification-08.ts",
-      "sha256": "b9c301fe951cc8dc4dea9143c76c5696a765b93d3d978047fbc1815bc3adc1e2"
+      "sha256": "fa3ec48056b8376ae3f8063fb9006401cf9d679c012250a490f4a014dfc88f10"
     },
     {
       "target": "packages/harness/src/relevance.ts",
@@ -3412,7 +3412,7 @@
     },
     {
       "target": "packages/harness/src/verification-delivery.ts",
-      "sha256": "3dd3c39bcd9dd70b0a989b035e535b55ad77049b66ca702c95c88afcdbbaeb45"
+      "sha256": "e1afff51e949d3664988efbe100976f7ede3f16b011f08583e678c82fa15692e"
     },
     {
       "target": "packages/harness/test/bench/artifacts.test.ts",
@@ -3480,7 +3480,11 @@
     },
     {
       "target": "packages/harness/test/five-nodes-e2e-closure.test.ts",
-      "sha256": "094693ace6e78398ba6f5252979cb87e43d469e24515fc7fdc62961182e0aa74"
+      "sha256": "26cb9ea9326bdfa49db4ecaee04f184c76087d10aaee38567f8b0e7a409dedf5"
+    },
+    {
+      "target": "packages/harness/test/five-nodes-regression.test.ts",
+      "sha256": "440eb69d7630f47ce303a0b04163c4c8166628dc0ae468c4271ad65896a0d108"
     },
     {
       "target": "packages/harness/test/fixtures/bench-tasks/acceptance-claude-v1.json",
@@ -3836,7 +3840,7 @@
     },
     {
       "target": "packages/harness/test/verification-fixture.ts",
-      "sha256": "5c293bf7570610b85e097e63cb1022cdd23de85493b41f639b93fce4e4595acb"
+      "sha256": "68cba3b82f510453f62578e53a1ae9cac88c7a8b46d41840f691853b5696572f"
     },
     {
       "target": "packages/harness/tsconfig.json",

@@ -4,7 +4,7 @@ import {
   sameSessionRef, serializeCanonicalAcceptancePlanDigestInput, serializeCanonicalNonExecutablePlanDigestInput,
   sha256Utf8Hex, sha256Utf8NormalizedHex, snapshotPlainDataStrict, VALID_BUDGET_ADMISSION_KINDS,
   VALID_BUDGET_RELEASE_REASONS, VALID_REQUIRED_EVIDENCE_KINDS, verifyRequestedToSelectedAuth,
-  verifyStepEngineConstraints,
+  stepExecutionConstraint, verifyStepEngineConstraints,
   type AcceptanceStepSpec, type BudgetEventRecord, type CanonicalStepExecutionConstraintInput,
   type VerifiedDeliveryReceiptV2 as DeliveryReceiptV2, type VerifiedExecutionPlanV2 as ExecutionPlanV2, type NonExecutablePlanTopology,
   type PortableHandoffPacketV2, type PortableHumanInterventionKind, type PortableRawUsageBreakdown,
@@ -117,6 +117,7 @@ export type VerificationAndDeliveryInputV2 =
   | (VerificationAndDeliveryBaseV2 & Readonly<{
       executionKind: "planned_execution";
       acceptancePlanDigest: string;
+      sourcePlanDigest?: string;
       expectedExecutionParticipants: readonly string[];
       acceptanceSteps: readonly AcceptanceStepSpec[];
       planTopology: "direct_single" | "single_with_review" | "serial_pipeline" | "parallel_dag";
@@ -363,6 +364,7 @@ export function replayTaskBudgetEvents(events: readonly BudgetEventRecord[], inp
   const operations = new Set<string>();
   const rules: Receipt[] = [];
   let seq = 0, generation = -1, ceiling = 0, used = 0, held = 0;
+  let planCeiling = input?.planBudgetCeilingTokens;
   const taskId = events[0]?.taskId;
   ensure(id(taskId), "missing_budget_events");
   for (const e of events) {
@@ -374,7 +376,7 @@ export function replayTaskBudgetEvents(events: readonly BudgetEventRecord[], inp
     switch (e.type) {
       case "budget.configured":
         ensure(generation < 0 && positive(e.budgetGeneration) && positive(e.maxTokens) &&
-          (!input || e.maxTokens === input.planBudgetCeilingTokens), "invalid_budget_configuration");
+          (!input || positive(planCeiling)), "invalid_budget_configuration");
         ceiling = e.maxTokens;
         generation = e.budgetGeneration;
         break;
@@ -408,7 +410,7 @@ export function replayTaskBudgetEvents(events: readonly BudgetEventRecord[], inp
           e.budgetGeneration === generation && r.start.budgetGeneration === generation &&
           e.dispatchAdmittedSeq === seq && e.operationId === r.start.operationId &&
           e.invocationId === r.start.invocationId && e.callKind === r.start.callKind &&
-          e.at >= r.start.at && used + held <= ceiling, "invalid_admission");
+          e.at >= r.start.at && used + held <= Math.min(ceiling, planCeiling ?? ceiling), "invalid_admission");
         validateAttribution(e, e.attribution);
         if (r.start.attribution) {
           const before = r.start.attribution;
@@ -498,12 +500,14 @@ export function replayTaskBudgetEvents(events: readonly BudgetEventRecord[], inp
           id(e.approvedByUserId) && id(e.overrideGrantId) && !grants.has(e.overrideGrantId), "invalid_budget_resume");
         grants.add(e.overrideGrantId);
         generation++;
+        if (planCeiling === e.oldMaxTokens) planCeiling = e.newMaxTokens;
         ceiling = e.newMaxTokens;
         break;
       default: throw new Error("unknown_budget_event");
     }
   }
   ensure(used < ceiling || halts.has(generation), "missing_budget_halt");
+  if (planCeiling !== undefined) ensure(used + held <= planCeiling, "plan_budget_exceeded");
   if (input) for (const r of reservations.values()) ensure(r.released || r.final || r.pending, "unclosed_reservation");
   const charges = [...calls.values()].flatMap(r => r.final ?? r.pending ?? []);
   ensure(unique([...charges, ...rules].map(r => r.invocationId)), "duplicate_invocation");
@@ -780,10 +784,9 @@ function planFields(p: ExecutionPlanV2) {
   }
   ensure(p.planKind === "executable" && p.topology !== "awaiting_user_confirmation" && p.topology !== "blocked_max_redo",
     "invalid_plan_topology_or_review");
-  const stepExecutionConstraints = steps.map(({ stepId, operationId, accountScope, workspaceDir,
-    budget1xTokens, pinnedEngine, excludeEngines }) => ({ stepId, operationId, accountScope, workspaceDir,
-      budget1xTokens, ...(pinnedEngine !== undefined && { pinnedEngine }), excludeEngines }));
+  const stepExecutionConstraints = steps.map(stepExecutionConstraint);
   const fields = { ...base, planKind: p.planKind, planTopology: p.topology, planRequiresIndependentReview: p.requiresIndependentReview,
+    ...(p.sourcePlanDigest !== undefined && { sourcePlanDigest: p.sourcePlanDigest }),
     acceptancePlanDigest: p.acceptancePlanDigest, acceptanceSteps: p.acceptanceSteps,
     expectedExecutionParticipants: p.expectedExecutionParticipants, stepExecutionConstraints };
   checkDigest(fields);
@@ -827,7 +830,7 @@ function validateInput(i: Input) {
   } else {
     ensure(i.executionKind === "planned_execution", "invalid_execution_kind");
     checkDigest({ ...common, planKind: "executable", acceptancePlanDigest: i.acceptancePlanDigest,
-      planTopology: i.planTopology, planRequiresIndependentReview: i.planRequiresIndependentReview,
+      sourcePlanDigest: i.sourcePlanDigest, planTopology: i.planTopology, planRequiresIndependentReview: i.planRequiresIndependentReview,
       acceptanceSteps: i.acceptanceSteps, stepExecutionConstraints: i.stepExecutionConstraints,
       expectedExecutionParticipants: i.expectedExecutionParticipants });
     for (const a of [i.reviewExecutions, i.portableHandoffs]) {
@@ -966,8 +969,21 @@ function covered(x: Execution, hashes?: readonly string[], digests?: readonly Di
 function verifyEvidence(i: Planned, ledger: Ledger) {
   const reviews = i.reviewExecutions ?? [];
   const agents = i.independentChecks.filter(c => c.checkerKind === "independent_reviewer_agent");
-  ensure(sameSet(agents.map(c => c.reviewOperationId), reviews.map(r => r.reviewOperationId)) &&
-    unique(reviews.map(r => JSON.stringify([r.reviewerEngine, r.sessionId, r.nativeTurnId]))) &&
+  const assignments = i.acceptanceSteps.filter(s => s.role === "reviewer");
+  if (assignments.length) {
+    ensure(sameSet(assignments.map(s => s.operationId), reviews.map(r => r.reviewOperationId)) &&
+      assignments.every(s => {
+        const v = reviews.find(r => r.reviewOperationId === s.operationId);
+        const sc = i.stepExecutionConstraints.find(c => c.operationId === s.operationId);
+        const call = ledger.calls.get(s.operationId);
+        return v && sc && v.reviewStepId === s.stepId && v.reviewerParticipantId === s.participantId &&
+          (!sc.pinnedEngine || v.reviewerEngine === sc.pinnedEngine) && !sc.excludeEngines.includes(v.reviewerEngine) &&
+          call?.start.callKind === "independent_review" && call.start.reservedTokens >= s.budget1xTokens;
+      }), "frozen_reviewer_mismatch");
+  }
+  ensure(sameSet([...new Set(agents.map(c => c.reviewOperationId))], reviews.map(r => r.reviewOperationId)) &&
+    unique(agents.map(c => JSON.stringify([c.operationId, c.reviewOperationId]))) &&
+    unique(reviews.map(r => JSON.stringify([r.reviewerEngine, r.sessionId]))) &&
     unique(i.independentChecks.map(c => c.checkId)), "invalid_review_executions");
   for (const c of i.independentChecks) {
     const x = i.executions.find(x => x.operationId === c.operationId);
@@ -1001,7 +1017,8 @@ function verifyEvidence(i: Planned, ledger: Ledger) {
           c.reviewReceiptId === v.reviewReceiptId && c.reviewReceiptId === receipt.receiptId &&
           c.reviewerParticipantId === v.reviewerParticipantId && c.reviewerParticipantId === receipt.participantId &&
           c.reviewerParticipantId !== x.participantId && c.reviewerEngine === v.reviewerEngine &&
-          v.reviewerEngine === receipt.engine && v.sessionId === receipt.nativeSessionId &&
+          v.reviewerEngine === receipt.engine && id(v.sessionId) && v.sessionId === receipt.nativeSessionId &&
+          !i.executions.some(ex => ex.engine === v.reviewerEngine && ex.sessionId === v.sessionId) &&
           id(v.nativeTurnId) && v.nativeTurnId === c.reviewerNativeTurnId && v.nativeTurnId !== x.nativeTurnId &&
           !spec.excludeReviewerEngines.includes(v.reviewerEngine) &&
           (!spec.requiresHeterogeneousReviewer || v.reviewerEngine !== x.engine) &&
@@ -1014,6 +1031,8 @@ function verifyEvidence(i: Planned, ledger: Ledger) {
   }
   const planCoverage = new Set<string>();
   for (const s of i.acceptanceSteps) {
+    // A frozen reviewer completes through its independent review, never a second worker dispatch.
+    if (s.role === "reviewer") continue;
     const x = i.executions.find(x => x.operationId === s.operationId);
     if (x) {
       ensure(["success", "failed", "cancelled", "timed_out", "awaiting_user"].includes(x.terminalStatus) &&
@@ -1070,6 +1089,13 @@ function outcomes(i: Input): SingleDeliveryReportV2["participantOutcomes"] {
       status: "failed", artifacts: [], gaps: [i.planningFailureReason] }));
   }
   return i.acceptanceSteps.map(s => {
+    if (s.role === "reviewer") {
+      const review = i.reviewExecutions?.find(r => r.reviewOperationId === s.operationId &&
+        r.reviewStepId === s.stepId && r.reviewerParticipantId === s.participantId);
+      return { stepId: s.stepId, participantId: s.participantId, engine: review?.reviewerEngine ?? "planner_unassigned",
+        sessionId: review?.sessionId ?? null, status: review ? "completed" : "unverified",
+        artifacts: [], gaps: review ? [] : ["missing_review"] };
+    }
     const x = i.executions.find(x => x.operationId === s.operationId);
     const done = x?.terminalStatus === "success" && x.nativeExecutedAt !== null;
     return { stepId: s.stepId, participantId: s.participantId, engine: x?.engine ?? "planner_unassigned",

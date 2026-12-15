@@ -1739,17 +1739,32 @@ export class InMemoryDispatchOperationStore implements Store {
     if (!digest.ok || sha256Utf8Hex(digest.canonicalJson) !== trusted.acceptancePlanDigest ||
       !spec || !constraint || constraint.accountScope !== step.accountScope || constraint.workspaceDir !== step.workspaceDir ||
       constraint.pinnedEngine !== step.pinnedEngine || !isDeepStrictEqual(constraint.excludeEngines, step.excludeEngines) ||
+      !isDeepStrictEqual(constraint.hardConstraints, step.hardConstraints) ||
+      !isDeepStrictEqual(constraint.forbiddenActions, step.forbiddenActions) ||
+      spec.role !== step.role || spec.role === "reviewer" ||
       spec.participantId !== step.participantId || spec.readOnly !== step.readOnly || !isDeepStrictEqual(spec.touchScope, step.touchScope) ||
       spec.budget1xTokens !== step.budget1xTokens || !positiveInteger(p.costEstimate.budget1xTokens) ||
       p.costEstimate.budget1xTokens < spec.budget1xTokens) return { ok: false, cause: "unauthorized_scope" };
-    const r = this.#budget.listEvents(p.taskId).find(e => e.type === "budget.reserved" && e.reservationId === reservationId);
+    const events = this.#budget.listEvents(p.taskId);
+    const r = events.find(e => e.type === "budget.reserved" && e.reservationId === reservationId);
     if (r?.type === "budget.reserved" && (r.operationId !== p.operationId || r.invocationId !== p.dispatchId ||
       r.callKind !== "bridge_dispatch")) return { ok: false, cause: "reservation_already_bound_to_other_invocation" };
     if (p.expectedBudgetGeneration !== budget.readonlyView(p.taskId).budgetGeneration ||
       (r?.type === "budget.reserved" && r.budgetGeneration !== p.expectedBudgetGeneration)) return { ok: false, cause: "generation_mismatch" };
     if (r?.type !== "budget.reserved" || !budget.verifyReservationActive(p.taskId, p.operationId, r.reservationId))
       return { ok: false, cause: "reservation_missing_or_released" };
-    if (r.reservedTokens < p.costEstimate.budget1xTokens) return { ok: false, cause: "budget_exceeded" };
+    // Only a verified ledger override of this ceiling may raise it. The live
+    // reservation total already includes this attempt and outstanding risk holds.
+    let ceiling = trusted.planBudgetCeilingTokens;
+    for (const e of events) {
+      if (e.type === "budget.resumed_approved" && e.at >= trusted.frozenAt && e.at <= now &&
+          e.oldMaxTokens === ceiling && e.budgetGeneration <= p.expectedBudgetGeneration)
+        ceiling = e.newMaxTokens;
+    }
+    const view = this.#budget.readonlyView(p.taskId);
+    if (r.reservedTokens < p.costEstimate.budget1xTokens ||
+        view.usedTokens + view.reservedTokens > Math.min(ceiling, view.maxTokens))
+      return { ok: false, cause: "budget_exceeded" };
     return { ok: true };
   }
   async isAuthorizedAndActive(...args: Args<"isAuthorizedAndActive">): Result<"isAuthorizedAndActive"> {

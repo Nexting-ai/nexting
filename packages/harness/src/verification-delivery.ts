@@ -1,11 +1,16 @@
 import { bridgeReceiptBase } from "./budget.js";
 import {
+  assertPlanIntegrity, canonicalJsonStringify, plannerReceipt, serializeCanonicalAcceptancePlanDigestInput, stepExecutionConstraint,
+  type ExecutionPlanV2 as PlanningPlan, type VerifiedExecutionPlanV2, type HandoffDispatchDecisionPacketV2,
+  type VerifiedDispatchDecisionPacketV2, type HostGrantAttestation,
+  handoffContentDigest, handoffConstraintLines, portableHandoffLines,
   estimatePortableHandoffPacketTokens, estimatePortableHandoffTextTokens, isPlainDataObject,
   type VerifiedHandoffPayloadInput as HandoffPayloadInput, sameSessionRef, sha256Utf8Hex, snapshotPlainDataStrict, verifyPreparedDeliveryPayload, verifyStepAuthorization7Checks,
   type VerifiedDispatchExecutionInputV2 as DispatchExecutionInputV2, type VerifiedDeliveryReceiptV2 as DeliveryReceiptV2, type VerifiedPreparedDeliveryPayload as PreparedDeliveryPayload,
   type DeliveryReceiptV2 as HandoffReceipt, type VerifiedRawBridgeDeliveryAck,
   type PortableDispatchRejectionCause, type TrustedPlanRecordV2, type HostAuthContext,
 } from "./portable/contracts-v2.js";
+import { verifyPlanStructurePure } from "./portable/verification-08.js";
 import type { OriginReportSinkPort, SingleDeliveryReportV2, VerificationAndDeliveryInputV2 } from "./portable/verification-08.js";
 
 export { InMemoryDispatchOperationStore } from "./budget.js";
@@ -60,6 +65,69 @@ export function createStatefulOriginSink(options: SinkOptions = {}) {
   });
 }
 
+type RoutedStep = Readonly<{
+  decision: HandoffDispatchDecisionPacketV2;
+  sourceEvidenceContract: VerifiedDispatchDecisionPacketV2["sourceEvidenceContract"];
+  approvalAttestation?: HostGrantAttestation;
+}>;
+
+/** Bind the original 04 assignments to the 05 estimates. Reviewers keep their
+ * own operations and are charged as independent reviews, not bridge sends. */
+export function convert04PlanFor08(source: PlanningPlan, hostAuth: HostAuthContext,
+  routes: readonly RoutedStep[], reviewBudget1xTokens: number) {
+  source = snapshotPlainDataStrict(source);
+  assertPlanIntegrity(source, hostAuth);
+  const { topology, planId, matterId, matterRevision, workOrder } = source;
+  if (topology !== "direct_single" && topology !== "single_with_review" &&
+      topology !== "serial_pipeline" && topology !== "parallel_dag") throw Error("not_executable");
+  const rule = source.plannerReceipts[0];
+  if (!rule || source.plannerReceipts.length !== 1 || !Number.isSafeInteger(rule.at) || rule.at < 0 ||
+      canonicalJsonStringify(rule) !== canonicalJsonStringify(plannerReceipt(rule.taskId, planId,
+        "deterministic_rule", rule.at, rule.budgetGeneration))) throw Error("invalid_deterministic_planning_receipt");
+  const plannerReceipts = [{ ...rule, callKind: "deterministic_rule" as const, invocationId: rule.receiptId }];
+  const active = source.steps.filter(s => s.requiredForAcceptance);
+  if (!routes.length || routes.length !== active.filter(s => s.role !== "reviewer").length)
+    throw Error("missing_dispatch_decision");
+  const packets: VerifiedDispatchDecisionPacketV2[] = [];
+  const steps = active.map(s => {
+    const base = { ...s, accountScope: hostAuth.accountScope, allowQueueMatchedBusy: false,
+      expectedBudgetGeneration: rule.budgetGeneration, approvalAttestation: null };
+    if (s.role === "reviewer") return { ...base, budget1xTokens: reviewBudget1xTokens };
+    const route = routes.find(r => r.decision.operationId === s.operationId);
+    if (!route) throw Error("missing_dispatch_decision");
+    const { decision: d, sourceEvidenceContract } = route;
+    if (d.taskId !== rule.taskId || d.decisionKind !== "dispatch_now" || !d.selectedTarget || d.refusal ||
+        d.authorizationRevision !== hostAuth.currentAuthorizationRevision ||
+        canonicalJsonStringify(d.stepContract) !== canonicalJsonStringify(s)) throw Error("frozen_step_mismatch");
+    const stepContract = { ...base, approvalAttestation: route.approvalAttestation ?? null,
+      budget1xTokens: d.costEstimate.budget1xTokens };
+    const { pinLevel } = d.requestedTarget;
+    const lockConstraints = { pinEngine: pinLevel === "engine" || pinLevel === "session",
+      pinSession: pinLevel === "session", pinComputer: pinLevel === "session" || pinLevel === "computer" };
+    const { refusal: _refusal, dequeue: _localReservation, ...dispatch } = d;
+    packets.push({ ...dispatch, stepContract, sourceEvidenceContract, expectedBudgetGeneration: rule.budgetGeneration,
+      allowQueueMatchedBusy: false, requestedTarget: { ...d.requestedTarget, lockConstraints } });
+    return stepContract;
+  });
+  const acceptanceSteps = steps.map(s => ({ ...source.acceptanceSteps[s.index]!, budget1xTokens: s.budget1xTokens }));
+  const stepExecutionConstraints = steps.map(stepExecutionConstraint);
+  const common = { planId, matterId, matterRevision, planKind: "executable" as const,
+    sourcePlanDigest: source.acceptancePlanDigest, acceptanceSteps, expectedExecutionParticipants: source.expectedParticipants,
+    expectedUsageParticipants: [rule.participantId, ...source.expectedParticipants], plannerEngineUsed: "deterministic_rule" as const,
+    plannerBudget1xTokens: null, planBudgetCeilingTokens: source.stopConditions.maxBudgetTokens };
+  const fields = { ...common, planTopology: topology, planRequiresIndependentReview: source.requiresIndependentReview,
+    requirements: { goal: workOrder.goal, acceptanceCriteria: [...new Set([...workOrder.done, ...steps.flatMap(s => s.acceptanceCriteria)])],
+      hardConstraints: [...new Set(steps.flatMap(s => s.hardConstraints))],
+      forbiddenActions: [...new Set(steps.flatMap(s => s.forbiddenActions))] }, stepExecutionConstraints };
+  const digest = serializeCanonicalAcceptancePlanDigestInput(fields);
+  if (!digest.ok) throw Error(digest.reason);
+  const acceptancePlanDigest = sha256Utf8Hex(digest.canonicalJson);
+  const trusted: TrustedPlanRecordV2 = { ...fields, issuedBy04Planner: true, frozenAt: rule.at, acceptancePlanDigest };
+  const plan: VerifiedExecutionPlanV2 = { ...source, ...common, topology, steps, plannerReceipts, acceptancePlanDigest };
+  verifyPlanStructurePure(plan);
+  return snapshotPlainDataStrict({ plan, trusted, packets });
+}
+
 export type BridgeExecution = DispatchExecutionInputV2 & { now?: number; prepared?: PreparedDeliveryPayload };
 
 function snapshotHandoff(input: HandoffPayloadInput): HandoffPayloadInput {
@@ -77,36 +145,35 @@ function snapshotHandoff(input: HandoffPayloadInput): HandoffPayloadInput {
 
 function prepareHandoff(p: BridgeExecution["decision"], handoff: HandoffPayloadInput) {
   const step = p.stepContract;
-  const constraints = new Set([...step.hardConstraints, ...step.forbiddenActions]);
+  const constraints = new Set(step.hardConstraints);
   const ev = handoff.evidence;
   if (p.sourceEvidenceContract.historyRequired && ev.evidenceStatus === "from_source_snapshot") {
     const card = p.sourceEvidenceContract.frozenSourceCards.find(c => sameSessionRef(c.ref, ev.sourceRef));
     const protectedIds = new Set(card?.protectedTailManifest.map(m => m.itemId.trim()));
     for (const text of card?.constraintsHead ?? []) constraints.add(text);
     if (ev.evidenceResult.status === "ok") {
-      for (const item of ev.evidenceResult.slice.items) if (item.protected || protectedIds.has(item.itemId.trim())) constraints.add(item.text);
+      for (const item of ev.evidenceResult.slice.items) if (item.protected || item.kind === "constraint" || item.kind === "negation" || protectedIds.has(item.itemId.trim())) constraints.add(item.text);
     }
   }
   let handoffPacket: PreparedDeliveryPayload["handoffPacket"];
   const body = [step.brief];
+  const context = handoffConstraintLines([...constraints], step.forbiddenActions);
   if (handoff.mode === "portable_packet") {
     const { protectedConstraintsAndNegations, sections, ...header } = handoff.portableHandoff;
-    for (const text of [...sections.hardConstraints, ...protectedConstraintsAndNegations]) constraints.add(text);
+    const hardConstraints = [...new Set([...sections.hardConstraints, ...protectedConstraintsAndNegations, ...context])];
     const data = { ...header, schemaVersion: "portable-handoff-v2" as const, tokenBudget: header.tokenBudget ?? 12000,
-      sections: { ...sections, hardConstraints: [...constraints] }, redactions: [],
+      sections: { ...sections, hardConstraints }, redactions: [],
       fidelity: { truncated: false, omittedItems: [], confidenceBoundary: "Source snapshot", preservesNegations: true as const } };
     handoffPacket = { mode: handoff.mode, handoffId: header.handoffId,
       packet: { ...data, estimatedTokens: estimatePortableHandoffPacketTokens(data) } };
-    body.push(sections.goal, ...constraints, ...sections.verifiedFacts, ...sections.openQuestions,
-      ...sections.touchedFiles.map(f => [f.status, f.path, f.sha256].filter(Boolean).join(" ")),
-      ...sections.failedAttempts, ...sections.verificationCommands, ...sections.remainingSteps, ...sections.evidenceRefs);
+    body.push(...portableHandoffLines(data.sections));
   } else if (handoff.mode === "hot_brief") {
-    const briefText = [handoff.briefText, ...constraints].join("\n");
+    const briefText = [handoff.briefText, ...context].join("\n");
     handoffPacket = { mode: handoff.mode, briefText, briefTokens: estimatePortableHandoffTextTokens(briefText), preservesNegations: true };
     body.push(briefText);
   } else {
     handoffPacket = { mode: "delta_only", stepBrief: step.brief, hardConstraints: [...constraints], forbiddenActions: step.forbiddenActions };
-    body.push(...constraints);
+    body.push(...context);
   }
   return { body, handoffPacket };
 }
@@ -124,6 +191,7 @@ export async function executeBridgeDispatchWithBudget(input: BridgeExecution): P
   const base = bridgeReceiptBase(p, now);
   const fail = (cause: PortableDispatchRejectionCause): DeliveryReceiptV2 => ({ ...base, cause,
     status: cause === "budget_exceeded" ? "budget_exceeded" : cause === "delivery_failed" ? "delivery_uncertain" : "cancelled" });
+  if (!Array.isArray(step.hardConstraints) || !Array.isArray(step.forbiddenActions)) return fail("unauthorized_scope");
   const defaults = suppliedPayload ? null : prepareHandoff(p, handoff);
   const grant = step.approvalGrant && store.getTrustedStepGrant(step.approvalGrant.grantId);
   const auth = verifyStepAuthorization7Checks(step, step.approvalGrant, step.approvalAttestation, hostAuth, now, grant);
@@ -273,6 +341,7 @@ export function verifiedHandoffAck(payload: PreparedDeliveryPayload,
       n.computerId !== target.computerId || !n.sessionId?.trim() || !n.nativeTurnId?.trim() || !n.deliveryId?.trim() ||
       (target.action !== "open_new" && target.sessionId !== n.sessionId) ||
       payload.handoffPacket.mode !== receipt.handoffTelemetry.mode ||
+      receipt.sentContentDigest !== handoffContentDigest(payload) ||
       (payload.handoffPacket.mode === "portable_packet" ? receipt.handoffId !== payload.handoffPacket.handoffId ||
         receipt.twoPhaseHandoffStatus !== "accepted" || acceptance?.acceptedWorkspaceDir !== step.workspaceDir :
         receipt.twoPhaseHandoffStatus !== "not_applicable" || receipt.handoffAcceptance)) {

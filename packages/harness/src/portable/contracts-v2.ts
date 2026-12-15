@@ -358,6 +358,7 @@ export type TrustedPlanRecordV2 =
       matterId: string;
       matterRevision: number;
       acceptancePlanDigest: string;
+      sourcePlanDigest?: string;
       planTopology: "direct_single" | "single_with_review" | "serial_pipeline" | "parallel_dag";
       planRequiresIndependentReview: boolean;
       requirements: Pick<StructuredIntentFrom03, "goal" | "acceptanceCriteria" | "hardConstraints" | "forbiddenActions">;
@@ -947,6 +948,7 @@ export type VerifiedExecutionPlanV2 =
       matterRevision: number;
 
       acceptancePlanDigest: string;
+      sourcePlanDigest?: string;
       topology: "direct_single" | "single_with_review" | "serial_pipeline" | "parallel_dag" | "awaiting_user_confirmation" | "blocked_max_redo";
       title: string;
       workOrder: PortableWorkOrder;
@@ -999,9 +1001,18 @@ export type CanonicalStepExecutionConstraintInput = Readonly<{
   accountScope: string | null;
   workspaceDir: string;
   budget1xTokens: number;
+  hardConstraints: readonly string[];
+  forbiddenActions: readonly string[];
   pinnedEngine?: SchedulerEngineId;
   excludeEngines: readonly SchedulerEngineId[];
 }>;
+
+export function stepExecutionConstraint({ stepId, operationId, accountScope, workspaceDir,
+  hardConstraints, forbiddenActions, budget1xTokens, pinnedEngine, excludeEngines }: AuthorizedStepExecutionContractV2):
+  CanonicalStepExecutionConstraintInput {
+  return { stepId, operationId, accountScope, workspaceDir, hardConstraints, forbiddenActions,
+    budget1xTokens, ...(pinnedEngine !== undefined && { pinnedEngine }), excludeEngines };
+}
 
 export const VALID_REQUIRED_EVIDENCE_KINDS: ReadonlySet<AcceptanceStepSpec["requiredEvidenceKinds"][number]> = new Set([
   "external_verifier_script",
@@ -1012,6 +1023,7 @@ export const VALID_REQUIRED_EVIDENCE_KINDS: ReadonlySet<AcceptanceStepSpec["requ
 ]);
 
 export function serializeCanonicalAcceptancePlanDigestInput(input: Readonly<{
+  sourcePlanDigest?: string;
   planId: string;
   matterId: string;
   matterRevision: number;
@@ -1067,6 +1079,9 @@ export function serializeCanonicalAcceptancePlanDigestInput(input: Readonly<{
       return { ok: false, reason: "invalid_acceptance_step_flags" };
     }
   }
+  if (input.sourcePlanDigest !== undefined &&
+      (typeof input.sourcePlanDigest !== "string" || !/^[0-9a-f]{64}$/.test(input.sourcePlanDigest)))
+    return { ok: false, reason: "invalid_plan_identity" };
   if (!input.acceptanceSteps.some(s => s.requiredForAcceptance === true)) {
     return { ok: false, reason: "no_required_acceptance_step" };
   }
@@ -1097,6 +1112,7 @@ export function serializeCanonicalAcceptancePlanDigestInput(input: Readonly<{
       s.minIndependentJudgments < 0 ||
       !isDenseArrayWith<SchedulerEngineId>(s.excludeReviewerEngines, x => typeof x === "string" && isSchedulerEngine(x)) ||
       !isDenseArrayWith<string>(s.touchScope, x => typeof x === "string" && x.trim().length > 0) ||
+      (s.readOnly && s.touchScope.length !== 0) ||
       !isDenseArrayWith<string>(s.acceptanceCriteria, x => typeof x === "string" && x.trim().length > 0) ||
       s.acceptanceCriteria.length === 0
     ) {
@@ -1185,6 +1201,8 @@ export function serializeCanonicalAcceptancePlanDigestInput(input: Readonly<{
     workspaceDir: string;
     budget1xTokens: number;
     pinnedEngine: SchedulerEngineId | null;
+    hardConstraints: string[];
+    forbiddenActions: string[];
     excludeEngines: SchedulerEngineId[];
   }> = [];
   for (const sc of input.stepExecutionConstraints) {
@@ -1200,6 +1218,8 @@ export function serializeCanonicalAcceptancePlanDigestInput(input: Readonly<{
       typeof sc.budget1xTokens !== "number" ||
       !Number.isSafeInteger(sc.budget1xTokens) ||
       sc.budget1xTokens <= 0 ||
+      !isDenseArrayWith<string>(sc.hardConstraints, x => typeof x === "string" && x.trim().length > 0) ||
+      !isDenseArrayWith<string>(sc.forbiddenActions, x => typeof x === "string" && x.trim().length > 0) ||
       (sc.pinnedEngine !== undefined && (typeof sc.pinnedEngine !== "string" || !isSchedulerEngine(sc.pinnedEngine))) ||
       !isDenseArrayWith<SchedulerEngineId>(sc.excludeEngines, x => typeof x === "string" && isSchedulerEngine(x))
     ) {
@@ -1220,6 +1240,8 @@ export function serializeCanonicalAcceptancePlanDigestInput(input: Readonly<{
       accountScope: sc.accountScope,
       workspaceDir: sc.workspaceDir,
       budget1xTokens: sc.budget1xTokens,
+      hardConstraints: [...sc.hardConstraints],
+      forbiddenActions: [...sc.forbiddenActions],
       pinnedEngine: sc.pinnedEngine ?? null,
       excludeEngines: [...new Set(sc.excludeEngines)].sort(),
     });
@@ -1266,6 +1288,7 @@ export function serializeCanonicalAcceptancePlanDigestInput(input: Readonly<{
       planId: input.planId,
       matterId: input.matterId,
       matterRevision: input.matterRevision,
+      sourcePlanDigest: input.sourcePlanDigest,
       planTopology: input.planTopology,
       planRequiresIndependentReview: input.planRequiresIndependentReview,
       planBudgetCeilingTokens: input.planBudgetCeilingTokens,
@@ -1456,10 +1479,8 @@ export function verifyStepAuthorization7Checks(
   }
   if (!isStrictArrayLocal(step.touchScope)) return { ok: false, cause: "scope_exceeded" };
 
+  if (step.readOnly && step.touchScope.length !== 0) return { ok: false, cause: "scope_exceeded" };
   if (step.requiresConfirmBeforeSideEffect === false && step.readOnly === true && grant === null) {
-    if (step.touchScope.some(p => p !== "(read-only)")) {
-      return { ok: false, cause: "scope_exceeded" };
-    }
     return { ok: true };
   }
   if (grant === null || typeof grant !== "object") return { ok: false, cause: "missing_approval_grant" };
@@ -4901,6 +4922,8 @@ export function verifyPreparedDeliveryPayload(params: Readonly<{
     authStep.requiredForAcceptance !== scD.requiredForAcceptance ||
     !samePrimitiveArray(authStep.touchScope, scD.touchScope) ||
     !samePrimitiveArray(authStep.acceptanceCriteria, scD.acceptanceCriteria) ||
+    !samePrimitiveArray(authConstraint.hardConstraints, scD.hardConstraints) ||
+    !samePrimitiveArray(authConstraint.forbiddenActions, scD.forbiddenActions) ||
     authConstraint.accountScope !== scD.accountScope ||
     authConstraint.workspaceDir !== scD.workspaceDir ||
     authConstraint.pinnedEngine !== scD.pinnedEngine ||
@@ -10000,7 +10023,30 @@ export type RawBridgeDeliveryAck = Readonly<{
   detail?: string;
 }>;
 
+/** Keep the forbidden action on its own line for exact evidence matching. */
+export function handoffConstraintLines(hard: readonly string[], forbidden: readonly string[]) {
+  return [...hard, ...forbidden.flatMap(action => ["Forbidden:", action])];
+}
+
+export function portableHandoffLines(s: PortableHandoffSections) {
+  return [s.goal, ...s.hardConstraints, ...s.verifiedFacts, ...s.openQuestions,
+    ...s.touchedFiles.map(f => [f.status, f.path, f.sha256].filter(Boolean).join(" ")),
+    ...s.failedAttempts, ...s.verificationCommands, ...s.remainingSteps, ...s.evidenceRefs];
+}
+
+/** The two ledgers have different reservation IDs and banner spacing.
+ * Bind the actual wire body after redaction, including protected history. */
+export function handoffContentDigest(p: Pick<PreparedDeliveryPayload, "decoratedPrompt" | "handoffPacket" | "stepContract">) {
+  const { hardConstraints, forbiddenActions } = p.stepContract;
+  const h = p.handoffPacket;
+  const content = h.mode === "portable_packet" ? { sections: h.packet.sections, source: h.packet.sourceEvidenceDigest }
+    : h.mode === "hot_brief" ? h.briefText : h;
+  const prompt = p.decoratedPrompt.replace(/\r\n?/g, "\n").replace(/^([^\n]+)\n\n/, "$1\n");
+  return sha256Utf8Hex(canonicalJsonStringify({ prompt, mode: h.mode, content, hardConstraints, forbiddenActions }));
+}
+
 export type DeliveryReceiptV2 = Readonly<{
+  sentContentDigest?: string;
   dispatchId: string;
   operationId: string;
   userRequestId: string;
@@ -10278,6 +10324,8 @@ export function verifyStepAuthorization7Way(
     };
   }
   const grant = contract.approvalGrant;
+  if (contract.readOnly && contract.touchScope.length !== 0)
+    return { ok: false, cause: "revoked", detail: "readOnly step declares writable scope" };
   if (!contract.readOnly || contract.requiresConfirmBeforeSideEffect || grant !== null) {
     if (!grant || grant.grantKind !== "step_execution" || !grant.grantId?.trim() || !Array.isArray(grant.allowedScope)) {
       return { ok: false, cause: "approval_missing", detail: "missing user step_execution approval grant" };
@@ -10299,8 +10347,7 @@ export function verifyStepAuthorization7Way(
       return { ok: false, cause: "revoked", detail: "approval grant accountScope mismatch" };
     }
     if (contract.readOnly) {
-      const readAllowed = grant.allowedScope.includes("(read-only)") || grant.allowedScope.includes("*") ||
-        (contract.touchScope.length > 0 && contract.touchScope.every((p) => isPathWithinScope(p, grant.allowedScope)));
+      const readAllowed = !grant.allowedScope.length || grant.allowedScope.includes("(read-only)") || grant.allowedScope.includes("*");
       if (!readAllowed) {
         return { ok: false, cause: "revoked", detail: "approval grant does not permit readOnly scope" };
       }
@@ -10378,6 +10425,8 @@ export function verifyBridgeAdmissionPrecondition7Way(
   if (!live.activeReservationId || live.activeReservationId !== pre.expectedReservationId) {
     return { admitted: false, transportStatus: "revoked", detail: "reservation_missing_or_released" };
   }
+  if (live.readOnly && live.touchScope.length !== 0)
+    return { admitted: false, transportStatus: "revoked", detail: "read_only_scope_exceeded" };
   if (!live.readOnly || live.requiresConfirmBeforeSideEffect || pre.approvalGrant !== null) {
     const grant = pre.approvalGrant;
     if (!grant || grant.grantKind !== "step_execution" || !grant.grantId?.trim() || !Array.isArray(grant.allowedScope)) {
@@ -10399,8 +10448,7 @@ export function verifyBridgeAdmissionPrecondition7Way(
     if ((grant.accountScope ?? null) !== (live.currentAccountScope ?? null)) {
       return { admitted: false, transportStatus: "revoked", detail: "approval_grant_account_mismatch" };
     }
-    if (live.readOnly && !grant.allowedScope.includes("(read-only)") && !grant.allowedScope.includes("*") &&
-        (live.touchScope.length === 0 || live.touchScope.some(p => !isPathWithinScope(p, grant.allowedScope)))) {
+    if (live.readOnly && grant.allowedScope.length && !grant.allowedScope.includes("(read-only)") && !grant.allowedScope.includes("*")) {
       return { admitted: false, transportStatus: "revoked", detail: "approval_grant_scope_exceeded" };
     }
     if (!live.readOnly) {
@@ -11823,6 +11871,7 @@ export type PlanningAuthorizedStepExecutionContractV2 = Readonly<{
 export type PlanningAcceptanceStepSpec = Readonly<{
   stepId: string; operationId: string; participantId: string; role: "owner" | "worker" | "reviewer";
   matterRevision: number; requiredForAcceptance: boolean; acceptanceCriteria: Strings; touchScope: Strings;
+  hardConstraints: Strings; forbiddenActions: Strings; requiresHeterogeneousReviewer: boolean;
   readOnly: boolean; requiresIndependentReview: boolean; minIndependentJudgments: number; excludeReviewerEngines: Engines;
   requiredEvidenceKinds: readonly ("external_verifier_script" | "independent_reviewer_agent" | "clean_workspace_check" | "artifact_digest" | "export_gate")[];
 }>;
@@ -11990,7 +12039,7 @@ function consistentPermissions(s: Contract): boolean {
   if (s.kind === "external" && (s.readOnly || s.touchScope.length !== 1 || s.touchScope[0] !== "(external)")) return false;
   if (s.kind !== "external" && s.touchScope.includes("(external)")) return false;
   if (s.role === "reviewer" && (!s.readOnly || s.kind !== "review")) return false;
-  if (s.readOnly) return s.touchScope.length === 1 && s.touchScope[0] === "(read-only)";
+  if (s.readOnly) return s.touchScope.length === 0;
   return s.requiresConfirmBeforeSideEffect && s.requiresPledge && s.touchScope.length > 0 && !s.touchScope.includes("(read-only)");
 }
 
@@ -12021,6 +12070,8 @@ export function assertPlanIntegrity(plan: ExecutionPlanV2, auth: HostAuthContext
     if (s.index !== i || s.stepId !== spec.stepId || s.operationId !== spec.operationId || s.participantId !== spec.participantId
       || s.matterId !== plan.matterId || s.matterRevision !== spec.matterRevision || s.role !== spec.role
       || s.requiredForAcceptance !== spec.requiredForAcceptance || s.readOnly !== spec.readOnly
+      || canonicalJsonStringify(s.hardConstraints) !== canonicalJsonStringify(spec.hardConstraints)
+      || canonicalJsonStringify(s.forbiddenActions) !== canonicalJsonStringify(spec.forbiddenActions)
       || canonicalJsonStringify(s.touchScope) !== canonicalJsonStringify(spec.touchScope)
       || canonicalJsonStringify(s.acceptanceCriteria) !== canonicalJsonStringify(spec.acceptanceCriteria))
       throw Error("step_spec_mismatch");
@@ -12054,7 +12105,7 @@ export function validateStepApprovalGrant7Checks(step: Contract, grant: Approval
     const key = normalizeScope;
     const allowed = grant.allowedScope.map(key);
     const paths = step.touchScope.map(key);
-    if (step.readOnly) return allowed.includes("(read-only)");
+    if (step.readOnly) return allowed.length === 0 || allowed.includes("(read-only)");
     if (step.kind === "external") return allowed.length === 1 && allowed[0] === "(external)" && paths.length === 1 && paths[0] === "(external)";
     return paths.length > 0 && paths.every(p => p !== "(read-only)" && allowed.some(a =>
       a !== "(read-only)" && (a === p || a === "**" ||
@@ -12183,6 +12234,8 @@ export function planDeterministicExecutionV2(intent: StructuredIntentFrom03, ctx
         stepId: s.stepId, operationId: s.operationId, participantId: s.participantId, role: s.role,
         matterRevision: s.matterRevision, requiredForAcceptance: s.requiredForAcceptance,
         acceptanceCriteria: s.acceptanceCriteria, touchScope: s.touchScope, readOnly: s.readOnly,
+        hardConstraints: s.hardConstraints, forbiddenActions: s.forbiddenActions,
+        requiresHeterogeneousReviewer: review && !!collab?.requiresHeterogeneousReviewer,
         requiresIndependentReview: review, minIndependentJudgments: review ? judgments : 0,
         excludeReviewerEngines: review || s.role === "reviewer" ? excluded : [],
         requiredEvidenceKinds: !s.requiredForAcceptance ? [] : review ? ["artifact_digest", "independent_reviewer_agent"] : ["artifact_digest"],
@@ -12348,7 +12401,7 @@ export function planDeterministicExecutionV2(intent: StructuredIntentFrom03, ctx
     const job: NonNullable<PlanningInputs["assignments"]>[number] | undefined = jobs[i];
     const role = review ? "reviewer" : i === 0 ? "owner" : "worker";
     const readOnly = review || !!retained[i] || (prior[i]?.readOnly ?? intent.isReadOnly);
-    const touchScope = readOnly ? ["(read-only)"] : paths[i]!;
+    const touchScope = readOnly ? [] : paths[i]!;
     const act = job?.act ?? "独立复核";
     const brief = [job?.brief ?? intent.deliverable, ticket?.counterexample, ...(ticket?.failedCriteria ?? [])].filter(Boolean).join("\n");
     const pinnedEngine = review ? reviewers[i-jobs.length]
@@ -12574,7 +12627,7 @@ export function verifyStepApprovalGrant(
   }
   const allowedSet = new Set(grant.allowedScope);
   if (step.readOnly) {
-    // readOnly steps do not require writable paths
+    if (step.touchScope.length !== 0) return { ok: false, reason: "scope_exceeded" };
   } else if (allowedSet.has("(read-only)") || step.touchScope.some(p => !allowedSet.has(p))) {
     return { ok: false, reason: "scope_exceeded" };
   }
