@@ -3216,7 +3216,7 @@
     },
     {
       "target": "packages/harness/src/index.ts",
-      "sha256": "c8a14cd6879ad2dca0e543097eda15ae39684d019d8cebca024605bfaef4fe11"
+      "sha256": "5b0156d818ec666c69fca27913dfed9f693c93c30d33e13b81c3894bfc1319ec"
     },
     {
       "target": "packages/harness/src/lifecycle/claude-code.ts",
@@ -3292,7 +3292,7 @@
     },
     {
       "target": "packages/harness/src/portable/index.ts",
-      "sha256": "784692bd31cab96031527f305da786a212aefc580b73068d3208019a12347aac"
+      "sha256": "22b3001825e1d8c127d11cf921759722949d198b42506c195e2a1cd2ac6bf51f"
     },
     {
       "target": "packages/harness/src/portable/session-cost.ts",
@@ -3304,7 +3304,7 @@
     },
     {
       "target": "packages/harness/src/portable/verification-08.ts",
-      "sha256": "288a239895a7fb4ae7b486db9dd01bb96e0b626f89cad46ba778fe03027ecdad"
+      "sha256": "fa3ec48056b8376ae3f8063fb9006401cf9d679c012250a490f4a014dfc88f10"
     },
     {
       "target": "packages/harness/src/relevance.ts",
@@ -3412,7 +3412,7 @@
     },
     {
       "target": "packages/harness/src/verification-delivery.ts",
-      "sha256": "ba37c229ab61bb353207ac0bd14c4f22c4d0ee43933519fc96c4d15ec79eac21"
+      "sha256": "e1afff51e949d3664988efbe100976f7ede3f16b011f08583e678c82fa15692e"
     },
     {
       "target": "packages/harness/test/bench/artifacts.test.ts",
@@ -3477,6 +3477,14 @@
     {
       "target": "packages/harness/test/dispatch-v2.test.ts",
       "sha256": "041c8a7cedcd4e0b052e7475ca5aa9bec752b5b40cf9d066bc33b8ab38729369"
+    },
+    {
+      "target": "packages/harness/test/five-nodes-e2e-closure.test.ts",
+      "sha256": "26cb9ea9326bdfa49db4ecaee04f184c76087d10aaee38567f8b0e7a409dedf5"
+    },
+    {
+      "target": "packages/harness/test/five-nodes-regression.test.ts",
+      "sha256": "440eb69d7630f47ce303a0b04163c4c8166628dc0ae468c4271ad65896a0d108"
     },
     {
       "target": "packages/harness/test/fixtures/bench-tasks/acceptance-claude-v1.json",
@@ -3827,8 +3835,12 @@
       "sha256": "b0d917c26b9d8bd084cae551026586077cfd4b86bb68059891ba796446fe3b37"
     },
     {
+      "target": "packages/harness/test/verification-08.test.ts",
+      "sha256": "bf646a25c2f593586c61ac798bad923b94a60c50d2301a915d982ebbf48d1923"
+    },
+    {
       "target": "packages/harness/test/verification-fixture.ts",
-      "sha256": "7526423925e976e867a5b66f2c6a6fdae67d9ed1ff46def71fbd054a81c5f1d2"
+      "sha256": "68cba3b82f510453f62578e53a1ae9cac88c7a8b46d41840f691853b5696572f"
     },
     {
       "target": "packages/harness/tsconfig.json",
