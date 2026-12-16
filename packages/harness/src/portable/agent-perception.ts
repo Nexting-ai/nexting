@@ -149,6 +149,7 @@ type SourceState = {
   supportsReview: boolean | null;
   coverage: PerceivedSource["coverage"];
   quota: PerceptionQuota | null;
+  heldZero?: PerceptionQuota;
   sessions: Map<string, SessionObservation>;
   // Absence in a complete snapshot supersedes older facts. Keep per-ID
   // removals only until the next complete snapshot subsumes them.
@@ -190,9 +191,25 @@ function quotaDuringGap(frame: PerceptionFrame, now: number, previous: Perceptio
   return { ...next, expiresAt: Math.min(previous.expiresAt, next.expiresAt) };
 }
 
+// A shorter zero during a gap must not release a longer confirmed block.
+// Keep the newest reading for ordering and the longer zero with its original
+// provenance. A fresh positive reading after resync clears both.
+function quotaState(frame: PerceptionFrame, now: number, old: SourceState | undefined, gap: boolean) {
+  const previous = old?.quota ?? null;
+  const quota = gap ? quotaDuringGap(frame, now, previous) : quotaFor(frame, now, previous);
+  const protecting = gap || (old?.heldZero?.expiresAt ?? 0) > now;
+  if (!protecting || quota?.remainingPercent !== 0 || quota.displayOnly) return { quota };
+  const prior = old?.heldZero ?? previous;
+  const longest = prior?.remainingPercent === 0 && !prior.displayOnly && prior.expiresAt > quota.expiresAt
+    ? prior : quota;
+  return { quota, heldZero: longest.expiresAt > now ? longest : undefined };
+}
+
 function sourceView(binding: PerceptionBinding, state: SourceState | undefined, now: number): PerceivedSource {
   const live = state && now < state.expiresAt && state.coverage !== "gap";
   const online = live && state.connection === "online";
+  const quota = state?.heldZero && state.quota && state.quota.expiresAt <= now && now < state.heldZero.expiresAt
+    ? state.heldZero : state?.quota;
   return {
     ...binding,
     coverage: state?.coverage ?? "missing",
@@ -201,7 +218,7 @@ function sourceView(binding: PerceptionBinding, state: SourceState | undefined, 
     supportsReview: online ? state.supportsReview : null,
     observedAt: state?.observedAt ?? null,
     expiresAt: state?.expiresAt ?? null,
-    quota: state?.quota ? { ...state.quota, displayOnly: !!state.quota.displayOnly || now >= state.quota.expiresAt } : null,
+    quota: quota ? { ...quota, displayOnly: !!quota.displayOnly || now >= quota.expiresAt } : null,
     revision: state?.revision ?? null,
   };
 }
@@ -288,7 +305,7 @@ export function createPerceptionObserver(initial: PerceptionScope) {
         connection: "unknown", channelReady: null, supportsReview: null,
         sessions: new Map(Array.from(old?.sessions ?? [], ([id, row]) => [id, { ...row, state: "unknown" }])),
         idleFrom: observedAt, absentAt: old?.absentAt ?? -1, removedAt: old?.removedAt ?? new Map(),
-        quota: quotaDuringGap(frame, clock, old?.quota ?? null) });
+        ...quotaState(frame, clock, old, true) });
       return "gap";
     };
     if (old?.coverage === "gap" && !repairing) return gap();
@@ -350,7 +367,7 @@ export function createPerceptionObserver(initial: PerceptionScope) {
       ? "partial" : frame.coverage;
     states.set(key, { revision, observedAt, expiresAt: frame.expiresAt, connection,
       channelReady: frame.channelReady, supportsReview: frame.supportsReview,
-      coverage, quota: quotaFor(frame, clock, old?.quota), sessions, removedAt,
+      coverage, ...quotaState(frame, clock, old, false), sessions, removedAt,
       idleFrom, absentAt: replace ? observedAt : old?.absentAt ?? -1 });
     return "accepted";
   }

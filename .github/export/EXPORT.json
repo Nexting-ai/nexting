@@ -3104,7 +3104,7 @@
     },
     {
       "target": "packages/harness/README.md",
-      "sha256": "a9d1b36325aa2da5f2927cd50324f8077b6c74a9704cfc965ddbda417f721724"
+      "sha256": "9f6b56655b7c8535d7ca8bc15fa85b4eaac406d1cc9b48b6104a3bca1b61cfaf"
     },
     {
       "target": "packages/harness/src/bench/artifacts.ts",
@@ -3220,7 +3220,7 @@
     },
     {
       "target": "packages/harness/src/portable/agent-perception.ts",
-      "sha256": "676a36874219e71e458374dbb178106a1da225191f2ea397d7c02f13eda1e619"
+      "sha256": "b7359b3ff1b5e4619d619f8945e2a2597040532ffed77fcde6712667c678bb08"
     },
     {
       "target": "packages/harness/src/portable/decisions.ts",
@@ -3336,7 +3336,7 @@
     },
     {
       "target": "packages/harness/test/agent-perception.test.ts",
-      "sha256": "f96b20ea179cb51d4963986ef446f8a3898603f1cfa0273a4212595f0994e511"
+      "sha256": "5cfb65899ac531ddbc4efd3356872acaaaf403cb7970e6a6a5d9667c2673fdcd"
     },
     {
       "target": "packages/harness/test/bench/perception-profile.ts",

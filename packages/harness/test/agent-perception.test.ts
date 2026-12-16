@@ -270,3 +270,53 @@ test("a missing baseline cannot establish positive quota and only a valid zero c
     expect(o.read({ now: 12, minimumRemainingPercent: 5 }).candidates).toEqual([]);
   }
 });
+
+function overlappingZeros(firstExpiry: number, secondExpiry: number, displayOnly = false) {
+  const o = createPerceptionObserver(scope);
+  const zero = { ...reading, remainingPercent: 0 };
+  o.apply({ ...frame, quota: { ...zero, observedAt: 9, expiresAt: firstExpiry, displayOnly } }, 10);
+  const quota = { ...zero, source: "cli" as const, observedAt: 11, expiresAt: secondExpiry };
+  expect(o.apply({ ...delta, revision: 3, observedAt: 11, quota }, 11)).toBe("gap");
+  expect(o.apply({ ...frame, revision: 4, observedAt: 12, sessions: [{ ...idle, observedAt: 12 }] }, 12)).toBe("accepted");
+  return o;
+}
+
+test.each([
+  [30, 16, false, "quota_exhausted"],
+  [16, 30, false, "quota_exhausted"],
+  [30, 16, true, "eligible"],
+] as const)("overlapping zeros expire at %i and %i (first display-only: %s)", (first, second, displayOnly, reason) => {
+  const o = overlappingZeros(first, second, displayOnly);
+  expect(o.read({ now: 12 }).sessions[0].reason).toBe("quota_exhausted");
+  const expected = reason === "eligible" ? [pinned] : [];
+  for (const view of [o.read({ now: 18 }), o.read({ now: 18, pinned })]) {
+    expect(view.sessions[0].reason).toBe(reason);
+    expect(view.candidates).toEqual(expected);
+  }
+  expect(o.read({ now: 30 }).candidates).toEqual([pinned]);
+});
+
+test("only a positive reading newer than both overlapping zeros can release the session early", () => {
+  const o = overlappingZeros(30, 16);
+  expect(o.apply({ ...delta, revision: 5, observedAt: 18, quota: reading }, 18)).toBe("accepted");
+  const view = o.read({ now: 18, pinned });
+  expect(view.sessions[0].reason).toBe("quota_exhausted");
+  expect(view.sources[0].quota).toMatchObject({ source: "official", observedAt: 9, expiresAt: 30, displayOnly: false });
+  o.apply({ ...delta, revision: 6, observedAt: 19, quota: { ...reading, observedAt: 19 } }, 19);
+  expect(o.read({ now: 19 }).candidates).toEqual([pinned]);
+});
+
+test("a short zero on resync cannot release the longest block in either gap order", () => {
+  for (const [first, second] of [[15, 40], [40, 15]]) {
+    const o = createPerceptionObserver(scope);
+    o.apply({ ...frame, quota: reading }, 10);
+    const zero = (observedAt: number, expiresAt: number) => ({ ...reading, observedAt, expiresAt, remainingPercent: 0 });
+    expect(o.apply({ ...delta, revision: 3, observedAt: 11, quota: zero(11, first) }, 11)).toBe("gap");
+    expect(o.apply({ ...delta, revision: 4, observedAt: 12, quota: zero(12, second) }, 12)).toBe("gap");
+    expect(o.apply({ ...frame, revision: 5, observedAt: 13, quota: zero(13, 16),
+      sessions: [{ ...idle, observedAt: 13 }] }, 13)).toBe("accepted");
+    expect(o.read({ now: 17 }).sessions[0].reason).toBe("quota_exhausted");
+    expect(o.read({ now: 39, pinned }).candidates).toEqual([]);
+    expect(o.read({ now: 40 }).candidates).toEqual([pinned]);
+  }
+});
