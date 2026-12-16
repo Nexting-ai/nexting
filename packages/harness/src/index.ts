@@ -1,5 +1,7 @@
 export * from "./scheduler/index.js";
 export * from "./snapshot.js";
+export * from "./portable/agent-perception.js";
+export * from "./local-perception.js";
 export * from "./test-registry.js";
 export * from "./budget.js";
 export * from "./codex-shadow.js";

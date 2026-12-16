@@ -6,5 +6,6 @@ export * from "./events.js";
 export * from "./handoff.js";
 export * from "./decisions.js";
 export * from "./agent-facts.js";
+export * from "./agent-perception.js";
 export * from "./task-card.js";
 export * from "./session-cost.js";
