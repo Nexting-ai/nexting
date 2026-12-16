@@ -547,5 +547,141 @@ describe("Phase 4 Blind Holdout Evaluation & Reporting Engine", () => {
     expect(blindCReport.deliveryMetrics.status).toBe("insufficient_evidence");
     expect(blindCReport.verdict).toBe("regressed");
     expect(blindCReport.releaseRecommendation).toBe("reject_rollback");
+    // Top-level paired first-pass counts stay consistent with pairedCompleteCases = 0
+    expect(blindCReport.baselineFirstPassCount).toBe(0);
+    expect(blindCReport.candidateFirstPassCount).toBe(0);
+  });
+
+  test("Harness 4.0 alignment: four-way conservation, addedWrong/noAdded gate, Top-3 & askCovered, engine+account joint hit, decoupled receipt/acceptance, latency, and internal bug fixes", () => {
+    const cases: BlindHoldoutCase[] = [
+      // 1. Resume case: base clarifies (covered in top3), cand hits with matching engine+account -> gain=1
+      {
+        taskId: "h40-1",
+        clusterId: "u-1",
+        subgroup: "core",
+        capturedAtMs: TRAIN_CUTOFF + 1000,
+        acceptedTargets: ["slot-a"],
+        expectedAction: "resume",
+        expectedEngine: "codex",
+        expectedAccount: "acct-1",
+        baseline: makeExec(null, {
+          action: "clarify",
+          top3Targets: ["slot-b", "slot-a", "slot-c"],
+          engine: "codex",
+          account: "acct-1",
+          measuredDurationMs: 1200,
+        }),
+        candidate: makeExec("slot-a", {
+          action: "resume_hot",
+          top3Targets: ["slot-a", "slot-b", "slot-c"],
+          engine: "codex",
+          account: "acct-1",
+          measuredDurationMs: 900,
+        }),
+      },
+      // 2. Resume case: base clarifies, cand picks right target id BUT wrong engine -> counts as wrong (addedWrong=1, wrongEngine=1)
+      {
+        taskId: "h40-2",
+        clusterId: "u-2",
+        subgroup: "core",
+        capturedAtMs: TRAIN_CUTOFF + 2000,
+        acceptedTargets: ["slot-a"],
+        expectedAction: "resume",
+        expectedEngine: "codex",
+        expectedAccount: "acct-1",
+        baseline: makeExec(null, {
+          action: "clarify",
+          top3Targets: ["slot-a"],
+          engine: "codex",
+          account: "acct-1",
+          measuredDurationMs: 1000,
+        }),
+        candidate: makeExec("slot-a", {
+          action: "resume_hot",
+          top3Targets: ["slot-a"],
+          engine: "cc",
+          account: "acct-1",
+          measuredDurationMs: 800,
+        }),
+      },
+      // 3. Open-new case: candidate action="open_new" with stray non-null selectedTarget -> MUST NOT count as hit (counts as open)
+      {
+        taskId: "h40-3",
+        clusterId: "u-3",
+        subgroup: "core",
+        capturedAtMs: TRAIN_CUTOFF + 3000,
+        acceptedTargets: [],
+        expectedAction: "open_new",
+        baseline: makeExec(null, { action: "open_new", top3Targets: [], measuredDurationMs: 1000 }),
+        candidate: makeExec("slot-stray", { action: "open_new", top3Targets: [], measuredDurationMs: 1000 }),
+      },
+      // 4. Native delivery verified = false MUST NOT count as receipt verified, while independentAcceptancePassed=true is tracked separately
+      {
+        taskId: "h40-4",
+        clusterId: "u-4",
+        subgroup: "core",
+        capturedAtMs: TRAIN_CUTOFF + 4000,
+        acceptedTargets: ["slot-a"],
+        expectedAction: "resume",
+        baseline: makeExec("slot-a", { nativeDeliveryVerified: false, independentAcceptancePassed: true }),
+        candidate: makeExec("slot-a", { nativeDeliveryVerified: true, independentAcceptancePassed: true }),
+      },
+      // 5. Non-dispatched clarify allows null delivery/acceptance fields without marking missing evidence
+      {
+        taskId: "h40-5",
+        clusterId: "u-5",
+        subgroup: "core",
+        capturedAtMs: TRAIN_CUTOFF + 5000,
+        acceptedTargets: [],
+        expectedAction: "clarify",
+        baseline: makeExec(null, {
+          action: "clarify",
+          nativeDeliveryVerified: null,
+          priorConstraintsInherited: null,
+          independentAcceptancePassed: null,
+        }),
+        candidate: makeExec(null, {
+          action: "clarify",
+          nativeDeliveryVerified: null,
+          priorConstraintsInherited: null,
+          independentAcceptancePassed: null,
+        }),
+      },
+    ];
+
+    const report = evaluateBlindHoldout(
+      buildDataset(cases, { datasetId: "h40-align-v1", datasetKind: "calibration_holdout" }),
+      { guardrails: { minClusters: 2, requireNoAddedErrors: true } },
+    );
+
+    // Four-way conservation invariant: hit + wrong + open + ask === n
+    const baseOut = report.routingOutcomes.baseline;
+    const candOut = report.routingOutcomes.candidate;
+    expect(baseOut.hit + baseOut.wrong + baseOut.open + baseOut.ask).toBe(baseOut.n);
+    expect(candOut.hit + candOut.wrong + candOut.open + candOut.ask).toBe(candOut.n);
+    expect(baseOut.n).toBe(5);
+    expect(baseOut.askCovered).toBe(2); // h40-1 & h40-2 clarifies covered target in top3
+    expect(candOut.wrongEngineCount).toBe(1); // h40-2
+    expect(candOut.wrong).toBe(1); // h40-2
+    expect(candOut.open).toBe(1); // h40-3 stray selectedTarget on open_new
+    expect(report.routingOutcomes.delta.addedWrong).toBe(1);
+    expect(report.routingOutcomes.delta.addedOpen).toBe(1);
+    expect(report.routingOutcomes.delta.noAdded).toBe(false);
+    expect(report.guardrailFailures.some(f => f.startsWith("added_errors_nonzero:"))).toBe(true);
+
+    // Receipt verified === true vs reported !== null (h40-4 baseline has false -> reported=5, verified=4)
+    expect(report.receiptCompleteness.baselineReceiptReportedCases).toBe(5);
+    expect(report.receiptCompleteness.baselineReceiptVerifiedCases).toBe(4);
+    expect(report.receiptCompleteness.candidateReceiptVerifiedCases).toBe(5);
+
+    // Non-dispatched clarify (h40-5) with null evidence does NOT inflate missingEvidenceCases
+    expect(report.missingEvidenceCases).toBe(0);
+    // Decoupled independent acceptance counts all 4 non-null acceptance pairs (h40-1..4)
+    expect(report.acceptanceMetrics.pairedEvaluatedCases).toBe(4);
+    expect(report.acceptanceMetrics.candidatePassedCount).toBe(4);
+
+    // Latency summary decoupled in costSummary (3 pairs measured: 3200ms -> 2700ms = 500ms saved)
+    expect(report.costSummary.measuredLatencyPairs).toBe(3);
+    expect(report.costSummary.savedDurationMs).toBe(500);
   });
 });

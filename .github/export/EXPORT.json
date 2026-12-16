@@ -3236,7 +3236,7 @@
     },
     {
       "target": "packages/harness/src/portable/blind-eval.ts",
-      "sha256": "1db399a86cdbc163316806b95e9f8a332678f0d2e45da7f2a884c31039b1bfa9"
+      "sha256": "8aeed1361ec940be783c6d4db619d024f35dc0ed80e0b13237345574e4f18760"
     },
     {
       "target": "packages/harness/src/portable/case-redactor.ts",
@@ -3408,7 +3408,7 @@
     },
     {
       "target": "packages/harness/test/evolution/blind-eval.test.ts",
-      "sha256": "e7aa59a163e7788f3080b522d085c305b38e17b0fc534a13f08cc2de51aae961"
+      "sha256": "2ed1d71f82a2bea55e0b31dc5b3cfcb0d20409868eb83047dcd53ce9fe839699"
     },
     {
       "target": "packages/harness/test/evolution/ev-suite.test.ts",

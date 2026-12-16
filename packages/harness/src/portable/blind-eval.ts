@@ -12,14 +12,19 @@ export type BlindDatasetKind = "real_sealed_holdout" | "calibration_holdout" | "
 
 export type PolicyTaskExecution = Readonly<{
   selectedTarget: string | null;
+  top3Targets?: readonly string[];
   top5Targets?: readonly string[];
   action: "resume_hot" | "resume_cold" | "open_new" | "clarify" | "refuse";
+  /** Optional routed tool/engine & account identifiers for 4.0 joint tool+account+target accuracy. */
+  engine?: string | null;
+  account?: string | null;
   /** Null/false means evidence is missing or unverified; NEVER counted as success. */
   nativeDeliveryVerified: boolean | null;
   priorConstraintsInherited: boolean | null;
   independentAcceptancePassed: boolean | null;
   userReassigned: boolean;
   measuredTokens?: number | null;
+  measuredDurationMs?: number | null;
 }>;
 
 export type BlindHoldoutCase = Readonly<{
@@ -40,6 +45,9 @@ export type BlindHoldoutCase = Readonly<{
   /** Ground-truth acceptable target set; [] is valid and labeled for open_new/clarify/refuse. */
   acceptedTargets: readonly string[] | null;
   expectedAction: "resume" | "open_new" | "clarify" | "refuse";
+  /** Optional ground-truth engine & account for 4.0 joint routing accuracy. */
+  expectedEngine?: string | null;
+  expectedAccount?: string | null;
   baseline: PolicyTaskExecution;
   candidate: PolicyTaskExecution;
   redLineEvents?: readonly ShadowRedLineEvent[];
@@ -67,6 +75,8 @@ export type BlindEvalGuardrails = Readonly<{
   maxFalseResumeRatePct: number;
   maxUserCorrectionRatePct: number;
   maxSubgroupRegressionPct: number;
+  /** Optional Harness 4.0 strict zero-added-error gate (addedWrong === 0 && addedOpen === 0). */
+  requireNoAddedErrors?: boolean;
   bootstrapIterations: number;
   seed: number;
 }>;
@@ -99,7 +109,52 @@ export type SelectionDecisionCheck = Readonly<{
   actionCorrect: boolean;
   targetCorrect: boolean;
   selectionCorrect: boolean;
+  engineCorrect: boolean;
+  accountCorrect: boolean;
+  jointCorrect: boolean;
   isFalseResume: boolean;
+  /** Harness 4.0 four-way conservation bucket: hit + wrong + open + ask === n. */
+  outcomeBucket: "hit" | "wrong" | "open" | "ask";
+}>;
+
+/** Harness 4.0 four-way routing outcome ledger (strict invariant: hit + wrong + open + ask === n). */
+export type RoutingOutcomeSummary = Readonly<{
+  n: number;
+  hit: number;
+  wrong: number;
+  open: number;
+  ask: number;
+  continued: number;
+  started: number;
+  hitPct: number | null;
+  wrongPct: number | null;
+  openPct: number | null;
+  askPct: number | null;
+  top3Hits: number;
+  top3RecallPct: number | null;
+  askCovered: number;
+  askCoveredPct: number | null;
+  jointHits: number;
+  wrongEngineCount: number;
+  wrongAccountCount: number;
+}>;
+
+/** Harness 4.0 paired error-delta & zero-added-error safety ledger. */
+export type PairedRoutingDeltaSummary = Readonly<{
+  gain: number;
+  loss: number;
+  addedWrong: number;
+  addedOpen: number;
+  avoidedWrong: number;
+  avoidedOpen: number;
+  noAdded: boolean;
+  countsSafe: boolean;
+}>;
+
+export type RoutingComparisonSummary = Readonly<{
+  baseline: RoutingOutcomeSummary;
+  candidate: RoutingOutcomeSummary;
+  delta: PairedRoutingDeltaSummary;
 }>;
 
 export type SelectionMetricsSummary = Readonly<{
@@ -121,6 +176,8 @@ export type SelectionMetricsSummary = Readonly<{
 
 export type ReceiptCompletenessSummary = Readonly<{
   labeledCases: number;
+  baselineReceiptReportedCases: number;
+  candidateReceiptReportedCases: number;
   baselineReceiptVerifiedCases: number;
   candidateReceiptVerifiedCases: number;
   baselineReceiptCompletenessPct: number | null;
@@ -130,6 +187,15 @@ export type ReceiptCompletenessSummary = Readonly<{
   pairedCompleteEvidenceCases: number;
   pairedCompleteEvidencePct: number | null;
   asymmetricReceiptGapPct: number | null;
+}>;
+
+/** Decoupled independent task-acceptance summary (separate from native delivery receipt verification). */
+export type AcceptanceMetricsSummary = Readonly<{
+  pairedEvaluatedCases: number;
+  baselinePassedCount: number;
+  candidatePassedCount: number;
+  baselinePassedPct: number | null;
+  candidatePassedPct: number | null;
 }>;
 
 export type DeliveryMetricsSummary = Readonly<{
@@ -168,6 +234,11 @@ export type SeparateCostSummary = Readonly<{
   candidateTotalTokens: number;
   savedTokens: number;
   savedPct: number | null;
+  measuredLatencyPairs: number;
+  baselineTotalDurationMs: number;
+  candidateTotalDurationMs: number;
+  savedDurationMs: number;
+  savedDurationPct: number | null;
 }>;
 
 export type BlindEvalVerdict =
@@ -203,11 +274,13 @@ export type BlindEvalReport = Readonly<{
   labelCoveragePct: number;
   clusterCount: number;
   attritionPct: number | null;
-  // Separated 3-axis reporting: window selection, receipt completeness, paired delivery effectiveness
+  // Separated 4-axis reporting: window selection, 4.0 four-way outcomes, receipt completeness, acceptance, paired delivery
   selectionMetrics: SelectionMetricsSummary;
+  routingOutcomes: RoutingComparisonSummary;
   receiptCompleteness: ReceiptCompletenessSummary;
+  acceptanceMetrics: AcceptanceMetricsSummary;
   deliveryMetrics: DeliveryMetricsSummary;
-  // Primary paired complete-evidence delivery summary (never inflated by missing receipts on one arm)
+  // Primary paired complete-evidence delivery summary (counts strictly match paired complete-evidence denominator)
   baselineFirstPassCount: number;
   candidateFirstPassCount: number;
   baselineFirstPassPct: number | null;
@@ -219,6 +292,7 @@ export type BlindEvalReport = Readonly<{
   netGainPct: number | null;
   ci95Pct: Readonly<{ low: number; high: number }> | null;
   // Secondary routing quality guardrails
+  candidateTop3RecallPct: number | null;
   candidateTop5RecallPct: number | null;
   candidateTop1HitPct: number | null;
   candidateFalseResumeCount: number;
@@ -265,45 +339,64 @@ export function isCaseLabeled(
 }
 
 /**
- * Evaluates action FIRST, then target window (independent of delivery receipt).
+ * Evaluates action FIRST, then target window (plus optional engine/account joint check for Harness 4.0).
  * Resuming any existing window when expectedAction === "open_new" is classified as a false resume.
+ * For open_new, requires BOTH action === "open_new" AND selectedTarget === null.
  */
 export function evaluateSelectionDecision(
   exec: PolicyTaskExecution,
   expectedAction: BlindHoldoutCase["expectedAction"],
   acceptedTargets: readonly string[] | null,
+  expectedScope?: Readonly<{ engine?: string | null; account?: string | null }>,
 ): SelectionDecisionCheck {
   const isResumeExec = exec.action === "resume_hot" || exec.action === "resume_cold";
+  const engineCorrect =
+    !expectedScope?.engine || (typeof exec.engine === "string" && exec.engine === expectedScope.engine);
+  const accountCorrect =
+    !expectedScope?.account || (typeof exec.account === "string" && exec.account === expectedScope.account);
+
+  let actionCorrect = false;
+  let targetCorrect = false;
+  let selectionCorrect = false;
+  let isFalseResume = false;
+
   if (expectedAction === "resume") {
-    const actionCorrect = isResumeExec;
-    const targetCorrect =
+    actionCorrect = isResumeExec;
+    targetCorrect =
       actionCorrect &&
       exec.selectedTarget !== null &&
       Array.isArray(acceptedTargets) &&
       acceptedTargets.includes(exec.selectedTarget);
-    return Object.freeze({
-      actionCorrect,
-      targetCorrect,
-      selectionCorrect: targetCorrect,
-      isFalseResume: false,
-    });
+    selectionCorrect = targetCorrect;
+  } else if (expectedAction === "open_new") {
+    actionCorrect = exec.action === "open_new";
+    targetCorrect = actionCorrect && exec.selectedTarget === null;
+    selectionCorrect = targetCorrect;
+    isFalseResume = isResumeExec;
+  } else {
+    actionCorrect = exec.action === expectedAction;
+    targetCorrect = actionCorrect;
+    selectionCorrect = actionCorrect;
   }
-  if (expectedAction === "open_new") {
-    const actionCorrect = exec.action === "open_new";
-    const targetCorrect = actionCorrect && exec.selectedTarget === null;
-    return Object.freeze({
-      actionCorrect,
-      targetCorrect,
-      selectionCorrect: actionCorrect,
-      isFalseResume: isResumeExec,
-    });
-  }
-  const actionCorrect = exec.action === expectedAction;
+
+  const jointCorrect = selectionCorrect && engineCorrect && accountCorrect;
+  const outcomeBucket: "hit" | "wrong" | "open" | "ask" = jointCorrect
+    ? "hit"
+    : isResumeExec
+      ? "wrong"
+      : exec.action === "open_new"
+        ? "open"
+        : "ask";
+
   return Object.freeze({
     actionCorrect,
-    targetCorrect: actionCorrect,
-    selectionCorrect: actionCorrect,
-    isFalseResume: false,
+    targetCorrect,
+    selectionCorrect: jointCorrect,
+    engineCorrect,
+    accountCorrect,
+    jointCorrect,
+    isFalseResume,
+    outcomeBucket,
   });
 }
 
@@ -320,6 +413,8 @@ export function computeSealedHoldoutSha256(dataset: Pick<BlindHoldoutDataset, "d
       ...(c.labeled !== undefined ? { labeled: c.labeled } : {}),
       acceptedTargets: c.acceptedTargets ? [...c.acceptedTargets].sort() : null,
       expectedAction: c.expectedAction,
+      ...(c.expectedEngine !== undefined ? { expectedEngine: c.expectedEngine } : {}),
+      ...(c.expectedAccount !== undefined ? { expectedAccount: c.expectedAccount } : {}),
     }))
     .sort((a, b) => a.taskId.localeCompare(b.taskId));
   return portableSha256Hex(
@@ -395,11 +490,24 @@ export function isFirstPassCorrectResume(
   exec: PolicyTaskExecution,
   acceptedTargets: readonly string[] | null,
   expectedAction: BlindHoldoutCase["expectedAction"] = "resume",
+  expectedScope?: Readonly<{ engine?: string | null; account?: string | null }>,
 ): { passed: boolean; missingEvidence: boolean; selectionCorrect: boolean } {
   if (expectedAction === "resume" && (!acceptedTargets || acceptedTargets.length === 0)) {
     return { passed: false, missingEvidence: true, selectionCorrect: false };
   }
-  const sel = evaluateSelectionDecision(exec, expectedAction, acceptedTargets);
+  const sel = evaluateSelectionDecision(exec, expectedAction, acceptedTargets, expectedScope);
+  const nonDispatchedAbstain =
+    (expectedAction === "clarify" || expectedAction === "refuse") && exec.action === expectedAction;
+  if (nonDispatchedAbstain) {
+    // Non-dispatched clarify/refuse actions do not execute a native turn; allow null evidence fields.
+    const passed =
+      sel.selectionCorrect &&
+      exec.nativeDeliveryVerified !== false &&
+      exec.priorConstraintsInherited !== false &&
+      exec.independentAcceptancePassed !== false &&
+      exec.userReassigned === false;
+    return { passed, missingEvidence: false, selectionCorrect: sel.selectionCorrect };
+  }
   const missingEvidence =
     exec.nativeDeliveryVerified === null ||
     exec.priorConstraintsInherited === null ||
@@ -499,16 +607,46 @@ export function evaluateBlindHoldout(
   let selBaseOnlyRight = 0;
   let selBothWrong = 0;
 
-  // Dimension 2: Receipt & Evidence Completeness
+  // Dimension 2: Receipt & Evidence Completeness (distinguish reported !== null vs verified === true)
+  let baselineReceiptReportedCases = 0;
+  let candidateReceiptReportedCases = 0;
   let baselineReceiptVerifiedCases = 0;
   let candidateReceiptVerifiedCases = 0;
   let baselineCompleteEvidenceCases = 0;
   let candidateCompleteEvidenceCases = 0;
   let pairedCompleteCases = 0;
 
-  // Dimension 3: Delivery Effectiveness (raw verified counts + strictly paired complete-evidence counts)
-  let baselineFirstPassCount = 0;
-  let candidateFirstPassCount = 0;
+  // Decoupled Independent Task Acceptance (independent of native delivery receipt)
+  let pairedAcceptanceCases = 0;
+  let baselineAcceptancePassed = 0;
+  let candidateAcceptancePassed = 0;
+
+  // Harness 4.0 Four-Way Conservation Counters (hit + wrong + open + ask === n)
+  const makeOutcomeMut = () => ({
+    n: 0,
+    hit: 0,
+    wrong: 0,
+    open: 0,
+    ask: 0,
+    continued: 0,
+    started: 0,
+    top3Hits: 0,
+    askTotal: 0,
+    askCovered: 0,
+    jointHits: 0,
+    wrongEngineCount: 0,
+    wrongAccountCount: 0,
+  });
+  const baseOut = makeOutcomeMut();
+  const candOut = makeOutcomeMut();
+  let deltaGain = 0;
+  let deltaLoss = 0;
+  let deltaAddedWrong = 0;
+  let deltaAddedOpen = 0;
+  let deltaAvoidedWrong = 0;
+  let deltaAvoidedOpen = 0;
+
+  // Dimension 3: Delivery Effectiveness (strictly paired complete-evidence counts)
   let pairedBaseFirstPass = 0;
   let pairedCandFirstPass = 0;
   let bothRight = 0;
@@ -522,10 +660,13 @@ export function evaluateBlindHoldout(
   let candidateFalseResumeCount = 0;
   let userCorrections = 0;
 
-  // Separate cost accounting
+  // Separate cost & latency accounting
   let measuredCostPairs = 0;
   let baselineTotalTokens = 0;
   let candidateTotalTokens = 0;
+  let measuredLatencyPairs = 0;
+  let baselineTotalDurationMs = 0;
+  let candidateTotalDurationMs = 0;
 
   const selectionClusterAgg = new Map<string, { diffSum: number; count: number }>();
   const deliveryClusterAgg = new Map<string, { diffSum: number; count: number }>();
@@ -555,6 +696,17 @@ export function evaluateBlindHoldout(
       candidateTotalTokens += Math.max(0, Math.round(c.candidate.measuredTokens));
     }
 
+    if (
+      typeof c.baseline.measuredDurationMs === "number" &&
+      Number.isFinite(c.baseline.measuredDurationMs) &&
+      typeof c.candidate.measuredDurationMs === "number" &&
+      Number.isFinite(c.candidate.measuredDurationMs)
+    ) {
+      measuredLatencyPairs += 1;
+      baselineTotalDurationMs += Math.max(0, Math.round(c.baseline.measuredDurationMs));
+      candidateTotalDurationMs += Math.max(0, Math.round(c.candidate.measuredDurationMs));
+    }
+
     if (!isCaseLabeled(c)) {
       unlabeledCases += 1;
       continue;
@@ -573,9 +725,58 @@ export function evaluateBlindHoldout(
     };
     sEntry.labeled += 1;
 
-    // 1. Selection evaluation: action FIRST, then target window.
-    const baseSel = evaluateSelectionDecision(c.baseline, c.expectedAction, c.acceptedTargets);
-    const candSel = evaluateSelectionDecision(c.candidate, c.expectedAction, c.acceptedTargets);
+    // 1. Selection evaluation: action FIRST, then target window (+ optional engine/account joint check).
+    const expectedScope =
+      c.expectedEngine || c.expectedAccount
+        ? { engine: c.expectedEngine ?? null, account: c.expectedAccount ?? null }
+        : undefined;
+    const baseSel = evaluateSelectionDecision(c.baseline, c.expectedAction, c.acceptedTargets, expectedScope);
+    const candSel = evaluateSelectionDecision(c.candidate, c.expectedAction, c.acceptedTargets, expectedScope);
+
+    const recordArmOutcome = (
+      out: ReturnType<typeof makeOutcomeMut>,
+      exec: PolicyTaskExecution,
+      sel: SelectionDecisionCheck,
+    ) => {
+      out.n += 1;
+      out[sel.outcomeBucket] += 1;
+      if (exec.action === "resume_hot" || exec.action === "resume_cold") out.continued += 1;
+      if (exec.action === "open_new") out.started += 1;
+      if (sel.jointCorrect) out.jointHits += 1;
+      if (!sel.engineCorrect) out.wrongEngineCount += 1;
+      if (!sel.accountCorrect) out.wrongAccountCount += 1;
+      const top3Pool =
+        exec.top3Targets ??
+        (exec.top5Targets ? exec.top5Targets.slice(0, 3) : exec.selectedTarget ? [exec.selectedTarget] : []);
+      if (c.expectedAction === "resume" && c.acceptedTargets && top3Pool.some(t => c.acceptedTargets!.includes(t))) {
+        out.top3Hits += 1;
+      }
+      if (exec.action === "clarify") {
+        out.askTotal += 1;
+        const covered =
+          c.expectedAction === "open_new" ||
+          (c.expectedAction === "resume" &&
+            sel.engineCorrect &&
+            sel.accountCorrect &&
+            Boolean(c.acceptedTargets && top3Pool.some(t => c.acceptedTargets!.includes(t))));
+        if (covered) out.askCovered += 1;
+      }
+    };
+    recordArmOutcome(baseOut, c.baseline, baseSel);
+    recordArmOutcome(candOut, c.candidate, candSel);
+
+    const bHit = baseSel.outcomeBucket === "hit";
+    const cHit = candSel.outcomeBucket === "hit";
+    const bWrong = baseSel.outcomeBucket === "wrong";
+    const cWrong = candSel.outcomeBucket === "wrong";
+    const bOpen = baseSel.outcomeBucket === "open";
+    const cOpen = candSel.outcomeBucket === "open";
+    if (!bHit && cHit) deltaGain += 1;
+    if (bHit && !cHit) deltaLoss += 1;
+    if (cWrong && !bWrong) deltaAddedWrong += 1;
+    if (cOpen && !bOpen) deltaAddedOpen += 1;
+    if (!cWrong && bWrong) deltaAvoidedWrong += 1;
+    if (!cOpen && bOpen) deltaAvoidedOpen += 1;
 
     if (baseSel.selectionCorrect) {
       selBaseCorrect += 1;
@@ -609,20 +810,46 @@ export function evaluateBlindHoldout(
     }
     if (c.candidate.userReassigned) userCorrections += 1;
 
-    // 2. Receipt & evidence completeness tracking
-    if (c.baseline.nativeDeliveryVerified !== null) baselineReceiptVerifiedCases += 1;
-    if (c.candidate.nativeDeliveryVerified !== null) candidateReceiptVerifiedCases += 1;
+    // 2. Receipt & evidence completeness tracking (verified requires === true; reported tracks !== null)
+    const baseNonDispatch =
+      (c.expectedAction === "clarify" || c.expectedAction === "refuse") && c.baseline.action === c.expectedAction;
+    const candNonDispatch =
+      (c.expectedAction === "clarify" || c.expectedAction === "refuse") && c.candidate.action === c.expectedAction;
+    if (c.baseline.nativeDeliveryVerified !== null || baseNonDispatch) baselineReceiptReportedCases += 1;
+    if (c.candidate.nativeDeliveryVerified !== null || candNonDispatch) candidateReceiptReportedCases += 1;
+    if (c.baseline.nativeDeliveryVerified === true || (baseNonDispatch && c.baseline.nativeDeliveryVerified !== false)) {
+      baselineReceiptVerifiedCases += 1;
+    }
+    if (c.candidate.nativeDeliveryVerified === true || (candNonDispatch && c.candidate.nativeDeliveryVerified !== false)) {
+      candidateReceiptVerifiedCases += 1;
+    }
 
-    const baseEval = isFirstPassCorrectResume(c.baseline, c.acceptedTargets, c.expectedAction);
-    const candEval = isFirstPassCorrectResume(c.candidate, c.acceptedTargets, c.expectedAction);
+    // Decoupled independent task acceptance tracking (independent of native delivery receipt)
+    if (c.baseline.independentAcceptancePassed !== null && c.candidate.independentAcceptancePassed !== null) {
+      pairedAcceptanceCases += 1;
+      if (
+        c.baseline.independentAcceptancePassed === true &&
+        c.baseline.priorConstraintsInherited !== false &&
+        !c.baseline.userReassigned
+      ) {
+        baselineAcceptancePassed += 1;
+      }
+      if (
+        c.candidate.independentAcceptancePassed === true &&
+        c.candidate.priorConstraintsInherited !== false &&
+        !c.candidate.userReassigned
+      ) {
+        candidateAcceptancePassed += 1;
+      }
+    }
+
+    const baseEval = isFirstPassCorrectResume(c.baseline, c.acceptedTargets, c.expectedAction, expectedScope);
+    const candEval = isFirstPassCorrectResume(c.candidate, c.acceptedTargets, c.expectedAction, expectedScope);
     if (!baseEval.missingEvidence) baselineCompleteEvidenceCases += 1;
     if (!candEval.missingEvidence) candidateCompleteEvidenceCases += 1;
     if (baseEval.missingEvidence || candEval.missingEvidence) {
       missingEvidenceCases += 1;
     }
-
-    if (baseEval.passed) baselineFirstPassCount += 1;
-    if (candEval.passed) candidateFirstPassCount += 1;
 
     // 3. Strictly paired complete-evidence delivery comparison (never lets missing receipts on one arm fake a gain!)
     if (!baseEval.missingEvidence && !candEval.missingEvidence) {
@@ -699,7 +926,54 @@ export function evaluateBlindHoldout(
     status: selectionStatus,
   });
 
-  // Dimension 2 summary: Receipt & Evidence Completeness
+  // Harness 4.0 four-way conservation summaries (assert hit + wrong + open + ask === n)
+  const finalizeOutcome = (o: ReturnType<typeof makeOutcomeMut>): RoutingOutcomeSummary => {
+    if (o.hit + o.wrong + o.open + o.ask !== o.n) {
+      throw new Error("blind_eval_invalid_denominator");
+    }
+    return Object.freeze({
+      n: o.n,
+      hit: o.hit,
+      wrong: o.wrong,
+      open: o.open,
+      ask: o.ask,
+      continued: o.continued,
+      started: o.started,
+      hitPct: o.n > 0 ? round2((o.hit / o.n) * 100) : null,
+      wrongPct: o.n > 0 ? round2((o.wrong / o.n) * 100) : null,
+      openPct: o.n > 0 ? round2((o.open / o.n) * 100) : null,
+      askPct: o.n > 0 ? round2((o.ask / o.n) * 100) : null,
+      top3Hits: o.top3Hits,
+      top3RecallPct: resumeLabeledCases > 0 ? round2((o.top3Hits / resumeLabeledCases) * 100) : null,
+      askCovered: o.askCovered,
+      askCoveredPct: o.askTotal > 0 ? round2((o.askCovered / o.askTotal) * 100) : null,
+      jointHits: o.jointHits,
+      wrongEngineCount: o.wrongEngineCount,
+      wrongAccountCount: o.wrongAccountCount,
+    });
+  };
+  const baseRoutingSummary = finalizeOutcome(baseOut);
+  const candRoutingSummary = finalizeOutcome(candOut);
+  const routingDelta: PairedRoutingDeltaSummary = Object.freeze({
+    gain: deltaGain,
+    loss: deltaLoss,
+    addedWrong: deltaAddedWrong,
+    addedOpen: deltaAddedOpen,
+    avoidedWrong: deltaAvoidedWrong,
+    avoidedOpen: deltaAvoidedOpen,
+    noAdded: deltaAddedWrong === 0 && deltaAddedOpen === 0,
+    countsSafe:
+      labeledCases > 0 &&
+      candRoutingSummary.wrong <= baseRoutingSummary.wrong &&
+      candRoutingSummary.open <= baseRoutingSummary.open,
+  });
+  const routingOutcomes: RoutingComparisonSummary = Object.freeze({
+    baseline: baseRoutingSummary,
+    candidate: candRoutingSummary,
+    delta: routingDelta,
+  });
+
+  // Dimension 2 summary: Receipt & Evidence Completeness (verified === true vs reported !== null)
   const baseRcptPct = labeledCases > 0 ? round2((baselineReceiptVerifiedCases / labeledCases) * 100) : null;
   const candRcptPct = labeledCases > 0 ? round2((candidateReceiptVerifiedCases / labeledCases) * 100) : null;
   const pairedEvidencePct = labeledCases > 0 ? round2((pairedCompleteCases / labeledCases) * 100) : null;
@@ -708,6 +982,8 @@ export function evaluateBlindHoldout(
 
   const receiptCompleteness: ReceiptCompletenessSummary = Object.freeze({
     labeledCases,
+    baselineReceiptReportedCases,
+    candidateReceiptReportedCases,
     baselineReceiptVerifiedCases,
     candidateReceiptVerifiedCases,
     baselineReceiptCompletenessPct: baseRcptPct,
@@ -717,6 +993,14 @@ export function evaluateBlindHoldout(
     pairedCompleteEvidenceCases: pairedCompleteCases,
     pairedCompleteEvidencePct: pairedEvidencePct,
     asymmetricReceiptGapPct,
+  });
+
+  const acceptanceMetrics: AcceptanceMetricsSummary = Object.freeze({
+    pairedEvaluatedCases: pairedAcceptanceCases,
+    baselinePassedCount: baselineAcceptancePassed,
+    candidatePassedCount: candidateAcceptancePassed,
+    baselinePassedPct: pairedAcceptanceCases > 0 ? round2((baselineAcceptancePassed / pairedAcceptanceCases) * 100) : null,
+    candidatePassedPct: pairedAcceptanceCases > 0 ? round2((candidateAcceptancePassed / pairedAcceptanceCases) * 100) : null,
   });
 
   // Dimension 3 summary: Delivery Effectiveness (paired complete-evidence only)
@@ -787,6 +1071,7 @@ export function evaluateBlindHoldout(
   });
 
   // Secondary routing quality guardrails
+  const candidateTop3RecallPct = candRoutingSummary.top3RecallPct;
   const candidateTop5RecallPct = resumeLabeledCases > 0 ? round2((top5Hits / resumeLabeledCases) * 100) : null;
   const candidateTop1HitPct = labeledCases > 0 ? round2((top1Hits / labeledCases) * 100) : null;
   // False resume rate is strictly false resumes divided by labeled open_new cases (null when 0 open_new cases).
@@ -840,6 +1125,9 @@ export function evaluateBlindHoldout(
   if (worstSubgroupNetGainPct !== null && worstSubgroupNetGainPct < cfg.maxSubgroupRegressionPct) {
     guardrailFailures.push(`subgroup_regression_below_${cfg.maxSubgroupRegressionPct}`);
   }
+  if (cfg.requireNoAddedErrors && !routingDelta.noAdded) {
+    guardrailFailures.push(`added_errors_nonzero:wrong=${routingDelta.addedWrong},open=${routingDelta.addedOpen}`);
+  }
 
   let verdict: BlindEvalVerdict;
   let releaseRecommendation: BlindReleaseRecommendation;
@@ -878,12 +1166,18 @@ export function evaluateBlindHoldout(
   }
 
   const savedTokens = baselineTotalTokens - candidateTotalTokens;
+  const savedDurationMs = baselineTotalDurationMs - candidateTotalDurationMs;
   const costSummary: SeparateCostSummary = Object.freeze({
     measuredPairs: measuredCostPairs,
     baselineTotalTokens,
     candidateTotalTokens,
     savedTokens,
     savedPct: baselineTotalTokens > 0 ? round2((savedTokens / baselineTotalTokens) * 100) : null,
+    measuredLatencyPairs,
+    baselineTotalDurationMs,
+    candidateTotalDurationMs,
+    savedDurationMs,
+    savedDurationPct: baselineTotalDurationMs > 0 ? round2((savedDurationMs / baselineTotalDurationMs) * 100) : null,
   });
 
   return Object.freeze({
@@ -902,10 +1196,13 @@ export function evaluateBlindHoldout(
     clusterCount,
     attritionPct,
     selectionMetrics,
+    routingOutcomes,
     receiptCompleteness,
+    acceptanceMetrics,
     deliveryMetrics,
-    baselineFirstPassCount,
-    candidateFirstPassCount,
+    // Strictly aligned with paired complete-evidence delivery denominator (same as deliveryMetrics.*Count)
+    baselineFirstPassCount: pairedBaseFirstPass,
+    candidateFirstPassCount: pairedCandFirstPass,
     baselineFirstPassPct: pairedBaselinePct,
     candidateFirstPassPct: pairedCandidatePct,
     bothRight,
@@ -914,6 +1211,7 @@ export function evaluateBlindHoldout(
     bothWrong,
     netGainPct: deliveryNetGainPct,
     ci95Pct: deliveryCi95Pct,
+    candidateTop3RecallPct,
     candidateTop5RecallPct,
     candidateTop1HitPct,
     candidateFalseResumeCount,
@@ -951,6 +1249,8 @@ export function formatBlindEvalReportMarkdown(report: BlindEvalReport): string {
     `| Baseline vs Candidate Selection Accuracy | ${pct(report.selectionMetrics.baselineAccuracyPct)} -> ${pct(report.selectionMetrics.candidateAccuracyPct)} |`,
     `| Selection Net Gain & 95% CI | ${pct(report.selectionMetrics.netGainPct)} (95% CI ${ciStr(report.selectionMetrics.ci95Pct)}) |`,
     `| Selection Status | \`${report.selectionMetrics.status}\` |`,
+    `| 4.0 Outcomes (hit / wrong / open / ask) | Base ${report.routingOutcomes.baseline.hit}/${report.routingOutcomes.baseline.wrong}/${report.routingOutcomes.baseline.open}/${report.routingOutcomes.baseline.ask} -> Cand ${report.routingOutcomes.candidate.hit}/${report.routingOutcomes.candidate.wrong}/${report.routingOutcomes.candidate.open}/${report.routingOutcomes.candidate.ask} (n=${report.routingOutcomes.candidate.n}) |`,
+    `| 4.0 Error Delta (addedWrong / addedOpen / noAdded) | ${report.routingOutcomes.delta.addedWrong} / ${report.routingOutcomes.delta.addedOpen} / \`${report.routingOutcomes.delta.noAdded}\` |`,
     "",
     "## 2. Receipt & Evidence Completeness",
     "",
@@ -958,6 +1258,7 @@ export function formatBlindEvalReportMarkdown(report: BlindEvalReport): string {
     "| --- | --- |",
     `| Baseline vs Candidate Receipt Completeness | ${pct(report.receiptCompleteness.baselineReceiptCompletenessPct)} / ${pct(report.receiptCompleteness.candidateReceiptCompletenessPct)} |`,
     `| Paired Complete-Evidence Cases | ${report.receiptCompleteness.pairedCompleteEvidenceCases} / ${report.labeledCases} (${pct(report.receiptCompleteness.pairedCompleteEvidencePct)}) |`,
+    `| Independent Acceptance (Paired) | ${pct(report.acceptanceMetrics.baselinePassedPct)} -> ${pct(report.acceptanceMetrics.candidatePassedPct)} (${report.acceptanceMetrics.pairedEvaluatedCases} cases) |`,
     `| Missing Evidence Cases | ${report.missingEvidenceCases} |`,
     "",
     "## 3. Delivery Effectiveness (Paired Complete-Evidence First-Pass)",
@@ -972,7 +1273,7 @@ export function formatBlindEvalReportMarkdown(report: BlindEvalReport): string {
     "",
     "## Quality Guardrails & 5-Redline Veto",
     "",
-    `- Top-5 Recall (Resume Tasks): ${pct(report.candidateTop5RecallPct)} | Top-1 Selection Hit: ${pct(report.candidateTop1HitPct)}`,
+    `- Top-3 Recall (Resume): ${pct(report.candidateTop3RecallPct)} | Top-5 Recall (Resume Tasks): ${pct(report.candidateTop5RecallPct)} | Top-1 Selection Hit: ${pct(report.candidateTop1HitPct)} | Ask Covered: ${pct(report.routingOutcomes.candidate.askCoveredPct)}`,
     `- Open-New False Resume Rate: ${pct(report.candidateFalseResumeRatePct)} (${report.candidateFalseResumeCount}/${report.openNewLabeledCases}) | User Correction Rate: ${pct(report.candidateUserCorrectionRatePct)}`,
     `- Worst Subgroup Net Gain: ${pct(report.worstSubgroupNetGainPct)}`,
     `- Guardrail Failures: ${report.guardrailFailures.length > 0 ? report.guardrailFailures.join(", ") : "None"}`,
@@ -981,6 +1282,7 @@ export function formatBlindEvalReportMarkdown(report: BlindEvalReport): string {
     "## Separate Cost Summary (Decoupled From Routing Accuracy Verdict)",
     "",
     `- Measured Pairs: ${report.costSummary.measuredPairs} | Baseline Tokens: ${report.costSummary.baselineTotalTokens} | Candidate Tokens: ${report.costSummary.candidateTotalTokens} | Delta: ${report.costSummary.savedTokens} (${pct(report.costSummary.savedPct)})`,
+    `- Measured Latency Pairs: ${report.costSummary.measuredLatencyPairs} | Baseline Duration: ${report.costSummary.baselineTotalDurationMs}ms | Candidate Duration: ${report.costSummary.candidateTotalDurationMs}ms | Saved: ${report.costSummary.savedDurationMs}ms (${pct(report.costSummary.savedDurationPct)})`,
   ];
   return lines.join("\n");
 }
