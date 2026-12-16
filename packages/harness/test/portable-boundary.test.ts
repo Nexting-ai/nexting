@@ -9,7 +9,10 @@ const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "src",
 
 test("portable files import only their siblings and use nothing of the host", () => {
   const files = fs.readdirSync(dir).filter((f) => f.endsWith(".ts"));
-  expect(files.sort()).toEqual(["agent-facts.ts", "decisions.ts", "engines.ts", "events.ts", "handoff.ts", "index.ts", "session-cost.ts", "task-card.ts"]);
+  expect(files.sort()).toEqual([
+    "agent-facts.ts", "decisions.ts", "engines.ts", "events.ts", "handoff.ts", "index.ts", "session-cost.ts", "task-card.ts",
+    "user-intent-handoff.ts", "user-intent-language.ts", "user-intent.ts",
+  ]);
   for (const file of files) {
     const text = fs.readFileSync(path.join(dir, file), "utf8");
     const specifiers = [...text.matchAll(/(?:from|import)\s+["']([^"']+)["']/g)].map((m) => m[1]);

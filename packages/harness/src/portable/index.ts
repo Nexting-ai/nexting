@@ -8,3 +8,5 @@ export * from "./decisions.js";
 export * from "./agent-facts.js";
 export * from "./task-card.js";
 export * from "./session-cost.js";
+export * from "./user-intent.js";
+export * from "./user-intent-handoff.js";
