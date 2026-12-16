@@ -3164,7 +3164,7 @@
     },
     {
       "target": "packages/harness/src/dispatch.ts",
-      "sha256": "4047a6e5a5ffccddaf07764cd871f111b4ef8bbb38134651140713f9f51d16e5"
+      "sha256": "0afde381a8a26f80ca45744b3f3d000bf385d6489a3436abf31e52204440af17"
     },
     {
       "target": "packages/harness/src/evolution-cli.ts",
@@ -3172,7 +3172,7 @@
     },
     {
       "target": "packages/harness/src/evolution-store.ts",
-      "sha256": "89050b202b291e7b0b05d3bcc8031fbe35e3dcbbd458d22007b100875321bcde"
+      "sha256": "a393bb962d5770e8d72a494aa48565c41e3f7a7691807dccb23b9540fc5767bd"
     },
     {
       "target": "packages/harness/src/index.ts",
@@ -3224,7 +3224,7 @@
     },
     {
       "target": "packages/harness/src/portable/attribution.ts",
-      "sha256": "aac71b9e02dcb9229cba51b45f805bda5b583e5a89f165e4814be0cd25697ec5"
+      "sha256": "102d520f7ba258d70e7d9539a72bf3399fce37b41e5890d3f6d038c536ebfab1"
     },
     {
       "target": "packages/harness/src/portable/case-redactor.ts",
@@ -3268,7 +3268,7 @@
     },
     {
       "target": "packages/harness/src/portable/stats-envelope.ts",
-      "sha256": "abb4c348e7f6028c1e5cc4ddbac391f6c1a58643b56e6b29366e3f798953d154"
+      "sha256": "36a8dd32d01536095470369fc8a162a52cd98e111679ac10af330bc0b60fe6e8"
     },
     {
       "target": "packages/harness/src/portable/task-card.ts",
@@ -3404,7 +3404,7 @@
     },
     {
       "target": "packages/harness/test/evolution/evolution-store-cli.test.ts",
-      "sha256": "a66087764daab7080cedef80450fcf025d9b82461f318715742f57ea876328aa"
+      "sha256": "edee12eeab518cdfa5f6aac1e36838c75b0c6c550be8c0d050a08a4cc3aa14b3"
     },
     {
       "target": "packages/harness/test/fixtures/bench-tasks/acceptance-v2.json",

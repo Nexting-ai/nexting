@@ -166,6 +166,9 @@ export type NodeAttributionReport = Readonly<{
   evidenceRefs: readonly StageEvidenceRef[];
   missingEvidenceNodes: readonly AttributionNodeId[];
   learningAdmission: LearningAdmissionDecision;
+  /** Optional isolation tags attached by local stores so per-account clear preserves other accounts. */
+  accountScopeId?: string;
+  scopeKey?: string;
 }>;
 
 export type UpstreamHandoffNotice = Readonly<{

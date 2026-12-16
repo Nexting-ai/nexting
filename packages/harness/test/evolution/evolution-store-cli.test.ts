@@ -149,4 +149,146 @@ describe("LocalEvolutionStore pruning, CLI commands & DispatchDecisionEngine com
     expect(dec.selectedSession?.sessionId).toBe("s1");
     expect("preferenceTrace" in dec.record).toBe(false);
   });
+
+  test("isolation regression 1: clearing Account A removes Account A attributions while preserving Account B attributions across restart", () => {
+    const dir = tmpDir();
+    const scopeA: ConsentScopeKey = { accountScopeId: "acct-A", deviceScopeId: "dev-1", projectScopeId: "proj-A" };
+    const scopeB: ConsentScopeKey = { accountScopeId: "acct-B", deviceScopeId: "dev-1", projectScopeId: "proj-B" };
+    const store = new LocalEvolutionStore({ dir, now: () => BASE_TIME });
+
+    store.selectConsent({ accountScopeId: "acct-A", action: "select_tier", tier: "local_only", noticeVersion: "notice-v1", projectScopes: [scopeA] });
+    store.selectConsent({ accountScopeId: "acct-B", action: "select_tier", tier: "local_only", noticeVersion: "notice-v1", projectScopes: [scopeB] });
+
+    const makeBundle = (id: string) => ({
+      attributionId: `attr-${id}`,
+      dispatchId: `disp-${id}`,
+      capturedAtMs: BASE_TIME + 1000,
+      routing: {
+        refId: `r-${id}`,
+        digest: `dig-${id}`,
+        policyVersion: "generic-v1",
+        hasExplicitTarget: false,
+        selectedSlotId: "slot-1",
+        expectedSlotIds: ["slot-2"],
+        action: "resume_hot" as const,
+        expectedTargetInCandidatePool: true,
+      },
+      dispatch: { refId: `x-${id}`, digest: `dx-${id}`, receiptVerified: true },
+      userFeedback: { kind: "switch_session" as const, persistence: "remember_project" as const, reasonCategory: "wrong_session" as const },
+    });
+
+    store.recordAttributionAndCorrection({ scope: scopeA, bundle: makeBundle("A1") });
+    store.recordAttributionAndCorrection({ scope: scopeA, bundle: makeBundle("A2") });
+    store.recordAttributionAndCorrection({ scope: scopeB, bundle: makeBundle("B1") });
+    store.recordAttributionAndCorrection({ scope: scopeB, bundle: makeBundle("B2") });
+    expect(store.snapshot().attributions.map(a => a.attributionId)).toEqual(["attr-A1", "attr-A2", "attr-B1", "attr-B2"]);
+
+    // Clear Account A only.
+    store.clearLearningData({ accountScopeId: "acct-A", requestId: "clr-A-only", nowMs: BASE_TIME + 2000 });
+    expect(store.snapshot().attributions.map(a => a.attributionId)).toEqual(["attr-B1", "attr-B2"]);
+    expect(store.snapshot().attributions.every(a => a.accountScopeId === "acct-B")).toBe(true);
+
+    // Reload from disk (simulated restart) and verify Account B attributions survive while Account A stays empty.
+    const reloaded = new LocalEvolutionStore({ dir, now: () => BASE_TIME + 3000 });
+    expect(reloaded.snapshot().attributions.map(a => a.attributionId)).toEqual(["attr-B1", "attr-B2"]);
+    expect(reloaded.snapshot().attributions.filter(a => a.accountScopeId === "acct-A")).toEqual([]);
+  });
+
+  test("isolation regression 2: switching project allowlist from Project A to Project B voids Project A pending stats batches across restart", () => {
+    const dir = tmpDir();
+    const scopeA: ConsentScopeKey = { accountScopeId: "acct-iso", deviceScopeId: "dev-1", projectScopeId: "proj-A" };
+    const scopeB: ConsentScopeKey = { accountScopeId: "acct-iso", deviceScopeId: "dev-1", projectScopeId: "proj-B" };
+    const store = new LocalEvolutionStore({ dir, now: () => BASE_TIME });
+
+    store.selectConsent({
+      accountScopeId: "acct-iso",
+      action: "select_tier",
+      tier: "share_stats",
+      noticeVersion: "notice-v1",
+      projectScopes: [scopeA],
+    });
+
+    const validEnvelope = {
+      schemaVersion: "stats-v1",
+      batchNonce: "nonce_projA_123456",
+      periodBucket: "2026-W50",
+      policyVersionPair: { baseline: "generic-v1", candidate: "local-pref-v1" },
+      evalRuleVersion: "blind-v1",
+      counts: {
+        eligibleTasks: 20,
+        labeledTasks: 16,
+        bothRight: 10,
+        candidateOnlyRight: 4,
+        baselineOnlyRight: 1,
+        bothWrong: 1,
+        unlabeled: 2,
+        insufficientEvidence: 2,
+        duplicateSends: 0,
+        wrongDispatches: 0,
+      },
+    };
+    const enq = store.enqueueStatsBatch({ batchId: "batch-proj-A", scope: scopeA, envelope: validEnvelope, eventAtMs: BASE_TIME + 500 });
+    expect(enq.accepted).toBe(true);
+    expect(store.listSendableBatches(scopeA, BASE_TIME + 600).map(b => b.batchId)).toEqual(["batch-proj-A"]);
+
+    // Switch allowlist to ONLY Project B.
+    store.setAllowedProjects("acct-iso", [scopeB], BASE_TIME + 1000);
+
+    // Reload from disk (restart) and verify Project B's sendable list NEVER contains Project A's batch.
+    const reloaded = new LocalEvolutionStore({ dir, now: () => BASE_TIME + 2000 });
+    expect(reloaded.listSendableBatches(scopeB, BASE_TIME + 2000)).toEqual([]);
+    expect(reloaded.listSendableBatches(scopeA, BASE_TIME + 2000)).toEqual([]);
+    const persistedBatchA = reloaded.snapshot().statsQueue.batches.find(b => b.batchId === "batch-proj-A");
+    expect(persistedBatchA?.status).toBe("voided_revoked");
+
+    // Also verify fail-closed behavior on restart for a legacy pending batch missing scopeKey.
+    const rawState = JSON.parse(fs.readFileSync(store.stateFile, "utf8"));
+    rawState.statsQueue.batches.push({
+      batchId: "batch-legacy-unscoped",
+      accountScopeId: "acct-iso",
+      createdAtMs: BASE_TIME + 100,
+      expiresAtMs: BASE_TIME + 7 * DAY,
+      status: "pending",
+      envelope: validEnvelope,
+    });
+    fs.writeFileSync(store.stateFile, JSON.stringify(rawState, null, 2));
+    const reloadedLegacy = new LocalEvolutionStore({ dir, now: () => BASE_TIME + 2500 });
+    expect(reloadedLegacy.listSendableBatches(scopeB, BASE_TIME + 2500)).toEqual([]);
+    expect(reloadedLegacy.snapshot().statsQueue.batches.find(b => b.batchId === "batch-legacy-unscoped")?.status).toBe("voided_revoked");
+  });
+
+  test("DispatchDecisionEngine forbids attaching both sessionBonus and preferencePort simultaneously (no double-counting)", () => {
+    const dir = tmpDir();
+    const store = new LocalEvolutionStore({ dir, now: () => BASE_TIME });
+    const snaps = new SessionSnapshotStore({ now: () => BASE_TIME });
+    snaps.register({ sessionId: "s1", engine: "codex", computerId: "c1", workspaceDir: "/workspace/demo" }, BASE_TIME - 600);
+    snaps.apply({ type: "turn_started", sessionId: "s1", humanMessage: "Fix router", at: BASE_TIME - 500 });
+    snaps.apply({ type: "turn_completed", sessionId: "s1", touchedFiles: ["src/router.ts"], at: BASE_TIME - 100 });
+
+    expect(
+      () =>
+        new DispatchDecisionEngine({
+          snapshots: snaps,
+          sessionBonus: () => ({ adjustment: 10, fresh: 0 }),
+          preferencePort: store.createPreferenceReadPort(),
+          now: () => BASE_TIME,
+        }),
+    ).toThrow(/conflicting_preference_rankers/);
+
+    // forceNew skips preference ranking and opens a new session cleanly.
+    const singleEngine = new DispatchDecisionEngine({
+      snapshots: snaps,
+      preferencePort: store.createPreferenceReadPort(),
+      now: () => BASE_TIME,
+    });
+    const forcedNew = singleEngine.decide({
+      taskId: "t-force-new",
+      prompt: "Start fresh task",
+      workspaceDir: "/workspace/demo",
+      forceNew: true,
+    });
+    expect(forcedNew.action).toBe("open_new");
+    expect(forcedNew.selectedSession).toBeNull();
+    expect(forcedNew.record.preferenceTrace?.mode).toBe("disabled");
+  });
 });

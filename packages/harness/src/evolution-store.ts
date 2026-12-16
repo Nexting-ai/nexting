@@ -15,6 +15,8 @@ import {
   applyOrgEvolutionPolicy,
   createEmptyConsentState,
   evaluateConsentGate,
+  formatConsentScopeKey,
+  getAccountConsent,
   initializeOrUpgradeAccountConsent,
   requireNoticeReconsent,
   setAccountAllowedProjects,
@@ -54,6 +56,7 @@ import {
   enqueueStatsBatch,
   listSendableStatsBatches,
   pruneExpiredStatsBatches,
+  voidDisallowedProjectStatsBatches,
   voidPendingStatsBatches,
   type DeletionTransparencyReport,
   type LocalStatsQueueState,
@@ -125,7 +128,14 @@ export class LocalEvolutionStore {
       };
       const nowMs = this.now();
       const prunedPrefs = pruneLocalPreferenceState(base.preferences, nowMs);
-      const prunedQueue = pruneExpiredStatsBatches(base.statsQueue, nowMs);
+      let prunedQueue = pruneExpiredStatsBatches(base.statsQueue, nowMs);
+      for (const acct of Object.values(base.consent.accounts)) {
+        if (acct.tier !== "share_stats") {
+          prunedQueue = voidPendingStatsBatches(prunedQueue, acct.accountScopeId);
+        } else if (acct.allowedProjectScopes.length > 0) {
+          prunedQueue = voidDisallowedProjectStatsBatches(prunedQueue, acct.accountScopeId, acct.allowedProjectScopes);
+        }
+      }
       const changed =
         prunedPrefs.samples.length !== base.preferences.samples.length ||
         prunedPrefs.corrections.length !== base.preferences.corrections.length ||
@@ -166,6 +176,11 @@ export class LocalEvolutionStore {
       let nextQueue = this.state.statsQueue;
       if (res.voidPendingStatsBatches) {
         nextQueue = voidPendingStatsBatches(nextQueue, input.accountScopeId);
+      } else {
+        const acct = getAccountConsent(res.state, input.accountScopeId);
+        if (acct && acct.allowedProjectScopes.length > 0) {
+          nextQueue = voidDisallowedProjectStatsBatches(nextQueue, input.accountScopeId, acct.allowedProjectScopes);
+        }
       }
       this.persist(Object.freeze({ ...this.state, consent: res.state, statsQueue: nextQueue }));
     }
@@ -174,7 +189,12 @@ export class LocalEvolutionStore {
 
   setAllowedProjects(accountScopeId: string, projects: readonly ConsentScopeKey[], nowMs = this.now()): ConsentState {
     const nextConsent = setAccountAllowedProjects(this.state.consent, accountScopeId, projects, nowMs);
-    this.persist(Object.freeze({ ...this.state, consent: nextConsent }));
+    const acct = getAccountConsent(nextConsent, accountScopeId);
+    const nextQueue =
+      acct && acct.allowedProjectScopes.length > 0
+        ? voidDisallowedProjectStatsBatches(this.state.statsQueue, accountScopeId, acct.allowedProjectScopes)
+        : this.state.statsQueue;
+    this.persist(Object.freeze({ ...this.state, consent: nextConsent, statsQueue: nextQueue }));
     return nextConsent;
   }
 
@@ -258,14 +278,26 @@ export class LocalEvolutionStore {
     }
 
     // Only persist attribution records when local learning consent is allowed for this scope.
-    const nextAttrs = gate.allowed
-      ? Object.freeze([...this.state.attributions, report].slice(-MAX_ATTRIBUTION_RECORDS))
-      : this.state.attributions;
+    // Tag with accountScopeId + scopeKey and cap retention per account so one account never evicts or clears another.
+    const cleanAccountId = input.scope.accountScopeId.trim();
+    const taggedReport: NodeAttributionReport = Object.freeze({
+      ...report,
+      accountScopeId: cleanAccountId,
+      scopeKey: formatConsentScopeKey(input.scope),
+    });
+    let nextAttrs = this.state.attributions;
+    if (gate.allowed) {
+      const otherAccounts = this.state.attributions.filter(a => a.accountScopeId !== cleanAccountId);
+      const sameAccount = [...this.state.attributions.filter(a => a.accountScopeId === cleanAccountId), taggedReport].slice(
+        -MAX_ATTRIBUTION_RECORDS,
+      );
+      nextAttrs = Object.freeze([...otherAccounts, ...sameAccount]);
+    }
 
     if (gate.allowed || correctionAccepted) {
       this.persist(Object.freeze({ ...this.state, preferences: nextPrefs, attributions: nextAttrs }));
     }
-    return Object.freeze({ report, correctionAccepted, correctionReason });
+    return Object.freeze({ report: taggedReport, correctionAccepted, correctionReason });
   }
 
   revokeCorrection(scope: PreferenceScopeKey, correctionId: string): boolean {
@@ -325,9 +357,13 @@ export class LocalEvolutionStore {
       scope: input.scope,
       eventAtMs: nowMs,
     });
+    const scopeKey = formatConsentScopeKey(input.scope);
     const res = enqueueStatsBatch(this.state.statsQueue, {
       batchId: input.batchId,
       accountScopeId: input.scope.accountScopeId,
+      scopeKey,
+      deviceScopeId: input.scope.deviceScopeId,
+      projectScopeId: input.scope.projectScopeId,
       envelope: input.envelope,
       consentGate: gate,
       nowMs,
@@ -342,7 +378,11 @@ export class LocalEvolutionStore {
   }
 
   listSendableBatches(scope: ConsentScopeKey, nowMs = this.now()): readonly PendingStatsBatch[] {
-    const pruned = pruneExpiredStatsBatches(this.state.statsQueue, nowMs);
+    const acct = getAccountConsent(this.state.consent, scope.accountScopeId);
+    let pruned = pruneExpiredStatsBatches(this.state.statsQueue, nowMs);
+    if (acct && acct.allowedProjectScopes.length > 0) {
+      pruned = voidDisallowedProjectStatsBatches(pruned, scope.accountScopeId, acct.allowedProjectScopes);
+    }
     if (JSON.stringify(pruned) !== JSON.stringify(this.state.statsQueue)) {
       this.persist(Object.freeze({ ...this.state, statsQueue: pruned }));
     }
@@ -351,7 +391,10 @@ export class LocalEvolutionStore {
       scope,
       eventAtMs: nowMs,
     });
-    return listSendableStatsBatches(this.state.statsQueue, scope.accountScopeId, gate, nowMs);
+    return listSendableStatsBatches(this.state.statsQueue, scope.accountScopeId, gate, nowMs, {
+      scopeKey: formatConsentScopeKey(scope),
+      ...(acct ? { allowedProjectScopes: acct.allowedProjectScopes } : {}),
+    });
   }
 
   /**
@@ -382,13 +425,18 @@ export class LocalEvolutionStore {
       b => b.accountScopeId === cleanId && b.status === "pending",
     ).length;
 
+    // Preserve attribution records belonging to other accounts; remove only target account (and legacy untagged records).
+    const retainedAttributions = Object.freeze(
+      this.state.attributions.filter(a => Boolean(a.accountScopeId) && a.accountScopeId !== cleanId),
+    );
+
     this.persist(
       Object.freeze({
         ...this.state,
         consent: consentDisable.state,
         preferences: clearedPrefs.state,
         statsQueue: voidedQueue,
-        attributions: Object.freeze([]),
+        attributions: retainedAttributions,
       }),
     );
 

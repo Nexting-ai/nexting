@@ -108,6 +108,8 @@ export type DispatchRequest = {
   promptTokens?: number; expectedOutputTokens?: number;
   /** Optional shadow-mode hints for Codex resume-vs-fresh cost comparison (does not change actual routing). */
   expectedFollowupSteps?: number; contextHandoff?: ContextHandoffMetadata;
+  /** Optional explicit request to start a fresh session; skips learned preference ranking. */
+  forceNew?: boolean;
   /** Optional local preference isolation scope (used only when a read-only preferencePort is configured). */
   accountScopeId?: string; deviceScopeId?: string; projectScopeId?: string;
   deliver?: (target: DeliveryTarget) => DeliveryOutcome;
@@ -309,6 +311,12 @@ const DISPATCH_LEDGER_EVENT = "dispatch.commit";
  */
 export type CodexRoutingPolicy = "shadow" | "codex_smart_v1";
 
+/**
+ * Single-pass session-ranking bonus hook (Harness 4.0 SessionPolicy / session-pair-v3 compatible).
+ * Mutually exclusive with `preferencePort` so one correction can never be double-counted.
+ */
+export type SessionBonusFn = (session: SessionCard) => Readonly<{ adjustment: number; fresh: number }>;
+
 export class DispatchDecisionEngine {
   private readonly records = new Map<string, DispatchRecord>();
   private readonly inFlightIds = new Set<string>();
@@ -324,6 +332,7 @@ export class DispatchDecisionEngine {
   private readonly locale: DispatchReasonLocale;
   private readonly quotaPressureThreshold: number;
   private readonly codexRoutingPolicy: CodexRoutingPolicy;
+  private readonly sessionBonus: SessionBonusFn | null;
   private readonly preferencePort: LocalPreferenceReadPort | null;
   private readonly preferenceScope: Partial<PreferenceScopeKey> | null;
   private readonly now: () => number;
@@ -332,14 +341,19 @@ export class DispatchDecisionEngine {
     snapshots: SessionSnapshotReader; budget?: TaskBudgetController | null; isEngineReady?: (engine: SchedulerEngineId) => boolean;
     isComputerReady?: (computerId: string) => boolean; ledger?: Ledger | null; reasonLocale?: DispatchReasonLocale;
     quotaPressureThreshold?: number; codexRoutingPolicy?: CodexRoutingPolicy;
+    sessionBonus?: SessionBonusFn | null;
     preferencePort?: LocalPreferenceReadPort | null; preferenceScope?: Partial<PreferenceScopeKey> | null;
     now?: () => number;
   }) {
+    if (options.sessionBonus && options.preferencePort) {
+      throw new Error("conflicting_preference_rankers: cannot attach both sessionBonus and preferencePort");
+    }
     this.snapshots = options.snapshots; this.budget = options.budget ?? null;
     this.isEngineReady = options.isEngineReady ?? null; this.isComputerReady = options.isComputerReady ?? null;
     this.ledger = options.ledger ?? null; this.locale = options.reasonLocale ?? "en";
     this.quotaPressureThreshold = options.quotaPressureThreshold ?? DEFAULT_QUOTA_PRESSURE_PERCENT;
     this.codexRoutingPolicy = options.codexRoutingPolicy ?? "shadow";
+    this.sessionBonus = options.sessionBonus ?? null;
     this.preferencePort = options.preferencePort ?? null;
     this.preferenceScope = options.preferenceScope ?? null;
     this.now = options.now ?? Date.now;
@@ -374,7 +388,9 @@ export class DispatchDecisionEngine {
       const action: DispatchAction = session.cacheState === "hot" ? "resume_hot" : "resume_cold";
       const estimate = estimateDispatchCost(action, session.contextTokens, req.prompt, req);
       const lifecycleScore = session.lifecycle === "idle_open" ? 18 : session.lifecycle === "closed_recoverable" ? 12 : 4;
-      const score = (sameWorkItem ? 50 : 0) + (sameWorkspace ? 25 : 0) + matchedFiles.length * 20 + matchedKeywords.length * 6 + lifecycleScore + (session.cacheState === "hot" ? 15 : 0);
+      const bonusRaw = this.sessionBonus && !req.targetSessionId && !req.forceNew ? this.sessionBonus(session) : null;
+      const bonusAdjustment = bonusRaw ? Math.max(-24, Math.min(24, bonusRaw.adjustment)) : 0;
+      const score = (sameWorkItem ? 50 : 0) + (sameWorkspace ? 25 : 0) + matchedFiles.length * 20 + matchedKeywords.length * 6 + lifecycleScore + (session.cacheState === "hot" ? 15 : 0) + bonusAdjustment;
       scored.push({ session, score, matchedFiles, matchedKeywords, estimate });
     }
     return scored.sort((a, b) => b.score - a.score || a.estimate.estimatedTokens - b.estimate.estimatedTokens).slice(0, MAX_DISPATCH_CANDIDATES);
@@ -443,7 +459,7 @@ export class DispatchDecisionEngine {
       };
     }
 
-    const best = candidates[0];
+    const best = req.forceNew ? undefined : candidates[0];
     let activeShadowOverride: CodexShadowAdvice | null = null;
     if (best) {
       if (this.codexRoutingPolicy === "codex_smart_v1" && best.session.engine === "codex") {
@@ -888,9 +904,9 @@ export class DispatchDecisionEngine {
     candidates: DispatchCandidate[],
     decisionAt: number,
   ): { candidates: DispatchCandidate[]; preferenceTrace?: DispatchPreferenceTrace } {
-    if (!this.preferencePort) return { candidates };
-    // Explicit target session pinning ALWAYS takes precedence over learned preferences.
-    if (req.targetSessionId || candidates.length === 0) {
+    if (!this.preferencePort || this.sessionBonus) return { candidates };
+    // Explicit target session pinning or forceNew ALWAYS takes precedence over learned preferences.
+    if (req.targetSessionId || req.forceNew || candidates.length === 0) {
       return {
         candidates,
         preferenceTrace: Object.freeze({

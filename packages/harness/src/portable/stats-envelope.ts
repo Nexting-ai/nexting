@@ -63,6 +63,10 @@ export type StatsValidationResult = Readonly<{
 export type PendingStatsBatch = Readonly<{
   batchId: string;
   accountScopeId: string;
+  /** Full canonical scopeKey ("account::device::project") for project-level allowlist isolation. */
+  scopeKey?: string;
+  deviceScopeId?: string;
+  projectScopeId?: string;
   createdAtMs: number;
   expiresAtMs: number;
   status: "pending" | "voided_revoked" | "voided_expired" | "confirmed";
@@ -302,6 +306,9 @@ export function enqueueStatsBatch(
   input: Readonly<{
     batchId: string;
     accountScopeId: string;
+    scopeKey?: string;
+    deviceScopeId?: string;
+    projectScopeId?: string;
     envelope: unknown;
     consentGate: ConsentGateDecision;
     nowMs: number;
@@ -323,7 +330,10 @@ export function enqueueStatsBatch(
   const ttlMs = input.ttlMs ?? DEFAULT_STATS_BATCH_TTL_MS;
   const entry: PendingStatsBatch = Object.freeze({
     batchId: input.batchId,
-    accountScopeId: input.accountScopeId,
+    accountScopeId: input.accountScopeId.trim(),
+    ...(input.scopeKey ? { scopeKey: input.scopeKey.trim() } : {}),
+    ...(input.deviceScopeId ? { deviceScopeId: input.deviceScopeId.trim() } : {}),
+    ...(input.projectScopeId ? { projectScopeId: input.projectScopeId.trim() } : {}),
     createdAtMs: input.nowMs,
     expiresAtMs: input.nowMs + ttlMs,
     status: "pending",
@@ -354,6 +364,28 @@ export function voidPendingStatsBatches(
   return Object.freeze({ batches: Object.freeze(next) });
 }
 
+/**
+ * Voids pending batches for an account whose project scopeKey is no longer in the active allowlist.
+ * Fail-closed: legacy pending batches lacking a scopeKey are also voided whenever a project allowlist is active.
+ */
+export function voidDisallowedProjectStatsBatches(
+  queue: LocalStatsQueueState,
+  accountScopeId: string,
+  allowedProjectScopes: readonly string[],
+): LocalStatsQueueState {
+  if (allowedProjectScopes.length === 0) return queue;
+  const cleanId = accountScopeId.trim();
+  const allowedSet = new Set(allowedProjectScopes.map(s => s.trim()));
+  let changed = false;
+  const next = queue.batches.map(b => {
+    if (b.accountScopeId !== cleanId || b.status !== "pending") return b;
+    if (b.scopeKey && allowedSet.has(b.scopeKey)) return b;
+    changed = true;
+    return Object.freeze({ ...b, status: "voided_revoked" as const });
+  });
+  return changed ? Object.freeze({ batches: Object.freeze(next) }) : queue;
+}
+
 export function pruneExpiredStatsBatches(queue: LocalStatsQueueState, nowMs: number): LocalStatsQueueState {
   const next = queue.batches.map(b =>
     b.status === "pending" && nowMs >= b.expiresAtMs
@@ -368,11 +400,25 @@ export function listSendableStatsBatches(
   accountScopeId: string,
   consentGate: ConsentGateDecision,
   nowMs: number,
+  options?: Readonly<{
+    scopeKey?: string;
+    allowedProjectScopes?: readonly string[];
+  }>,
 ): readonly PendingStatsBatch[] {
   if (!consentGate.allowed) return Object.freeze([]);
   const cleanId = accountScopeId.trim();
+  const targetScopeKey = options?.scopeKey?.trim();
+  const allowedSet =
+    options?.allowedProjectScopes && options.allowedProjectScopes.length > 0
+      ? new Set(options.allowedProjectScopes.map(s => s.trim()))
+      : null;
   return Object.freeze(
-    queue.batches.filter(b => b.accountScopeId === cleanId && b.status === "pending" && nowMs < b.expiresAtMs),
+    queue.batches.filter(b => {
+      if (b.accountScopeId !== cleanId || b.status !== "pending" || nowMs >= b.expiresAtMs) return false;
+      if (targetScopeKey && b.scopeKey !== targetScopeKey) return false;
+      if (allowedSet && (!b.scopeKey || !allowedSet.has(b.scopeKey))) return false;
+      return true;
+    }),
   );
 }
 
