@@ -49,9 +49,12 @@
 
 **Open Source** · [MIT](LICENSE)
 
+**[Download prebuilt ZIP](https://github.com/Nexting-ai/nexting/releases/download/skill-v0.1.0/nexting-skill.zip)** · [tar.gz](https://github.com/Nexting-ai/nexting/releases/download/skill-v0.1.0/nexting-skill.tar.gz) · [SHA-256](https://github.com/Nexting-ai/nexting/releases/download/skill-v0.1.0/nexting-skill.sha256)
+
+Extract the archive and run this command in the `nexting` folder.
+
 ```sh
-git clone --depth 1 https://github.com/Nexting-ai/nexting.git
-sh nexting/skills/nexting/install.sh
+sh install.sh
 ```
 
 <a href="packages/harness/"><img src=".github/assets/source/scheduler.svg" alt="Scheduler" /></a> <a href="apps/web/"><img src=".github/assets/source/web.svg" alt="Web" /></a> <a href="apps/ios/"><img src=".github/assets/source/ios.svg" alt="iOS" /></a> <a href="apps/android/"><img src=".github/assets/source/android.svg" alt="Android (experimental)" /></a>
@@ -63,11 +66,26 @@ sh nexting/skills/nexting/install.sh
 <details>
 <summary>Requirements & installation details</summary>
 
-macOS / Linux · Git · Node.js `^22.13.0 || >=24.0.0`
+macOS / Linux · Node.js `^22.13.0 || >=24.0.0`
 
 Install and sign in to at least two supported agents. For example, you can ask Claude Code to send its changes to Codex for review.
 
 Nexting runs locally with your existing CLI logins. You don't need a Nexting account.
+
+**Check the installation**
+
+```sh
+node ~/.nexting/mcp/nexting-mcp.mjs doctor
+```
+
+To uninstall the prebuilt package, run `sh install.sh --uninstall` in the extracted folder.
+
+**Install from source (Git + npm)**
+
+```sh
+git clone --depth 1 https://github.com/Nexting-ai/nexting.git
+sh nexting/skills/nexting/install.sh
+```
 
 The installer builds the local MCP server from source, registers it with Claude Code and Codex where installed, and installs the Nexting skill. See the [setup guide](docs/getting-started/quickstart-scheduler.md) for other clients and troubleshooting.
 
