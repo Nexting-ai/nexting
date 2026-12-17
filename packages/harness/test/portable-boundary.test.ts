@@ -11,6 +11,7 @@ test("portable files import only their siblings and use nothing of the host", ()
   const files = fs.readdirSync(dir).filter((f) => f.endsWith(".ts"));
   expect(files.sort()).toEqual([
     "agent-facts.ts",
+    "agent-perception.ts",
     "attribution.ts",
     "blind-eval.ts",
     "case-redactor.ts",

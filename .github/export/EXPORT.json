@@ -3112,7 +3112,7 @@
     },
     {
       "target": "packages/harness/README.md",
-      "sha256": "744f3765de8de8982858cd42604a3ba1f56a8a3708e491c2e362713d513fce47"
+      "sha256": "9f6b56655b7c8535d7ca8bc15fa85b4eaac406d1cc9b48b6104a3bca1b61cfaf"
     },
     {
       "target": "packages/harness/src/bench/artifacts.ts",
@@ -3184,7 +3184,7 @@
     },
     {
       "target": "packages/harness/src/index.ts",
-      "sha256": "8da8524300c7b89800506440b8222f021e651f08e24f77428929b3a81096df72"
+      "sha256": "09be13f34f5a9285cd9755044ebb64f13797137463b0395f3411adb626949656"
     },
     {
       "target": "packages/harness/src/lifecycle/claude-code.ts",
@@ -3197,6 +3197,10 @@
     {
       "target": "packages/harness/src/lifecycle/index.ts",
       "sha256": "1355f12826229486ffd2eb8c356d231e8eabd813ef6d4625f1a7f94071f741cc"
+    },
+    {
+      "target": "packages/harness/src/local-perception.ts",
+      "sha256": "1e8ac8d9171e681b00f85f6cbc0cbaa56aabcd3b0094efadc5affc14dd5e3665"
     },
     {
       "target": "packages/harness/src/native/attribution.ts",
@@ -3229,6 +3233,10 @@
     {
       "target": "packages/harness/src/portable/agent-facts.ts",
       "sha256": "772e6b128191ed75712d56f542c9cfb61315fb95109b322f9714846dc7895d52"
+    },
+    {
+      "target": "packages/harness/src/portable/agent-perception.ts",
+      "sha256": "b7359b3ff1b5e4619d619f8945e2a2597040532ffed77fcde6712667c678bb08"
     },
     {
       "target": "packages/harness/src/portable/attribution.ts",
@@ -3268,7 +3276,7 @@
     },
     {
       "target": "packages/harness/src/portable/index.ts",
-      "sha256": "787e68d8f2f0ddaf7f09dacdd72cf97c598d20726da488ae4b4ae915d368c303"
+      "sha256": "7d1dbbe788face1559992209276a7ce4b5a773c797ed4f3f5aff9e1782775b8c"
     },
     {
       "target": "packages/harness/src/portable/local-preference.ts",
@@ -3377,6 +3385,14 @@
     {
       "target": "packages/harness/src/usage/types.ts",
       "sha256": "c75dc2128c1241bb1ba3b4941d978b4824e821814501afdf87522b21dccece51"
+    },
+    {
+      "target": "packages/harness/test/agent-perception.test.ts",
+      "sha256": "5cfb65899ac531ddbc4efd3356872acaaaf403cb7970e6a6a5d9667c2673fdcd"
+    },
+    {
+      "target": "packages/harness/test/bench/perception-profile.ts",
+      "sha256": "3e65394406a32a565e8131dcb664f6e2a1b2954a06fc7ebd8e2b89d1fe0eae7b"
     },
     {
       "target": "packages/harness/test/bench/real-bench.test.ts",
@@ -3679,6 +3695,10 @@
       "sha256": "4fe330a2cd626726a8cf6ceef82f17a828a7de82ec292f969073c1246d8e09fd"
     },
     {
+      "target": "packages/harness/test/fixtures/perception-pairs.ts",
+      "sha256": "bf590479c786d8d362554b4da480b20c6590ec2b5bdaf4148a26880a64d790c9"
+    },
+    {
       "target": "packages/harness/test/fixtures/usage/claude-session-mismatch.jsonl",
       "sha256": "c49485dfe13d1677959b9f13aefbd140090c6170e012916525b820800b30034e"
     },
@@ -3707,6 +3727,10 @@
       "sha256": "176bfe18a9fd7a8f813f158f6ac716a226432d3017bd76e1c082c55901de1ebc"
     },
     {
+      "target": "packages/harness/test/local-perception.test.ts",
+      "sha256": "f570c22c17d3e264fe159ccee7f38aae82003cdade173c4da57da71e8117f578"
+    },
+    {
       "target": "packages/harness/test/native-snapshot.test.ts",
       "sha256": "3eec55c7333bc59afeb898da2eb9535230f045055ee26a6ff0597fde80791367"
     },
@@ -3715,8 +3739,12 @@
       "sha256": "a59fe405732dd651e6438b3151f787857c348950df045ff18d360893e8fbc094"
     },
     {
+      "target": "packages/harness/test/perception-pairs.test.ts",
+      "sha256": "68de3d59a11ba0f2238695bfbc4bf5eb3709d7f417cc61aa1a8681bcf0c8ddda"
+    },
+    {
       "target": "packages/harness/test/portable-boundary.test.ts",
-      "sha256": "b9f75b017dfeada84d92b5ff32452be9ac0fa63c3562178fc950bdddafadf706"
+      "sha256": "a87ac8f55762decfe00dcd6360a8bd24435e580e42fa25b8050a7d04a510918f"
     },
     {
       "target": "packages/harness/test/run-usage.test.ts",
