@@ -34,16 +34,16 @@ test("snapshot store tracks event-driven lifecycles, plain/multi-repo folders, n
   store.apply({ type: "turn_started", sessionId: "s_git", turnId: "t2", at: now + 1_000, humanMessage: "[System] background hook" });
   expect(store.get("s_git")?.lastHumanMessage).toBe("Implement auth token validator");
 
-  // Older turnId or older timestamp is ignored; omitted turnId with valid timestamp transitions cleanly without stranding.
+  // A completion must identify the active turn.
   store.apply({ type: "turn_completed", sessionId: "s_git", turnId: "t1", at: now + 1_500 });
   store.apply({ type: "waiting_user", sessionId: "s_git", turnId: "t2", at: now + 500 });
   expect(store.get("s_git")).toMatchObject({ lifecycle: "working", activeTurnId: "t2" });
-  store.apply({ type: "waiting_user", sessionId: "s_git", at: now + 2_000 });
+  store.apply({ type: "waiting_user", sessionId: "s_git", turnId: "t2", at: now + 2_000 });
   expect(store.get("s_git")?.lifecycle).toBe("waiting_user");
 
   now += 10_000;
   store.apply({
-    type: "turn_completed", sessionId: "s_git", at: now,
+    type: "turn_completed", sessionId: "s_git", turnId: "t2", at: now,
     toolEditedFiles: ["src/auth.ts", "src/token.ts"], shellTouchedFiles: ["src/token.ts", "scripts/migrate.sh"],
     linkedPullRequests: ["https://github.com/example/repo/pull/7"], contextTokens: 24_000,
   });
@@ -72,7 +72,10 @@ test("dispatch engine handles BigInt IDs, re-entrant/throwing deliver, fresh pos
 
   for (let i = 1; i <= 7; i++) {
     const id = `s_${i}`;
-    store.apply({ type: "turn_started", sessionId: id, engine: "cc", computerId: "mac-1", workspaceDir: "/work/monorepo", at: now, humanMessage: `Touch module ${i} auth` });
+    store.apply({
+      type: "turn_started", sessionId: id, engine: "cc", computerId: "mac-1", workspaceDir: "/work/monorepo",
+      at: now, humanMessage: i === 1 ? "Touch auth validation module 1" : `Touch module ${i} auth`,
+    });
     store.apply({ type: "turn_completed", sessionId: id, at: now, toolEditedFiles: [`src/mod${i}.ts`, ...(i <= 2 ? ["src/auth.ts"] : [])], contextTokens: 20_000 });
   }
   expect(estimateDispatchCost("resume_hot", 20_000, "Update src/auth.ts").estimatedTokens)
@@ -87,12 +90,12 @@ test("dispatch engine handles BigInt IDs, re-entrant/throwing deliver, fresh pos
     deliver: () => {
       deliveries += 1;
       reentrantStatus = engine.decide({ dispatchId: "dsp_1", taskId: "t_1", prompt: "Update src/auth.ts validation", workspaceDir: "/work/monorepo" }).status;
-      return { status: "delivered" };
+      return { status: "delivered", sessionId: "s_1", computerId: "mac-1" };
     },
   });
   const duplicateCall = engine.decide({
     dispatchId: "dsp_1", taskId: "t_1", prompt: "Update src/auth.ts validation", workspaceDir: "/work/monorepo",
-    deliver: () => { deliveries += 1; return { status: "delivered" }; },
+    deliver: () => { deliveries += 1; return { status: "delivered", sessionId: "s_1", computerId: "mac-1" }; },
   });
   expect([deliveries, reentrantStatus, duplicateCall.record, immediate.candidates.length, immediate.status, immediate.selectedSession?.sessionId]).toEqual([
     1, "delivery_uncertain", immediate.record, MAX_DISPATCH_CANDIDATES, "dispatched", "s_1",
@@ -112,7 +115,7 @@ test("dispatch engine handles BigInt IDs, re-entrant/throwing deliver, fresh pos
   });
   const retryThrown = engine.decide({
     dispatchId: "dsp_9007199254740992", taskId: "t_1", prompt: "Throws", workspaceDir: "/work/monorepo", targetSessionId: "s_1",
-    deliver: () => { throwCount += 1; return { status: "delivered" }; },
+    deliver: () => { throwCount += 1; return { status: "delivered", sessionId: "s_1", computerId: "mac-1" }; },
   });
   const autoAfterHuge = engine.decide({ taskId: "t_1", prompt: "Followup on s_1", workspaceDir: "/work/monorepo", targetSessionId: "s_1" });
   expect([throwCount, thrown.status, retryThrown.status, autoAfterHuge.record.dispatchId, autoAfterHuge.status]).toEqual([

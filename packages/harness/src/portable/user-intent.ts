@@ -205,7 +205,7 @@ function routing(input: UserIntentInput, previous: UserIntent | undefined, text:
   const current = /(?:这个|当前|本|这条)(?:会话|窗口|对话)|这条继续|(?:this|current) session/i.test(text);
   const prefer = /优先|首选|最好|\bprefer(?:ably)?\b/i.test(text);
   const named = /(?:只(?:在|用|让|请|给)|交给|让|请|指定|session|only|use)\s*(?![两一三四五六七八九十\d]+(?:位|名|个))/i.test(text);
-  const [primary, backup] = text.split(/(?:忙(?:时|则|的话)?|busy)/i, 2);
+  const [primary = "", backup] = text.split(/(?:忙(?:时|则|的话)?|busy)/i, 2);
   const direct = namedSession(primary, sessions);
   const original = previous?.pinnedSessionId;
   const continued = original && only(sessions.filter(s => s.sessionId === original &&

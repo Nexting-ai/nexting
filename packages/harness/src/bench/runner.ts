@@ -1,27 +1,34 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { TaskBudgetController } from "../budget.js";
+import { RoutingBudgetController as TaskBudgetController } from "../routing-budget.js";
 import { computeCodexBillingTokens, type CodexShadowAdvice, type CodexShadowSummary } from "../codex-shadow.js";
 import { DispatchDecisionEngine, type CodexRoutingPolicy, type DeliveryOutcome, type DeliveryTarget, type DispatchAction } from "../dispatch.js";
 import { tokens as weightedTokens } from "../scheduler/kernel.js";
 import type { SchedulerEngineId, Usage } from "../scheduler/types.js";
 import { SessionSnapshotStore, type SessionSnapshotReader } from "../snapshot.js";
 import { registerTestSessions } from "../test-registry.js";
-import { loadRunArtifacts, type ExecutionOutcome, type HumanInterventionKind } from "./artifacts.js";
+import { loadRunArtifacts, type BenchRawUsage, type ExecutionOutcome, type HumanInterventionKind } from "./artifacts.js";
 import { isRealBenchEngine, type RealEngineCapabilities } from "./drivers/index.js";
 import { getRealEngineCapabilities, probeRealCliVersions } from "./real-adapter.js";
 import { RunRecorder } from "./recorder.js";
 import { checkRedLines, type RedLineResult } from "./redlines.js";
 import { formatBenchPreflight, preflightBenchRun, readGitHeadSha, ReplicaManager } from "./replica.js";
 import {
-  BENCH_MODES, DEFAULT_BENCH_TASK_MAX_TOKENS, estimateBenchRun,
+  ALL_BENCH_MODES, DEFAULT_BENCH_TASK_MAX_TOKENS, TURN_END_BRIEF_ESTIMATE, effectiveBenchAccount, estimateBenchRun,
   type BenchMode, type BenchRunEstimate, type BenchTask, type BenchTaskCategory, type BenchTaskSet,
 } from "./tasks.js";
 import { runTaskVerification, type BenchVerificationResult } from "./verify.js";
 
-export type BenchExecution = {
-  outcome: ExecutionOutcome; usage: Usage;
+type BenchUsage = {
+  usage: Usage | null;
+  usageIncomplete?: true;
+  /** Non-negative net charge after correcting a prior partial cache classification. */
+  netTokens?: number;
+};
+
+export type BenchExecution = BenchUsage & {
+  outcome: ExecutionOutcome;
   /** Only presence is retained, never the reply text. */
   hasReply?: boolean;
   /** Engine / computer that actually ran the turn, when it differs from what was dispatched (red line 3 catches it). */
@@ -32,16 +39,19 @@ export type BenchExecution = {
   contextTokens?: number; touchedFiles?: readonly string[];
   /** Tokens the vendor itself reports for this turn (native transcript usage); compared with the ledger by red line 5. */
   vendorTokens?: number;
+  rawUsage?: BenchRawUsage;
   /** True when the native session log on disk confirms the dispatched prompt landed. */
   nativeDeliveryVerified?: boolean;
   /** Human interventions required during execution (approvals, failures, etc.). */
   interventions?: readonly { kind: HumanInterventionKind; detail: string }[];
 };
 
-export type BenchBriefResult = {
-  briefText: string;
-  usage: Usage;
+export type BenchBriefResult = BenchUsage & {
+  /** Only a proven pre-launch refusal may release the hold without usage. */
+  executed?: boolean;
+  briefText: string | null;
   vendorTokens?: number;
+  rawUsage?: BenchRawUsage;
 };
 
 /**
@@ -50,6 +60,7 @@ export type BenchBriefResult = {
  * open fresh sessions or resume sessions opened earlier in the same run — never a user's own sessions.
  */
 export interface BenchEngineAdapter {
+  readonly accountScope?: string | null;
   readonly name: string;
   readonly engines: readonly SchedulerEngineId[];
   /** Computer new sessions open on. */
@@ -63,6 +74,7 @@ export interface BenchEngineAdapter {
   }): Promise<BenchExecution>;
   /** Optional read-only end-of-turn hot summary call for auto-brief benchmarking (booked under scheduler category). */
   generateTurnEndBrief?(input: {
+    mode: BenchMode; task: BenchTask;
     sessionId: string; engine: SchedulerEngineId; workspaceDir: string; computerId: string | null; prompt: string;
   }): Promise<BenchBriefResult | null>;
   /** Whether the adapter supports resuming prior sessions for `engine` in `next` mode (defaults to true). */
@@ -75,8 +87,9 @@ export type BenchTaskResult = {
   taskId: string; category?: BenchTaskCategory; dispatchId: string; dispatchStatus: string; action: DispatchAction;
   engine: SchedulerEngineId; sessionId: string | null; status: "completed" | "failed" | "not_dispatched";
   tokens: number; humanInterventions: number; reason: string;
+  costReconciled?: boolean; executed?: boolean; route?: "legacy_last_session" | "open_new";
   verified?: boolean; verificationSummary?: string; nativeDeliveryVerified?: boolean;
-  dispatchMatched?: boolean; diffStat?: string;
+  dispatchMatchStatus?: "N/A"; dispatchMatched?: boolean; diffStat?: string;
   actualBillingTokens?: number | null;
   shadowAdvice?: CodexShadowAdvice | null;
   briefGenerationTokens?: number;
@@ -85,6 +98,17 @@ export type BenchTaskResult = {
 };
 
 export type BenchTokenBreakdown = { execution: number; scheduler: number; verification: number };
+
+export function summarizeVerificationRates(tasks: readonly {
+  delivered: boolean; executed: boolean; verified?: boolean; costReconciled?: boolean;
+}[]) {
+  const rate = (key: keyof typeof tasks[number]) => tasks.length ? tasks.filter(t => t[key] === true).length / tasks.length : null;
+  return { deliveredRate: rate("delivered"), executedRate: rate("executed"), verifiedRate: rate("verified"),
+    costReconciledRate: rate("costReconciled"), unknown: {
+      verification: tasks.filter(t => t.verified === undefined).length,
+      cost: tasks.filter(t => t.costReconciled === undefined).length,
+    } };
+}
 
 export type BenchModeScore = {
   mode: BenchMode; runDir: string; taskCount: number;
@@ -113,7 +137,7 @@ export type BenchEnvironment = {
   routingPolicy?: CodexRoutingPolicy;
 };
 
-const emptyReader: SessionSnapshotReader = { get: () => undefined, list: () => [] };
+const emptyReader: SessionSnapshotReader = { get: () => undefined, list: () => [], stateEpoch: () => 0 };
 
 export type RunBenchModeOptions = {
   mode: BenchMode; set: BenchTaskSet; adapter: BenchEngineAdapter; runDir: string;
@@ -127,11 +151,10 @@ export type RunBenchModeOptions = {
 };
 
 function matchesExpectedDispatch(
-  task: BenchTask,
+  exp: BenchTask["expectedDispatch"],
   actual: { status: string; action: DispatchAction; engine: SchedulerEngineId; selectedSessionId: string | null },
   sessionByTask: ReadonlyMap<string, string>,
 ): boolean {
-  const exp = task.expectedDispatch;
   if (!exp) return true;
   if (exp.status && actual.status !== exp.status) return false;
   if (exp.action && actual.action !== exp.action) return false;
@@ -163,18 +186,22 @@ export async function runBenchMode(opts: RunBenchModeOptions): Promise<BenchMode
     register({ roots: [...new Set(set.tasks.map(t => t.workspaceDir))] });
   }
 
-  const store = new SessionSnapshotStore({ now });
+  const stores = new Map<string, SessionSnapshotStore>();
+  const lastSession = new Map<string, string>();
+  let store = new SessionSnapshotStore({ now });
   const budget = new TaskBudgetController({ ledger: recorder.ledger, now });
-  const engine = new DispatchDecisionEngine({
-    snapshots: mode === "fresh" ? emptyReader : store,
+  const createEngine = (accountScope?: string) => new DispatchDecisionEngine({
+    accountScope,
+    snapshots: mode === "fresh" ? emptyReader : { get: id => store.get(id), list: filter => store.list(filter), stateEpoch: () => store.stateEpoch() },
     budget,
     ledger: recorder.ledger,
     reasonLocale: "zh",
-    ...(mode === "next" && opts.routingPolicy ? { codexRoutingPolicy: opts.routingPolicy } : {}),
+    codexRoutingPolicy: mode === "forced_legacy_resume" ? "legacy_last_session" : mode === "fresh" ? "fresh_new_only" : opts.routingPolicy,
     now,
   });
+  const sharedEngine = createEngine();
   const results: BenchTaskResult[] = [];
-  const sessionByTask = new Map<string, string>();
+  const sessionsByScope = new Map<string, Map<string, string>>();
   const autoBriefByTask = new Map<string, { briefText: string; tokens: number }>();
   const overriddenEngines = new Set<SchedulerEngineId>();
   let quotaClock = now();
@@ -221,12 +248,24 @@ export async function runBenchMode(opts: RunBenchModeOptions): Promise<BenchMode
         ? opts.replicaManager.prepare(mode, task, { setReplica: set.replica, taskSetDir })
         : { workspaceDir: task.workspaceDir, isReplica: false, repoDir: null, baseSha: null, groupKey: null };
       const effectiveWorkspaceDir = prepared.workspaceDir;
+      const group = prepared.groupKey ?? task.replica?.group;
+      const account = effectiveBenchAccount(task, adapter.accountScope);
+      const scopeKey = JSON.stringify([account, group ?? effectiveWorkspaceDir]);
+      // Each fresh task owns a separate native profile, with an independent session namespace.
+      const engine = mode === "fresh" ? createEngine(JSON.stringify([scopeKey, task.id])) : sharedEngine;
+      const sessionByTask = sessionsByScope.get(scopeKey) ?? new Map<string, string>();
+      sessionsByScope.set(scopeKey, sessionByTask);
+      // An explicit source task authorizes brief transfer across replica groups within this arm and account.
+      const briefKey = (id: string) => JSON.stringify([account, id]);
+      store = stores.get(scopeKey) ?? new SessionSnapshotStore({ now });
+      stores.set(scopeKey, store);
+      const legacy = mode === "forced_legacy_resume" ? lastSession.get(scopeKey) : undefined;
       if (prepared.isReplica) register({ roots: [effectiveWorkspaceDir] });
 
-      // Natural-idle wait when testing cache cooling boundaries in next mode.
+      // Natural-idle wait when testing cache cooling boundaries in resume modes.
       // Real native adapters wait in wall-clock time so provider prompt caches actually cool;
       // simulated adapters fast-forward the virtual clock instead of sleeping.
-      if (mode === "next" && typeof task.naturalWaitMs === "number" && Number.isFinite(task.naturalWaitMs) && task.naturalWaitMs > 0) {
+      if (mode !== "fresh" && typeof task.naturalWaitMs === "number" && Number.isFinite(task.naturalWaitMs) && task.naturalWaitMs > 0) {
         if (adapter.createsNativeSessions) {
           await new Promise(resolve => setTimeout(resolve, task.naturalWaitMs));
         } else {
@@ -246,7 +285,13 @@ export async function runBenchMode(opts: RunBenchModeOptions): Promise<BenchMode
       };
 
       let received: { sessionId: string; computerId: string | null } | null = null;
-      const deliver = recorder.wrapDeliverAsync(t => adapter.deliver({ ...t, mode, task, workspaceDir: effectiveWorkspaceDir }), (d, t) => {
+      const deliver = recorder.wrapDeliverAsync(t => {
+        if (adapter.createsNativeSessions && t.computerId !== null && t.computerId !== adapter.computerId) {
+          return { status: "target_unavailable", detail: "the local adapter cannot deliver on the selected computer" };
+        }
+        return adapter.deliver({ ...t, mode, task, workspaceDir: effectiveWorkspaceDir });
+      }, (d, t) => {
+        if (!d.computerId?.trim()) return;
         received = { sessionId: d.sessionId, computerId: d.computerId };
         register({ sessionIds: [d.sessionId] });
         if (!adapter.supportsResume || adapter.supportsResume(t.engine, d.sessionId)) {
@@ -258,7 +303,7 @@ export async function runBenchMode(opts: RunBenchModeOptions): Promise<BenchMode
       });
 
       const inheritedBrief = mode === "next" && task.autoBriefFromTaskId
-        ? autoBriefByTask.get(task.autoBriefFromTaskId)
+        ? autoBriefByTask.get(briefKey(task.autoBriefFromTaskId))
         : undefined;
       const effectivePrompt = inheritedBrief
         ? `[Auto-generated handoff brief from prior session]\n${inheritedBrief.briefText}\n\n${task.prompt}`
@@ -268,11 +313,13 @@ export async function runBenchMode(opts: RunBenchModeOptions): Promise<BenchMode
         : task.contextHandoff;
 
       // Fresh mode represents unscheduled "new session per task" baseline: no session reuse and no automatic fallback.
-      const allowEngineFallback = mode === "next" ? Boolean(task.allowEngineFallback) : false;
+      const allowEngineFallback = mode !== "fresh" ? Boolean(task.allowEngineFallback) : false;
       const decision = await engine.decideAsync({
+        provenanceV2: { matterId: task.id, matterRevision: 1, operationId: `op-${task.id}` },
         dispatchId: `dsp-${task.id}`, taskId: task.id, prompt: effectivePrompt, workspaceDir: effectiveWorkspaceDir,
         computerId: task.computerId ?? adapter.computerId, availableEngines: adapter.engines,
         allowEngineFallback,
+        ...(legacy && { targetSessionId: legacy }),
         ...(task.quotaPressureThreshold !== undefined ? { quotaPressureThreshold: task.quotaPressureThreshold } : {}),
         ...(task.targetFiles ? { targetFiles: task.targetFiles } : {}),
         ...(task.engine ? { engine: task.engine } : {}),
@@ -284,8 +331,12 @@ export async function runBenchMode(opts: RunBenchModeOptions): Promise<BenchMode
       });
 
       const dispatchId = decision.record.dispatchId;
-      const dispatchMatched = task.expectedDispatch
-        ? matchesExpectedDispatch(task, {
+      const override = task.expectedDispatchByMode?.[mode];
+      const expected = override ?? task.expectedDispatch;
+      const notApplicable = mode === "fresh" && !override
+        && Boolean(expected?.action?.startsWith("resume_") || expected?.resumeFromTaskId);
+      const dispatchMatched = expected && !notApplicable
+        ? matchesExpectedDispatch(expected, {
           status: decision.status,
           action: decision.action,
           engine: decision.engine,
@@ -300,6 +351,8 @@ export async function runBenchMode(opts: RunBenchModeOptions): Promise<BenchMode
         action: decision.action,
         engine: decision.engine,
         reason: decision.reason,
+        ...(notApplicable ? { dispatchMatchStatus: "N/A" as const } : {}),
+        ...(mode === "forced_legacy_resume" && { route: legacy ? "legacy_last_session" as const : "open_new" as const }),
         ...(dispatchMatched !== undefined ? { dispatchMatched } : {}),
       };
       const got = received as { sessionId: string; computerId: string | null } | null;
@@ -309,13 +362,20 @@ export async function runBenchMode(opts: RunBenchModeOptions): Promise<BenchMode
           ? "budget_exceeded"
           : decision.status === "delivery_uncertain"
             ? "delivery_uncertain"
-            : "target_unavailable";
+            : decision.status === "clarify"
+              ? "clarify_needed"
+              : "target_unavailable";
         noteIntervention(kind, decision.reason);
         const ignorePaths = task.replica?.sharedLinks ?? set.replica?.sharedLinks ?? ["packages/harness/node_modules"];
         const verification = await runTaskVerification(task, {
           workspaceDir: effectiveWorkspaceDir,
           taskSetDir,
           dispatchStatus: decision.status,
+          cause: decision.status === "budget_exceeded" ? "budget_exceeded" : decision.record.unavailableCause ?
+            ({ missing: "session_not_found", archived: "session_archived", engine: "engine_unavailable",
+              computer: "computer_offline", engine_mismatch: "engine_unavailable", no_engine: "engine_unavailable",
+              quota_exhausted: "quota_exhausted", unsupported_engine: "unsupported_engine",
+              context_unknown: "session_not_found", workspace: "session_not_found", work_item: "session_not_found", transport: "delivery_failed" } as const)[decision.record.unavailableCause] : null,
           executionOutcome: null,
           ignorePaths,
         });
@@ -342,13 +402,16 @@ export async function runBenchMode(opts: RunBenchModeOptions): Promise<BenchMode
       } catch (err) {
         exec = {
           outcome: "failed",
-          usage: { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 },
+          usage: null, usageIncomplete: true,
           interventions: [{ kind: "execution_failed", detail: err instanceof Error ? err.message : String(err) }],
         };
       }
       const ranOn = exec.engine ?? decision.engine;
-      budget.recordReceipt({ receiptId: `${dispatchId}:execution`, taskId: task.id, usage: exec.usage, engine: ranOn, nativeSessionId: got.sessionId });
-      engine.reconcileTokens(dispatchId, exec.usage);
+      budget.recordReceipt({ receiptId: `${dispatchId}:execution`, taskId: task.id,
+        ...(exec.netTokens === undefined ? { usage: exec.usage } : { tokens: exec.netTokens }),
+        ...(exec.usageIncomplete || !exec.usage ? { usageIncomplete: true } : {}), engine: ranOn, nativeSessionId: got.sessionId });
+      if (exec.usage) engine.reconcileTokens(dispatchId, exec.netTokens ?? exec.usage);
+      if (exec.rawUsage) recorder.addRawUsage(task.id, exec.rawUsage);
       if (exec.vendorTokens !== undefined) recorder.addVendorUsage(task.id, exec.vendorTokens);
       for (const iv of exec.interventions ?? []) noteIntervention(iv.kind, iv.detail);
 
@@ -356,7 +419,7 @@ export async function runBenchMode(opts: RunBenchModeOptions): Promise<BenchMode
       const diff = prepared.isReplica && opts.replicaManager ? opts.replicaManager.captureDiff(effectiveWorkspaceDir, ignorePaths) : null;
       const touched = exec.touchedFiles && exec.touchedFiles.length > 0 ? exec.touchedFiles : diff?.changedFiles;
       store.apply({
-        type: "turn_completed", sessionId: got.sessionId, at: now(),
+        type: "turn_completed", sessionId: got.sessionId, engine: decision.engine, computerId: got.computerId!, at: now(),
         ...(exec.model ? { model: exec.model } : {}),
         ...(exec.contextTokens !== undefined ? { contextTokens: exec.contextTokens } : {}),
         ...(touched && touched.length > 0 ? { toolEditedFiles: touched } : {}),
@@ -397,28 +460,23 @@ export async function runBenchMode(opts: RunBenchModeOptions): Promise<BenchMode
       if (mode === "next" && task.generateTurnEndBrief && status === "completed" && ranOn === "codex" && adapter.generateTurnEndBrief) {
         const briefPrompt =
           "Do NOT modify any files or run any tools. Summarize in <=150 tokens as concise bullet points ALL exact requirements, naming rules, constraints, and edge-case agreements established in this session so a fresh agent can implement them without re-reading the conversation.";
-        const briefRes = await adapter.generateTurnEndBrief({
-          sessionId: got.sessionId,
-          engine: ranOn,
-          workspaceDir: effectiveWorkspaceDir,
-          computerId: exec.computerId ?? got.computerId,
-          prompt: briefPrompt,
-        });
-        if (briefRes) {
-          const briefTok = weightedTokens(briefRes.usage);
-          const briefBill = computeCodexBillingTokens(briefRes.usage);
-          budget.recordReceipt({
-            receiptId: `${dispatchId}:turn_end_brief`,
-            taskId: task.id,
-            category: "scheduler",
-            usage: briefRes.usage,
-            engine: ranOn,
-            nativeSessionId: got.sessionId,
+        const op = dispatchId + ":turn_end_brief";
+        if (budget.canDispatch(task.id, TURN_END_BRIEF_ESTIMATE).allowed) {
+          const result = await adapter.generateTurnEndBrief({ mode, task,
+            sessionId: got.sessionId, engine: ranOn, workspaceDir: effectiveWorkspaceDir,
+            computerId: exec.computerId ?? got.computerId, prompt: briefPrompt,
           });
-          if (briefRes.vendorTokens !== undefined) recorder.addVendorUsage(task.id, briefRes.vendorTokens);
-          briefGenerationTokens = briefTok;
-          briefGenerationBillingTokens = briefBill;
-          autoBriefByTask.set(task.id, { briefText: briefRes.briefText, tokens: briefTok });
+          if (result && result.executed !== false) {
+            const usage = result.usage;
+            const tokens = usage ? result.netTokens ?? weightedTokens(usage) : null;
+            if (usage) budget.recordReceipt({ receiptId: op, taskId: task.id, category: "scheduler",
+              usage, engine: ranOn, nativeSessionId: got.sessionId });
+            if (result?.rawUsage) recorder.addRawUsage(task.id, result.rawUsage);
+            if (result?.vendorTokens !== undefined) recorder.addVendorUsage(task.id, result.vendorTokens);
+            briefGenerationTokens = tokens ?? undefined;
+            if (usage) briefGenerationBillingTokens = computeCodexBillingTokens(usage);
+            if (result?.briefText?.trim()) autoBriefByTask.set(briefKey(task.id), { briefText: result.briefText, tokens: tokens ?? 0 });
+          }
         }
       }
 
@@ -431,6 +489,7 @@ export async function runBenchMode(opts: RunBenchModeOptions): Promise<BenchMode
       recorder.taskStatus(task.id, status);
       recorder.taskReport(task.id, `${dispatchId}:report`);
       sessionByTask.set(task.id, got.sessionId);
+      lastSession.set(scopeKey, got.sessionId);
 
       const baseBillingTokens = settledRecord?.actualBillingTokens;
       const totalTaskBillingTokens = baseBillingTokens !== undefined && baseBillingTokens !== null
@@ -440,6 +499,7 @@ export async function runBenchMode(opts: RunBenchModeOptions): Promise<BenchMode
       const taskRes: BenchTaskResult = {
         ...base,
         sessionId: got.sessionId,
+        executed: exec.outcome === "success",
         status,
         tokens: budget.taskView(task.id).totalTokens,
         humanInterventions: taskInterventions,
@@ -475,7 +535,7 @@ export async function runBenchMode(opts: RunBenchModeOptions): Promise<BenchMode
     humanInterventions += 1;
     interventionsByKind[ev.kind] = (interventionsByKind[ev.kind] ?? 0) + 1;
   }
-  const codexShadow = engine.summarizeCodexShadow();
+  const codexShadow = sharedEngine.summarizeCodexShadow();
   return scoreMode({
     mode,
     runDir: recorder.dir,
@@ -499,6 +559,11 @@ function scoreMode(input: {
   estimatedTokens: number; wallTimeMs: number;
 }): BenchModeScore {
   const { mode, runDir, set, tasks, redLines, tokensByCategory, humanInterventions, interventionsByKind, codexShadow, estimatedTokens, wallTimeMs } = input;
+  const vendor = redLines.find(r => r.line === 5);
+  for (const t of tasks) {
+    if (vendor && (!vendor.unchecked.includes(t.taskId) || vendor.violations.some(v => v.taskId === t.taskId)) && t.status !== "not_dispatched")
+      t.costReconciled = !vendor.violations.some(v => v.taskId === t.taskId);
+  }
   const falselyCompleted = new Set(redLines.find(r => r.line === 2)?.violations.map(v => v.taskId) ?? []);
   const totalTokens = tasks.reduce((n, t) => n + t.tokens, 0);
   const taskCount = set.tasks.length;
@@ -545,11 +610,14 @@ export type BenchScore = {
   environment?: BenchEnvironment;
   estimate: BenchRunEstimate;
   /** Raw data: one run directory per mode (also in modes[].runDir); `redlines --run <dir>` re-checks either. */
-  rawData: Record<BenchMode, string>;
+  rawData: Partial<Record<BenchMode, string>>;
+  verificationByMode?: Partial<Record<BenchMode, ReturnType<typeof summarizeVerificationRates>>>;
   modes: BenchModeScore[];
 };
 
 export type RunBenchOptions = {
+  modes?: readonly BenchMode[];
+  mode?: BenchMode;
   set: BenchTaskSet; taskSetFile: string; taskSetSha256: string; adapter: BenchEngineAdapter; outDir: string;
   /** Explicit approval of the printed estimate; without it nothing is executed and nothing is written. */
   approve: boolean; testRegistryPath: string | null; label?: string | null;
@@ -563,7 +631,10 @@ export type RunBenchResult = { executed: false; estimate: BenchRunEstimate } | {
 export const BENCH_SCORE_FILE = "score.json";
 
 export async function runBench(opts: RunBenchOptions): Promise<RunBenchResult> {
-  const estimate = estimateBenchRun(opts.set, { multiStep: opts.adapter.createsNativeSessions || Boolean(opts.set.replica || opts.set.tasks.some(t => t.replica)) });
+  const estimate = estimateBenchRun(opts.set, {
+    modes: opts.modes, mode: opts.mode, accountScope: opts.adapter.accountScope,
+    multiStep: opts.adapter.createsNativeSessions || Boolean(opts.set.replica || opts.set.tasks.some(t => t.replica)),
+  });
   const preflight = preflightBenchRun(opts);
   if (!preflight.ok) throw new Error(formatBenchPreflight(preflight).join("\n"));
   if (!opts.approve) return { executed: false, estimate };
@@ -585,7 +656,7 @@ export async function runBench(opts: RunBenchOptions): Promise<RunBenchResult> {
   const modes: BenchModeScore[] = [];
   let replicaBaseSha: string | null = null;
   try {
-    for (const mode of BENCH_MODES) {
+    for (const { mode } of estimate.modes) {
       modes.push(await runBenchMode({
         mode, set: opts.set, adapter: opts.adapter, runDir: path.join(outDir, mode), testRegistryPath: opts.testRegistryPath,
         taskSetDir, replicaManager,
@@ -597,8 +668,27 @@ export async function runBench(opts: RunBenchOptions): Promise<RunBenchResult> {
     }
     replicaBaseSha = replicaManager?.resolvedBaseShaSummary() ?? null;
   } finally {
-    replicaManager?.cleanup();
-    await opts.adapter.cleanup?.();
+    const cleanupErrors: Error[] = [];
+    const protectedWorkspaces: string[] = [];
+    try {
+      await opts.adapter.cleanup?.();
+    } catch (err) {
+      if (err && typeof err === "object" && "protectedWorkspaces" in err && Array.isArray((err as { protectedWorkspaces?: unknown }).protectedWorkspaces)) {
+        for (const ws of (err as { protectedWorkspaces: unknown[] }).protectedWorkspaces) {
+          if (typeof ws === "string" && ws.trim()) protectedWorkspaces.push(ws);
+        }
+      }
+      cleanupErrors.push(err instanceof Error ? err : new Error(String(err)));
+    }
+    try {
+      replicaManager?.cleanup(protectedWorkspaces);
+    } catch (err) {
+      cleanupErrors.push(err instanceof Error ? err : new Error(String(err)));
+    }
+    if (cleanupErrors.length === 1) throw cleanupErrors[0]!;
+    if (cleanupErrors.length > 1) {
+      throw new Error(`cleanup failed: ${cleanupErrors.map(e => e.message).join("; ")}`);
+    }
   }
 
   const harnessRepoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../../../..");
@@ -626,7 +716,11 @@ export async function runBench(opts: RunBenchOptions): Promise<RunBenchResult> {
     schema: BENCH_SCORE_SCHEMA, createdAt: new Date((opts.now ?? Date.now)()).toISOString(), label: opts.label ?? null, adapter: opts.adapter.name,
     taskSet: { name: opts.set.name, file: opts.taskSetFile, sha256: opts.taskSetSha256, taskCount: opts.set.tasks.length },
     environment,
-    estimate, rawData: Object.fromEntries(modes.map(m => [m.mode, m.runDir])) as Record<BenchMode, string>, modes,
+    verificationByMode: Object.fromEntries(modes.map(m => [m.mode, summarizeVerificationRates(m.tasks.map(t => ({
+      delivered: t.sessionId !== null && t.nativeDeliveryVerified !== false, executed: t.executed === true,
+      verified: t.verified, costReconciled: t.costReconciled,
+    })))])),
+    estimate, rawData: Object.fromEntries(modes.map(m => [m.mode, m.runDir])), modes,
   };
   const scoreFile = path.join(outDir, BENCH_SCORE_FILE);
   fs.writeFileSync(scoreFile, `${JSON.stringify(score, null, 2)}\n`, { mode: 0o600 });
@@ -775,8 +869,9 @@ export function compareBenchScores(prev: BenchScore, next: BenchScore, names: { 
   const hasBilling = prev.modes.some(m => readBillingTotal(m) !== null) || next.modes.some(m => readBillingTotal(m) !== null);
   const metrics = hasBilling ? [...METRICS, ...BILLING_METRICS] : METRICS;
   const rows: string[][] = [["模式", "指标", names.prev, names.next, "变化"]];
-  for (const mode of BENCH_MODES) {
+  for (const mode of ALL_BENCH_MODES) {
     const a = prev.modes.find(m => m.mode === mode), b = next.modes.find(m => m.mode === mode);
+    if (!a && !b) continue;
     for (const metric of metrics) {
       const va = a ? metric.read(a) : null, vb = b ? metric.read(b) : null;
       let change = "—";
@@ -804,6 +899,11 @@ export function formatBenchScore(score: BenchScore): string[] {
     lines.push(
       `${m.mode}：完成并核实 ${m.tasksCompleted}/${m.taskCount}，总 Token ${m.totalTokens.toLocaleString("en-US")}（每件 ${m.avgTokensPerTask.toLocaleString("en-US")}${perCompletedText}，预估 ${m.estimatedTokens.toLocaleString("en-US")}），人工介入 ${m.humanInterventions}，红线违规 ${m.redLineViolations}${uncheckedNote}`,
     );
+    const rates = score.verificationByMode?.[m.mode];
+    if (rates) {
+      const pct = (value: number | null) => value === null ? "未知" : (value * 100).toFixed(1) + "%";
+      lines.push(`  送达 ${pct(rates.deliveredRate)}，执行成功 ${pct(rates.executedRate)}，验收 ${pct(rates.verifiedRate)}（未知 ${rates.unknown.verification}），对账 ${pct(rates.costReconciledRate)}（未知 ${rates.unknown.cost}）`);
+    }
     const billingTotal = readBillingTotal(m);
     if (billingTotal !== null) {
       const billingPerDone = readBillingPerCompleted(m);

@@ -137,3 +137,23 @@ describe("redlines CLI", () => {
     expect(bad.err).toContain("deliveries.jsonl:1");
   });
 });
+
+test.each(["pending", "finalized", "legacy"])("post-halt delivery and settlement replay a %s write", stage => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "write-replay-"));
+  tmpDirs.push(dir);
+  fs.cpSync(fixture("clean"), dir, { recursive: true });
+  const admission = { operationId: "op", reservationId: "hold", dispatchAdmittedSeq: 2 };
+  const events = [
+    { type: "budget.configured", maxTokens: 100 },
+    { type: "budget.send_admitted", ...admission, dispatchId: "d-a1", pendingBridgeConfirmation: true },
+    { type: "budget.send_confirmed", ...admission, pendingPreWrite: stage === "legacy" ? undefined : true },
+    ...(stage === "finalized" ? [{ type: "budget.send_finalized", ...admission }] : []),
+    { type: "budget.halted", haltSeq: stage === "finalized" ? 5 : 4 },
+    { type: "budget.receipt", ...admission, receiptId: "late", tokens: 8 },
+  ];
+  fs.writeFileSync(path.join(dir, "budget.jsonl"), events.map((e, i) =>
+    JSON.stringify({ ...e, taskId: "task-a", at: i, seq: i + 1, budgetGeneration: 1 })).join("\n"));
+  const run = loadRunArtifacts(dir);
+  run.deliveries = run.deliveries.filter(d => d.dispatchId === "d-a1");
+  expect(ids(checkRedLines(run), 4)).toEqual(stage === "pending" ? [["task-a", "late"], ["task-a", "d-a1"]] : []);
+});

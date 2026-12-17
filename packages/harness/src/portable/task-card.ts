@@ -14,6 +14,11 @@ export type CardWork = {
   title: string;
   status: "planning" | "planned" | "running" | "queued" | "waiting_you" | "done" | "failed" | "cancelled";
   go: boolean;
+  matterId?: string;
+  matterRevision?: number;
+  clarificationQuestions?: readonly string[];
+  executionPlan?: { matterId: string; matterRevision: number; clarificationQuestions?: readonly string[] };
+  report?: { text: string };
   owner?: SchedulerEngineId;
   ownerWhy?: string;
   error?: string;
@@ -26,7 +31,7 @@ type Work = CardWork;
 export type TaskCardCommand =
   | { type: "go"; workId: string }
   | { type: "cancel"; workId: string }
-  | { type: "follow_up"; workId: string }
+  | { type: "follow_up"; workId: string; matterId?: string; matterRevision?: number }
   | { type: "give"; workId: string; to: SchedulerEngineId }
   | { type: "rate"; workId: string; rating: "up" | "down" | null; want?: SchedulerEngineId };
 
@@ -87,14 +92,16 @@ export function taskCard(work: Work, state: { prefs: Prefs; mode: "dryrun" | "co
       state: s.status === "done" ? "done" : s.status === "run" ? "working" : s.status === "failed" ? "failed" : "waiting",
       ...(s.status === "run" && s.live ? { live: s.live } : {}),
     })),
-    ...(last?.out ? { result: { text: last.out, changed: [...new Set(steps.flatMap((s) => s.changed ?? []))] } } : {}),
+    ...(last?.out ? { result: { text: work.report?.text ?? last.out, changed: [...new Set(steps.flatMap((s) => s.changed ?? []))] } } : {}),
     giveTo: [],
   };
 
   if (work.status === "planned" && !work.go && mayRun) card.go = { type: "go", workId: work.id };
   if (LIVE.has(work.status) && state.canAct) card.cancel = { type: "cancel", workId: work.id };
-  if (done && mayRun) card.followUp = { type: "follow_up", workId: work.id };
-  if (work.owner && mayRun && work.status !== "cancelled" && work.status !== "failed") {
+  const { matterId, matterRevision, clarificationQuestions } = work.executionPlan ?? work;
+  if ((done || (matterId && ["running", "waiting_you", "planned", "queued"].includes(work.status)) || (work.status === "waiting_you" && clarificationQuestions?.length)) && mayRun)
+    card.followUp = { type: "follow_up", workId: work.id, ...(matterId && { matterId, matterRevision }) };
+  if (!matterId && work.owner && mayRun && work.status !== "cancelled" && work.status !== "failed") {
     card.giveTo = others.map((a) => ({ ...a, command: { type: "give", workId: work.id, to: a.id } }));
   }
   if (done && work.owner && state.canAct) {

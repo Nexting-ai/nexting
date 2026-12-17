@@ -1,11 +1,20 @@
 import type { Usage } from "../scheduler/types.js";
-import { count } from "./types.js";
+import { claudeCounts, codexCounts, validCount } from "./types.js";
 
 /** Engines whose headless output stream carries a native session id and vendor-reported usage. */
 export type StreamUsageEngine = "cc" | "codex";
 
 /** What one engine run reported about itself: the native session it ran in and the tokens the vendor counted. */
-export type EngineRunUsage = { nativeSessionId: string | null; usage: Usage | null };
+export type EngineRunUsage = {
+  nativeSessionId: string | null;
+  sessionConflict?: true;
+  usage: Usage | null;
+  usageIncomplete?: true;
+  counterRollback?: true;
+  partialRollback?: true;
+  /** Explicit fields for partial or resumed Codex samples, with cache reads included in input. */
+  reportedCounters?: Partial<Usage>;
+};
 
 export type EngineStreamUsage = {
   /** Feeds one parsed stream record (a JSON object from one stdout line). */
@@ -21,15 +30,26 @@ const id = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v
 
 /** Claude Code `usage` (Anthropic counters): cache reads and cache writes are reported apart from input. */
 export function claudeUsage(u: unknown): Usage | null {
-  if (!obj(u)) return null;
-  return { input: count(u.input_tokens), cacheRead: count(u.cache_read_input_tokens), cacheWrite: count(u.cache_creation_input_tokens), output: count(u.output_tokens) };
+  return claudeCounts(u)?.usage ?? null;
 }
 
 /** Codex `usage`: `input_tokens` already include `cached_input_tokens`; snake_case (exec) or camelCase (app-server). */
 export function codexUsage(u: unknown): Usage | null {
-  if (!obj(u)) return null;
-  const input = count(u.input_tokens ?? u.inputTokens), cached = Math.min(count(u.cached_input_tokens ?? u.cachedInputTokens), input);
-  return { input: input - cached, cacheRead: cached, cacheWrite: 0, output: count(u.output_tokens ?? u.outputTokens) };
+  return parseCodexUsage(u).usage;
+}
+
+function parseCodexUsage(u: unknown) {
+  if (!obj(u)) return { usage: null, complete: false };
+  const counts = codexCounts(u);
+  const write = u.cache_write_input_tokens ?? u.cacheWriteInputTokens;
+  if (!counts && !validCount(write)) return { usage: null, complete: false };
+  const input = counts?.input ?? 0, cached = Math.min(counts?.cached ?? 0, input);
+  const reported = {
+    input: counts?.hasInput ? input : undefined, output: counts?.hasOutput ? counts.output : undefined,
+    cacheRead: counts?.hasCached ? counts.cached : undefined, cacheWrite: validCount(write) ? write : undefined,
+  };
+  return { usage: { input: input - cached, cacheRead: cached, cacheWrite: reported.cacheWrite ?? 0, output: reported.output ?? 0 },
+    complete: !!counts?.complete && (write === undefined || validCount(write)), reported };
 }
 
 const addUsage = (a: Usage | null, b: Usage): Usage =>
@@ -45,20 +65,50 @@ const addUsage = (a: Usage | null, b: Usage): Usage =>
  * Codex (`exec --json`): the id is `thread.started.thread_id`. `turn.completed.usage` is the thread's
  * cumulative total at that point, so the latest one is the run's usage (never summed).
  */
-export function createEngineStreamUsage(engine: StreamUsageEngine): EngineStreamUsage {
+export function createEngineStreamUsage(engine: StreamUsageEngine, priorCodex?: Usage): EngineStreamUsage {
   let nativeSessionId: string | null = null, usage: Usage | null = null, pending = "";
+  let incomplete = false, counterRollback = false, partialRollback = false;
+  // Compare only explicitly reported cumulative counters. Codex raw input
+  // includes cache reads, so a cache reclassification is not a rollback.
+  const counters = priorCodex ? { ...priorCodex, input: priorCodex.input + priorCodex.cacheRead } : null;
+  let previous: Partial<Usage> = counters ?? {};
+  let reported: Partial<Usage> = {};
+  let sessionConflict = false;
   const observe = (record: unknown) => {
     if (!obj(record)) return;
     if (engine === "cc") {
       nativeSessionId ??= id(record.session_id);
       if (record.type === "result") {
-        const u = claudeUsage(record.usage);
-        if (u) usage = addUsage(usage, u);
+        const parsed = claudeCounts(record.usage);
+        incomplete ||= !parsed?.complete;
+        if (parsed) usage = addUsage(usage, parsed.usage);
       }
       return;
     }
-    if (record.type === "thread.started") nativeSessionId ??= id(record.thread_id);
-    else if (record.type === "turn.completed") usage = codexUsage(record.usage) ?? usage;
+    if (sessionConflict) return;
+    if (record.type === "thread.started") {
+      const next = id(record.thread_id);
+      if (next && nativeSessionId && nativeSessionId !== next) sessionConflict = true;
+      nativeSessionId ??= next;
+    } else if (record.type === "turn.completed") {
+      const parsed = parseCodexUsage(record.usage);
+      if (parsed.reported) {
+        const fields = Object.entries(parsed.reported) as [keyof Usage, number | undefined][];
+        if (fields.some(([key, value]) => value !== undefined && value < (previous[key] ?? 0))) {
+          counterRollback = true;
+          previous = {};
+          reported = {};
+        }
+        for (const [key, value] of fields) if (value !== undefined) previous[key] = reported[key] = value;
+        // A later partial sample advances just its own fields. Only a real
+        // reset starts a new lineage and discards earlier observations.
+        const raw = reported.input ?? reported.cacheRead ?? 0;
+        const cacheRead = Math.min(raw, reported.cacheRead ?? 0);
+        usage = { input: raw - cacheRead, cacheRead, output: reported.output ?? 0, cacheWrite: reported.cacheWrite ?? 0 };
+      }
+      partialRollback = counterRollback && !parsed.complete;
+      incomplete = counterRollback || !parsed.complete;
+    }
   };
   const parseLine = (line: string) => {
     const trimmed = line.trim();
@@ -75,7 +125,11 @@ export function createEngineStreamUsage(engine: StreamUsageEngine): EngineStream
     },
     result() {
       if (pending) { parseLine(pending); pending = ""; }
-      return { nativeSessionId, usage: usage ? { ...usage } : null };
+      if (sessionConflict) return { nativeSessionId, sessionConflict: true, usage: null, usageIncomplete: true };
+      return { nativeSessionId, usage: usage ? { ...usage } : null,
+        ...((priorCodex || incomplete) && usage ? { reportedCounters: { ...reported } } : {}),
+        ...(counterRollback ? { counterRollback: true as const } : {}),
+        ...(partialRollback ? { partialRollback: true as const } : {}), ...(incomplete ? { usageIncomplete: true as const } : {}) };
     },
   };
 }

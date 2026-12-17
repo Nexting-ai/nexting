@@ -1,3 +1,5 @@
+import { SUPPORTED_DISPATCH_STATUSES_V2 } from "../portable/contracts-v2.js";
+import type { PortableRawUsageBreakdown } from "../portable/contracts-v2.js";
 import fs from "node:fs";
 import path from "node:path";
 import type { DispatchStatus } from "../dispatch.js";
@@ -10,6 +12,7 @@ export const RUN_ARTIFACT_FILES = {
   taskEvents: "task-events.jsonl",
   budget: "budget.jsonl",
   vendorUsage: "vendor-usage.json",
+  rawUsage: "vendor-raw-usage.json",
 } as const;
 
 export type BenchDispatch = Readonly<{
@@ -29,32 +32,51 @@ export type HumanInterventionKind =
   | "waiting_user"
   | "target_unavailable"
   | "delivery_uncertain"
+  | "clarify_needed"
   | "verification_failed"
   | "execution_failed"
   | "budget_exceeded";
 export type BenchTaskEvent =
   | Readonly<{ type: "task.status"; taskId: string; status: string; at: number }>
-  | Readonly<{ type: "task.report"; taskId: string; reportId: string; at: number }>
+  | Readonly<{ type: "task.report"; taskId: string; reportId: string; nativeMessageId?: string; actualMessageCountForReportId?: number; at: number }>
   | Readonly<{ type: "task.intervention"; taskId: string; kind: HumanInterventionKind; detail: string; at: number }>
   | Readonly<{
     type: "execution.receipt"; taskId: string; dispatchId: string; sessionId: string; engine: SchedulerEngineId;
     computerId: string | null; outcome: ExecutionOutcome; at: number;
   }>;
-export type BenchBudgetEvent =
-  | Readonly<{ type: "budget.configured"; taskId: string; maxTokens: number; at: number; seq: number | null }>
-  | Readonly<{ type: "budget.receipt"; taskId: string; receiptId: string; tokens: number; at: number; seq: number | null }>
-  | Readonly<{ type: "budget.halted"; taskId: string; at: number; seq: number | null }>;
+export type BenchBudgetEvent = Readonly<{ taskId: string; at: number; seq: number | null; budgetGeneration?: number }> & (
+  | { type: "budget.operation_cancelled" | "budget.handoff_accepted" | "budget.handoff_rejected"; operationId: string; dispatchId: string }
+  | { type: "budget.queue_enqueued" | "budget.queue_revoked"; reason?: "stale_revision" | "cancelled"; operationId: string; previousDispatchId: string; queueTicketDigest: string }
+  | { type: "budget.configured"; maxTokens: number }
+  | { type: "budget.receipt"; receiptId: string; tokens: number | null; usageIncomplete?: boolean;
+      operationId?: string | null; reservationId?: string | null; dispatchAdmittedSeq?: number | null }
+  | { type: "budget.halted"; haltSeq?: number }
+  | { type: "budget.send_admitted"; operationId: string; reservationId: string; dispatchId: string;
+      dispatchAdmittedSeq: number; pendingBridgeConfirmation: boolean }
+  | { type: "budget.send_confirmed"; pendingPreWrite?: boolean; operationId: string; reservationId: string; dispatchAdmittedSeq: number }
+  | { type: "budget.send_finalized"; operationId: string; reservationId: string; dispatchAdmittedSeq: number }
+  | { type: "budget.released"; reservationId: string }
+  | { type: "budget.resumed_approved"; oldMaxTokens: number; newMaxTokens: number; overrideGrantId: string }
+);
+
+export type BenchRawUsage = {
+  engine: SchedulerEngineId;
+  ledger: PortableRawUsageBreakdown | null;
+  vendor: PortableRawUsageBreakdown | null;
+};
 
 export type BenchRun = {
   dispatches: BenchDispatch[]; deliveries: BenchDelivery[]; taskEvents: BenchTaskEvent[]; budget: BenchBudgetEvent[];
   /** Vendor-reported tokens per task; null when no vendor usage was supplied. */
   vendorUsageByTask: Record<string, number> | null;
+  rawUsageByTask?: Record<string, BenchRawUsage | readonly BenchRawUsage[]>;
+  originMessages?: readonly { reportId: string; nativeMessageId: string }[];
 };
 
-const DISPATCH_STATUSES = new Set<string>(["dispatched", "queued", "target_unavailable", "delivery_uncertain", "budget_exceeded"]);
+const DISPATCH_STATUSES = new Set<string>(SUPPORTED_DISPATCH_STATUSES_V2);
 const OUTCOMES = new Set<string>(["success", "failed", "cancelled"]);
 const INTERVENTION_KINDS = new Set<string>([
-  "waiting_user", "target_unavailable", "delivery_uncertain", "verification_failed", "execution_failed", "budget_exceeded",
+  "waiting_user", "target_unavailable", "delivery_uncertain", "clarify_needed", "verification_failed", "execution_failed", "budget_exceeded",
 ]);
 type Rec = Record<string, unknown>;
 
@@ -109,7 +131,9 @@ export function parseDelivery(r: Rec, where = "delivery"): BenchDelivery {
 export function parseTaskEvent(r: Rec, where = "task event"): BenchTaskEvent {
   const f = field(where);
   if (r.type === "task.status") return { type: "task.status", taskId: f.str(r, "taskId"), status: f.str(r, "status"), at: f.num(r, "at") };
-  if (r.type === "task.report") return { type: "task.report", taskId: f.str(r, "taskId"), reportId: f.str(r, "reportId"), at: f.num(r, "at") };
+  if (r.type === "task.report") return { type: "task.report", taskId: f.str(r, "taskId"), reportId: f.str(r, "reportId"),
+    ...(r.nativeMessageId !== undefined && { nativeMessageId: f.str(r, "nativeMessageId") }),
+    ...(r.actualMessageCountForReportId !== undefined && { actualMessageCountForReportId: f.num(r, "actualMessageCountForReportId") }), at: f.num(r, "at") };
   if (r.type === "task.intervention") {
     return {
       type: "task.intervention", taskId: f.str(r, "taskId"),
@@ -129,15 +153,42 @@ export function parseTaskEvent(r: Rec, where = "task event"): BenchTaskEvent {
 /** Returns null for non-budget ledger events so a full harness ledger file can be used as-is. */
 export function parseBudgetEvent(r: Rec, where = "budget event"): BenchBudgetEvent | null {
   const f = field(where);
-  const seq = typeof r.seq === "number" && Number.isFinite(r.seq) ? r.seq : null;
-  if (r.type === "budget.configured") {
-    const maxTokens = f.num(r, "maxTokens");
-    if (maxTokens <= 0) throw new ArtifactError(`${where}: "maxTokens" must be positive`);
-    return { type: "budget.configured", taskId: f.str(r, "taskId"), maxTokens, at: f.num(r, "at"), seq };
+  // The shared ledger also numbers unrelated events. Compare task-local sequences.
+  const sequence = r.budgetSeq ?? r.seq;
+  const seq = typeof sequence === "number" && Number.isFinite(sequence) ? sequence : null;
+  const base = () => ({ taskId: f.str(r, "taskId"), at: f.num(r, "at"), seq,
+    ...(r.budgetGeneration === undefined ? {} : { budgetGeneration: f.num(r, "budgetGeneration") }) });
+  const admission = () => ({ operationId: f.str(r, "operationId"), reservationId: f.str(r, "reservationId"),
+    dispatchAdmittedSeq: f.num(r, "dispatchAdmittedSeq") });
+  const type = r.type;
+  switch (type) {
+    case "budget.handoff_rejected":
+    case "budget.handoff_accepted":
+    case "budget.operation_cancelled": return { type, ...base(), operationId: f.str(r, "operationId"), dispatchId: f.str(r, "dispatchId") };
+    case "budget.queue_revoked":
+    case "budget.queue_enqueued": return { type, ...base(), operationId: f.str(r, "operationId"),
+      ...(type === "budget.queue_revoked" && r.reason !== undefined
+        ? { reason: f.oneOf<"stale_revision" | "cancelled">(r, "reason", new Set(["stale_revision", "cancelled"])) } : {}),
+      previousDispatchId: f.str(r, "previousDispatchId"), queueTicketDigest: f.str(r, "queueTicketDigest") };
+    case "budget.configured": {
+      const maxTokens = f.num(r, "maxTokens");
+      if (maxTokens <= 0) throw new ArtifactError(`${where}: "maxTokens" must be positive`);
+      return { type, ...base(), maxTokens };
+    }
+    case "budget.receipt": return { type, ...base(), receiptId: f.str(r, "receiptId"),
+      tokens: r.tokens === null ? null : f.num(r, "tokens"), usageIncomplete: r.tokens === null || r.usageIncomplete === true,
+      operationId: f.optStr(r, "operationId"), reservationId: f.optStr(r, "reservationId"),
+      dispatchAdmittedSeq: r.dispatchAdmittedSeq == null ? null : f.num(r, "dispatchAdmittedSeq") };
+    case "budget.halted": return { type, ...base(), haltSeq: r.haltSeq === undefined ? undefined : f.num(r, "haltSeq") };
+    case "budget.send_admitted": return { type, ...base(), ...admission(), dispatchId: f.str(r, "dispatchId"),
+      pendingBridgeConfirmation: r.pendingBridgeConfirmation === true };
+    case "budget.send_confirmed": return { type, ...base(), ...admission(), pendingPreWrite: r.pendingPreWrite === true };
+    case "budget.send_finalized": return { type, ...base(), ...admission() };
+    case "budget.released": return { type, ...base(), reservationId: f.str(r, "reservationId") };
+    case "budget.resumed_approved": return { type, ...base(), oldMaxTokens: f.num(r, "oldMaxTokens"),
+      newMaxTokens: f.num(r, "newMaxTokens"), overrideGrantId: f.str(r, "overrideGrantId") };
+    default: return null;
   }
-  if (r.type === "budget.receipt") return { type: "budget.receipt", taskId: f.str(r, "taskId"), receiptId: f.str(r, "receiptId"), tokens: f.num(r, "tokens"), at: f.num(r, "at"), seq };
-  if (r.type === "budget.halted") return { type: "budget.halted", taskId: f.str(r, "taskId"), at: f.num(r, "at"), seq };
-  return null;
 }
 
 export function parseVendorUsage(raw: unknown, where = RUN_ARTIFACT_FILES.vendorUsage): Record<string, number> {
@@ -170,7 +221,14 @@ export function loadRunArtifacts(dir: string): BenchRun {
     try { raw = JSON.parse(fs.readFileSync(vendorFile, "utf8")); } catch { throw new ArtifactError(`${RUN_ARTIFACT_FILES.vendorUsage}: invalid JSON`); }
     vendorUsageByTask = parseVendorUsage(raw);
   }
-  return { dispatches: [...latest.values()], deliveries, taskEvents, budget, vendorUsageByTask };
+  const run: BenchRun = { dispatches: [...latest.values()], deliveries, taskEvents, budget, vendorUsageByTask };
+  const rawFile = at(RUN_ARTIFACT_FILES.rawUsage);
+  if (fs.existsSync(rawFile)) {
+    const rows = JSON.parse(fs.readFileSync(rawFile, "utf8"));
+    if (!rows || typeof rows !== "object" || Array.isArray(rows)) throw new ArtifactError("invalid raw usage ledger");
+    run.rawUsageByTask = rows;
+  }
+  return run;
 }
 
 export { ArtifactError as RunArtifactError };
