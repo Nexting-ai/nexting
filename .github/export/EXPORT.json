@@ -4100,7 +4100,7 @@
     },
     {
       "target": "packages/mcp/test/server.test.ts",
-      "sha256": "9bf1680e6da01fd47c62655eeaaa0633bf6d27ea3fe28f577ef36ee3a6ecf83e"
+      "sha256": "e34a7aa44b099cb3545890beb8c8c9aecab0806068a5e56aadcf7916a3a0c69e"
     },
     {
       "target": "packages/mcp/test/views.test.ts",

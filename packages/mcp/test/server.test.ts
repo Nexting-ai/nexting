@@ -337,7 +337,7 @@ describe("nexting MCP server", () => {
     });
     await door.listening;
     cleanups.push(async () => { await door.close(); await runtime.stop(); });
-    const connection = new SchedulerConnection({ endpointFile, hostProgram: null });
+    const connection = new SchedulerConnection({ endpointFile, hostProgram: null, env: {}, originSessionKey: "test-retry" });
     const server = createNextingMcpServer({ connection });
     const client = new Client({ name: "claude-code", version: "test" });
     const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
@@ -419,7 +419,7 @@ describe("nexting MCP server", () => {
     await door.listening;
     cleanups.push(async () => { await door!.close(); await runtime.stop(); });
 
-    const connection = new SchedulerConnection({ endpointFile, hostProgram: null });
+    const connection = new SchedulerConnection({ endpointFile, hostProgram: null, env: {}, originSessionKey: "test-pi" });
     const server = createNextingMcpServer({ connection });
     const client = new Client({ name: "pi-coding-agent", version: "test" });
     const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
