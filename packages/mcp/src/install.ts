@@ -10,6 +10,8 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 
 const MCP_FILES = ["nexting-mcp.mjs", "nexting-scheduler-host.mjs", "nexting-scheduler-core.mjs"];
+const OPTIONAL_MCP_FILES = ["nexting-pi-mcp.mjs"];
+const ALL_MCP_FILES = [...MCP_FILES, ...OPTIONAL_MCP_FILES];
 const clients = ["claude", "codex"] as const;
 type Client = typeof clients[number];
 
@@ -132,6 +134,7 @@ export function runInstallCommand(options: InstallOptions): { registered: string
     if (receipt.link && !sameLink) throw new Error("Claude skill link is missing or changed: " + link);
     const files = [
       ...MCP_FILES.map(name => path.join(mcpHome, name)), path.join(skillPath, "SKILL.md"),
+      ...OPTIONAL_MCP_FILES.map(name => path.join(mcpHome, name)).filter(file => Object.hasOwn(receipt.files, file)),
       ...Object.keys(receipt.files).filter(file => path.dirname(file) === scenes && file.endsWith(".md")),
     ];
     for (const file of files) {
@@ -170,7 +173,7 @@ export function runInstallCommand(options: InstallOptions): { registered: string
     // Only consider known destinations. Never follow an arbitrary path from a receipt.
     for (const file of Object.keys(receipt.files)) {
       const dir = path.dirname(file);
-      if (!(dir === mcpHome && MCP_FILES.includes(path.basename(file))) &&
+      if (!(dir === mcpHome && ALL_MCP_FILES.includes(path.basename(file))) &&
           file !== path.join(skillPath, "SKILL.md") && !(dir === scenes && file.endsWith(".md"))) continue;
       if (!stat(file)) continue;
       if (stat(file)?.isFile() && digest(readFileSync(file)) === receipt.files[file]) unlinkSync(file);
@@ -189,6 +192,10 @@ export function runInstallCommand(options: InstallOptions): { registered: string
   ].find(dir => existsSync(path.join(dir, "SKILL.md")));
   if (!skill) throw new Error("Could not locate the Nexting skill beside the MCP package.");
   const sources = new Map(MCP_FILES.map(name => [path.join(mcpHome, name), path.join(bundle, name)]));
+  for (const name of OPTIONAL_MCP_FILES) {
+    const candidate = path.join(bundle, name);
+    if (stat(candidate)?.isFile()) sources.set(path.join(mcpHome, name), candidate);
+  }
   sources.set(path.join(skillPath, "SKILL.md"), path.join(skill, "SKILL.md"));
   const sourceScenes = path.join(skill, "scenes");
   if (existsSync(sourceScenes)) {
@@ -256,5 +263,9 @@ export function runInstallCommand(options: InstallOptions): { registered: string
   if (registered.length) say("Registered with: " + registered.join(", ") + ". Start a new conversation to use Nexting.");
   else say("Add this stdio MCP server to your client manually: node " + serverPath);
   say("Check this installation without starting a model: node '" + serverPath.replaceAll("'", "'\\''") + "' doctor");
+  const piExtensionPath = path.join(mcpHome, "nexting-pi-mcp.mjs");
+  if (sources.has(piExtensionPath)) {
+    say(`Pi (ephemeral, without editing ~/.pi/agent/mcp.json): pi -e '${piExtensionPath.replaceAll("'", "'\\''")}' --skill '${path.join(skillPath, "SKILL.md").replaceAll("'", "'\\''")}'`);
+  }
   return result;
 }
