@@ -3683,6 +3683,10 @@
       "sha256": "4230c012fc47056e17a7a5f5cb5f1634dc9b761fd0a830c0a18145953d4493fe"
     },
     {
+      "target": "packages/mcp/INSTALL.md",
+      "sha256": "2d881ee23f17cb888aedff96b016943dcbb23e75745e2d5d1c1d24a659216370"
+    },
+    {
       "target": "packages/mcp/package-lock.json",
       "sha256": "918b727dc5c9639eea0be7215b8e706f6f54f92c5900618240d3e94f8cd1fa96"
     },
@@ -3692,15 +3696,15 @@
     },
     {
       "target": "packages/mcp/package.mjs",
-      "sha256": "e9dc49264e79f18eca1e760d09bdef10da469d6f24e4a53571a57adb601d4185"
+      "sha256": "28f72233b89cb84e8740cf6994567ab7be68d5a37fecdfd310a5743a69437c10"
     },
     {
       "target": "packages/mcp/README.md",
-      "sha256": "45379738a0b747d319a01815c4c89822e2ac0574e70b9addd923e159dc6dd20c"
+      "sha256": "83c9312129644b90ce69b2e719516d47e892901c1c9c0a32034e60eb7a7049af"
     },
     {
       "target": "packages/mcp/src/cli.ts",
-      "sha256": "1782d58875c3b6fe40c4b1e4404319e845d46582e9355c775aeb692d4357dfbc"
+      "sha256": "7611c123ffef9fe20bfb7c1f9f490832e8396f496e31eaeb8e2ed9e2d3954a22"
     },
     {
       "target": "packages/mcp/src/connection.ts",
@@ -3708,7 +3712,7 @@
     },
     {
       "target": "packages/mcp/src/install.ts",
-      "sha256": "0311cfc182db6e832744ca4e55fd07afbc25b2350562eaba7212784c2a49e8d3"
+      "sha256": "e1b66fbc9212d0b07c8a42fadbad5a486ec7709ba6d7ecb032eb6cbd871eb3de"
     },
     {
       "target": "packages/mcp/src/server.ts",
@@ -3720,7 +3724,7 @@
     },
     {
       "target": "packages/mcp/test/install.test.ts",
-      "sha256": "90526f795681aefee3ee3afcab7d5de9bfbdf49b86342912dd9b628948cb06d7"
+      "sha256": "8c85e659b105cfa673e0b52ed6afe4587c317da430b78e0de497d93191a7eb99"
     },
     {
       "target": "packages/mcp/test/server.test.ts",
@@ -3960,7 +3964,7 @@
     },
     {
       "target": "skills/nexting/install.sh",
-      "sha256": "bbe3668f34dca7b8fc4308ad0b38a5d41eab8dd27d3ebb066961c56e9dc5fa25"
+      "sha256": "fc6d6cb56a16cbd66626f9050801e00d4c6bc5a2bfcb3aa4db656a91566bfda0"
     },
     {
       "target": "skills/nexting/scenes/ask.md",
