@@ -1,6 +1,7 @@
 import type { BillingRouteView, EngineTideView, SchedulerSnapshot, StepView, WorkView } from '../../../packages/bridge/cc-bridge/src/selfhost/scheduler-protocol.js';
 import { AgentClient, ENGINE_LABELS, type Pairing } from './client.js';
 import type { Frame } from './crypto.js';
+import { mountLocalEvolutionSection } from './evolution-panel.js';
 
 const quotaEngines = ['cc', 'codex', 'cursor', 'grok', 'kimi', 'opencode', 'pi', 'dsh'] as const;
 type QuotaEngine = typeof quotaEngines[number];
@@ -371,6 +372,10 @@ export function mountSchedulerPanel() {
   const cardState: TaskCardState = { handing: new Set(), replying: new Set() };
   const reviewSection = document.querySelector<HTMLElement>('#review-queue')!;
   const reviews = document.querySelector<HTMLElement>('#review-rows')!;
+  const evolutionHost = dialog.querySelector<HTMLElement>('.scheduler-body') ?? dialog;
+  if (evolutionHost && !dialog.querySelector('#evolution-local-section')) {
+    mountLocalEvolutionSection(evolutionHost);
+  }
   let pairing: Pairing | undefined;
   let client: AgentClient | undefined;
   let snapshot: SchedulerSnapshot | undefined;
