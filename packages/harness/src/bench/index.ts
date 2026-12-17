@@ -4,5 +4,6 @@ export * from "./recorder.js";
 export * from "./tasks.js";
 export * from "./replica.js";
 export * from "./verify.js";
+export * from "./drivers/index.js";
 export * from "./real-adapter.js";
 export * from "./runner.js";
