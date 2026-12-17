@@ -21,6 +21,8 @@
   Telefonunuzdan ya da yüzüğünüzden tek bir cümle yeter: daha az bilişsel yük, önemli olana daha çok dikkat.
 </p>
 
+<p align="center"><strong>Büyük hedefleri olan ajanlar.</strong></p>
+
 <p align="center">
   <img src="../../.github/assets/agent-scheduling.png" alt="Nexting ile her ajan başka bir ajana görev verebilir. Telefondan çalışmayı yönetin ve Nexting Ring ile komut verin." width="100%">
 </p>
@@ -36,23 +38,54 @@
 
 ## Hızlı başlangıç
 
+<a name="resmî-uygulamalar-ve-donanım"></a>
+<a name="uygulamalar-ve-donanım"></a>
+
+**[Nexting App](https://nexting.ai/download)** · Resmî uygulama
+
+<a href="https://nexting.ai/download"><img src="../../.github/assets/download/desktop.png" alt="Mac ve Windows için indir" width="212" /></a> <a href="https://nexting.ai/ios"><img src="../../.github/assets/download/ios.png" alt="App Store’dan indir" width="124" /></a> <a href="https://nexting.ai/android"><img src="../../.github/assets/download/android.png" alt="Android APK indir" width="124" /></a>
+
+<a name="telefondan-izleyin-ve-onaylayın"></a>
+
+**Açık kaynak** · [MIT](../../LICENSE)
+
+**[Hazır ZIP paketini indir](https://github.com/Nexting-ai/nexting/releases/download/skill-v0.1.0/nexting-skill.zip)** · [tar.gz](https://github.com/Nexting-ai/nexting/releases/download/skill-v0.1.0/nexting-skill.tar.gz) · [SHA-256](https://github.com/Nexting-ai/nexting/releases/download/skill-v0.1.0/nexting-skill.sha256)
+
+Arşivi açıp `nexting` klasöründe şu komutu çalıştırın.
+
+```sh
+sh install.sh
+```
+
+<a href="../../packages/harness/"><img src="../../.github/assets/source/scheduler.svg" alt="Zamanlayıcı" /></a> <a href="../../apps/web/"><img src="../../.github/assets/source/web.svg" alt="Web" /></a> <a href="../../apps/ios/"><img src="../../.github/assets/source/ios.svg" alt="iOS" /></a> <a href="../../apps/android/"><img src="../../.github/assets/source/android.svg" alt="Android (deneysel)" /></a>
+
+**Ajanınızla yeni bir sohbet başlatın.**
+
+> Yaptığın değişiklikleri Codex’in incelemesini iste.
+
+<details>
+<summary>Gereksinimler ve kurulum ayrıntıları</summary>
+
+macOS / Linux · Node.js `^22.13.0 || >=24.0.0`
+
+Desteklenen en az iki ajanı kurun ve her birinde oturum açın. Yukarıdaki örnekte Claude Code’dan incelemeyi Codex’e devretmesini isteyebilirsiniz.
+
 Nexting, mevcut CLI oturumlarınızı kullanarak bilgisayarınızda çalışır. Nexting hesabı gerekmez.
 
-**Gereksinimler** · macOS veya Linux · Node.js `^22.13.0 || >=24.0.0` · Bu örnek için Claude Code ve Codex’te oturum açın.
+**Kurulumu doğrulayın**
+
+```sh
+node ~/.nexting/mcp/nexting-mcp.mjs doctor
+```
+
+Hazır paketi kaldırmak için arşivi açtığınız klasörde `sh install.sh --uninstall` komutunu çalıştırın.
+
+**Kaynak koddan kurulum (Git + npm)**
 
 ```sh
 git clone --depth 1 https://github.com/Nexting-ai/nexting.git
 sh nexting/skills/nexting/install.sh
 ```
-
-Bir deneme Git deposunda Claude Code ile **yeni bir sohbet** açıp şu isteği gönderin.
-
-> Codex’ten makale başlıklarını URL yoluna dönüştüren bir JavaScript işlevi yazmasını ve testler eklemesini iste. Önce dosya listesini göster ve düzenlemeye başlamadan önce onayımı bekle. Commit oluşturma.
-
-Dosya listesini kontrol ettikten sonra Codex’in çalışmaya başlamasını onaylayın.
-
-<details>
-<summary>Kurulum ayrıntıları, diğer istemciler ve kaldırma</summary>
 
 Kurulum betiği yerel MCP sunucusunu kaynak koddan derler, kurulu olan Claude Code ve Codex’e kaydeder ve Nexting becerisini yükler. Diğer istemciler ve sorun giderme için [kurulum kılavuzuna](../../docs/getting-started/quickstart-scheduler.md) bakın.
 
@@ -61,6 +94,8 @@ Betiğin yönettiği dosyaları ve kayıtları kaldırmak için kurulum komutunu
 ```sh
 sh nexting/skills/nexting/install.sh --uninstall
 ```
+
+[Telefon bağlama](../../docs/getting-started/connect-phone.md) · [Kendi aktarma sunucunuzu kurma](../../packages/relay/)
 
 </details>
 
@@ -71,12 +106,6 @@ sh nexting/skills/nexting/install.sh --uninstall
 - **Teslimden önce** başka bir model, dosyaları değiştirmeden inceleme yapabilir. Görevi veren ajan sonucu doğrular.
 
 [Nasıl çalışır](../../docs/concepts/how-it-works.md) · [Performans ölçümleri](../../docs/reference/benchmarks.md) · [Görev planları](../../spec/pledge.md) · [Yerel denetim](../../spec/local-door.md)
-
-## Telefondan izleyin ve onaylayın
-
-İlerlemeyi izlemek, istekleri onaylamak ve sohbete devam etmek için telefonunuzu veya tarayıcınızı eşleştirin. Connect, VPS gerektirmeden uçtan uca şifreleme sağlar.
-
-[Telefon bağlama](../../docs/getting-started/connect-phone.md) · [Kendi aktarma sunucunuzu kurma](../../packages/relay/)
 
 <a name="desteklenen-ajanlar-ve-platformlar"></a>
 
@@ -106,6 +135,7 @@ Nexting, ajanları CLI üzerinden başlatabilir veya **mevcut oturumların geçm
 
 - **Masaüstü** · macOS’te doğrulandı. Linux ve Windows desteği geliştiriliyor.
 - **İstemciler** · Web ve iOS istemcilerini kendiniz derleyebilirsiniz. Android istemcisi deneme aşamasındadır.
+- **[Nexting Ring](https://nexting.ai/ring)** · Geliştiriliyor — Telefonunuzu çıkarmadan ajanınızla konuşun.
 
 </details>
 
@@ -127,16 +157,6 @@ Nexting, ajanları CLI üzerinden başlatabilir veya **mevcut oturumların geçm
 - **Donanım ve ekosistem**: [devices/](../../devices/) (açık donanım cihaz SDK'sı) · [hardware-opensource/](../../hardware-opensource/) (kendin yap sesli PIN) · [plugin/](../../plugin/) (OpenClaw kanal eklentisi)
 
 </details>
-
-## Resmî uygulamalar ve donanım
-
-Tek bir geliştiricinin kendi bilgisayarında ajanları planlaması ve denetlemesi için gereken her şey burada MIT lisansıyla sunuluyor. İmzalı resmî uygulamaları, birden çok bilgisayar arasında bulut orkestrasyonunu, uzak masaüstü kontrolünü, yönetilen model faturalandırmasını ya da giyilebilir cihazla sesli girişi tercih ediyorsanız:
-
-- **[Nexting App](https://nexting.ai/download)** (iPhone, Android, Mac, Windows): hesaplar, yönetilen senkronizasyon, çoklu bilgisayar orkestrasyonu ve uzaktan kontrol sunan resmî imzalı uygulamalar.
-
-  <a href="https://nexting.ai/download"><img src="../../.github/assets/download/desktop.png" alt="Mac ve Windows için indir" width="212" /></a> <a href="https://nexting.ai/ios"><img src="../../.github/assets/download/ios.png" alt="App Store’dan indir" width="124" /></a> <a href="https://nexting.ai/android"><img src="../../.github/assets/download/android.png" alt="Android APK indir" width="124" /></a><br>Açık kaynaklı istemciler &nbsp; <a href="../../apps/ios/">iOS</a> · <a href="../../apps/android/">Android (deneysel)</a> · <a href="../../apps/web/">Web</a>
-
-- **[Nexting Ring](https://nexting.ai/ring)**: geliştirme aşamasında — telefonunuzu çıkarmadan ana ajanınızla konuşun.
 
 ## Katkı ve lisans
 

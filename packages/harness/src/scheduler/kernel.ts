@@ -69,6 +69,8 @@ import {
   type GitVerifyContext,
 } from "./verify.js";
 
+/** Agents that can run commands inside a workspace sandbox during a step limited to named files. */
+export const SANDBOXED_COMMAND_ENGINES: readonly SchedulerEngineId[] = ["codex"];
 export const READONLY_CONFINED_ENGINES: readonly SchedulerEngineId[] = ["cc", "codex", "cursor", "grok", "pi"];
 
 export type StepStatus = "wait" | "queued" | "run" | "done" | "failed" | "you";
@@ -210,6 +212,8 @@ export type SchedulerKernelOptions = {
   now?: () => number;
   limits?: Partial<Limits>;
   readOnlyEngines?: readonly SchedulerEngineId[];
+  /** Agents that can run commands inside a sandbox during a step limited to named files. */
+  commandEngines?: readonly SchedulerEngineId[];
   allowedRoots?: readonly string[];
 };
 export type KernelOptions = SchedulerKernelOptions;
@@ -223,6 +227,8 @@ const MAX_WORK_STEPS = 1_000;
 const FLAKY_BACKOFF_MS = 20_000;
 const MAX_TIMER_DELAY_MS = 2 ** 31 - 1;
 const MAX_TOKEN_COUNT = 1_000_000_000;
+/** Agents with no file-reading tool of their own: they read through shell commands inside their read-only sandbox. */
+const READS_BY_COMMAND: ReadonlySet<SchedulerEngineId> = new Set(["codex"]);
 const PLANNER_DEFAULT_MODELS: Partial<Record<SchedulerEngineId, string>> = { cc: "sonnet" };
 const MODEL_ID_RE = /^[a-zA-Z0-9@][a-zA-Z0-9._:/@+~-]{0,191}$/;
 function normalizeModelId(raw: unknown): string | undefined {
@@ -352,6 +358,16 @@ export function fmtTokens(count: number): string {
 
 const SIZE_ORDER: Record<StepSize, number> = { S: 0, M: 1, L: 2 };
 
+/** A planned check of what was already there (the user's own changes), not of anything this work produced:
+ * the problems it finds are what was asked for, not a reason to redo or stop. */
+function reviewsWhatWasThere(work: Pick<Work, "steps">, step: Step): boolean {
+  // The independent check the scheduler adds itself has origin "next": it still judges and can stop the work.
+  return step.origin === "plan" && !step.inputs.some((idx) => {
+    const input = work.steps[idx];
+    return Boolean(input) && input!.kind !== "gate" && input!.kind !== "review";
+  });
+}
+
 export function mainStep<T extends { kind: string; size: StepSize }>(steps: T[]): T | null {
   const candidates = steps.filter((item) => item.kind !== "review" && item.kind !== "gate");
   const nonExternal = candidates.filter((item) => item.kind !== "external");
@@ -438,6 +454,7 @@ export class SchedulerKernel {
   private queryInUse: () => SchedulerEngineId[];
   private clock: () => number;
   private readOnlyPool: readonly SchedulerEngineId[];
+  private commandPool: readonly SchedulerEngineId[];
 
   constructor(
     private ledger: Ledger,
@@ -449,6 +466,7 @@ export class SchedulerKernel {
     this.clock = opts.now ?? Date.now;
     this.limits = { ...LIMITS, ...opts.limits };
     this.readOnlyPool = opts.readOnlyEngines ?? READONLY_CONFINED_ENGINES;
+    this.commandPool = opts.commandEngines ?? SANDBOXED_COMMAND_ENGINES;
 
     for (const entry of ledger.all()) {
       try {
@@ -2391,7 +2409,7 @@ export class SchedulerKernel {
       if (st.origin === "next" && st.reason && !NON_TERMINAL_GATES.has(st.reason) && st.status === "done") {
         return true;
       }
-      if (st.kind === "review" && st.check) {
+      if (st.kind === "review" && st.check && !reviewsWhatWasThere(work, st)) {
         return st.check.pass;
       }
     }
@@ -2522,6 +2540,16 @@ export class SchedulerKernel {
     const pinnedRetry = retryEngine ? allocate({ ...baseAlloc, available: [retryEngine] }) : null;
     let selectedEngine: SchedulerEngineId;
     let dispatchReason: string;
+    const restrictedTestStep =
+      isOwnerStep && nextStep.kind === "test" && Boolean(work.order?.scope.length) && !work.order!.scope.includes("**");
+    const findTestRunner = () => {
+      const testAlloc = allocate({ ...baseAlloc, available: this.commandPool, exclude: stepAvoid });
+      return testAlloc.decision === "dispatch" || testAlloc.until !== null ? testAlloc : undefined;
+    };
+    const ownerCannotTest =
+      restrictedTestStep && Boolean(work.owner) && !this.commandPool.includes(work.owner!);
+    // If a sandboxed command agent is available (or coming back), hand off the test step; otherwise gate after verifying owner eligibility.
+    const testRunner = ownerCannotTest ? findTestRunner() : undefined;
 
     if (pinnedRetry?.decision === "dispatch") {
       selectedEngine = pinnedRetry.engine;
@@ -2530,6 +2558,18 @@ export class SchedulerKernel {
       this.enqueueStepWait(work, nextStep, pinnedRetry.until, pinnedRetry.why);
       this.scheduleWakeTimer(work, pinnedRetry.until);
       return;
+    } else if (testRunner && work.owner) {
+      // The owner cannot run commands in a step limited to named files, so the tests would never run and the
+      // check could only send the work back. Only this step goes to an agent that runs commands in a sandbox.
+      const runner = testRunner;
+      if (runner.decision === "wait") {
+        this.enqueueStepWait(work, nextStep, runner.until, `${ENGINE_NAME[work.owner]} 在这一步跑不了命令，等能跑的：${runner.why}`);
+        this.scheduleWakeTimer(work, runner.until);
+        return;
+      }
+      selectedEngine = runner.engine;
+      dispatchReason = `${ENGINE_NAME[work.owner]} 在限定文件的步骤里跑不了命令，「${nextStep.act}」交给 ${ENGINE_NAME[runner.engine]}；${runner.why}`;
+      this.appendRecord("work.change", { workId: work.id, kind: "reassign", by: "next", text: dispatchReason });
     } else if (isOwnerStep) {
       const allocResult = allocate(baseAlloc);
       const ownerCandidate = work.owner
@@ -2618,6 +2658,33 @@ export class SchedulerKernel {
         }
         selectedEngine = nextOwner.engine;
         dispatchReason = `负责这件事；${nextOwner.why}`;
+      }
+
+      if (restrictedTestStep && !this.commandPool.includes(selectedEngine)) {
+        const lateTestRunner = ownerCannotTest ? undefined : findTestRunner();
+        if (lateTestRunner) {
+          if (lateTestRunner.decision === "wait") {
+            this.enqueueStepWait(work, nextStep, lateTestRunner.until, `${ENGINE_NAME[selectedEngine]} 在这一步跑不了命令，等能跑的：${lateTestRunner.why}`);
+            this.scheduleWakeTimer(work, lateTestRunner.until);
+            return;
+          }
+          selectedEngine = lateTestRunner.engine;
+          dispatchReason = `${ENGINE_NAME[work.owner!]} 在限定文件的步骤里跑不了命令，「${nextStep.act}」交给 ${ENGINE_NAME[lateTestRunner.engine]}；${lateTestRunner.why}`;
+          this.appendRecord("work.change", { workId: work.id, kind: "reassign", by: "next", text: dispatchReason });
+        } else {
+          // No sandboxed command agent can take this test step; ask the user before running so the eligible owner
+          // does not enter a doomed test -> review -> redo loop with shell commands disabled.
+          const ownerLabel = ENGINE_NAME[selectedEngine];
+          this.insertUserGate(work, nextStep.i, {
+            reason: "scope",
+            outside: ["**"],
+            act: `允许 ${ownerLabel} 运行测试命令吗（需放宽范围为 **）`,
+            brief: `${ownerLabel} 在限定文件范围内无法运行测试命令，且当前没有可用的沙箱命令 Agent 接手「${nextStep.act}」。同意后会将范围放宽为 ** 以允许运行命令（完成后仍会列出改动文件）；否则可取消或交给其他 Agent。`,
+            text: `${ownerLabel} 在限定范围内无法运行「${nextStep.act}」所需命令，且无可用的沙箱命令 Agent`,
+          });
+          this.pendingReAdvance.add(work.id);
+          return;
+        }
       }
     } else {
       const reviewAlloc = allocate(baseAlloc);
@@ -3153,6 +3220,9 @@ export class SchedulerKernel {
                 pledge: work.pledge ? pledgeLine(work.pledge, this.clock()) : undefined,
               })
             : stepBrief({
+                noCommands: work.order?.scope.length === 0
+                  ? READS_BY_COMMAND.has(engine) ? undefined : "read"
+                  : !this.commandPool.includes(engine) && Boolean(work.order?.scope.length) && !work.order!.scope.includes("**") ? "write" : undefined,
                 kind: step.kind,
                 workText: work.text,
                 act: step.act,
@@ -3227,7 +3297,7 @@ export class SchedulerKernel {
               brief: `${ENGINE_NAME[engine]} 问了两次都没给出结论。`,
               text: `${ENGINE_NAME[engine]} 问了两次都没给出结论`,
             });
-          } else if (!parsedVerdict.pass) {
+          } else if (!parsedVerdict.pass && !reviewsWhatWasThere(work, step)) {
             const reviewedTarget = step.inputs
               .map((idx) => work.steps[idx])
               .filter((st): st is Step => Boolean(st) && st.kind !== "gate" && st.kind !== "review")
@@ -3282,6 +3352,10 @@ export class SchedulerKernel {
             out: summaryOut,
             redo: step.origin === "redo",
             scope: work.order?.scope,
+            // Files a later step of this work is there to write are not this step's to produce yet.
+            later: work.steps
+              .filter((st) => st.i > step.i && !st.superseded && st.kind !== "gate" && st.kind !== "review" && st.status !== "done")
+              .map((st) => `${st.act}\n${st.brief}`),
             ctx: gitCtx,
           }).catch(() => null);
 

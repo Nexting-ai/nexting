@@ -5,8 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import {
-  BENCH_SCORE_SCHEMA, compareBenchScores, estimateBenchRun, estimateDispatchCost, loadBenchScore, loadBenchTaskSet, parseBenchTaskSet,
-  runBench, runHarnessCli, type BenchEngineAdapter, type BenchScore,
+  BENCH_SCORE_SCHEMA, compareBenchScores, createSimulatedBenchAdapter, estimateBenchRun, estimateDispatchCost,
+  loadBenchScore, loadBenchTaskSet, parseBenchTaskSet, runBench, runBenchMode, runHarnessCli,
+  type BenchEngineAdapter, type BenchScore, type BenchTaskSet,
 } from "../../src/index.js";
 
 const FIXTURE = path.join(path.dirname(new URL(import.meta.url).pathname), "../fixtures/bench-tasks/demo-3.json");
@@ -274,4 +275,85 @@ describe("public replica suites", () => {
       }
     },
   );
+});
+
+describe("simulated naturalWaitMs virtual clock fast-forward", () => {
+  test("fast-forwards a 60-minute naturalWaitMs instantaneously under simulated adapter and triggers cold-session routing", async () => {
+    const root = tmp();
+    const ws = path.join(root, "ws");
+    fs.mkdirSync(ws, { recursive: true });
+    const coldSet: BenchTaskSet = {
+      schemaVersion: "nexting.bench.tasks.v1",
+      name: "sim-cold-60m",
+      description: "Verify 60m naturalWaitMs fast-forwards virtual time under simulated adapter.",
+      tasks: [
+        {
+          id: "t1",
+          category: "fresh_new",
+          prompt: "Inspect src/index.ts",
+          workspaceDir: ws,
+          engine: "codex",
+          targetFiles: ["src/index.ts"],
+          expectedDispatch: { action: "open_new", engine: "codex" },
+        },
+        {
+          id: "t2",
+          category: "continuation",
+          prompt: "Continue editing src/index.ts after 60m idle",
+          workspaceDir: ws,
+          engine: "codex",
+          targetFiles: ["src/index.ts"],
+          naturalWaitMs: 3_600_000,
+        },
+      ],
+    };
+    const baseTime = 1_780_000_000_000;
+    const wallStart = performance.now();
+    const score = await runBenchMode({
+      mode: "next",
+      set: coldSet,
+      adapter: createSimulatedBenchAdapter(["codex"]),
+      runDir: path.join(root, "run-default"),
+      now: () => baseTime,
+      testRegistryPath: null,
+    });
+    const wallElapsedMs = performance.now() - wallStart;
+    expect(wallElapsedMs).toBeLessThan(2_000);
+    expect(score.redLineViolations).toBe(0);
+    expect(score.tasks.map(t => t.action)).toEqual(["open_new", "resume_cold"]);
+    expect(score.tasks[1]!.sessionId).toBe(score.tasks[0]!.sessionId);
+    expect(score.tasks[1]!.shadowAdvice?.idleMs).toBeGreaterThanOrEqual(3_600_000);
+
+    // Under codex_smart_v1 with a large self-contained 60m session, virtual fast-forward switches to open_new.
+    let n = 0;
+    const smartSimAdapter: BenchEngineAdapter = {
+      name: "simulated-smart", engines: ["codex"], computerId: "demo-computer", createsNativeSessions: false,
+      deliver(target) { return { status: "delivered", sessionId: target.sessionId ?? `sim-codex-${++n}`, computerId: target.computerId ?? "demo-computer" }; },
+      async execute({ task }) {
+        const usage = { input: 500, cacheRead: 0, cacheWrite: 0, output: 300 };
+        return { outcome: "success", usage, model: "gpt-6.2-sol", contextTokens: 75_000, vendorTokens: 800, ...(task.targetFiles ? { touchedFiles: task.targetFiles } : {}) };
+      },
+    };
+    const smartSet: BenchTaskSet = {
+      ...coldSet,
+      name: "sim-cold-60m-smart",
+      tasks: [
+        coldSet.tasks[0]!,
+        { ...coldSet.tasks[1]!, expectedFollowupSteps: 6, contextHandoff: { reliability: "self_contained" } },
+      ],
+    };
+    const smartStart = performance.now();
+    const smartScore = await runBenchMode({
+      mode: "next",
+      set: smartSet,
+      adapter: smartSimAdapter,
+      runDir: path.join(root, "run-smart"),
+      routingPolicy: "codex_smart_v1",
+      now: () => baseTime,
+      testRegistryPath: null,
+    });
+    expect(performance.now() - smartStart).toBeLessThan(2_000);
+    expect(smartScore.tasks.map(t => t.action)).toEqual(["open_new", "open_new"]);
+    expect(smartScore.redLineViolations).toBe(0);
+  });
 });

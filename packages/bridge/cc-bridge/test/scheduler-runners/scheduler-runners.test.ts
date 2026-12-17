@@ -2341,6 +2341,29 @@ describe("managed BYOK launch and quota paths", () => {
     expect(await sources.dsh()).toMatchObject({ error: "byok_key_missing" });
     expect(calls).toHaveLength(3);
   });
+
+  test("classifyStepFailure classifies Node/undici socket drops as flaky while keeping auth/down failures as down", () => {
+    for (const transient of [
+      "terminated: other side closed (UND_ERR_SOCKET)",
+      "TypeError: terminated: other side closed",
+      "UND_ERR_CONNECT_TIMEOUT: Connect Timeout Error",
+      "UND_ERR_HEADERS_TIMEOUT",
+      "UND_ERR_BODY_TIMEOUT",
+    ]) {
+      expect(classifyStepFailure(transient).kind).toBe("flaky");
+    }
+    for (const hardDown of [
+      "HTTP 401 Unauthorized",
+      "not logged in, please login required",
+      "invalid_api_key",
+      "401 Unauthorized: other side closed",
+      "invalid_api_key: terminated: other side closed (UND_ERR_SOCKET)",
+      "not logged in: fetch failed",
+    ]) {
+      expect(classifyStepFailure(hardDown).kind).toBe("down");
+    }
+    expect(classifyStepFailure("429 rate limit exceeded").kind).toBe("limit");
+  });
 });
 
 describe("portable step runner — native Pi CLI stream execution", () => {

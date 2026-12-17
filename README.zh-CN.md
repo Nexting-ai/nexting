@@ -21,6 +21,8 @@
   手机或戒指上一句话即可：认知负载更低，注意力留给真正重要的事。
 </p>
 
+<p align="center"><strong>有野心的 Agent。</strong></p>
+
 <p align="center">
   <img src=".github/assets/agent-scheduling.zh-CN.png" alt="Nexting 让任意 Agent 调度其他 Agent，支持手机远程控制和 Nexting Ring 输入" width="100%">
 </p>
@@ -36,23 +38,54 @@
 
 ## 两分钟上手
 
+<a name="官方应用与硬件"></a>
+<a name="应用与硬件"></a>
+
+**[Nexting App](https://nexting.ai/download)** · 官方版
+
+<a href="https://nexting.ai/download"><img src=".github/assets/download/desktop.png" alt="下载 Mac 和 Windows 版" width="212" /></a> <a href="https://nexting.ai/ios"><img src=".github/assets/download/ios.png" alt="在 App Store 下载" width="124" /></a> <a href="https://nexting.ai/android"><img src=".github/assets/download/android.png" alt="下载 Android APK" width="124" /></a>
+
+<a name="离开电脑用手机盯进度"></a>
+
+**开源版** · [MIT](LICENSE)
+
+**[下载免编译版 ZIP](https://github.com/Nexting-ai/nexting/releases/download/skill-v0.1.0/nexting-skill.zip)** · [tar.gz](https://github.com/Nexting-ai/nexting/releases/download/skill-v0.1.0/nexting-skill.tar.gz) · [SHA-256](https://github.com/Nexting-ai/nexting/releases/download/skill-v0.1.0/nexting-skill.sha256)
+
+解压后，在 `nexting` 文件夹里打开终端，执行以下命令。
+
+```sh
+sh install.sh
+```
+
+<a href="packages/harness/"><img src=".github/assets/source/scheduler.svg" alt="调度器" /></a> <a href="apps/web/"><img src=".github/assets/source/web.svg" alt="Web" /></a> <a href="apps/ios/"><img src=".github/assets/source/ios.svg" alt="iOS" /></a> <a href="apps/android/"><img src=".github/assets/source/android.svg" alt="Android（实验版）" /></a>
+
+**和你的 Agent 开始一段新对话。**
+
+> 请让 Codex 检查一下你的改动。
+
+<details>
+<summary>环境要求与安装详情</summary>
+
+macOS / Linux · Node.js `^22.13.0 || >=24.0.0`
+
+安装并登录至少两个受支持的 Agent。例如，你可以在 Claude Code 里请 Codex 审查改动。
+
 Nexting 在本机运行，直接使用你已登录的 Agent，无需注册 Nexting 账号。
 
-**环境要求** · macOS 或 Linux · Node.js `^22.13.0 || >=24.0.0` · 本例需要先登录 Claude Code 和 Codex。
+**检查安装**
+
+```sh
+node ~/.nexting/mcp/nexting-mcp.mjs doctor
+```
+
+卸载免编译版时，在解压后的文件夹里运行 `sh install.sh --uninstall`。
+
+**从源码安装 (Git + npm)**
 
 ```sh
 git clone --depth 1 https://github.com/Nexting-ai/nexting.git
 sh nexting/skills/nexting/install.sh
 ```
-
-在临时 Git 仓库里，用 Claude Code **新建对话**，发送下面的请求。
-
-> 让 Codex 用 JavaScript 写一个把文章标题转成网址路径的函数，补上测试。先列出要改的文件，等我确认再动手，不要提交。
-
-核对文件清单，再确认执行。
-
-<details>
-<summary>安装详情、其他客户端与卸载</summary>
 
 安装脚本从源码构建本机 MCP 服务，为已安装的 Claude Code 和 Codex 注册服务并安装 Nexting Skill。其他客户端配置和常见问题见[上手指南](docs/zh/quickstart-scheduler.md)。
 
@@ -61,6 +94,8 @@ sh nexting/skills/nexting/install.sh
 ```sh
 sh nexting/skills/nexting/install.sh --uninstall
 ```
+
+[连接手机](docs/zh/connect-phone.md) · [自建中转](packages/relay/)
 
 </details>
 
@@ -71,12 +106,6 @@ sh nexting/skills/nexting/install.sh --uninstall
 - **交付前**，可请另一个模型只读审查，再由发起任务的 Agent 核实结果。
 
 [工作原理](docs/concepts/how-it-works.md) · [实测基准](docs/reference/benchmarks.md) · [任务计划规范](spec/pledge.md) · [本机控制接口](spec/local-door.md)
-
-## 离开电脑用手机盯进度
-
-用手机或浏览器配对电脑，就能查看进度、批准请求、继续对话。Connect 支持端到端加密，无需自备服务器。
-
-[连接手机](docs/zh/connect-phone.md) · [自建中转](packages/relay/)
 
 <a name="支持的-agent-与平台"></a>
 
@@ -106,6 +135,7 @@ Nexting 既能通过 CLI 启动 Agent，也能**读取已有会话，接着上�
 
 - **桌面端** · macOS 已验证，Linux 和 Windows 支持仍在完善。
 - **随身客户端** · Web 和 iOS 版可自行构建，Android 版处于实验阶段。
+- **[Nexting Ring](https://nexting.ai/ring)** · 开发中 — 不用掏出手机，就能和 Agent 对话。
 
 </details>
 
@@ -127,16 +157,6 @@ Nexting 既能通过 CLI 启动 Agent，也能**读取已有会话，接着上�
 - **硬件与早期生态**：[devices/](devices/)（开放硬件设备 SDK）· [hardware-opensource/](hardware-opensource/)（开源 DIY 语音 PIN）· [plugin/](plugin/)（OpenClaw 频道插件）
 
 </details>
-
-## 官方应用与硬件
-
-单人在自己电脑上调度和监管多 Agent 所需的全部核心代码都在本仓库以 MIT 开源。如果你不想自己编译运维，或需要多台电脑云端协同、远程桌面、统一托管模型账单与可穿戴语音交互：
-
-- **[Nexting App](https://nexting.ai/download)**（iPhone、Android、Mac、Windows）：官方签名全端应用，开箱即用。
-
-  <a href="https://nexting.ai/download"><img src=".github/assets/download/desktop.png" alt="下载 Mac 和 Windows 版" width="212" /></a> <a href="https://nexting.ai/ios"><img src=".github/assets/download/ios.png" alt="在 App Store 下载" width="124" /></a> <a href="https://nexting.ai/android"><img src=".github/assets/download/android.png" alt="下载 Android APK" width="124" /></a><br>开源客户端 &nbsp; <a href="apps/ios/">iOS</a> · <a href="apps/android/">Android（实验版）</a> · <a href="apps/web/">Web</a>
-
-- **[Nexting Ring](https://nexting.ai/ring)**：开发中——不掏手机就能直接和你的主力 Agent 对话。
 
 ## 参与贡献与许可
 

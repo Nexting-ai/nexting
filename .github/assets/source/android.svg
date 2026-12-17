@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="179" height="40" viewBox="0 0 179 40" role="img" aria-label="Android source code (experimental)">
+  <rect x=".5" y=".5" width="178" height="39" rx="9" fill="#0d1117" stroke="#46505d"/>
+  <path d="M17 15l-5 5 5 5m10-10 5 5-5 5m-3-13-4 16" fill="none" stroke="#79c0ff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="40" y="25" fill="#f0f6fc" font-family="Arial, Helvetica, sans-serif" font-weight="600" font-size="15">Android<tspan dx="7" fill="#a6b3c2" font-size="12" font-weight="400">experimental</tspan></text>
+</svg>

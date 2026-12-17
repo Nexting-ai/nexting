@@ -21,6 +21,8 @@
   Basta una frase desde tu móvil o tu anillo: menos carga cognitiva, más atención para lo que importa.
 </p>
 
+<p align="center"><strong>Agentes con ambición.</strong></p>
+
 <p align="center">
   <img src="../../.github/assets/agent-scheduling.png" alt="Con Nexting, cualquier agente puede delegar en otro. Controla el trabajo desde el móvil y da instrucciones con Nexting Ring." width="100%">
 </p>
@@ -36,23 +38,54 @@
 
 ## Inicio rápido
 
+<a name="apps-oficiales-y-hardware"></a>
+<a name="aplicaciones-y-hardware"></a>
+
+**[Nexting App](https://nexting.ai/download)** · Aplicación oficial
+
+<a href="https://nexting.ai/download"><img src="../../.github/assets/download/desktop.png" alt="Descargar para Mac y Windows" width="212" /></a> <a href="https://nexting.ai/ios"><img src="../../.github/assets/download/ios.png" alt="Descargar en el App Store" width="124" /></a> <a href="https://nexting.ai/android"><img src="../../.github/assets/download/android.png" alt="Descargar el APK de Android" width="124" /></a>
+
+<a name="sigue-y-aprueba-desde-el-móvil"></a>
+
+**Código abierto** · [MIT](../../LICENSE)
+
+**[Descargar ZIP precompilado](https://github.com/Nexting-ai/nexting/releases/download/skill-v0.1.0/nexting-skill.zip)** · [tar.gz](https://github.com/Nexting-ai/nexting/releases/download/skill-v0.1.0/nexting-skill.tar.gz) · [SHA-256](https://github.com/Nexting-ai/nexting/releases/download/skill-v0.1.0/nexting-skill.sha256)
+
+Descomprime el archivo y ejecuta este comando en la carpeta `nexting`.
+
+```sh
+sh install.sh
+```
+
+<a href="../../packages/harness/"><img src="../../.github/assets/source/scheduler.svg" alt="Planificador" /></a> <a href="../../apps/web/"><img src="../../.github/assets/source/web.svg" alt="Web" /></a> <a href="../../apps/ios/"><img src="../../.github/assets/source/ios.svg" alt="iOS" /></a> <a href="../../apps/android/"><img src="../../.github/assets/source/android.svg" alt="Android (experimental)" /></a>
+
+**Inicia un nuevo chat con tu agente.**
+
+> Pídele a Codex que revise tus cambios.
+
+<details>
+<summary>Requisitos y detalles de instalación</summary>
+
+macOS / Linux · Node.js `^22.13.0 || >=24.0.0`
+
+Instala al menos dos agentes compatibles e inicia sesión en cada uno. En este ejemplo, puedes pedirle a Claude Code que encargue la revisión a Codex.
+
 Nexting se ejecuta en tu equipo con las cuentas que ya usas en la CLI. No necesitas una cuenta de Nexting.
 
-**Requisitos** · macOS o Linux · Node.js `^22.13.0 || >=24.0.0` · Para este ejemplo, inicia sesión en Claude Code y Codex.
+**Comprobar la instalación**
+
+```sh
+node ~/.nexting/mcp/nexting-mcp.mjs doctor
+```
+
+Para desinstalar el paquete precompilado, ejecuta `sh install.sh --uninstall` en la carpeta descomprimida.
+
+**Instalar desde el código fuente (Git + npm)**
 
 ```sh
 git clone --depth 1 https://github.com/Nexting-ai/nexting.git
 sh nexting/skills/nexting/install.sh
 ```
-
-Abre una **conversación nueva** con Claude Code en un repositorio Git de prueba y envía este mensaje.
-
-> Pide a Codex que escriba una función de JavaScript para convertir títulos de artículos en segmentos de URL y que añada pruebas. Muéstrame la lista de archivos y espera mi aprobación antes de editarlos. No hagas ningún commit.
-
-Revisa la lista de archivos y autoriza a Codex a empezar.
-
-<details>
-<summary>Instalación, otros clientes y desinstalación</summary>
 
 El instalador compila el servidor MCP local a partir del código fuente, lo registra en Claude Code y Codex si están instalados y añade la skill de Nexting. Consulta la [guía de configuración](../../docs/getting-started/quickstart-scheduler.md) para otros clientes y para solucionar problemas.
 
@@ -61,6 +94,8 @@ Para eliminar los archivos y registros que gestiona el instalador, ejecuta este 
 ```sh
 sh nexting/skills/nexting/install.sh --uninstall
 ```
+
+[Conectar el móvil](../../docs/getting-started/connect-phone.md) · [Alojar tu propio servidor de retransmisión](../../packages/relay/)
 
 </details>
 
@@ -71,12 +106,6 @@ sh nexting/skills/nexting/install.sh --uninstall
 - **Antes de la entrega**, otro modelo puede revisar los cambios en modo de solo lectura. El agente que delegó la tarea comprueba el resultado.
 
 [Cómo funciona](../../docs/concepts/how-it-works.md) · [Pruebas de rendimiento](../../docs/reference/benchmarks.md) · [Planes de trabajo](../../spec/pledge.md) · [Control local](../../spec/local-door.md)
-
-## Sigue y aprueba desde el móvil
-
-Vincula el móvil o el navegador para seguir el progreso, aprobar solicitudes y continuar la conversación. Connect ofrece cifrado de extremo a extremo sin necesidad de un VPS.
-
-[Conectar el móvil](../../docs/getting-started/connect-phone.md) · [Alojar tu propio servidor de retransmisión](../../packages/relay/)
 
 <a name="agentes-y-plataformas-compatibles"></a>
 
@@ -106,6 +135,7 @@ Nexting puede iniciar agentes desde la CLI o **leer y reanudar sesiones existent
 
 - **Escritorio** · Verificado en macOS. La compatibilidad con Linux y Windows está en desarrollo.
 - **Clientes** · Puedes compilar los clientes web e iOS. El cliente de Android es experimental.
+- **[Nexting Ring](https://nexting.ai/ring)** · En desarrollo — Habla con tu agente sin sacar el móvil.
 
 </details>
 
@@ -127,16 +157,6 @@ Nexting puede iniciar agentes desde la CLI o **leer y reanudar sesiones existent
 - **Hardware y ecosistema**: [devices/](../../devices/) (SDK abierto para dispositivos de hardware) · [hardware-opensource/](../../hardware-opensource/) (PIN de voz DIY) · [plugin/](../../plugin/) (plugin de canal para OpenClaw)
 
 </details>
-
-## Apps oficiales y hardware
-
-Todo lo que un desarrollador necesita para planificar y supervisar agentes en su propio ordenador está aquí con licencia MIT. Si prefieres apps oficiales firmadas, orquestación en la nube entre varios ordenadores, control remoto del escritorio, facturación gestionada de modelos o entrada de voz desde un dispositivo ponible:
-
-- **[Nexting App](https://nexting.ai/download)** (iPhone, Android, Mac, Windows): apps oficiales firmadas con cuentas, sincronización gestionada, orquestación entre varios ordenadores y control remoto.
-
-  <a href="https://nexting.ai/download"><img src="../../.github/assets/download/desktop.png" alt="Descargar para Mac y Windows" width="212" /></a> <a href="https://nexting.ai/ios"><img src="../../.github/assets/download/ios.png" alt="Descargar en el App Store" width="124" /></a> <a href="https://nexting.ai/android"><img src="../../.github/assets/download/android.png" alt="Descargar el APK de Android" width="124" /></a><br>Clientes de código abierto &nbsp; <a href="../../apps/ios/">iOS</a> · <a href="../../apps/android/">Android (experimental)</a> · <a href="../../apps/web/">Web</a>
-
-- **[Nexting Ring](https://nexting.ai/ring)**: en desarrollo; habla con tu agente principal sin sacar el móvil.
 
 ## Contribuir y licencia
 

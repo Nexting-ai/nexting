@@ -21,6 +21,8 @@
   One line from your phone or ring is enough: less cognitive load, more attention for what matters.
 </p>
 
+<p align="center"><strong>Agents with Ambition.</strong></p>
+
 <p align="center">
   <img src=".github/assets/agent-scheduling.png" alt="Nexting — Any agent can delegate to another, with remote control from your phone and input from Nexting Ring" width="100%">
 </p>
@@ -36,23 +38,54 @@
 
 ## Quickstart
 
+<a name="official-apps--hardware"></a>
+<a name="apps--hardware"></a>
+
+**[Nexting App](https://nexting.ai/download)** · Official
+
+<a href="https://nexting.ai/download"><img src=".github/assets/download/desktop.png" alt="Download for Mac and Windows" width="212" /></a> <a href="https://nexting.ai/ios"><img src=".github/assets/download/ios.png" alt="Download on the App Store" width="124" /></a> <a href="https://nexting.ai/android"><img src=".github/assets/download/android.png" alt="Download Android APK" width="124" /></a>
+
+<a name="watch-and-approve-from-your-phone"></a>
+
+**Open Source** · [MIT](LICENSE)
+
+**[Download prebuilt ZIP](https://github.com/Nexting-ai/nexting/releases/download/skill-v0.1.0/nexting-skill.zip)** · [tar.gz](https://github.com/Nexting-ai/nexting/releases/download/skill-v0.1.0/nexting-skill.tar.gz) · [SHA-256](https://github.com/Nexting-ai/nexting/releases/download/skill-v0.1.0/nexting-skill.sha256)
+
+Extract the archive and run this command in the `nexting` folder.
+
+```sh
+sh install.sh
+```
+
+<a href="packages/harness/"><img src=".github/assets/source/scheduler.svg" alt="Scheduler" /></a> <a href="apps/web/"><img src=".github/assets/source/web.svg" alt="Web" /></a> <a href="apps/ios/"><img src=".github/assets/source/ios.svg" alt="iOS" /></a> <a href="apps/android/"><img src=".github/assets/source/android.svg" alt="Android (experimental)" /></a>
+
+**Start a new chat with your agent.**
+
+> Ask Codex to review your work.
+
+<details>
+<summary>Requirements & installation details</summary>
+
+macOS / Linux · Node.js `^22.13.0 || >=24.0.0`
+
+Install and sign in to at least two supported agents. For example, you can ask Claude Code to send its changes to Codex for review.
+
 Nexting runs locally with your existing CLI logins. You don't need a Nexting account.
 
-**Requirements** · macOS or Linux and Node.js 22.13+ (22.x) or 24+. Sign in to Claude Code and Codex for this example.
+**Check the installation**
+
+```sh
+node ~/.nexting/mcp/nexting-mcp.mjs doctor
+```
+
+To uninstall the prebuilt package, run `sh install.sh --uninstall` in the extracted folder.
+
+**Install from source (Git + npm)**
 
 ```sh
 git clone --depth 1 https://github.com/Nexting-ai/nexting.git
 sh nexting/skills/nexting/install.sh
 ```
-
-Open a **new conversation** in Claude Code inside a disposable Git repository and try this prompt.
-
-> Ask Codex to turn article titles into URL slugs with a JavaScript function and add tests. Show me the file list and wait for my approval before editing. Leave the changes uncommitted.
-
-Review the file list before giving Codex the go-ahead.
-
-<details>
-<summary>Installation details, other clients and uninstall</summary>
 
 The installer builds the local MCP server from source, registers it with Claude Code and Codex where installed, and installs the Nexting skill. See the [setup guide](docs/getting-started/quickstart-scheduler.md) for other clients and troubleshooting.
 
@@ -61,6 +94,8 @@ From the directory where you ran the installer, remove its managed files and reg
 ```sh
 sh nexting/skills/nexting/install.sh --uninstall
 ```
+
+[Connect a phone](docs/getting-started/connect-phone.md) · [Host your own relay](packages/relay/)
 
 </details>
 
@@ -71,12 +106,6 @@ sh nexting/skills/nexting/install.sh --uninstall
 - **Before handoff**, another model can review the changes read-only. The agent that assigned the task verifies the result.
 
 [How it works](docs/concepts/how-it-works.md) · [Benchmarks](docs/reference/benchmarks.md) · [Task plans](spec/pledge.md) · [Local control](spec/local-door.md)
-
-## Watch and approve from your phone
-
-Pair your phone or browser to follow progress, approve requests and continue the conversation. Connect supports end-to-end encryption without a VPS.
-
-[Connect a phone](docs/getting-started/connect-phone.md) · [Host your own relay](packages/relay/)
 
 <a name="supported-agents-and-platforms"></a>
 
@@ -106,6 +135,7 @@ Nexting can launch agents from the CLI or **read and resume existing sessions** 
 
 - **Desktop** · Verified on macOS. Linux and Windows support is in progress.
 - **Companion clients** · You can build the web and iOS clients. Android is experimental.
+- **[Nexting Ring](https://nexting.ai/ring)** · In development — Talk to your agent without taking out your phone.
 
 </details>
 
@@ -127,16 +157,6 @@ Nexting can launch agents from the CLI or **read and resume existing sessions** 
 - **Hardware & ecosystem**: [devices/](devices/) (open hardware device SDK) · [hardware-opensource/](hardware-opensource/) (DIY voice PIN) · [plugin/](plugin/) (OpenClaw channel plugin)
 
 </details>
-
-## Official apps & hardware
-
-Everything a single developer needs to schedule and supervise agents on their own computer is MIT-licensed here. If you prefer signed official apps, multi-computer cloud orchestration, remote desktop control, managed model billing, or wearable voice input:
-
-- **[Nexting App](https://nexting.ai/download)** (iPhone, Android, Mac, Windows): official signed apps with accounts, managed sync, multi-computer orchestration, and remote control.
-
-  <a href="https://nexting.ai/download"><img src=".github/assets/download/desktop.png" alt="Download for Mac and Windows" width="212" /></a> <a href="https://nexting.ai/ios"><img src=".github/assets/download/ios.png" alt="Download on the App Store" width="124" /></a> <a href="https://nexting.ai/android"><img src=".github/assets/download/android.png" alt="Download Android APK" width="124" /></a><br>Open-source clients &nbsp; <a href="apps/ios/">iOS</a> · <a href="apps/android/">Android (experimental)</a> · <a href="apps/web/">Web</a>
-
-- **[Nexting Ring](https://nexting.ai/ring)**: in development — talk to your lead agent without taking out your phone.
 
 ## Contributing & License
 

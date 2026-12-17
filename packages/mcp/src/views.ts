@@ -69,15 +69,116 @@ export function workSummary(work: Json, now: number): Json {
   });
 }
 
+function reviewView(check: Json | undefined): Json | undefined {
+  if (!check) return undefined;
+  const passed = check.pass;
+  const items = Array.isArray(check.problems) ? check.problems : undefined;
+  if (passed === true) {
+    return compact({ passed: true, notes: items });
+  }
+  return compact({ passed, problems: items });
+}
+
+const BLOCK_MD_START_RE = /^(?:#{1,6}\s|[-*+]\s|\d+[.)]\s|```|>\s)/;
+const REDO_ORIGINAL_ACT_RE = /^(?:原来这一步：|The original step:\s*)(.+)$/m;
+
+const isDoneOwnerStep = (step: Json | undefined): step is Json =>
+  Boolean(step && step.status === "done" && step.kind !== "review" && step.kind !== "gate" && step.superseded !== true);
+
+function findReplacedStepIndex(steps: Json[], redoIndex: number, replaced: ReadonlySet<number>): number | undefined {
+  let prevIdx = redoIndex - 1;
+  while (prevIdx >= 0 && steps[prevIdx]?.kind === "gate") prevIdx -= 1;
+  if (prevIdx >= 0) {
+    const prev = steps[prevIdx]!;
+    if (prev.kind === "review" && (prev.check as Json | undefined)?.pass === false && Array.isArray(prev.inputs)) {
+      for (let i = prev.inputs.length - 1; i >= 0; i -= 1) {
+        const dep = prev.inputs[i];
+        if (typeof dep === "number" && dep >= 0 && dep < redoIndex && !replaced.has(dep) && isDoneOwnerStep(steps[dep])) {
+          return dep;
+        }
+      }
+    }
+    if (!replaced.has(prevIdx) && isDoneOwnerStep(prev) && (prev.verify as Json | undefined)?.ok === false) {
+      return prevIdx;
+    }
+  }
+  const redoStep = steps[redoIndex]!;
+  if (typeof redoStep.brief === "string") {
+    const match = redoStep.brief.match(REDO_ORIGINAL_ACT_RE);
+    const origAct = match?.[1]?.trim();
+    if (origAct) {
+      for (let idx = redoIndex - 1; idx >= 0; idx -= 1) {
+        if (!replaced.has(idx) && isDoneOwnerStep(steps[idx]) && String(steps[idx]!.act ?? "").trim() === origAct) {
+          return idx;
+        }
+      }
+    }
+  }
+  for (let idx = redoIndex - 1; idx >= 0; idx -= 1) {
+    if (!replaced.has(idx) && isDoneOwnerStep(steps[idx]) && steps[idx]!.kind === redoStep.kind) {
+      return idx;
+    }
+  }
+  for (let idx = redoIndex - 1; idx >= 0; idx -= 1) {
+    if (!replaced.has(idx) && isDoneOwnerStep(steps[idx])) {
+      return idx;
+    }
+  }
+  return undefined;
+}
+
+function summarizeOwnerSteps(steps: Json[]): { text: string; lastOut: string } | undefined {
+  const replaced = new Set<number>();
+  for (let idx = 0; idx < steps.length; idx += 1) {
+    const step = steps[idx]!;
+    if (step.origin === "redo" && isDoneOwnerStep(step)) {
+      const targetIdx = findReplacedStepIndex(steps, idx, replaced);
+      if (targetIdx !== undefined) replaced.add(targetIdx);
+    }
+  }
+  const ownerSteps = steps.filter(
+    (step, idx) => !replaced.has(idx) && isDoneOwnerStep(step) && typeof step.out === "string" && step.out.trim().length > 0,
+  );
+  if (ownerSteps.length === 0) return undefined;
+  const lastOut = (ownerSteps.at(-1)!.out as string).trim();
+  const distinct: Array<{ act: string; out: string }> = [];
+  const seenOut = new Set<string>();
+  for (const step of ownerSteps) {
+    const out = (step.out as string).trim();
+    if (seenOut.has(out)) continue;
+    seenOut.add(out);
+    const act = typeof step.act === "string" ? step.act.trim() : "";
+    distinct.push({ act, out });
+  }
+  if (distinct.length <= 1) {
+    return { text: distinct[0]!.out, lastOut };
+  }
+  const perStepMax = Math.max(400, Math.floor(7_500 / distinct.length));
+  const lines = distinct.map(({ act, out }) => {
+    const body = clip(out, perStepMax) ?? out;
+    if (!act || body.startsWith(act)) return body;
+    const sep = body.includes("\n") || BLOCK_MD_START_RE.test(body) ? "\n" : " ";
+    return `${clip(act, 80)}:${sep}${body}`;
+  });
+  return { text: lines.join("\n"), lastOut };
+}
+
 export function workDetail(work: Json, now: number): Json {
   const card = (work.card ?? {}) as Json;
   const steps = list(work.steps);
-  // The scheduler's own summary when it made one; otherwise what the owner handed back last.
-  const lastOwnerStep = [...steps].reverse().find(step => step.status === "done" && step.kind !== "review" && typeof step.out === "string");
-  const result = (card.result as Json | undefined)
-    ?? (work.status === "done" && lastOwnerStep
-      ? { text: lastOwnerStep.out, changed: [...new Set(steps.flatMap(step => (Array.isArray(step.changed) ? step.changed as string[] : [])))] }
-      : undefined);
+  const cardResult = card.result as Json | undefined;
+  const ownerSummary = work.status === "done" ? summarizeOwnerSteps(steps) : undefined;
+  const allChanged = [...new Set(steps.flatMap(step => (Array.isArray(step.changed) ? step.changed as string[] : [])))];
+  // Use a custom scheduler summary when it differs from the bare last-step hand-back;
+  // otherwise preserve distinct summaries across all completed owner steps.
+  const cardText = typeof cardResult?.text === "string" ? cardResult.text.trim() : "";
+  const hasCustomCardText = Boolean(cardText) && (!ownerSummary || cardText !== ownerSummary.lastOut);
+  const result = cardResult || ownerSummary
+    ? {
+        text: hasCustomCardText ? cardResult!.text : (ownerSummary?.text ?? cardResult?.text),
+        changed: Array.isArray(cardResult?.changed) && (cardResult.changed as unknown[]).length > 0 ? cardResult.changed : allChanged,
+      }
+    : undefined;
   const order = work.order as Json | undefined;
   return compact({
     ...workSummary(work, now),
@@ -97,7 +198,7 @@ export function workDetail(work: Json, now: number): Json {
       by: step.engine ?? step.proposed,
       model: clip(step.model, 192),
       handed_back: clip(step.out, 4_000),
-      review: step.check ? compact({ passed: (step.check as Json).pass, problems: (step.check as Json).problems }) : undefined,
+      review: reviewView(step.check as Json | undefined),
       checked_facts: (step.verify as Json | undefined)?.facts,
       changed_files: step.changed,
       error: clip(step.error, 600),

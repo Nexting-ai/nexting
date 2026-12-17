@@ -21,6 +21,8 @@
   スマホやリングからひと言で十分。認知負荷は小さく、注意は本当に大切なことへ。
 </p>
 
+<p align="center"><strong>大志を抱く Agent。</strong></p>
+
 <p align="center">
   <img src="../../.github/assets/agent-scheduling.png" alt="Nexting ではどの Agent からでも別の Agent に作業を依頼できます。スマホでの遠隔操作と Nexting Ring からの入力にも対応しています。" width="100%">
 </p>
@@ -36,23 +38,54 @@
 
 ## クイックスタート
 
+<a name="公式アプリとハードウェア"></a>
+<a name="アプリとハードウェア"></a>
+
+**[Nexting App](https://nexting.ai/download)** · 公式版
+
+<a href="https://nexting.ai/download"><img src="../../.github/assets/download/desktop.png" alt="Mac・Windows 版をダウンロード" width="212" /></a> <a href="https://nexting.ai/ios"><img src="../../.github/assets/download/ios.png" alt="App Store からダウンロード" width="124" /></a> <a href="https://nexting.ai/android"><img src="../../.github/assets/download/android.png" alt="Android APK をダウンロード" width="124" /></a>
+
+<a name="スマホで進捗確認と承認"></a>
+
+**オープンソース版** · [MIT](../../LICENSE)
+
+**[ビルド済み ZIP をダウンロード](https://github.com/Nexting-ai/nexting/releases/download/skill-v0.1.0/nexting-skill.zip)** · [tar.gz](https://github.com/Nexting-ai/nexting/releases/download/skill-v0.1.0/nexting-skill.tar.gz) · [SHA-256](https://github.com/Nexting-ai/nexting/releases/download/skill-v0.1.0/nexting-skill.sha256)
+
+解凍した `nexting` フォルダで、次のコマンドを実行します。
+
+```sh
+sh install.sh
+```
+
+<a href="../../packages/harness/"><img src="../../.github/assets/source/scheduler.svg" alt="スケジューラー" /></a> <a href="../../apps/web/"><img src="../../.github/assets/source/web.svg" alt="Web" /></a> <a href="../../apps/ios/"><img src="../../.github/assets/source/ios.svg" alt="iOS" /></a> <a href="../../apps/android/"><img src="../../.github/assets/source/android.svg" alt="Android（実験版）" /></a>
+
+**Agent との新しいチャットを始めましょう。**
+
+> あなたの変更を Codex にレビューしてもらって。
+
+<details>
+<summary>動作環境とインストールの詳細</summary>
+
+macOS / Linux · Node.js `^22.13.0 || >=24.0.0`
+
+対応エージェントを 2 つ以上インストールし、それぞれにログインしてください。上の例では Claude Code などから Codex にレビューを依頼します。
+
 Nexting は各 CLI のログイン情報を使ってローカルで動作します。Nexting アカウントは不要です。
 
-**必要環境** · macOS または Linux · Node.js `^22.13.0 || >=24.0.0` · この例では Claude Code と Codex にログインしておきます。
+**インストールの確認**
+
+```sh
+node ~/.nexting/mcp/nexting-mcp.mjs doctor
+```
+
+ビルド済み版をアンインストールするには、解凍したフォルダで `sh install.sh --uninstall` を実行します。
+
+**ソースからインストール (Git + npm)**
 
 ```sh
 git clone --depth 1 https://github.com/Nexting-ai/nexting.git
 sh nexting/skills/nexting/install.sh
 ```
-
-テスト用の Git リポジトリで Claude Code の**新しい会話**を開き、次のように依頼します。
-
-> 記事のタイトルを URL スラッグに変換する JavaScript 関数とテストを Codex に書いてもらってください。まず変更予定のファイルを一覧で示し、私が承認するまで編集しないでください。コミットは不要です。
-
-ファイルの一覧を確認してから、Codex に作業の開始を伝えます。
-
-<details>
-<summary>インストールの詳細、他のクライアント、アンインストール</summary>
 
 インストーラーはローカルの MCP サーバーをソースからビルドし、インストール済みの Claude Code と Codex に登録して、Nexting スキルを追加します。他のクライアントの設定やトラブル対処は[セットアップガイド](../../docs/getting-started/quickstart-scheduler.md)をご覧ください。
 
@@ -61,6 +94,8 @@ sh nexting/skills/nexting/install.sh
 ```sh
 sh nexting/skills/nexting/install.sh --uninstall
 ```
+
+[スマホを接続](../../docs/getting-started/connect-phone.md) · [中継サーバーを自分で運用](../../packages/relay/)
 
 </details>
 
@@ -71,12 +106,6 @@ sh nexting/skills/nexting/install.sh --uninstall
 - **完了前**に別のモデルが読み取り専用でレビューし、依頼元の Agent が結果を確認できます。
 
 [仕組み](../../docs/concepts/how-it-works.md) · [ベンチマーク](../../docs/reference/benchmarks.md) · [タスク計画](../../spec/pledge.md) · [ローカル制御](../../spec/local-door.md)
-
-## スマホで進捗確認と承認
-
-スマホやブラウザをペアリングすると、進捗の確認、承認、会話の再開ができます。Connect なら VPS なしでエンドツーエンド暗号化を利用できます。
-
-[スマホを接続](../../docs/getting-started/connect-phone.md) · [中継サーバーを自分で運用](../../packages/relay/)
 
 <a name="対応-agent-とプラットフォーム"></a>
 
@@ -106,6 +135,7 @@ Nexting は CLI から Agent を起動でき、**既存の会話履歴を読み�
 
 - **デスクトップ** · macOS で検証済みです。Linux と Windows への対応は進行中です。
 - **クライアント** · Web 版と iOS 版は自分でビルドできます。Android 版は実験段階です。
+- **[Nexting Ring](https://nexting.ai/ring)** · 開発中 — スマホを取り出さずに Agent と話せます。
 
 </details>
 
@@ -127,16 +157,6 @@ Nexting は CLI から Agent を起動でき、**既存の会話履歴を読み�
 - **ハードウェアとエコシステム**：[devices/](../../devices/)（オープンハードウェアのデバイス SDK）· [hardware-opensource/](../../hardware-opensource/)（DIY 音声 PIN）· [plugin/](../../plugin/)（OpenClaw チャンネルプラグイン）
 
 </details>
-
-## 公式アプリとハードウェア
-
-個人の開発者が自分の PC で Agent をスケジューリング・監督するのに必要なものは、すべてここで MIT ライセンスで公開しています。署名済みの公式アプリ、複数 PC のクラウド連携、リモートデスクトップ操作、モデル利用料の一括管理、ウェアラブルでの音声入力が必要な場合は、こちらをどうぞ。
-
-- **[Nexting App](https://nexting.ai/download)**（iPhone、Android、Mac、Windows）：アカウント、マネージド同期、複数 PC の連携、リモート操作を備えた署名済みの公式アプリ。
-
-  <a href="https://nexting.ai/download"><img src="../../.github/assets/download/desktop.png" alt="Mac・Windows 版をダウンロード" width="212" /></a> <a href="https://nexting.ai/ios"><img src="../../.github/assets/download/ios.png" alt="App Store からダウンロード" width="124" /></a> <a href="https://nexting.ai/android"><img src="../../.github/assets/download/android.png" alt="Android APK をダウンロード" width="124" /></a><br>オープンソース版 &nbsp; <a href="../../apps/ios/">iOS</a> · <a href="../../apps/android/">Android（実験版）</a> · <a href="../../apps/web/">Web</a>
-
-- **[Nexting Ring](https://nexting.ai/ring)**：開発中。スマホを取り出さずにメインの Agent と話せます。
 
 ## コントリビューションとライセンス
 
