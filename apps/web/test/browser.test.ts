@@ -428,7 +428,12 @@ test('real browser: pairing before the selected bridge starts explains the next 
   await page.goto(f.origin);
   await page.keyboard.press('Tab');
   assert.equal(await page.evaluate(() => document.activeElement?.id), 'open-pairing');
-  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.keyboard.press('Enter')]);
+  // Wait for a browser round trip after arming Playwright's native dialog interception.
+  // Keep keyboard activation on the element actually reached by Tab.
+  const choosing = page.waitForEvent('filechooser');
+  assert.equal(await page.locator('#open-pairing').evaluate(button => button === document.activeElement), true);
+  await page.keyboard.press('Enter');
+  const chooser = await choosing;
   await chooser.setFiles({ name: 'browser.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(f.pairing)) });
   await loaded(page, '#connection', 'Cursor bridge is offline');
   assert.equal(await page.locator('#new-session').isDisabled(), true);

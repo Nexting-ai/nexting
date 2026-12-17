@@ -11,6 +11,8 @@ npm --prefix packages/mcp ci && npm --prefix packages/mcp run build
 node packages/mcp/dist/nexting-mcp.mjs install
 ```
 
+Run `node ~/.nexting/mcp/nexting-mcp.mjs doctor` after installation to verify local files, managed registrations and sign-in hints. Open a new chat in a registered client. Provider login validity, quota and network access still need to be checked in the client.
+
 Or register manually:
 
 ```sh
@@ -20,7 +22,7 @@ codex mcp add nexting -- node "$PWD/packages/mcp/dist/nexting-mcp.mjs"
 
 Run `node packages/mcp/dist/nexting-mcp.mjs uninstall` with the original CLI profiles to remove installer-managed registrations and unchanged files. Remove manual registrations with the corresponding client. See [upgrade and uninstall](../../docs/getting-started/quickstart-scheduler.md).
 
-`npm --prefix packages/mcp run package` packs the skill and the built files into `packages/mcp/dist/nexting-skill.tar.gz`; unpacked anywhere, its `nexting/install.sh` installs without building.
+After building, `npm --prefix packages/mcp run package` creates `packages/mcp/dist/nexting-skill.tar.gz` and its SHA-256 checksum. Add `-- --zip` to also create a ZIP archive on systems with `zip`. Extract either archive and run `sh nexting/install.sh` without downloading build dependencies. The installer checks the extracted files before changing client settings. See the [included installation guide](INSTALL.md).
 
 The build writes three files into `packages/mcp/dist/` that run with nothing but Node 22.13+ beside them: `nexting-mcp.mjs` (the MCP server), `nexting-scheduler-host.mjs` and `nexting-scheduler-core.mjs` (the scheduler it starts on demand; it exits ten minutes after the last work and the last client are gone).
 
