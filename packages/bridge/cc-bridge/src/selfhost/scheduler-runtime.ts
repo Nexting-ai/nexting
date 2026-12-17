@@ -171,6 +171,7 @@ export function createSchedulerRuntime(runtimeDir: string, options: SchedulerRun
   const kernel = new SchedulerKernel(ledger, tide, {
     root: runtimeDir,
     run: trackedRunner,
+    commandEngines: sandboxedCommandEngines,
     ...(byok ? { billingRoutes: () => byok.billingRoutes() } : {}),
     inUse: options.inUse,
     now,

@@ -54,7 +54,8 @@ const FORBIDDEN_SYS_PREFIXES = [
 ] as const;
 
 const LIMIT_RE = /usage limit|hit your limit|rate[ _-]?limit|limit reached|quota|\b429\b|\b402\b|insufficient[_ ]quota|balance exhausted|credit[s ]?(?:balance|exhausted)/i;
-const FLAKY_RE = /ECONNRESET|socket hang up|ETIMEDOUT|EPIPE|ENOTFOUND|EAI_AGAIN|proxy CONNECT failed|Bad Gateway|Service Unavailable|Gateway Timeout|\b50[234]\b|\[aborted\]|network error|fetch failed/i;
+const AUTH_DOWN_RE = /MISSING_CREDENTIAL|no API key|invalid[_ ]api[_ ]key|not logged in|login required|please log ?in|authentication|auth_required|unauthori[sz]ed|\b401\b/i;
+const FLAKY_RE = /ECONNRESET|socket hang up|ETIMEDOUT|EPIPE|ENOTFOUND|EAI_AGAIN|UND_ERR_SOCKET|UND_ERR_CONNECT_TIMEOUT|UND_ERR_HEADERS_TIMEOUT|UND_ERR_BODY_TIMEOUT|other side closed|proxy CONNECT failed|Bad Gateway|Service Unavailable|Gateway Timeout|\b50[234]\b|\[aborted\]|network error|fetch failed/i;
 const DOWN_RE = /ECONNREFUSED|MISSING_CREDENTIAL|no API key|invalid[_ ]api[_ ]key|not logged in|login required|please log ?in|authentication|auth_required|unauthori[sz]ed|\b401\b|command not found|ENOENT|EACCES|cli_not_found|preflight/i;
 
 export const finiteInt = (v: unknown): number => {
@@ -529,6 +530,7 @@ export function shortText(value: string, max = 140): string {
 export function classifyStepFailure(raw: unknown): Exclude<StepRunResult, { kind: "done" }> {
   const text = shortText(String(raw || "error"), 300) || "error", match = text.match(/\|(\d{10,13})/);
   if (LIMIT_RE.test(text)) return { kind: "limit", text, until: match ? toEpochMs(Number(match[1])) : null };
+  if (AUTH_DOWN_RE.test(text)) return { kind: "down", text };
   if (FLAKY_RE.test(text)) return { kind: "flaky", text };
   return DOWN_RE.test(text) ? { kind: "down", text } : { kind: "error", text };
 }

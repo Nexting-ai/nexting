@@ -1834,3 +1834,256 @@ test("a sentence written where a path belongs is not taken as a file in scope", 
   const order = parseOrder({ goal: "g", deliverable: "d", done: ["x"], scope: ["text.js", "只改这两个文件，别的不动。"], askWhen: [] });
   expect(order?.scope).toEqual(["text.js"]);
 });
+
+test("an owner that cannot run commands in a scoped step keeps its code step; only the test step goes to a sandboxed agent", async () => {
+  const plan = done(JSON.stringify({ title: "t", order: { ...ORDER, scope: ["src/report.ts", "src/report.test.ts"] }, steps: [
+    { act: "写代码", kind: "code", size: "S", brief: "改 src/report.ts", inputs: [], acceptance: "a" },
+    { act: "跑测试", kind: "test", size: "S", brief: "运行 node --test", inputs: [0], acceptance: "测试通过" },
+  ] }));
+  const root = tmp(), ws = wsTmp();
+  const tide = new Tide(new Ledger(null), { cc: async () => snap("cc", 10, 10), codex: async () => snap("codex", 10, 10) }, () => NOW);
+  await tide.refreshAll(true);
+  const ran: Array<[string, string]> = [], noCommandsTold: Array<[string, boolean]> = [];
+  const k = new SchedulerKernel(new Ledger(null), tide, { root, allowedRoots: wsDirs, now: () => NOW, commandEngines: ["codex"], run: (o) => {
+    if (o.readOnly && /写一张工单/.test(o.prompt)) return { done: Promise.resolve(plan), stop() {} };
+    if (o.readOnly) return { done: Promise.resolve(/你是检查员/.test(o.prompt) ? done("结论：通过\n交回：好") : done("")), stop() {} };
+    ran.push([o.engine, /这一步：跑测试/.test(o.prompt) ? "test" : "code"]);
+    noCommandsTold.push([o.engine, /不能运行任何命令或测试/.test(o.prompt)]);
+    if (!/这一步：跑测试/.test(o.prompt)) { fs.mkdirSync(path.join(ws, "src"), { recursive: true }); fs.writeFileSync(path.join(ws, "src", "report.ts"), String(ran.length)); }
+    return { done: Promise.resolve(done("交回：好了")), stop() {} };
+  } });
+  k.setMode("auto");
+  const w = await k.create("改报表", ws, ["kimi"], { decidedBy: "claude-code" });
+  await until(() => ran.some(([, kind]) => kind === "test"));
+  expect(ran.find(([, kind]) => kind === "code")?.[0]).toBe("kimi");
+  expect(ran.find(([, kind]) => kind === "test")?.[0]).toBe("codex");
+  expect(k.works.get(w.id)!.owner).toBe("kimi");
+  expect(noCommandsTold.find(([e]) => e === "kimi")?.[1]).toBe(true);
+  expect(noCommandsTold.find(([e]) => e === "codex")?.[1]).toBe(false);
+  expect(k.works.get(w.id)!.changes.some((c) => /Kimi Code 在限定文件的步骤里跑不了命令，「跑测试」交给 Codex/.test(c.text))).toBe(true);
+});
+
+test("when no sandboxed command agent is available, a scoped test step gates before running instead of looping", async () => {
+  const plan = done(JSON.stringify({ title: "t", order: { ...ORDER, scope: ["src/report.ts", "src/report.test.ts"] }, steps: [
+    { act: "写代码", kind: "code", size: "S", brief: "改 src/report.ts", inputs: [], acceptance: "src/report.ts" },
+    { act: "跑测试", kind: "test", size: "S", brief: "运行 node --test", inputs: [0], acceptance: "测试通过" },
+  ] }));
+  const root = tmp(), ws = wsTmp();
+  const tide = new Tide(new Ledger(null), { cc: async () => snap("cc", 10, 10), codex: async () => snap("codex", 10, 10) }, () => NOW);
+  await tide.refreshAll(true);
+  let testInvocations = 0;
+  let lastTestScope: string[] | undefined;
+  const k = new SchedulerKernel(new Ledger(null), tide, { root, allowedRoots: wsDirs, now: () => NOW, commandEngines: ["codex"], run: (o) => {
+    if (o.readOnly && /写一张工单/.test(o.prompt)) return { done: Promise.resolve(plan), stop() {} };
+    if (o.readOnly) return { done: Promise.resolve(/你是检查员/.test(o.prompt) ? done("结论：通过\n交回：好") : done("")), stop() {} };
+    if (/这一步：跑测试/.test(o.prompt)) {
+      testInvocations += 1;
+      lastTestScope = o.scope;
+      return { done: Promise.resolve(done("交回：测试全部通过")), stop() {} };
+    }
+    fs.mkdirSync(path.join(ws, "src"), { recursive: true });
+    fs.writeFileSync(path.join(ws, "src", "report.ts"), "export const ok = true;\n");
+    return { done: Promise.resolve(done("交回：代码改好了")), stop() {} };
+  } });
+  k.setMode("auto");
+  k.setPrefs({ order: ["kimi", "cc"], off: SCHEDULER_ENGINES.filter((e) => e !== "kimi" && e !== "cc") });
+  const w = await k.create("改报表并跑测试", ws, ["kimi"], { decidedBy: "claude-code" });
+  await until(() => k.works.get(w.id)!.status === "waiting_you");
+  expect(testInvocations).toBe(0);
+  const work = k.works.get(w.id)!;
+  const gate = work.steps.find((st) => st.status === "you")!;
+  expect(gate).toMatchObject({ kind: "gate", reason: "scope", outside: ["**"] });
+  expect(gate.act).toContain("Kimi Code");
+
+  expect(k.approve(w.id, gate.id)).toBe(true);
+  await until(() => k.works.get(w.id)!.status === "done");
+  expect(testInvocations).toBe(1);
+  expect(lastTestScope).toContain("**");
+  expect(k.works.get(w.id)!.order?.scope).toContain("**");
+});
+
+test("pre-step scope gate verifies owner eligibility before gating and handles 1-step test work with unset owner", async () => {
+  const twoStepPlan = done(JSON.stringify({ title: "t", order: { ...ORDER, scope: ["src/report.ts"] }, steps: [
+    { act: "写代码", kind: "code", size: "S", brief: "改 src/report.ts", inputs: [], acceptance: "src/report.ts" },
+    { act: "跑测试", kind: "test", size: "S", brief: "运行 node --test", inputs: [0], acceptance: "测试通过" },
+  ] }));
+  const root = tmp(), ws = wsTmp();
+  const tide = new Tide(new Ledger(null), { cc: async () => snap("cc", 10, 10) }, () => NOW);
+  await tide.refreshAll(true);
+  let releaseCode!: () => void;
+  const codeHold = new Promise<void>((resolve) => { releaseCode = resolve; });
+  let codeStarted = false;
+  const k = new SchedulerKernel(new Ledger(null), tide, { root, allowedRoots: wsDirs, now: () => NOW, commandEngines: ["codex"], run: (o) => {
+    if (o.readOnly && /写一张工单/.test(o.prompt)) return { done: Promise.resolve(twoStepPlan), stop() {} };
+    if (o.readOnly) return { done: Promise.resolve(/你是检查员/.test(o.prompt) ? done("结论：通过\n交回：好") : done("")), stop() {} };
+    if (/这一步：写代码/.test(o.prompt)) {
+      codeStarted = true;
+      return { done: codeHold.then(() => { fs.mkdirSync(path.join(ws, "src"), { recursive: true }); fs.writeFileSync(path.join(ws, "src", "report.ts"), "export const ok = true;\n"); return done("交回：好了"); }), stop() {} };
+    }
+    return { done: Promise.resolve(done("交回：测试通过")), stop() {} };
+  } });
+  k.setMode("auto");
+  k.setPrefs({ order: ["kimi", "pi", "cc"], off: SCHEDULER_ENGINES.filter((e) => e !== "kimi" && e !== "pi" && e !== "cc") });
+  // No work-level prefer override so turning kimi off after Step 1 makes kimi ineligible for Step 2.
+  const w = await k.create("改报表", ws);
+  await until(() => codeStarted);
+  expect(k.works.get(w.id)!.owner).toBe("kimi");
+  k.setPrefs({ order: ["pi", "cc"], off: SCHEDULER_ENGINES.filter((e) => e !== "pi" && e !== "cc") });
+  releaseCode();
+  await until(() => k.works.get(w.id)!.status === "waiting_you");
+  const work = k.works.get(w.id)!;
+  expect(work.owner).toBe("pi");
+  const gate = work.steps.find((st) => st.status === "you")!;
+  expect(gate).toMatchObject({ kind: "gate", reason: "scope", outside: ["**"] });
+  expect(gate.act).toContain("Pi");
+
+  // 1-step test work with unset owner gates before running when only non-command engines are enabled.
+  const oneStepPlan = done(JSON.stringify({ title: "t1", order: { ...ORDER, scope: ["src/report.ts"] }, steps: [
+    { act: "跑测试", kind: "test", size: "S", brief: "运行 node --test", inputs: [], acceptance: "测试通过" },
+  ] }));
+  let testRanBeforeGate = 0;
+  const k2 = new SchedulerKernel(new Ledger(null), tide, { root: tmp(), allowedRoots: wsDirs, now: () => NOW, commandEngines: ["codex"], run: (o) => {
+    if (o.readOnly && /写一张工单/.test(o.prompt)) return { done: Promise.resolve(oneStepPlan), stop() {} };
+    if (o.readOnly) return { done: Promise.resolve(/你是检查员/.test(o.prompt) ? done("结论：通过\n交回：好") : done("")), stop() {} };
+    if (/这一步：跑测试/.test(o.prompt)) testRanBeforeGate += 1;
+    return { done: Promise.resolve(done("交回：通过")), stop() {} };
+  } });
+  k2.setMode("auto");
+  k2.setPrefs({ order: ["pi", "cc"], off: SCHEDULER_ENGINES.filter((e) => e !== "pi" && e !== "cc") });
+  const w2 = await k2.create("直接跑测试", ws);
+  await until(() => k2.works.get(w2.id)!.status === "waiting_you");
+  expect(testRanBeforeGate).toBe(0);
+  const g2 = k2.works.get(w2.id)!.steps.find((st) => st.status === "you")!;
+  expect(g2).toMatchObject({ kind: "gate", reason: "scope", outside: ["**"] });
+});
+
+test("a planned review of pre-existing changes reports findings without redo or stopping", async () => {
+  const twoStepPlan = done(JSON.stringify({ title: "t", order: { ...ORDER, scope: [] }, steps: [
+    { act: "看未提交改动", kind: "review", size: "S", brief: "git diff 只读审查", inputs: [], acceptance: "列出问题" },
+    { act: "写结论", kind: "write", size: "S", brief: "汇总", inputs: [0], acceptance: "结论" },
+  ] }));
+  const { k } = await setup((o) => {
+    if (o.readOnly && /写一张工单/.test(o.prompt)) return twoStepPlan;
+    if (/这一步：看未提交改动/.test(o.prompt)) return done("结论：不通过\n- text.js:7 只替换第一个空格\n交回：一处问题");
+    if (/你是检查员/.test(o.prompt)) return done("结论：通过\n交回：结论属实");
+    return done("交回：结论已写好");
+  });
+  const w = await k.create("审一下我的改动");
+  await until(() => ["done", "waiting_you", "failed"].includes(k.works.get(w.id)!.status));
+  expect(k.works.get(w.id)!.status).toBe("done");
+  expect(k.works.get(w.id)!.steps.some((st) => st.kind === "gate" || st.origin === "redo")).toBe(false);
+
+  // Single-step standalone planned review also completes cleanly without triggering a redo_limit gate.
+  const oneStepReview = done(JSON.stringify({ title: "t1", order: { ...ORDER, scope: [] }, steps: [
+    { act: "审查现有代码", kind: "review", size: "S", brief: "检查改动", inputs: [], acceptance: "列出问题" },
+  ] }));
+  const { k: k2 } = await setup((o) => {
+    if (o.readOnly && /写一张工单/.test(o.prompt)) return oneStepReview;
+    return done("结论：不通过\n- foo.ts:12 缺少空值检查\n交回：发现一处问题");
+  });
+  const w2 = await k2.create("审查现有代码");
+  await until(() => ["done", "waiting_you", "failed"].includes(k2.works.get(w2.id)!.status));
+  expect(k2.works.get(w2.id)!.status).toBe("done");
+  expect(k2.works.get(w2.id)!.steps.some((st) => st.kind === "gate" || st.origin === "redo")).toBe(false);
+});
+
+test("verifyStep skips empty-diff failure on test steps and handles continuation vs clean/multi-step/deletion/wildcard cases", async () => {
+  const repo = tmp();
+  const git = (...args: string[]) => execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", ...args]);
+  git("init", "-q");
+  fs.mkdirSync(path.join(repo, "src"), { recursive: true });
+  fs.writeFileSync(path.join(repo, "src", "a.ts"), "export const a = 1;\n");
+  fs.writeFileSync(path.join(repo, "src", "b.ts"), "export const b = 1;\n");
+  fs.writeFileSync(path.join(repo, "README.md"), "# readme\n");
+  git("add", ".");
+  git("commit", "-qm", "init");
+
+  // (0) Test step making zero file edits passes (not flagged as 改动为空).
+  const beforeClean = await markDir(repo, true);
+  const testRes = await verifyStep({
+    kind: "test", workdir: repo, useGit: true, before: beforeClean,
+    brief: "run tests for src/a.ts", acceptance: "all tests pass", out: "ok", scope: ["src/a.ts"],
+  });
+  expect(testRes.ok).not.toBe(false);
+  expect(testRes.problems).toEqual([]);
+
+  // (a) Clean repo with 0 edits on code step still fails with 改动为空.
+  const cleanRes = await verifyStep({
+    kind: "code", workdir: repo, useGit: true, before: beforeClean,
+    brief: "update src/a.ts", acceptance: "src/a.ts updated", out: "checked", scope: ["src/a.ts"],
+  });
+  expect(cleanRes.ok).toBe(false);
+  expect(cleanRes.problems).toContain("改动为空");
+
+  // (b) Out-of-scope dirty file does NOT excuse an empty code step.
+  fs.writeFileSync(path.join(repo, "README.md"), "# changed outside scope\n");
+  const beforeOutOfScope = await markDir(repo, true);
+  const outScopeRes = await verifyStep({
+    kind: "code", workdir: repo, useGit: true, before: beforeOutOfScope,
+    brief: "update src/a.ts", acceptance: "src/a.ts updated", out: "checked", scope: ["src/a.ts"],
+  });
+  expect(outScopeRes.ok).toBe(false);
+  expect(outScopeRes.problems).toContain("改动为空");
+
+  // (c) Wildcard scope ["**"] with no requiredFiles must NOT pass because of an unrelated dirty file.
+  const broadRes = await verifyStep({
+    kind: "code", workdir: repo, useGit: true, before: beforeOutOfScope,
+    brief: "refactor helper logic", acceptance: "tests pass", out: "checked", scope: ["**"],
+  });
+  expect(broadRes.ok).toBe(false);
+  expect(broadRes.problems).toContain("改动为空");
+
+  // (d) Multi-step false-pass prevented: src/a.ts dirty from Step 1, Step 2 targets src/b.ts and makes 0 edits -> MUST FAIL.
+  fs.writeFileSync(path.join(repo, "src", "a.ts"), "export const a = 2;\n");
+  const beforeStep1Dirty = await markDir(repo, true);
+  const step2Res = await verifyStep({
+    kind: "code", workdir: repo, useGit: true, before: beforeStep1Dirty,
+    brief: "update src/b.ts", acceptance: "src/b.ts updated", out: "checked", scope: ["src/**"],
+  });
+  expect(step2Res.ok).toBe(false);
+  expect(step2Res.problems).toContain("改动为空");
+
+  // (e) Pure deletion in scope must NOT pass non-destructive brief, but passes destructive brief.
+  fs.unlinkSync(path.join(repo, "src", "b.ts"));
+  const beforeDeleted = await markDir(repo, true);
+  const delNonDestructive = await verifyStep({
+    kind: "code", workdir: repo, useGit: true, before: beforeDeleted,
+    brief: "update helper", acceptance: "updated", out: "checked", scope: ["src/b.ts"],
+  });
+  expect(delNonDestructive.ok).toBe(false);
+  expect(delNonDestructive.problems).toContain("改动为空");
+  const delDestructive = await verifyStep({
+    kind: "code", workdir: repo, useGit: true, before: beforeDeleted,
+    brief: "delete obsolete src/b.ts", acceptance: "removed", out: "done", scope: ["src/b.ts"],
+  });
+  expect(delDestructive.ok).toBe(true);
+  expect(delDestructive.facts).toContain("范围内已有未提交改动");
+  git("checkout", "--", "src/b.ts");
+
+  // (f) True continuation: target required file src/a.ts is already dirty in req.before.files -> passes.
+  const beforeCont = await markDir(repo, true);
+  const contRes = await verifyStep({
+    kind: "code", workdir: repo, useGit: true, before: beforeCont,
+    brief: "continue fixing src/a.ts", acceptance: "src/a.ts updated", out: "verified existing edit", scope: ["src/**"],
+  });
+  expect(contRes.ok).toBe(true);
+  expect(contRes.problems).toEqual([]);
+  expect(contRes.facts).toContain("范围内已有未提交改动");
+
+  // (g) Missing named file still fails unless owned by a later step.
+  const missingRes = await verifyStep({
+    kind: "code", workdir: repo, useGit: true, before: beforeCont,
+    brief: "create src/new.ts", acceptance: "src/new.ts created", out: "checked", scope: ["src/**"],
+  });
+  expect(missingRes.ok).toBe(false);
+  expect(missingRes.problems).toContain("改动为空");
+  expect(missingRes.problems).toContain("src/new.ts 不存在");
+
+  const laterOwnedRes = await verifyStep({
+    kind: "code", workdir: repo, useGit: true, before: beforeCont,
+    brief: "continue fixing src/a.ts", acceptance: "src/later.ts created later", out: "done", scope: ["src/**"],
+    later: ["写测试\n创建 src/later.ts"],
+  });
+  expect(laterOwnedRes.ok).toBe(true);
+  expect(laterOwnedRes.problems).toEqual([]);
+});

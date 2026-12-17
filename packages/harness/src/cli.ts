@@ -10,6 +10,7 @@ import {
 } from "./bench/index.js";
 import { BYOK_HELP, runByokCommand } from "./byok-cli.js";
 import { ByokError, ByokStore } from "./byok.js";
+import { EVOLUTION_CLI_HELP, runEvolutionCommand } from "./evolution-cli.js";
 import { runOperatorTask } from "./operator-runner.js";
 import { Ledger } from "./scheduler/ledger.js";
 import { listNativeRecordFiles, readNativeSessionCard } from "./native/index.js";
@@ -24,11 +25,14 @@ export async function runHarnessCli(
   writeErr: (line: string) => void = line => process.stderr.write(`${line}\n`),
   byok = new ByokStore(),
 ): Promise<number> {
-  if (argv.length === 0 || argv[0] === "--help" || argv[0] === "-h") { writeOut(USAGE_TEXT + "\n" + BYOK_HELP); return 0; }
+  if (argv.length === 0 || argv[0] === "--help" || argv[0] === "-h") { writeOut(USAGE_TEXT + "\n" + BYOK_HELP + "\n" + EVOLUTION_CLI_HELP); return 0; }
   if (argv[0] === "byok") return runByokCommand(argv.slice(1), byok, writeOut, writeErr);
   if (argv[0] === "redlines") return runRedLinesCommand(argv.slice(1), writeOut, writeErr);
   if (argv[0] === "bench") return runBenchCommand(argv.slice(1), env, writeOut, writeErr);
   if (argv[0] === "snapshot") return runSnapshotCommand(argv.slice(1), env, writeOut, writeErr);
+  if (["consent", "feedback", "preferences", "shadow", "blind-eval", "redact-case", "clear-learning"].includes(argv[0]!)) {
+    return runEvolutionCommand(argv[0]!, argv.slice(1), env, writeOut, writeErr);
+  }
   if (argv[0] !== "run") { writeErr(`Unknown command: ${argv[0]}\n${USAGE_TEXT}`); return 2; }
 
   let workspaceDir = "", prompt = "", baseUrl: string | undefined, model: string | undefined, apiKey: string | undefined;

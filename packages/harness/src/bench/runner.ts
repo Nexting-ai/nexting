@@ -144,7 +144,9 @@ function matchesExpectedDispatch(
  */
 export async function runBenchMode(opts: RunBenchModeOptions): Promise<BenchModeScore> {
   const { mode, set, adapter } = opts;
-  const now = opts.now ?? Date.now, clock = opts.clock ?? (() => performance.now());
+  const baseNow = opts.now ?? Date.now, clock = opts.clock ?? (() => performance.now());
+  let virtualTimeOffsetMs = 0;
+  const now = () => baseNow() + virtualTimeOffsetMs;
   const taskSetDir = opts.taskSetDir ?? process.cwd();
   const started = clock();
   const recorder = new RunRecorder(opts.runDir, { now });
@@ -215,6 +217,18 @@ export async function runBenchMode(opts: RunBenchModeOptions): Promise<BenchMode
       const effectiveWorkspaceDir = prepared.workspaceDir;
       if (prepared.isReplica) register({ roots: [effectiveWorkspaceDir] });
 
+      // Natural-idle wait when testing cache cooling boundaries in next mode.
+      // Real native adapters wait in wall-clock time so provider prompt caches actually cool;
+      // simulated adapters fast-forward the virtual clock instead of sleeping.
+      if (mode === "next" && typeof task.naturalWaitMs === "number" && Number.isFinite(task.naturalWaitMs) && task.naturalWaitMs > 0) {
+        if (adapter.createsNativeSessions) {
+          await new Promise(resolve => setTimeout(resolve, task.naturalWaitMs));
+        } else {
+          // +1 ms mirrors real wall-clock sleep overhead so an exact TTL wait crosses snapshot's <= cacheTtlMs boundary.
+          virtualTimeOffsetMs += task.naturalWaitMs + 1;
+        }
+      }
+
       budget.configureTask(task.id, task.maxTokens ?? DEFAULT_BENCH_TASK_MAX_TOKENS);
       applyQuotaOverridesForTask(task);
       recorder.taskStatus(task.id, "running");
@@ -234,11 +248,6 @@ export async function runBenchMode(opts: RunBenchModeOptions): Promise<BenchMode
           workspaceDir: effectiveWorkspaceDir, humanMessage: task.prompt, at: now(),
         });
       });
-
-      // Real wall-clock natural-idle wait when testing cache cooling boundaries in next mode.
-      if (mode === "next" && task.naturalWaitMs && task.naturalWaitMs > 0) {
-        await new Promise(resolve => setTimeout(resolve, task.naturalWaitMs));
-      }
 
       const inheritedBrief = mode === "next" && task.autoBriefFromTaskId
         ? autoBriefByTask.get(task.autoBriefFromTaskId)
