@@ -94,7 +94,15 @@ export type SchedulerAgentFact = { id: SchedulerEngineId; name: string; installe
 export function installedSchedulerAgents(): SchedulerAgentFact[] {
   return SCHEDULER_ENGINES.map(id => {
     let installed = true;
-    try { resolveCli(CLI_FOR_ENGINE[id]); } catch { installed = false; }
+    try {
+      resolveCli(id === "pi" ? "pi" : CLI_FOR_ENGINE[id]);
+    } catch {
+      if (id === "pi") {
+        try { resolveCli("pi-acp"); } catch { installed = false; }
+      } else {
+        installed = false;
+      }
+    }
     return { id, name: ENGINE_NAME[id], installed };
   });
 }
@@ -204,6 +212,14 @@ export function serveSchedulerLocal(runtime: SchedulerRuntime, options: Schedule
       const task = typeof request.text === "string" ? request.text.slice(0, 20_000) : "";
       if (!task.trim()) return { ok: false, error: "text_required" };
       const prefer = stringList(request.prefer, 16)?.filter(isSchedulerEngine) as SchedulerEngineId[] | undefined;
+      if (request.lockedOwner !== undefined && (typeof request.lockedOwner !== "string" || !isSchedulerEngine(request.lockedOwner))) {
+        return { ok: false, error: "invalid_owner" };
+      }
+      const lockedOwner = typeof request.lockedOwner === "string" && isSchedulerEngine(request.lockedOwner)
+        ? request.lockedOwner
+        : undefined;
+      const model = text(request.model, 192);
+      const reviewModel = text(request.reviewModel, 192);
       const budget = Number.isInteger(request.budget) && (request.budget as number) > 0 ? request.budget as number : undefined;
       const requestId = request.requestId;
       if (requestId !== undefined && (typeof requestId !== "string" || !requestId.trim() || requestId.length > 200))
@@ -216,7 +232,10 @@ export function serveSchedulerLocal(runtime: SchedulerRuntime, options: Schedule
             .update(JSON.stringify([op, task, request.cwd, prefer, budget, decidedBy, originSessionKey])).digest("hex") } }),
           ...(op === "dispatch_for_review" ? { reviewPlanFirst: true } : {}),
           ...(budget !== undefined ? { budget } : {}),
-          ...(decidedBy && prefer?.length ? { decidedBy } : {}),
+          ...(decidedBy && (prefer?.length || lockedOwner) ? { decidedBy } : {}),
+          ...(lockedOwner ? { lockedOwner } : {}),
+          ...(model ? { model } : {}),
+          ...(reviewModel ? { reviewModel } : {}),
         });
         return { ok: true, workId: work.id };
       } catch (error) {

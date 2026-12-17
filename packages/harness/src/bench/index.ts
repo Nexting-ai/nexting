@@ -4,6 +4,8 @@ export * from "./recorder.js";
 export * from "./tasks.js";
 export * from "./replica.js";
 export * from "./verify.js";
+export * from "./drivers/index.js";
 export * from "./real-adapter.js";
 export * from "./runner.js";
 export * from "./blind-eval.js";
+export { prepareIsolatedCodexHome } from "./drivers/index.js";

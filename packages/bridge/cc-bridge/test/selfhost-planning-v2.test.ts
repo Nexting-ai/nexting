@@ -745,7 +745,8 @@ test("per-origin inbox, scoped candidates, and incomplete usage through snapshot
   try {
     runtime.kernel.setMode("auto");
     await expect(runtime.kernel.create("6*7")).rejects.toThrow("origin_session_required");
-    const blocked = await runtime.kernel.create("6*7", undefined, ["kimi","pi"], { originSessionKey: "test" });
+    // Pi now has a confined read-only runner. Keep the negative case restricted to unconfined engines.
+    const blocked = await runtime.kernel.create("6*7", undefined, ["kimi","hermes"], { originSessionKey: "test" });
     expect(["clarify_needed", "blocked_no_planner"]).toContain(blocked.executionPlan?.topology);
     for (const key of ["left", "right"]) {
       const result = await runtime.executeCommand({ type: "scheduler_work_create", text: "6*7", requestId: "shared-request", originSessionKey: key }, () => false);
@@ -1736,7 +1737,7 @@ test("reviewer names constrain only the reviewer and survive a revision", async 
       if (control === "指定 codex") expect(active[0].pinnedEngine).toBe("codex");
       if (control === "先确认") expect(query.executionPlan!.topology).toBe("awaiting_user_confirmation");
     }
-    k.setPrefs({ off: ["cc", "cursor", "grok"] });
+    k.setPrefs({ off: ["cc", "cursor", "grok", "pi"] });
     expect((await k.create("计算 1+1，交给 Codex 独立复核")).executionPlan!.topology).toBe("clarify_needed");
   } finally { await runtime.stop(); fs.rmSync(root, { recursive: true }); }
 });

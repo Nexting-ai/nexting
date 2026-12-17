@@ -939,6 +939,10 @@
       "sha256": "39baaf2e0b3156da80ed2545ff771b11a1ba552bca75943c793a6d8eb0afb11d"
     },
     {
+      "target": "apps/web/src/evolution-panel.ts",
+      "sha256": "f0da6d139904aa2d389d09fd0fa8b6d90d967db206a01dcf0570c3a1aa0888ac"
+    },
+    {
       "target": "apps/web/src/grok-controls.ts",
       "sha256": "10ecf008222c3a97874e34566c6764fbe80f8e9277112cc75ddb0265abc70f87"
     },
@@ -968,7 +972,7 @@
     },
     {
       "target": "apps/web/src/scheduler-panel.ts",
-      "sha256": "a5bf3a429fc2af0d9863ea847e05cf596b3592e8999515a6364782cd9e73398b"
+      "sha256": "707950c85becc8435dba9e796a24e97396f36d7dc0cc0d9d192c1ed8931956f3"
     },
     {
       "target": "apps/web/src/sequence-recovery.ts",
@@ -1000,7 +1004,7 @@
     },
     {
       "target": "apps/web/test/browser.test.ts",
-      "sha256": "2e5f14e18b6d7485cf9fcbe420ac31e75b743f5c718e939dbfecef42510c989a"
+      "sha256": "bba44934a79eb63d7922005ff3494c1afd2ce064cd54e6bfa2cd5c379d5afe9e"
     },
     {
       "target": "apps/web/test/cc-transcript.test.ts",
@@ -1049,6 +1053,10 @@
     {
       "target": "apps/web/test/dispatch.browser.test.ts",
       "sha256": "0db9af57fc311b3e73d37ed2f8a6060f00bde36e2086874a8a8b81ad9fb5a5e2"
+    },
+    {
+      "target": "apps/web/test/evolution-panel.test.ts",
+      "sha256": "2105fa26069672d69049a2a51a0a1b0d5f3121f0a4d455e59e30bc7b0b49bdca"
     },
     {
       "target": "apps/web/test/grok-controls.test.ts",
@@ -1236,35 +1244,35 @@
     },
     {
       "target": "docs/readme/README.de.md",
-      "sha256": "564b4d969cb1afedfe73ddc9e7e007a0ea3bef00ce3920c3015b93f887c79fb7"
+      "sha256": "5407c4217422c64a59e3daaa1d9ba1ff975a340fde8373e845a7d270066bccb7"
     },
     {
       "target": "docs/readme/README.es.md",
-      "sha256": "cc2f1fa324bcdb1cd3b61c245297209d2e44c00c1a18252388cc02b764e56f1f"
+      "sha256": "dd80218f56816e993ba807d79eec0effb0ba07eec3a0cc06bf565e2f347cacb9"
     },
     {
       "target": "docs/readme/README.fr.md",
-      "sha256": "fb38cc9bbcd59dd0593d214babaad6e769043311676e0f825f3a6ddb1660784e"
+      "sha256": "58ac6c8c7366ac14b0759c9121a61c1b2af544b5582acaf603c9cded9c0ec931"
     },
     {
       "target": "docs/readme/README.ja.md",
-      "sha256": "e6fa6f155bf1dcbb92d4b14dc0bbb4e4d0326312ec31517fdda7ac2c4ef0283f"
+      "sha256": "b3fe71049459c93496f5c3a9dd75f4a58d6a6f6df834655cfe477533f27f28f5"
     },
     {
       "target": "docs/readme/README.ko.md",
-      "sha256": "31b170c85be945767f9b0c59e8a1938aa87d2cac4fe85c8c7b53febae86eddcb"
+      "sha256": "549eb9c3d87341bdbdd380853de389f8a491502eecb5ec708cb489fc1f35f0e2"
     },
     {
       "target": "docs/readme/README.pt.md",
-      "sha256": "009d3afdd5a692bd13e78b7d87e585b5ea6068a7c76d5162e4d56f4714d651a5"
+      "sha256": "10a37868da0aecafc3ee46993490ed6947e74f615442c32858e6529795e6a84a"
     },
     {
       "target": "docs/readme/README.ru.md",
-      "sha256": "5eea1e4c2f7d32ac5aad716554524d0cc8d53065d57d3a6544a1dbde749fc17b"
+      "sha256": "7fbb9825d07e12f6ce3090c999287e348b5fb683b2dc45b7ce86ad195c652587"
     },
     {
       "target": "docs/readme/README.tr.md",
-      "sha256": "b4822c744ca3ee6af7bcf6ebaec2900f227b2370b8e503b66c2a99c82d53c77d"
+      "sha256": "54a5647614d11c80535faab9f44f0706d3c130331042499c0d2aeee7c7d4cf71"
     },
     {
       "target": "docs/reference/architecture-and-security.md",
@@ -2452,11 +2460,11 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/scheduler-runners/acp-runner.ts",
-      "sha256": "d6aae149caba8e082396c16f4aba4aabe6283c60bf558de4b933813acfbb89e4"
+      "sha256": "40744de4014525eb9348bb8cc6af423650572be9afc9d4723022e0950a152875"
     },
     {
       "target": "packages/bridge/cc-bridge/src/scheduler-runners/cli-runner.ts",
-      "sha256": "b98a731251fecc00c3744e66ef120a5f3ef03f1f7f0bba454c81f900533aead5"
+      "sha256": "786bb711c9bad5187e5837d080c79d580a0a67d4233bc2db97b160a88791c10c"
     },
     {
       "target": "packages/bridge/cc-bridge/src/scheduler-runners/dispatch-quota.ts",
@@ -2468,7 +2476,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/scheduler-runners/index.ts",
-      "sha256": "f20b46b78df2c6a8affeaa1d2936228b1e99e6859b8150319d9c215c71a37c8c"
+      "sha256": "1539030fb2b09cafce76b10177c12c78b51e577fb5009ba4e1bb9f50113fdd42"
     },
     {
       "target": "packages/bridge/cc-bridge/src/scheduler-runners/kimi-usage.ts",
@@ -2481,6 +2489,30 @@
     {
       "target": "packages/bridge/cc-bridge/src/scheduler-runners/opencode-usage.ts",
       "sha256": "0a5acda450bad8d51e82d228a3c74161c328e4b0099f3db59cb02c28f3298dcd"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/src/scheduler-runners/os-sandbox/index.ts",
+      "sha256": "5e2cccdaf116b53958f54fda4e3780ee2314b86e8ccc1a8b00a38d08f0f8a504"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/src/scheduler-runners/os-sandbox/linux.ts",
+      "sha256": "98ce1c24a27f82e1b7b479db683921631fcba1b240e76c8b4402f6822045b8b9"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/src/scheduler-runners/os-sandbox/macos.ts",
+      "sha256": "8554d7bd643f30c7018715fea9828fca229abf471f039235896677ffa49ba24e"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/src/scheduler-runners/os-sandbox/smoke.ts",
+      "sha256": "bb0ed4687b35ffc5dbca4b7968c501af86d00d9dc5b4f4ebd76907454f5681ab"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/src/scheduler-runners/os-sandbox/types.ts",
+      "sha256": "25e0c17643b3031776287dbaad7e63db31fc1b02faf565262d5e10d0ffc81845"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/src/scheduler-runners/os-sandbox/windows.ts",
+      "sha256": "cf20be1e6fbf0a7c75cf504fd5f14d3c76bccf9706d3cebd0dce2c3de517a549"
     },
     {
       "target": "packages/bridge/cc-bridge/src/scheduler-runners/pi-usage.ts",
@@ -2500,7 +2532,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/scheduler-runners/types.ts",
-      "sha256": "1af0d3fc9580034568fe83ae61553ae2ae1c459946b00cf93e1b295226ce1bad"
+      "sha256": "1874bc9dca1bc3d7afcfd121e6b1cc3a75819ca8759e32fa9ab6e67613d4867e"
     },
     {
       "target": "packages/bridge/cc-bridge/src/scheduler/index.ts",
@@ -2584,15 +2616,15 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/selfhost/scheduler-local.ts",
-      "sha256": "97b0748663148090d40956a9fcc2a71f203e0e4525fb5261914b0b625cabead2"
+      "sha256": "bfc9afd01b0d0b3392870b129dadcfd2e9de044d62e0b51d38974b626f8ba1df"
     },
     {
       "target": "packages/bridge/cc-bridge/src/selfhost/scheduler-protocol.ts",
-      "sha256": "2f05322d78d76266ede29b1e714f88b42843fbb69971de252f3f3489c4f8cc10"
+      "sha256": "85eba9b7082c1ec05cd96d1c97444efe817135547adbcfcf7057aa848246bdf8"
     },
     {
       "target": "packages/bridge/cc-bridge/src/selfhost/scheduler-runtime.ts",
-      "sha256": "488a51773d08811b2827ac4288b533b9dfa6636a4ed02df0b152159349646e80"
+      "sha256": "2f77390d119c4a65339ef22bb4d9fb654a6b6fae377083218eb0965f71c82652"
     },
     {
       "target": "packages/bridge/cc-bridge/src/selfhost/scheduler-tool-approvals.ts",
@@ -2815,12 +2847,16 @@
       "sha256": "d47037707cb7a9205f001f83658e3267f42eb35466bd3114c89768db0806c715"
     },
     {
+      "target": "packages/bridge/cc-bridge/test/scheduler-runners/os-sandbox.test.ts",
+      "sha256": "32bc65fc287e776969b6f780ccb12ba81ef730845f8dc9030183776baa7b7702"
+    },
+    {
       "target": "packages/bridge/cc-bridge/test/scheduler-runners/pi-usage.test.ts",
       "sha256": "a25902c5dfcb81b5a56936dee90474070d8f5460372129058eef0d1e6e048bef"
     },
     {
       "target": "packages/bridge/cc-bridge/test/scheduler-runners/scheduler-runners.test.ts",
-      "sha256": "e2d5bd2d8b00ad69307f23de25194a8c1afffc2d6e3d7b27ba5c1a5f3534d8a1"
+      "sha256": "42a29f8e0999d93fd2d6eac8049db699856409267bf00b8e205cbaa9459a7f69"
     },
     {
       "target": "packages/bridge/cc-bridge/test/selfhost-acp-busy.test.ts",
@@ -2948,7 +2984,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/test/selfhost-planning-v2.test.ts",
-      "sha256": "6702fa2d10ac0fce31f920d343eb9481d883cadc954efbd5eb6d70e5ff45d8f5"
+      "sha256": "174044660bc9c7f8d8de041e3d75084941a4959820f7a576a9206d90269554fe"
     },
     {
       "target": "packages/bridge/cc-bridge/test/selfhost-profile.test.ts",
@@ -3136,7 +3172,7 @@
     },
     {
       "target": "packages/harness/README.md",
-      "sha256": "744f3765de8de8982858cd42604a3ba1f56a8a3708e491c2e362713d513fce47"
+      "sha256": "9f6b56655b7c8535d7ca8bc15fa85b4eaac406d1cc9b48b6104a3bca1b61cfaf"
     },
     {
       "target": "packages/harness/src/bench/artifacts.ts",
@@ -3147,16 +3183,52 @@
       "sha256": "a92f6ed1c5ac31600865d09b3923d8777bf6fe47d739ba4cb4e7e6270a22c917"
     },
     {
+      "target": "packages/harness/src/bench/drivers/acp.ts",
+      "sha256": "b37f21d6e9df508780feec373974e11e913592109323a41717248d64b1609100"
+    },
+    {
+      "target": "packages/harness/src/bench/drivers/claude-code.ts",
+      "sha256": "4e10d29379111eac1275ff53b26828e3262b92de8689df8896f9074b84f75fa2"
+    },
+    {
+      "target": "packages/harness/src/bench/drivers/codex.ts",
+      "sha256": "d877990503e9afc23a3655ff6e56a99cc3a6e794fbff9f629965a3b7b5995c57"
+    },
+    {
+      "target": "packages/harness/src/bench/drivers/index.ts",
+      "sha256": "389bb0adeeea722381ba2afa79e883a86356f45a87a81384d668c5e8daea983d"
+    },
+    {
+      "target": "packages/harness/src/bench/drivers/native-stream.ts",
+      "sha256": "5b85c5181777759347991eb70d5e020e6a5cef0ddd3460b6b1663c927dd5648f"
+    },
+    {
+      "target": "packages/harness/src/bench/drivers/pi.ts",
+      "sha256": "19e5b4db38bd92cf9f13c75e7c6f38dc4bccaaf9334889a319bdb9d2ef149fc0"
+    },
+    {
+      "target": "packages/harness/src/bench/drivers/shared.ts",
+      "sha256": "82669b124dfbf4dca2a4ffe8dd843640c04d3711dea277528dd5301572e09ce4"
+    },
+    {
+      "target": "packages/harness/src/bench/drivers/types.ts",
+      "sha256": "2483b0327428303400608988feb4107c8a6f24c16fcdeadfe7b36f0165014101"
+    },
+    {
       "target": "packages/harness/src/bench/index.ts",
-      "sha256": "9ed3f76c0a45c498748811f58d78ac577e61032c98b960cc2fccb6c279b09809"
+      "sha256": "5958271ca805d38f0aa0bdf0a5bb71b7ecec58c52d25f6bdc9c85adf4ff86c98"
     },
     {
       "target": "packages/harness/src/bench/isolation.ts",
       "sha256": "7137c4d921bb2fe20060d5a7af2334a9a3869f4b35e7d14ad6cb03bcf5155397"
     },
     {
-      "target": "packages/harness/src/bench/real-adapter.ts",
+      "target": "packages/harness/src/bench/native-bench-adapter.ts",
       "sha256": "34e7e8d1b5c2e6d18abdfd56c51d4ce0469a061349fb71069de92cd2ba46fa3e"
+    },
+    {
+      "target": "packages/harness/src/bench/real-adapter.ts",
+      "sha256": "16b33c25db87a491fd660f3efe2e14a547b1aaf73e6bd4054d32f518480dcccd"
     },
     {
       "target": "packages/harness/src/bench/recorder.ts",
@@ -3172,7 +3244,7 @@
     },
     {
       "target": "packages/harness/src/bench/runner.ts",
-      "sha256": "d59241cbf6a436d38acc41bfc22d73126e5f24e3fc2d21c5743ae6aae4a4e11c"
+      "sha256": "b8f72940c0481187328e6d215c116931af9b5ba5f2f44fdbb143256f2ab2a158"
     },
     {
       "target": "packages/harness/src/bench/tasks.ts",
@@ -3196,7 +3268,7 @@
     },
     {
       "target": "packages/harness/src/cli.ts",
-      "sha256": "6ea9d48983362af57d2b4d5c859ca4e3e7e484ffb300bdd0e84f35a565a4c869"
+      "sha256": "5e4574cafbdfe3aa2e364e6e536d26d7ba96c869f530acf6a4f3836029a211d2"
     },
     {
       "target": "packages/harness/src/codex-shadow.ts",
@@ -3208,7 +3280,15 @@
     },
     {
       "target": "packages/harness/src/dispatch.ts",
-      "sha256": "b5532da831351d00cb79340d04387844098e05a20fcec51eb6960b12363f61ad"
+      "sha256": "826fc62540b2e4ba49fe0f071b543df7a4fd0cf194aa809c46fdcfda27b85af6"
+    },
+    {
+      "target": "packages/harness/src/evolution-cli.ts",
+      "sha256": "25b1678429a2a8065a04893e61c0f134046168786797494cf12b9a58ea53d3f4"
+    },
+    {
+      "target": "packages/harness/src/evolution-store.ts",
+      "sha256": "a393bb962d5770e8d72a494aa48565c41e3f7a7691807dccb23b9540fc5767bd"
     },
     {
       "target": "packages/harness/src/handoff-dispatch.ts",
@@ -3216,7 +3296,7 @@
     },
     {
       "target": "packages/harness/src/index.ts",
-      "sha256": "5b0156d818ec666c69fca27913dfed9f693c93c30d33e13b81c3894bfc1319ec"
+      "sha256": "2f79451bf4764ea2b3d2ad8f50ee216ab6a95271e369bf1f0c2bb0cb1881484a"
     },
     {
       "target": "packages/harness/src/lifecycle/claude-code.ts",
@@ -3229,6 +3309,10 @@
     {
       "target": "packages/harness/src/lifecycle/index.ts",
       "sha256": "1355f12826229486ffd2eb8c356d231e8eabd813ef6d4625f1a7f94071f741cc"
+    },
+    {
+      "target": "packages/harness/src/local-perception.ts",
+      "sha256": "1e8ac8d9171e681b00f85f6cbc0cbaa56aabcd3b0094efadc5affc14dd5e3665"
     },
     {
       "target": "packages/harness/src/native/attribution.ts",
@@ -3267,12 +3351,32 @@
       "sha256": "b11daa2384204c9e00e39c7bba4e94eb6367ab3398dbcae8fecb5289231c1b78"
     },
     {
+      "target": "packages/harness/src/portable/agent-perception.ts",
+      "sha256": "b7359b3ff1b5e4619d619f8945e2a2597040532ffed77fcde6712667c678bb08"
+    },
+    {
+      "target": "packages/harness/src/portable/attribution.ts",
+      "sha256": "102d520f7ba258d70e7d9539a72bf3399fce37b41e5890d3f6d038c536ebfab1"
+    },
+    {
+      "target": "packages/harness/src/portable/blind-eval.ts",
+      "sha256": "8aeed1361ec940be783c6d4db619d024f35dc0ed80e0b13237345574e4f18760"
+    },
+    {
+      "target": "packages/harness/src/portable/case-redactor.ts",
+      "sha256": "6554f6de919987096e77e06f3465e4762505684ec904d2f5cdcdc139a5e8ff2f"
+    },
+    {
+      "target": "packages/harness/src/portable/consent.ts",
+      "sha256": "e852a7ebefb6227adbac6f2a84b319cfb0362afc614b7eda8810c3172688020c"
+    },
+    {
       "target": "packages/harness/src/portable/contracts-v2.ts",
       "sha256": "e1b9563f83fd2d192dcb27d3d951c9a9a498032ccfc9bab6ad71442168e6f899"
     },
     {
       "target": "packages/harness/src/portable/decisions.ts",
-      "sha256": "b618eab488468d39296ba48f7e847cca5f6095538beb8de2d042ce84fe38ca8b"
+      "sha256": "4262e97241bd2c5db02e6f551ab217d3364e69cf8f26f559b17fa1c642354b06"
     },
     {
       "target": "packages/harness/src/portable/engines.ts",
@@ -3292,15 +3396,43 @@
     },
     {
       "target": "packages/harness/src/portable/index.ts",
-      "sha256": "22b3001825e1d8c127d11cf921759722949d198b42506c195e2a1cd2ac6bf51f"
+      "sha256": "07b56468d738c94e95ab728f708250a00d0387268b9ca1ab250540d6c47118c9"
+    },
+    {
+      "target": "packages/harness/src/portable/local-preference.ts",
+      "sha256": "2b1c3e5afe210c47969192439ca82cc99407b6a46d1596deabb9e6810ed20a79"
     },
     {
       "target": "packages/harness/src/portable/session-cost.ts",
       "sha256": "3ad0616e32e50fe64ff89131efac619b3ecb466dbd1645697a3b2f0e34c28a38"
     },
     {
+      "target": "packages/harness/src/portable/shadow-eval.ts",
+      "sha256": "df178fdff6127856168254ad29eb9cb205e197e39d56521fba7bb63fadb0e061"
+    },
+    {
+      "target": "packages/harness/src/portable/stats-envelope.ts",
+      "sha256": "36a8dd32d01536095470369fc8a162a52cd98e111679ac10af330bc0b60fe6e8"
+    },
+    {
+      "target": "packages/harness/src/portable/supervision.ts",
+      "sha256": "7fb8c654f546daf6f265290776c99836d3aeef81d75c2904f5ab671fc979c1a4"
+    },
+    {
       "target": "packages/harness/src/portable/task-card.ts",
       "sha256": "85cbd13329122a3de3c892845c5fd5e4f115da6acf7723cd4903563edb502b85"
+    },
+    {
+      "target": "packages/harness/src/portable/user-intent-handoff.ts",
+      "sha256": "d9d24cc1f711d856531b580e4cec146b235d9b7ad84b61f10fe052e89b02eb79"
+    },
+    {
+      "target": "packages/harness/src/portable/user-intent-language.ts",
+      "sha256": "f2884ac2726dfcf4046221fbc5de4c0113aee4fb02e9ca4dd6d58498397f59e5"
+    },
+    {
+      "target": "packages/harness/src/portable/user-intent.ts",
+      "sha256": "89bb7cc058bd778a4918cfddbbf25de46622388103d301a5a8053b6325b043eb"
     },
     {
       "target": "packages/harness/src/portable/verification-08.ts",
@@ -3328,15 +3460,15 @@
     },
     {
       "target": "packages/harness/src/scheduler/kernel.ts",
-      "sha256": "3b7d0cf4a60debc1fdaf1102d07cad5c4b781aac84fcb799d74da374c596be96"
+      "sha256": "3ab54115bdbf7d2fd3855a6ff06c2c28607bc0274eab8edd8487c275e1a9512b"
     },
     {
       "target": "packages/harness/src/scheduler/ledger.ts",
-      "sha256": "c2ad7d5439d4aeda17d16cc8c06a41d4bf3ffe681389cb49ab3f866c20f472c5"
+      "sha256": "532b206c2dbf4aa4b3c765f7eedc81ab3f946bd76adfbbda61c47c8ada4e1f1c"
     },
     {
       "target": "packages/harness/src/scheduler/planner.ts",
-      "sha256": "98625a68dada1f2eaa7f37151b8c9612f260e7830b5a717532af39cfa3603fb3"
+      "sha256": "f52e47c59ee4da67b355a59909e2fed6c7b52cbcaf008ceff9cf2e07a0c4ba32"
     },
     {
       "target": "packages/harness/src/scheduler/pledge.ts",
@@ -3356,7 +3488,7 @@
     },
     {
       "target": "packages/harness/src/scheduler/verify.ts",
-      "sha256": "d2ef10755270cbc6d35f7493912d01dc97de41a518db78c4a7aaac7d6f85a749"
+      "sha256": "02dd30ce07f8b366bcb020c7afdb76bd4dd3a902294d6324a8800450e3ec8aae"
     },
     {
       "target": "packages/harness/src/session-cost.ts",
@@ -3415,6 +3547,10 @@
       "sha256": "e1afff51e949d3664988efbe100976f7ede3f16b011f08583e678c82fa15692e"
     },
     {
+      "target": "packages/harness/test/agent-perception.test.ts",
+      "sha256": "5cfb65899ac531ddbc4efd3356872acaaaf403cb7970e6a6a5d9667c2673fdcd"
+    },
+    {
       "target": "packages/harness/test/bench/artifacts.test.ts",
       "sha256": "cc5f9873c4017dc5358285ae6bb20a4877bdfc2878fd2a1cbd970b0ef07d7f81"
     },
@@ -3435,8 +3571,16 @@
       "sha256": "80d3f7b9f132b740ff8726cef9c790081c27372f2c863e8aaf45549b82f733be"
     },
     {
+      "target": "packages/harness/test/bench/perception-profile.ts",
+      "sha256": "3e65394406a32a565e8131dcb664f6e2a1b2954a06fc7ebd8e2b89d1fe0eae7b"
+    },
+    {
       "target": "packages/harness/test/bench/real-bench.test.ts",
       "sha256": "485ba59a127283dbb98cc003670d6cff4a9287a369f4897a03cf6664c37bcb19"
+    },
+    {
+      "target": "packages/harness/test/bench/real-drivers.test.ts",
+      "sha256": "ff3ba71a2c20e92307ab460829ec2d24e904a8c7ad67001f491a8fa90d94f0db"
     },
     {
       "target": "packages/harness/test/bench/redlines.test.ts",
@@ -3448,7 +3592,7 @@
     },
     {
       "target": "packages/harness/test/bench/runner.test.ts",
-      "sha256": "04614a3bf2878b13be1bb35721d1c31db5e5c536519b66059f3e2170c29b0592"
+      "sha256": "1a81789e0d618f0a2726cf86bab0af5229fb383ca9c0c7b8a6eb90333a9fc6f8"
     },
     {
       "target": "packages/harness/test/budget-v2.test.ts",
@@ -3477,6 +3621,26 @@
     {
       "target": "packages/harness/test/dispatch-v2.test.ts",
       "sha256": "041c8a7cedcd4e0b052e7475ca5aa9bec752b5b40cf9d066bc33b8ab38729369"
+    },
+    {
+      "target": "packages/harness/test/evolution/attr-benchmark.test.ts",
+      "sha256": "6cfa6f5c6d296012db0ccf2ff449914cbcfe14852dc8620ba95d037efa3db2b3"
+    },
+    {
+      "target": "packages/harness/test/evolution/blind-eval.test.ts",
+      "sha256": "2ed1d71f82a2bea55e0b31dc5b3cfcb0d20409868eb83047dcd53ce9fe839699"
+    },
+    {
+      "target": "packages/harness/test/evolution/ev-suite.test.ts",
+      "sha256": "5505afd423bc21a393d27a6bbad6a1cfda0ca13584ce53a91c7b07ff97626e76"
+    },
+    {
+      "target": "packages/harness/test/evolution/evo-syn-benchmark.test.ts",
+      "sha256": "8c55a8e00e434079c8820903d20b5bc1797b7bc7d39fda7420944e2cef2c4145"
+    },
+    {
+      "target": "packages/harness/test/evolution/evolution-store-cli.test.ts",
+      "sha256": "edee12eeab518cdfa5f6aac1e36838c75b0c6c550be8c0d050a08a4cc3aa14b3"
     },
     {
       "target": "packages/harness/test/five-nodes-e2e-closure.test.ts",
@@ -3695,6 +3859,22 @@
       "sha256": "aceed1248497b6e9c2361d1be745b63503397601b8307a0785370264798e392c"
     },
     {
+      "target": "packages/harness/test/fixtures/evolution/attr-1.0.json",
+      "sha256": "41419d39d4b28db02bb103a572c89a271c7048ebd0ad8a7db9e1aae09298b3a0"
+    },
+    {
+      "target": "packages/harness/test/fixtures/evolution/evo-syn-1.0.json",
+      "sha256": "566c58cfe5b9e214eae3b437ca5ec9507a3b937d925feca1eff78b45c5d22fbe"
+    },
+    {
+      "target": "packages/harness/test/fixtures/evolution/evo-syn-p1-blind.json",
+      "sha256": "b35b70947a53af55788f58f56c5b2968ba30e2292562edb774b15977a0e53788"
+    },
+    {
+      "target": "packages/harness/test/fixtures/evolution/evo-syn-p1-mixed.json",
+      "sha256": "cd4aa65b92047cb6aa48cf7a9f436e007a4d1c2ba40d495bacdb3a69e74990f1"
+    },
+    {
       "target": "packages/harness/test/fixtures/native/claude-code/4b1f0c2e-7d3a-4e5b-9c6d-1a2b3c4d5e6f.card.json",
       "sha256": "958703a27240bc2887e195a46588f26e71b85c4af4f57ee69cb749fd7fdfb578"
     },
@@ -3725,6 +3905,10 @@
     {
       "target": "packages/harness/test/fixtures/native/codex/rollout-2026-11-22T14-00-00-019a3d6f-3c5e-7f70-9bac-1d2e3f4a5b6c.jsonl",
       "sha256": "4fe330a2cd626726a8cf6ceef82f17a828a7de82ec292f969073c1246d8e09fd"
+    },
+    {
+      "target": "packages/harness/test/fixtures/perception-pairs.ts",
+      "sha256": "bf590479c786d8d362554b4da480b20c6590ec2b5bdaf4148a26880a64d790c9"
     },
     {
       "target": "packages/harness/test/fixtures/planning-intent.json",
@@ -3759,8 +3943,16 @@
       "sha256": "72996ad7b5fd50b3b9686163a691b29324b392296483990ed4c5c2f6c7171bcc"
     },
     {
+      "target": "packages/harness/test/fixtures/user-intent.ts",
+      "sha256": "93707aa06acfa5e17d49864843d9d85e73f0997356ed011cfe7fd0fd8dc9fce4"
+    },
+    {
       "target": "packages/harness/test/lifecycle-real-cli.test.ts",
       "sha256": "176bfe18a9fd7a8f813f158f6ac716a226432d3017bd76e1c082c55901de1ebc"
+    },
+    {
+      "target": "packages/harness/test/local-perception.test.ts",
+      "sha256": "f570c22c17d3e264fe159ccee7f38aae82003cdade173c4da57da71e8117f578"
     },
     {
       "target": "packages/harness/test/native-snapshot.test.ts",
@@ -3775,12 +3967,16 @@
       "sha256": "a59fe405732dd651e6438b3151f787857c348950df045ff18d360893e8fbc094"
     },
     {
+      "target": "packages/harness/test/perception-pairs.test.ts",
+      "sha256": "68de3d59a11ba0f2238695bfbc4bf5eb3709d7f417cc61aa1a8681bcf0c8ddda"
+    },
+    {
       "target": "packages/harness/test/planning-v2.test.ts",
       "sha256": "a0878cbc1c8a79ccb1ffc66e47eaa0f0849ffc0c37de8d540747b2afc10ddd03"
     },
     {
       "target": "packages/harness/test/portable-boundary.test.ts",
-      "sha256": "a5507785407711e9ea96c070f31eff559b14b5f904e15d6a1317fb21192f0c38"
+      "sha256": "f509672858ed97e1a9e25f071d5c228c4775d082f4bf67c1362d994deff8edf8"
     },
     {
       "target": "packages/harness/test/run-usage.test.ts",
@@ -3796,7 +3992,7 @@
     },
     {
       "target": "packages/harness/test/scheduler/kernel.test.ts",
-      "sha256": "fd09d1ef7f85f43d0ac50c2eaa9572cf9e4c71f64d68011a5bca6c8630115498"
+      "sha256": "f2bba3ddb2ba6e16e7a92562b4b7d7d6eddecc2de78c644e607050b3cb193a15"
     },
     {
       "target": "packages/harness/test/scheduler/task-card.test.ts",
@@ -3819,6 +4015,10 @@
       "sha256": "16ebd631602d491d8a605ae34fdc16399a9a0fe6200b6a31ab3d6abed583f824"
     },
     {
+      "target": "packages/harness/test/supervision-benchmark.test.ts",
+      "sha256": "20ba15493a6ec4dd82a6958203f2d6917b15c50a4fcf0bb698fecaaab8e25708"
+    },
+    {
       "target": "packages/harness/test/test-registry.test.ts",
       "sha256": "818176bcf9e689378d04af77e3bb64f146335791d7d0985faa769164135dd640"
     },
@@ -3833,6 +4033,18 @@
     {
       "target": "packages/harness/test/usage-real-cli.test.ts",
       "sha256": "b0d917c26b9d8bd084cae551026586077cfd4b86bb68059891ba796446fe3b37"
+    },
+    {
+      "target": "packages/harness/test/user-intent-handoff.test.ts",
+      "sha256": "1e5323f0f2e0e7c74acff936539c6de29d2a93908eb1d5bf6ea7e5783f4dcf35"
+    },
+    {
+      "target": "packages/harness/test/user-intent-replay.test.ts",
+      "sha256": "65d39f43834bf1583ca1589a139c3a48488b8242989f3d9836b6b5f032e1df11"
+    },
+    {
+      "target": "packages/harness/test/user-intent.test.ts",
+      "sha256": "a14f07b6d644fcb6d9edf4ac9633d16d6ec3021fa958e8d8f22fe0bba717741f"
     },
     {
       "target": "packages/harness/test/verification-08.test.ts",
@@ -3852,7 +4064,11 @@
     },
     {
       "target": "packages/mcp/build.mjs",
-      "sha256": "4230c012fc47056e17a7a5f5cb5f1634dc9b761fd0a830c0a18145953d4493fe"
+      "sha256": "15b0a42f786a4be9c9fdad5e7dbae18a63d8f0679da0702bb6339d4f2c1923f1"
+    },
+    {
+      "target": "packages/mcp/INSTALL.md",
+      "sha256": "2d881ee23f17cb888aedff96b016943dcbb23e75745e2d5d1c1d24a659216370"
     },
     {
       "target": "packages/mcp/package-lock.json",
@@ -3864,15 +4080,15 @@
     },
     {
       "target": "packages/mcp/package.mjs",
-      "sha256": "e9dc49264e79f18eca1e760d09bdef10da469d6f24e4a53571a57adb601d4185"
+      "sha256": "b19267f76bbc5e4e3507d7812343cf04351e4caf7a1b379cc76c2b0e90b6b5be"
     },
     {
       "target": "packages/mcp/README.md",
-      "sha256": "45379738a0b747d319a01815c4c89822e2ac0574e70b9addd923e159dc6dd20c"
+      "sha256": "83c9312129644b90ce69b2e719516d47e892901c1c9c0a32034e60eb7a7049af"
     },
     {
       "target": "packages/mcp/src/cli.ts",
-      "sha256": "ef09027df25c5a3341fad349a850002dfee8589c0a1db79d8f86c7f31e4472f6"
+      "sha256": "df191c54b3f9c257e99877939eee8b2f8473ea49eac8876efd8f4d08435d35cf"
     },
     {
       "target": "packages/mcp/src/connection.ts",
@@ -3880,23 +4096,27 @@
     },
     {
       "target": "packages/mcp/src/install.ts",
-      "sha256": "d45d62a9f4813c4249f863784030265492da21e99cd0971811238a5b811a59e3"
+      "sha256": "e7210abb2c1533df1ed022c8f8da00cf6f697e60e948325993114f4c35f2f1a3"
     },
     {
       "target": "packages/mcp/src/server.ts",
-      "sha256": "d0b1b8b06890de620fa566c4a999d6a1d1ba3d5f67901d7619047657b964b437"
+      "sha256": "cb8c1c7cfbb92faa91ab4875e6e8cf1a4def4f63c4ffef4ab31784ca481c92c3"
     },
     {
       "target": "packages/mcp/src/views.ts",
-      "sha256": "c27812de833dfa5b344d6229084b63f09193f7ac90859ba2cc4c2a98c6b05465"
+      "sha256": "a8979555e526ca94caeb81e44fd240f75ae36361a0bedf7d6931d96153eb1c5b"
     },
     {
       "target": "packages/mcp/test/install.test.ts",
-      "sha256": "90526f795681aefee3ee3afcab7d5de9bfbdf49b86342912dd9b628948cb06d7"
+      "sha256": "eff0dde5dd4688907578880032492721c95b9103884773a3fcdd98f5bb9853ee"
     },
     {
       "target": "packages/mcp/test/server.test.ts",
-      "sha256": "14a06487cf332aa9c72217c7666d6fead87f6e889ccfebae187f617d4e8f422f"
+      "sha256": "9bf1680e6da01fd47c62655eeaaa0633bf6d27ea3fe28f577ef36ee3a6ecf83e"
+    },
+    {
+      "target": "packages/mcp/test/views.test.ts",
+      "sha256": "34b6bdfd396644f119e14883c6e9fea796e4bf20499993e915021386045b2bc9"
     },
     {
       "target": "packages/mcp/tsconfig.json",
@@ -4120,11 +4340,11 @@
     },
     {
       "target": "README.md",
-      "sha256": "e0856100e625a4075d5ab8239d92ef0f3335eef8d3a8b9590a30fe805c46bd6d"
+      "sha256": "60a691781479578161ef216fa1422faa4d94bb38954e56b7973760ebd28ec62e"
     },
     {
       "target": "README.zh-CN.md",
-      "sha256": "0f28772ce98db438b5ba9cf68867788199e755880fbc49b0f801dbdcd172c7c1"
+      "sha256": "605ff7b32973f22384882862bd003febc154653d5d144a50617fdce34b743811"
     },
     {
       "target": "SECURITY.md",
@@ -4132,7 +4352,7 @@
     },
     {
       "target": "skills/nexting/install.sh",
-      "sha256": "bbe3668f34dca7b8fc4308ad0b38a5d41eab8dd27d3ebb066961c56e9dc5fa25"
+      "sha256": "eaad4b70d70496e93909ce8d9acf8efa8f73970bb76cc1fa217273b849113131"
     },
     {
       "target": "skills/nexting/scenes/ask.md",

@@ -49,9 +49,12 @@
 
 **Open Source** · [MIT](../../LICENSE)
 
+**[Fertiges ZIP herunterladen](https://github.com/Nexting-ai/nexting/releases/download/skill-v0.1.0/nexting-skill.zip)** · [tar.gz](https://github.com/Nexting-ai/nexting/releases/download/skill-v0.1.0/nexting-skill.tar.gz) · [SHA-256](https://github.com/Nexting-ai/nexting/releases/download/skill-v0.1.0/nexting-skill.sha256)
+
+Entpacke das Archiv und führe im Ordner `nexting` diesen Befehl aus.
+
 ```sh
-git clone --depth 1 https://github.com/Nexting-ai/nexting.git
-sh nexting/skills/nexting/install.sh
+sh install.sh
 ```
 
 <a href="../../packages/harness/"><img src="../../.github/assets/source/scheduler.svg" alt="Scheduler" /></a> <a href="../../apps/web/"><img src="../../.github/assets/source/web.svg" alt="Web" /></a> <a href="../../apps/ios/"><img src="../../.github/assets/source/ios.svg" alt="iOS" /></a> <a href="../../apps/android/"><img src="../../.github/assets/source/android.svg" alt="Android (experimentell)" /></a>
@@ -63,11 +66,26 @@ sh nexting/skills/nexting/install.sh
 <details>
 <summary>Voraussetzungen und Installationsdetails</summary>
 
-macOS / Linux · Git · Node.js `^22.13.0 || >=24.0.0`
+macOS / Linux · Node.js `^22.13.0 || >=24.0.0`
 
 Installiere mindestens zwei unterstützte Agenten und melde dich bei beiden an. Im Beispiel bittest du etwa Claude Code, Codex mit der Prüfung zu beauftragen.
 
 Nexting läuft lokal mit deinen bestehenden CLI-Anmeldungen. Du brauchst kein Nexting-Konto.
+
+**Installation prüfen**
+
+```sh
+node ~/.nexting/mcp/nexting-mcp.mjs doctor
+```
+
+Führe zum Deinstallieren des fertigen Pakets im entpackten Ordner `sh install.sh --uninstall` aus.
+
+**Aus dem Quellcode installieren (Git + npm)**
+
+```sh
+git clone --depth 1 https://github.com/Nexting-ai/nexting.git
+sh nexting/skills/nexting/install.sh
+```
 
 Das Installationsskript baut den lokalen MCP-Server aus dem Quellcode, registriert ihn bei den installierten Clients Claude Code und Codex und installiert den Nexting-Skill. Hilfe zu weiteren Clients und zur Fehlersuche findest du in der [Anleitung](../../docs/getting-started/quickstart-scheduler.md).
 

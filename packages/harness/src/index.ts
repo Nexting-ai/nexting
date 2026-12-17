@@ -1,5 +1,7 @@
 export * from "./scheduler/index.js";
 export * from "./snapshot.js";
+export * from "./portable/agent-perception.js";
+export * from "./local-perception.js";
 export * from "./test-registry.js";
 export * from "./budget.js";
 export * from "./codex-shadow.js";
@@ -27,3 +29,15 @@ export type { ExecutionPlanV2 as PlanningExecutionPlanV2, PlannerContextFromHost
 export { InMemoryDispatchOperationStore } from "./budget.js";
 export { InMemoryDispatchOperationStore as InMemoryHandoffOperationStore } from "./handoff-dispatch.js";
 export type { RawBridgeDeliveryAck as HandoffRawBridgeDeliveryAck, DispatchExecutionInputV2 as HandoffDispatchExecutionInputV2, DeliveryReceiptV2 as HandoffDeliveryReceiptV2, PreparedDeliveryPayload as HandoffPreparedDeliveryPayload } from "./portable/contracts-v2.js";
+export { executeBridgeDispatchWithBudget, type BridgeExecution } from "./verification-delivery.js";
+export * from "./portable/consent.js";
+export * from "./portable/attribution.js";
+export * from "./portable/stats-envelope.js";
+export * from "./portable/case-redactor.js";
+export * from "./portable/local-preference.js";
+export * from "./portable/shadow-eval.js";
+export * from "./portable/blind-eval.js";
+export * from "./evolution-store.js";
+export { EVOLUTION_CLI_HELP, runEvolutionCommand } from "./evolution-cli.js";
+export type { BlindEvalReport, SubgroupMetricSummary } from "./portable/blind-eval.js";
+export type { BlindEvalReport as BenchBlindEvalReport, SubgroupMetricSummary as BenchSubgroupMetricSummary } from "./bench/blind-eval.js";
