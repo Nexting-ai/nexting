@@ -1232,35 +1232,35 @@
     },
     {
       "target": "docs/readme/README.de.md",
-      "sha256": "564b4d969cb1afedfe73ddc9e7e007a0ea3bef00ce3920c3015b93f887c79fb7"
+      "sha256": "5407c4217422c64a59e3daaa1d9ba1ff975a340fde8373e845a7d270066bccb7"
     },
     {
       "target": "docs/readme/README.es.md",
-      "sha256": "cc2f1fa324bcdb1cd3b61c245297209d2e44c00c1a18252388cc02b764e56f1f"
+      "sha256": "dd80218f56816e993ba807d79eec0effb0ba07eec3a0cc06bf565e2f347cacb9"
     },
     {
       "target": "docs/readme/README.fr.md",
-      "sha256": "fb38cc9bbcd59dd0593d214babaad6e769043311676e0f825f3a6ddb1660784e"
+      "sha256": "58ac6c8c7366ac14b0759c9121a61c1b2af544b5582acaf603c9cded9c0ec931"
     },
     {
       "target": "docs/readme/README.ja.md",
-      "sha256": "e6fa6f155bf1dcbb92d4b14dc0bbb4e4d0326312ec31517fdda7ac2c4ef0283f"
+      "sha256": "b3fe71049459c93496f5c3a9dd75f4a58d6a6f6df834655cfe477533f27f28f5"
     },
     {
       "target": "docs/readme/README.ko.md",
-      "sha256": "31b170c85be945767f9b0c59e8a1938aa87d2cac4fe85c8c7b53febae86eddcb"
+      "sha256": "549eb9c3d87341bdbdd380853de389f8a491502eecb5ec708cb489fc1f35f0e2"
     },
     {
       "target": "docs/readme/README.pt.md",
-      "sha256": "009d3afdd5a692bd13e78b7d87e585b5ea6068a7c76d5162e4d56f4714d651a5"
+      "sha256": "10a37868da0aecafc3ee46993490ed6947e74f615442c32858e6529795e6a84a"
     },
     {
       "target": "docs/readme/README.ru.md",
-      "sha256": "5eea1e4c2f7d32ac5aad716554524d0cc8d53065d57d3a6544a1dbde749fc17b"
+      "sha256": "7fbb9825d07e12f6ce3090c999287e348b5fb683b2dc45b7ce86ad195c652587"
     },
     {
       "target": "docs/readme/README.tr.md",
-      "sha256": "b4822c744ca3ee6af7bcf6ebaec2900f227b2370b8e503b66c2a99c82d53c77d"
+      "sha256": "54a5647614d11c80535faab9f44f0706d3c130331042499c0d2aeee7c7d4cf71"
     },
     {
       "target": "docs/reference/architecture-and-security.md",
@@ -3747,6 +3747,10 @@
       "sha256": "4230c012fc47056e17a7a5f5cb5f1634dc9b761fd0a830c0a18145953d4493fe"
     },
     {
+      "target": "packages/mcp/INSTALL.md",
+      "sha256": "2d881ee23f17cb888aedff96b016943dcbb23e75745e2d5d1c1d24a659216370"
+    },
+    {
       "target": "packages/mcp/package-lock.json",
       "sha256": "918b727dc5c9639eea0be7215b8e706f6f54f92c5900618240d3e94f8cd1fa96"
     },
@@ -3756,15 +3760,15 @@
     },
     {
       "target": "packages/mcp/package.mjs",
-      "sha256": "e9dc49264e79f18eca1e760d09bdef10da469d6f24e4a53571a57adb601d4185"
+      "sha256": "28f72233b89cb84e8740cf6994567ab7be68d5a37fecdfd310a5743a69437c10"
     },
     {
       "target": "packages/mcp/README.md",
-      "sha256": "45379738a0b747d319a01815c4c89822e2ac0574e70b9addd923e159dc6dd20c"
+      "sha256": "83c9312129644b90ce69b2e719516d47e892901c1c9c0a32034e60eb7a7049af"
     },
     {
       "target": "packages/mcp/src/cli.ts",
-      "sha256": "1782d58875c3b6fe40c4b1e4404319e845d46582e9355c775aeb692d4357dfbc"
+      "sha256": "7611c123ffef9fe20bfb7c1f9f490832e8396f496e31eaeb8e2ed9e2d3954a22"
     },
     {
       "target": "packages/mcp/src/connection.ts",
@@ -3772,7 +3776,7 @@
     },
     {
       "target": "packages/mcp/src/install.ts",
-      "sha256": "0311cfc182db6e832744ca4e55fd07afbc25b2350562eaba7212784c2a49e8d3"
+      "sha256": "e1b66fbc9212d0b07c8a42fadbad5a486ec7709ba6d7ecb032eb6cbd871eb3de"
     },
     {
       "target": "packages/mcp/src/server.ts",
@@ -3784,7 +3788,7 @@
     },
     {
       "target": "packages/mcp/test/install.test.ts",
-      "sha256": "90526f795681aefee3ee3afcab7d5de9bfbdf49b86342912dd9b628948cb06d7"
+      "sha256": "8c85e659b105cfa673e0b52ed6afe4587c317da430b78e0de497d93191a7eb99"
     },
     {
       "target": "packages/mcp/test/server.test.ts",
@@ -4012,11 +4016,11 @@
     },
     {
       "target": "README.md",
-      "sha256": "e0856100e625a4075d5ab8239d92ef0f3335eef8d3a8b9590a30fe805c46bd6d"
+      "sha256": "60a691781479578161ef216fa1422faa4d94bb38954e56b7973760ebd28ec62e"
     },
     {
       "target": "README.zh-CN.md",
-      "sha256": "0f28772ce98db438b5ba9cf68867788199e755880fbc49b0f801dbdcd172c7c1"
+      "sha256": "605ff7b32973f22384882862bd003febc154653d5d144a50617fdce34b743811"
     },
     {
       "target": "SECURITY.md",
@@ -4024,7 +4028,7 @@
     },
     {
       "target": "skills/nexting/install.sh",
-      "sha256": "bbe3668f34dca7b8fc4308ad0b38a5d41eab8dd27d3ebb066961c56e9dc5fa25"
+      "sha256": "fc6d6cb56a16cbd66626f9050801e00d4c6bc5a2bfcb3aa4db656a91566bfda0"
     },
     {
       "target": "skills/nexting/scenes/ask.md",
