@@ -4072,11 +4072,11 @@
     },
     {
       "target": "packages/mcp/package-lock.json",
-      "sha256": "2b0980b496af518ffc79ffa57951086dc45c7ee494f397e39d2707058c6238e5"
+      "sha256": "6df4fe7ff1b169c34fd23c4de6bfceb2d94ebb929e8e142fa82c81df86d01644"
     },
     {
       "target": "packages/mcp/package.json",
-      "sha256": "3984bbc531c36c9b4eee9719c0a7d3663a3c88ae3e90a291a36e27b022f62f83"
+      "sha256": "611af65f102f260ca29f8f3b60d267c944e307566f37f7081a1d4b16972d0b74"
     },
     {
       "target": "packages/mcp/package.mjs",
