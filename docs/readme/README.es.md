@@ -49,9 +49,12 @@
 
 **Código abierto** · [MIT](../../LICENSE)
 
+**[Descargar ZIP precompilado](https://github.com/Nexting-ai/nexting/releases/download/skill-v0.1.0/nexting-skill.zip)** · [tar.gz](https://github.com/Nexting-ai/nexting/releases/download/skill-v0.1.0/nexting-skill.tar.gz) · [SHA-256](https://github.com/Nexting-ai/nexting/releases/download/skill-v0.1.0/nexting-skill.sha256)
+
+Descomprime el archivo y ejecuta este comando en la carpeta `nexting`.
+
 ```sh
-git clone --depth 1 https://github.com/Nexting-ai/nexting.git
-sh nexting/skills/nexting/install.sh
+sh install.sh
 ```
 
 <a href="../../packages/harness/"><img src="../../.github/assets/source/scheduler.svg" alt="Planificador" /></a> <a href="../../apps/web/"><img src="../../.github/assets/source/web.svg" alt="Web" /></a> <a href="../../apps/ios/"><img src="../../.github/assets/source/ios.svg" alt="iOS" /></a> <a href="../../apps/android/"><img src="../../.github/assets/source/android.svg" alt="Android (experimental)" /></a>
@@ -63,11 +66,26 @@ sh nexting/skills/nexting/install.sh
 <details>
 <summary>Requisitos y detalles de instalación</summary>
 
-macOS / Linux · Git · Node.js `^22.13.0 || >=24.0.0`
+macOS / Linux · Node.js `^22.13.0 || >=24.0.0`
 
 Instala al menos dos agentes compatibles e inicia sesión en cada uno. En este ejemplo, puedes pedirle a Claude Code que encargue la revisión a Codex.
 
 Nexting se ejecuta en tu equipo con las cuentas que ya usas en la CLI. No necesitas una cuenta de Nexting.
+
+**Comprobar la instalación**
+
+```sh
+node ~/.nexting/mcp/nexting-mcp.mjs doctor
+```
+
+Para desinstalar el paquete precompilado, ejecuta `sh install.sh --uninstall` en la carpeta descomprimida.
+
+**Instalar desde el código fuente (Git + npm)**
+
+```sh
+git clone --depth 1 https://github.com/Nexting-ai/nexting.git
+sh nexting/skills/nexting/install.sh
+```
 
 El instalador compila el servidor MCP local a partir del código fuente, lo registra en Claude Code y Codex si están instalados y añade la skill de Nexting. Consulta la [guía de configuración](../../docs/getting-started/quickstart-scheduler.md) para otros clientes y para solucionar problemas.
 
