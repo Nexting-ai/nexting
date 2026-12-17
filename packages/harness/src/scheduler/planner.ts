@@ -175,7 +175,14 @@ export const stepBrief = (ctx: {
   order?: WorkOrder;
   pledge?: string;
   others?: string;
+  /** This agent cannot run commands in this step (no sandbox for it); asking for one ends its turn. */
+  noCommands?: "read" | "write";
 }): string => {
+  const commandRule = ctx.noCommands === "write"
+    ? "\n这一步只能读写文件，不能运行任何命令或测试（会被拒绝并中断）。不要尝试运行；测试会另外安排能跑命令的 Agent 来跑。"
+    : ctx.noCommands === "read"
+      ? "\n这一步只读：只能打开和搜索文件，不能运行任何命令（会被拒绝并中断），也不能改文件。需要命令才能确认的，写明还需要确认什么。"
+      : "";
   const pledgeSection = ctx.pledge
     ? `\n你立的承诺（系统按它核对）：${ctx.pledge}\n守不住时单独写一行「改承诺：总共要多少分钟或改成什么，以及原因」。`
     : "";
@@ -183,7 +190,7 @@ export const stepBrief = (ctx: {
   const priorSection = ctx.inputs.length > 0
     ? `\n前序结果：\n${ctx.inputs.map(x => `- 第 ${x.n} 步（${x.who}，${x.act}）：${x.out}`).join("\n")}`
     : "";
-  return `你是负责人，只做当前一步。\n\n${orderText(ctx.order, ctx.workText)}${pledgeSection}${peerSection}\n\n这一步：${ctx.act}\n要求：${ctx.brief}\n标准：${ctx.acceptance || "按要求完成"}${priorSection}\n工作目录：${ctx.workdir}\n${ctx.fullDelivery ? "按要求直接输出完整交付正文，保留原格式，不附加摘要或交回行。" : "最后一行写：交回：一句话说结果"}`;
+  return `你是负责人，只做当前一步。\n\n${orderText(ctx.order, ctx.workText)}${pledgeSection}${peerSection}\n\n这一步：${ctx.act}\n要求：${ctx.brief}\n标准：${ctx.acceptance || "按要求完成"}${priorSection}${commandRule}\n工作目录：${ctx.workdir}\n${ctx.fullDelivery ? "按要求直接输出完整交付正文，保留原格式，不附加摘要或交回行。" : "最后一行写：交回：一句话说结果"}`;
 };
 
 export const reviewBrief = (ctx: {

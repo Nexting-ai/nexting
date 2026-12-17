@@ -1,11 +1,21 @@
-// How good were the dispatch decisions? Nobody fills anything in: each decision is written down with the facts it
-// was made on, and what the user did afterwards is the judgment. Left alone and kept = right; handed to someone
-// else = wrong, and who they handed it to is the answer; sent back or cancelled = to look at.
+// Operational replay of dispatch decisions from the local ledger.
+// IMPORTANT: Operational `outcome === "kept"` only means the run finished without an override or rework.
+// Silence is NEVER endorsement for learning or evaluation: `learningSignal` strictly isolates
+// silent completions as `"unlabeled_silence"` unless the user gave an explicit rating or override.
 
 import { ENGINE_NAME, isSchedulerEngine as isEngine, type SchedulerEngineId as EngineId } from "./engines.js";
 import type { LedgerEvent } from "./events.js";
 
 export type Outcome = "kept" | "changed" | "sent_back" | "cancelled" | "failed" | "open";
+
+export type DecisionLearningSignal =
+  | "unlabeled_silence"
+  | "explicit_positive"
+  | "explicit_correction"
+  | "explicit_rework"
+  | "harness_moved"
+  | "cancelled_or_failed";
+
 export type DecisionRecord = {
   workId: string;
   at: number;
@@ -17,7 +27,10 @@ export type DecisionRecord = {
   why: string;
   /** The snapshot the decision was made on, verbatim. */
   facts?: string;
+  /** Operational completion status (kept = finished without override/rework; NOT a positive learning label). */
   outcome: Outcome;
+  /** Isolated learning signal: defaults to "unlabeled_silence" when no explicit user rating/override exists. */
+  learningSignal: DecisionLearningSignal;
   /** For "changed": who the user handed it to instead, and when (before it started, while it ran, after it finished). */
   to?: { engine: EngineId; model?: string };
   changedWhen?: "before" | "during" | "after";
@@ -35,6 +48,30 @@ export type DecisionRecord = {
   moved?: EngineId;
 };
 
+/**
+ * Derives the strict learning signal from an operational DecisionRecord.
+ * Enforces "silence is not endorsement": `outcome === "kept"` without an explicit thumbs-up rating
+ * ALWAYS yields `"unlabeled_silence"`, never `"explicit_positive"`.
+ */
+export function extractDecisionLearningSignal(
+  r: Pick<DecisionRecord, "outcome" | "rating" | "moved" | "rework">,
+): DecisionLearningSignal {
+  if (r.outcome === "changed" || r.rating === "down") return "explicit_correction";
+  if (r.moved) return "harness_moved";
+  if (r.outcome === "sent_back" || r.rework) return "explicit_rework";
+  if (r.outcome === "cancelled" || r.outcome === "failed") return "cancelled_or_failed";
+  if (r.rating === "up" && r.outcome === "kept") return "explicit_positive";
+  return "unlabeled_silence";
+}
+
+export function isSilenceUnlabeled(r: Pick<DecisionRecord, "outcome" | "rating" | "moved" | "rework">): boolean {
+  return extractDecisionLearningSignal(r) === "unlabeled_silence";
+}
+
+export function filterExplicitLearningDecisions(records: readonly DecisionRecord[]): DecisionRecord[] {
+  return records.filter(r => r.by !== "you" && !isSilenceUnlabeled(r) && r.learningSignal !== "cancelled_or_failed");
+}
+
 export function decisionRecords(events: readonly LedgerEvent[]): DecisionRecord[] {
   const out = new Map<string, DecisionRecord>();
   const text = new Map<string, string>();
@@ -44,7 +81,7 @@ export function decisionRecords(events: readonly LedgerEvent[]): DecisionRecord[
     switch (e.type) {
       case "work.created": text.set(id, String(e.text ?? "")); break;
       // The first decision on a piece of work is the one judged; a later change of owner by the harness (it could not start, ran out) is not a new decision.
-      case "work.decided": if (!r && typeof e.engine === "string" && isEngine(e.engine)) out.set(id, { workId: id, at: e.at, text: text.get(id) ?? "", engine: e.engine, ...(typeof e.model === "string" ? { model: e.model } : {}), by: String(e.by ?? "rule"), why: String(e.why ?? ""), ...(typeof e.facts === "string" ? { facts: e.facts } : {}), outcome: "open", edits: [], followups: 0 }); break;
+      case "work.decided": if (!r && typeof e.engine === "string" && isEngine(e.engine)) out.set(id, { workId: id, at: e.at, text: text.get(id) ?? "", engine: e.engine, ...(typeof e.model === "string" ? { model: e.model } : {}), by: String(e.by ?? "rule"), why: String(e.why ?? ""), ...(typeof e.facts === "string" ? { facts: e.facts } : {}), outcome: "open", learningSignal: "unlabeled_silence", edits: [], followups: 0 }); break;
       case "work.override": if (r && typeof e.to === "string" && isEngine(e.to)) { r.outcome = "changed"; r.to = { engine: e.to, ...(typeof e.model === "string" ? { model: e.model } : {}) }; r.changedWhen = e.when === "before" || e.when === "after" ? e.when : "during"; } break;
       case "work.go": if (r && e.by !== "auto" && r.outcome === "open") r.confirmed = true; break;
       case "work.rated": if (r) { r.rating = e.rating === "up" || e.rating === "down" ? e.rating : undefined; r.want = r.rating === "down" && typeof e.want === "string" && isEngine(e.want) ? e.want : undefined; } break;
@@ -63,6 +100,9 @@ export function decisionRecords(events: readonly LedgerEvent[]): DecisionRecord[
       case "work.reopened": if (r && r.outcome !== "changed") { r.followups += 1; r.outcome = e.n === undefined ? "sent_back" : "open"; } break;
       case "step.failed": if (r && r.outcome === "open") r.outcome = "failed"; break;
     }
+  }
+  for (const r of out.values()) {
+    r.learningSignal = extractDecisionLearningSignal(r);
   }
   return [...out.values()];
 }

@@ -42,7 +42,7 @@ export const StepViewSchema = z.strictObject({
   id: z.string(), i: z.number(), act: z.string(), kind: StepKindSchema, size: StepSizeSchema,
   brief: z.string(), inputs: z.array(z.number()), acceptance: z.string(), status: StepStatusSchema,
   proposed: SchedulerEngineIdSchema.optional(), proposedWhy: z.string().optional(),
-  engine: SchedulerEngineIdSchema.optional(), why: z.string().optional(),
+  engine: SchedulerEngineIdSchema.optional(), model: z.string().max(192).optional(), why: z.string().optional(),
   live: z.string().optional(), out: z.string().optional(), detail: z.string().optional(), error: z.string().optional(),
   usage: UsageViewSchema.nullable().optional(), costUsd: z.number().nullable().optional(),
   startedAt: z.number().optional(), endedAt: z.number().optional(), queuedUntil: z.number().nullable().optional(),
@@ -145,6 +145,7 @@ export const WorkViewSchema = z.strictObject({
   // Who it was given to, as a decision: written down once, and what the user said about it (thumbs, who they would rather have had).
   decided: z.boolean().optional(), routeRating: z.enum(["up", "down"]).optional(), routeWant: SchedulerEngineIdSchema.optional(),
   replaces: z.string().max(200).optional(), decidedBy: z.string().max(40).optional(),
+  model: z.string().max(192).optional(), reviewModel: z.string().max(192).optional(),
   card: TaskCardSchema.optional(),
   error: z.string().optional(), followups: z.array(z.strictObject({ text: z.string(), at: z.number(), n: z.number().optional() })).optional(),
   steps: z.array(StepViewSchema), changes: z.array(WorkChangeViewSchema),

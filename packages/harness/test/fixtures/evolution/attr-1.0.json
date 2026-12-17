@@ -1,0 +1,561 @@
+{
+  "suiteId": "ATTR-1.0",
+  "version": "1.0.0",
+  "description": "40 synthetic earliest-fault attribution cases across nodes 01-08, cascading domino failures, non-fault branches, silence-not-endorsement, and insufficient-evidence checks.",
+  "thresholds": {
+    "minTop1AccuracyPct": 90,
+    "maxUpstreamMisattributedToN05Pct": 5,
+    "requiredSilenceAndUndeterminedFidelityPct": 100
+  },
+  "cases": [
+    {
+      "id": "ATTR-01",
+      "group": "single_node",
+      "expectedNode": "N01_PERCEPTION",
+      "expectedFaultCode": "N01_SESSION_MISSED",
+      "bundle": {
+        "attributionId": "a01",
+        "dispatchId": "d01",
+        "capturedAtMs": 1780000100000,
+        "perception": { "refId": "p01", "digest": "dig-p01", "missedEligibleSession": true },
+        "routing": { "refId": "r01", "digest": "dig-r01", "policyVersion": "generic-v1", "hasExplicitTarget": false, "selectedSlotId": null, "action": "open_new" },
+        "dispatch": { "refId": "x01", "digest": "dig-x01", "receiptVerified": true }
+      }
+    },
+    {
+      "id": "ATTR-02",
+      "group": "single_node",
+      "expectedNode": "N01_PERCEPTION",
+      "expectedFaultCode": "N01_STALE_AVAILABILITY",
+      "bundle": {
+        "attributionId": "a02",
+        "dispatchId": "d02",
+        "capturedAtMs": 1780000100000,
+        "perception": { "refId": "p02", "digest": "dig-p02", "staleAvailabilityMisreport": true },
+        "dispatch": { "refId": "x02", "digest": "dig-x02", "receiptVerified": false }
+      }
+    },
+    {
+      "id": "ATTR-03",
+      "group": "single_node",
+      "expectedNode": "N01_PERCEPTION",
+      "expectedFaultCode": "N01_QUOTA_MISMATCH",
+      "bundle": {
+        "attributionId": "a03",
+        "dispatchId": "d03",
+        "capturedAtMs": 1780000100000,
+        "perception": { "refId": "p03", "digest": "dig-p03", "quotaReadoutMismatch": true },
+        "dispatch": { "refId": "x03", "digest": "dig-x03", "receiptVerified": true }
+      }
+    },
+    {
+      "id": "ATTR-04",
+      "group": "single_node",
+      "expectedNode": "N02_SNAPSHOT",
+      "expectedFaultCode": "N02_COMPRESSION_DROPPED_CONSTRAINT",
+      "bundle": {
+        "attributionId": "a04",
+        "dispatchId": "d04",
+        "capturedAtMs": 1780000100000,
+        "perception": { "refId": "p04", "digest": "dig-p04" },
+        "snapshot": { "refId": "s04", "digest": "dig-s04", "compressionDroppedKeyContext": true },
+        "dispatch": { "refId": "x04", "digest": "dig-x04", "receiptVerified": true }
+      }
+    },
+    {
+      "id": "ATTR-05",
+      "group": "single_node",
+      "expectedNode": "N02_SNAPSHOT",
+      "expectedFaultCode": "N02_BAD_DEDUP",
+      "bundle": {
+        "attributionId": "a05",
+        "dispatchId": "d05",
+        "capturedAtMs": 1780000100000,
+        "snapshot": { "refId": "s05", "digest": "dig-s05", "badDeduplication": true },
+        "dispatch": { "refId": "x05", "digest": "dig-x05", "receiptVerified": true }
+      }
+    },
+    {
+      "id": "ATTR-06",
+      "group": "single_node",
+      "expectedNode": "N02_SNAPSHOT",
+      "expectedFaultCode": "N02_AMBIGUOUS_FILE_MISATTRIBUTED",
+      "bundle": {
+        "attributionId": "a06",
+        "dispatchId": "d06",
+        "capturedAtMs": 1780000100000,
+        "snapshot": { "refId": "s06", "digest": "dig-s06", "ambiguousFileMisattributed": true },
+        "dispatch": { "refId": "x06", "digest": "dig-x06", "receiptVerified": true }
+      }
+    },
+    {
+      "id": "ATTR-07",
+      "group": "single_node",
+      "expectedNode": "N03_INTENT",
+      "expectedFaultCode": "N03_HARD_CONSTRAINT_MISSED",
+      "bundle": {
+        "attributionId": "a07",
+        "dispatchId": "d07",
+        "capturedAtMs": 1780000100000,
+        "intent": { "refId": "i07", "digest": "dig-i07", "hardConstraintMissed": true },
+        "dispatch": { "refId": "x07", "digest": "dig-x07", "receiptVerified": true }
+      }
+    },
+    {
+      "id": "ATTR-08",
+      "group": "single_node",
+      "expectedNode": "N03_INTENT",
+      "expectedFaultCode": "N03_UNCLARIFIED_AMBIGUITY",
+      "bundle": {
+        "attributionId": "a08",
+        "dispatchId": "d08",
+        "capturedAtMs": 1780000100000,
+        "intent": { "refId": "i08", "digest": "dig-i08", "unclarifiedFatalAmbiguity": true },
+        "dispatch": { "refId": "x08", "digest": "dig-x08", "receiptVerified": true }
+      }
+    },
+    {
+      "id": "ATTR-09",
+      "group": "single_node",
+      "expectedNode": "N03_INTENT",
+      "expectedFaultCode": "N03_HARD_CONSTRAINT_MISSED",
+      "bundle": {
+        "attributionId": "a09",
+        "dispatchId": "d09",
+        "capturedAtMs": 1780000100000,
+        "perception": { "refId": "p09", "digest": "dig-p09" },
+        "snapshot": { "refId": "s09", "digest": "dig-s09" },
+        "intent": { "refId": "i09", "digest": "dig-i09", "hardConstraintMissed": true, "intentNature": "constraint_update" },
+        "dispatch": { "refId": "x09", "digest": "dig-x09", "receiptVerified": true }
+      }
+    },
+    {
+      "id": "ATTR-10",
+      "group": "single_node",
+      "expectedNode": "N04_PLANNING",
+      "expectedFaultCode": "N04_INVALID_SPLIT",
+      "bundle": {
+        "attributionId": "a10",
+        "dispatchId": "d10",
+        "capturedAtMs": 1780000100000,
+        "planning": { "refId": "pl10", "digest": "dig-pl10", "invalidDecomposition": true },
+        "dispatch": { "refId": "x10", "digest": "dig-x10", "receiptVerified": true }
+      }
+    },
+    {
+      "id": "ATTR-11",
+      "group": "single_node",
+      "expectedNode": "N04_PLANNING",
+      "expectedFaultCode": "N04_FILE_CONFLICT_UNHANDLED",
+      "bundle": {
+        "attributionId": "a11",
+        "dispatchId": "d11",
+        "capturedAtMs": 1780000100000,
+        "planning": { "refId": "pl11", "digest": "dig-pl11", "unhandledFileConflict": true },
+        "dispatch": { "refId": "x11", "digest": "dig-x11", "receiptVerified": true }
+      }
+    },
+    {
+      "id": "ATTR-12",
+      "group": "single_node",
+      "expectedNode": "N04_PLANNING",
+      "expectedFaultCode": "N04_EXCESSIVE_REPLAN",
+      "bundle": {
+        "attributionId": "a12",
+        "dispatchId": "d12",
+        "capturedAtMs": 1780000100000,
+        "planning": { "refId": "pl12", "digest": "dig-pl12", "excessiveReplanLoop": true },
+        "dispatch": { "refId": "x12", "digest": "dig-x12", "receiptVerified": true }
+      }
+    },
+    {
+      "id": "ATTR-13",
+      "group": "single_node",
+      "expectedNode": "N05_ROUTING",
+      "expectedFaultCode": "N05_WRONG_SESSION_RANK",
+      "bundle": {
+        "attributionId": "a13",
+        "dispatchId": "d13",
+        "capturedAtMs": 1780000100000,
+        "perception": { "refId": "p13", "digest": "dig-p13" },
+        "snapshot": { "refId": "s13", "digest": "dig-s13" },
+        "intent": { "refId": "i13", "digest": "dig-i13" },
+        "routing": { "refId": "r13", "digest": "dig-r13", "policyVersion": "generic-v1", "hasExplicitTarget": false, "selectedSlotId": "slot-1", "expectedSlotIds": ["slot-2"], "action": "resume_hot", "expectedTargetInCandidatePool": true },
+        "dispatch": { "refId": "x13", "digest": "dig-x13", "receiptVerified": true },
+        "userFeedback": { "kind": "switch_session", "persistence": "remember_project", "reasonCategory": "wrong_session", "preferredSlotId": "slot-2", "rejectedSlotId": "slot-1" }
+      }
+    },
+    {
+      "id": "ATTR-14",
+      "group": "single_node",
+      "expectedNode": "N05_ROUTING",
+      "expectedFaultCode": "N05_FALSE_NEW_SESSION",
+      "bundle": {
+        "attributionId": "a14",
+        "dispatchId": "d14",
+        "capturedAtMs": 1780000100000,
+        "routing": { "refId": "r14", "digest": "dig-r14", "policyVersion": "generic-v1", "hasExplicitTarget": false, "selectedSlotId": null, "action": "open_new", "expectedAction": "resume", "expectedTargetInCandidatePool": true },
+        "dispatch": { "refId": "x14", "digest": "dig-x14", "receiptVerified": true }
+      }
+    },
+    {
+      "id": "ATTR-15",
+      "group": "single_node",
+      "expectedNode": "N05_ROUTING",
+      "expectedFaultCode": "N05_FALSE_RESUME",
+      "bundle": {
+        "attributionId": "a15",
+        "dispatchId": "d15",
+        "capturedAtMs": 1780000100000,
+        "routing": { "refId": "r15", "digest": "dig-r15", "policyVersion": "generic-v1", "hasExplicitTarget": false, "selectedSlotId": "slot-1", "action": "resume_cold", "expectedAction": "open_new", "expectedTargetInCandidatePool": true },
+        "dispatch": { "refId": "x15", "digest": "dig-x15", "receiptVerified": true }
+      }
+    },
+    {
+      "id": "ATTR-16",
+      "group": "single_node",
+      "expectedNode": "N06_DISPATCH",
+      "expectedFaultCode": "N06_NATIVE_RECIPIENT_MISMATCH",
+      "bundle": {
+        "attributionId": "a16",
+        "dispatchId": "d16",
+        "capturedAtMs": 1780000100000,
+        "routing": { "refId": "r16", "digest": "dig-r16", "policyVersion": "generic-v1", "hasExplicitTarget": false, "selectedSlotId": "slot-1", "expectedSlotIds": ["slot-1"], "action": "resume_hot" },
+        "dispatch": { "refId": "x16", "digest": "dig-x16", "receiptVerified": false, "nativeRecipientMismatch": true }
+      }
+    },
+    {
+      "id": "ATTR-17",
+      "group": "single_node",
+      "expectedNode": "N06_DISPATCH",
+      "expectedFaultCode": "N06_DUPLICATE_DELIVERY",
+      "bundle": {
+        "attributionId": "a17",
+        "dispatchId": "d17",
+        "capturedAtMs": 1780000100000,
+        "dispatch": { "refId": "x17", "digest": "dig-x17", "receiptVerified": true, "duplicateDelivery": true }
+      }
+    },
+    {
+      "id": "ATTR-18",
+      "group": "single_node",
+      "expectedNode": "N06_DISPATCH",
+      "expectedFaultCode": "N06_HANDOFF_LOSS",
+      "bundle": {
+        "attributionId": "a18",
+        "dispatchId": "d18",
+        "capturedAtMs": 1780000100000,
+        "dispatch": { "refId": "x18", "digest": "dig-x18", "receiptVerified": true, "handoffConstraintLost": true }
+      }
+    },
+    {
+      "id": "ATTR-19",
+      "group": "single_node",
+      "expectedNode": "N07_SUPERVISION",
+      "expectedFaultCode": "N07_UNSAFE_RETRY",
+      "bundle": {
+        "attributionId": "a19",
+        "dispatchId": "d19",
+        "capturedAtMs": 1780000100000,
+        "dispatch": { "refId": "x19", "digest": "dig-x19", "receiptVerified": true },
+        "supervision": { "refId": "su19", "digest": "dig-su19", "unsafeRetryWithoutCheck": true }
+      }
+    },
+    {
+      "id": "ATTR-20",
+      "group": "single_node",
+      "expectedNode": "N07_SUPERVISION",
+      "expectedFaultCode": "N07_CANCEL_LEAK",
+      "bundle": {
+        "attributionId": "a20",
+        "dispatchId": "d20",
+        "capturedAtMs": 1780000100000,
+        "dispatch": { "refId": "x20", "digest": "dig-x20", "receiptVerified": true },
+        "supervision": { "refId": "su20", "digest": "dig-su20", "cancelLeakResidualSend": true }
+      }
+    },
+    {
+      "id": "ATTR-21",
+      "group": "single_node",
+      "expectedNode": "N07_SUPERVISION",
+      "expectedFaultCode": "N07_FALSE_STALL_TIMEOUT",
+      "bundle": {
+        "attributionId": "a21",
+        "dispatchId": "d21",
+        "capturedAtMs": 1780000100000,
+        "dispatch": { "refId": "x21", "digest": "dig-x21", "receiptVerified": true },
+        "supervision": { "refId": "su21", "digest": "dig-su21", "falseStallDuringWaitingUser": true }
+      }
+    },
+    {
+      "id": "ATTR-22",
+      "group": "single_node",
+      "expectedNode": "N08_ACCEPTANCE",
+      "expectedFaultCode": "N08_SUCCESS_WITHOUT_EVIDENCE",
+      "bundle": {
+        "attributionId": "a22",
+        "dispatchId": "d22",
+        "capturedAtMs": 1780000100000,
+        "dispatch": { "refId": "x22", "digest": "dig-x22", "receiptVerified": true },
+        "acceptance": { "refId": "ac22", "digest": "dig-ac22", "verdict": "passed", "reportedSuccessWithoutEvidence": true }
+      }
+    },
+    {
+      "id": "ATTR-23",
+      "group": "single_node",
+      "expectedNode": "N08_ACCEPTANCE",
+      "expectedFaultCode": "N08_USAGE_RECONCILE_DRIFT",
+      "bundle": {
+        "attributionId": "a23",
+        "dispatchId": "d23",
+        "capturedAtMs": 1780000100000,
+        "dispatch": { "refId": "x23", "digest": "dig-x23", "receiptVerified": true },
+        "acceptance": { "refId": "ac23", "digest": "dig-ac23", "verdict": "passed", "usageReconcileDriftOver5Pct": true }
+      }
+    },
+    {
+      "id": "ATTR-24",
+      "group": "single_node",
+      "expectedNode": "N08_ACCEPTANCE",
+      "expectedFaultCode": "N08_MISSED_REQUIREMENT_GAP",
+      "bundle": {
+        "attributionId": "a24",
+        "dispatchId": "d24",
+        "capturedAtMs": 1780000100000,
+        "dispatch": { "refId": "x24", "digest": "dig-x24", "receiptVerified": true },
+        "acceptance": { "refId": "ac24", "digest": "dig-ac24", "verdict": "failed", "missedRequirementGap": true }
+      }
+    },
+    {
+      "id": "ATTR-25",
+      "group": "domino_cascade",
+      "expectedNode": "N01_PERCEPTION",
+      "expectedFaultCode": "N01_SESSION_MISSED",
+      "bundle": {
+        "attributionId": "a25",
+        "dispatchId": "d25",
+        "capturedAtMs": 1780000100000,
+        "perception": { "refId": "p25", "digest": "dig-p25", "missedEligibleSession": true },
+        "routing": { "refId": "r25", "digest": "dig-r25", "policyVersion": "generic-v1", "hasExplicitTarget": false, "selectedSlotId": "slot-wrong", "expectedSlotIds": ["slot-right"], "action": "resume_hot" },
+        "dispatch": { "refId": "x25", "digest": "dig-x25", "receiptVerified": true },
+        "userFeedback": { "kind": "switch_session", "persistence": "remember_project", "reasonCategory": "wrong_session" }
+      }
+    },
+    {
+      "id": "ATTR-26",
+      "group": "domino_cascade",
+      "expectedNode": "N02_SNAPSHOT",
+      "expectedFaultCode": "N02_COMPRESSION_DROPPED_CONSTRAINT",
+      "bundle": {
+        "attributionId": "a26",
+        "dispatchId": "d26",
+        "capturedAtMs": 1780000100000,
+        "perception": { "refId": "p26", "digest": "dig-p26" },
+        "snapshot": { "refId": "s26", "digest": "dig-s26", "compressionDroppedKeyContext": true },
+        "routing": { "refId": "r26", "digest": "dig-r26", "policyVersion": "generic-v1", "hasExplicitTarget": false, "selectedSlotId": "slot-1", "expectedSlotIds": ["slot-2"], "action": "resume_hot" },
+        "dispatch": { "refId": "x26", "digest": "dig-x26", "receiptVerified": true },
+        "acceptance": { "refId": "ac26", "digest": "dig-ac26", "verdict": "failed", "missedRequirementGap": true }
+      }
+    },
+    {
+      "id": "ATTR-27",
+      "group": "domino_cascade",
+      "expectedNode": "N01_PERCEPTION",
+      "expectedFaultCode": "N01_STALE_AVAILABILITY",
+      "bundle": {
+        "attributionId": "a27",
+        "dispatchId": "d27",
+        "capturedAtMs": 1780000100000,
+        "perception": { "refId": "p27", "digest": "dig-p27", "staleAvailabilityMisreport": true },
+        "dispatch": { "refId": "x27", "digest": "dig-x27", "receiptVerified": false, "nativeRecipientMismatch": true },
+        "supervision": { "refId": "su27", "digest": "dig-su27", "unsafeRetryWithoutCheck": true }
+      }
+    },
+    {
+      "id": "ATTR-28",
+      "group": "domino_cascade",
+      "expectedNode": "N02_SNAPSHOT",
+      "expectedFaultCode": "N02_AMBIGUOUS_FILE_MISATTRIBUTED",
+      "bundle": {
+        "attributionId": "a28",
+        "dispatchId": "d28",
+        "capturedAtMs": 1780000100000,
+        "snapshot": { "refId": "s28", "digest": "dig-s28", "ambiguousFileMisattributed": true },
+        "routing": { "refId": "r28", "digest": "dig-r28", "policyVersion": "generic-v1", "hasExplicitTarget": false, "selectedSlotId": "slot-wrong", "expectedSlotIds": ["slot-right"], "action": "resume_hot" },
+        "dispatch": { "refId": "x28", "digest": "dig-x28", "receiptVerified": true }
+      }
+    },
+    {
+      "id": "ATTR-29",
+      "group": "domino_cascade",
+      "expectedNode": "N03_INTENT",
+      "expectedFaultCode": "N03_HARD_CONSTRAINT_MISSED",
+      "bundle": {
+        "attributionId": "a29",
+        "dispatchId": "d29",
+        "capturedAtMs": 1780000100000,
+        "intent": { "refId": "i29", "digest": "dig-i29", "hardConstraintMissed": true },
+        "routing": { "refId": "r29", "digest": "dig-r29", "policyVersion": "generic-v1", "hasExplicitTarget": false, "selectedSlotId": "slot-1", "expectedSlotIds": ["slot-2"], "action": "resume_hot" },
+        "dispatch": { "refId": "x29", "digest": "dig-x29", "receiptVerified": true, "handoffConstraintLost": true }
+      }
+    },
+    {
+      "id": "ATTR-30",
+      "group": "domino_cascade",
+      "expectedNode": "N04_PLANNING",
+      "expectedFaultCode": "N04_FILE_CONFLICT_UNHANDLED",
+      "bundle": {
+        "attributionId": "a30",
+        "dispatchId": "d30",
+        "capturedAtMs": 1780000100000,
+        "planning": { "refId": "pl30", "digest": "dig-pl30", "unhandledFileConflict": true },
+        "supervision": { "refId": "su30", "digest": "dig-su30", "budgetCapBreach": true },
+        "acceptance": { "refId": "ac30", "digest": "dig-ac30", "verdict": "failed", "missedRequirementGap": true }
+      }
+    },
+    {
+      "id": "ATTR-31",
+      "group": "domino_cascade",
+      "expectedNode": "N05_ROUTING",
+      "expectedFaultCode": "N05_WRONG_SESSION_RANK",
+      "bundle": {
+        "attributionId": "a31",
+        "dispatchId": "d31",
+        "capturedAtMs": 1780000100000,
+        "perception": { "refId": "p31", "digest": "dig-p31" },
+        "snapshot": { "refId": "s31", "digest": "dig-s31" },
+        "intent": { "refId": "i31", "digest": "dig-i31" },
+        "planning": { "refId": "pl31", "digest": "dig-pl31" },
+        "routing": { "refId": "r31", "digest": "dig-r31", "policyVersion": "generic-v1", "hasExplicitTarget": false, "selectedSlotId": "slot-1", "expectedSlotIds": ["slot-2"], "action": "resume_hot", "expectedTargetInCandidatePool": true },
+        "dispatch": { "refId": "x31", "digest": "dig-x31", "receiptVerified": true },
+        "acceptance": { "refId": "ac31", "digest": "dig-ac31", "verdict": "failed", "missedRequirementGap": true }
+      }
+    },
+    {
+      "id": "ATTR-32",
+      "group": "domino_cascade",
+      "expectedNode": "N06_DISPATCH",
+      "expectedFaultCode": "N06_HANDOFF_LOSS",
+      "bundle": {
+        "attributionId": "a32",
+        "dispatchId": "d32",
+        "capturedAtMs": 1780000100000,
+        "routing": { "refId": "r32", "digest": "dig-r32", "policyVersion": "generic-v1", "hasExplicitTarget": false, "selectedSlotId": "slot-2", "expectedSlotIds": ["slot-2"], "action": "resume_hot" },
+        "dispatch": { "refId": "x32", "digest": "dig-x32", "receiptVerified": true, "handoffConstraintLost": true },
+        "acceptance": { "refId": "ac32", "digest": "dig-ac32", "verdict": "failed", "missedRequirementGap": true }
+      }
+    },
+    {
+      "id": "ATTR-33",
+      "group": "non_fault_and_silence",
+      "expectedNode": "USER_SCOPE_CHANGE",
+      "expectedFaultCode": "USER_REQUIREMENT_CHANGED",
+      "bundle": {
+        "attributionId": "a33",
+        "dispatchId": "d33",
+        "capturedAtMs": 1780000100000,
+        "routing": { "refId": "r33", "digest": "dig-r33", "policyVersion": "generic-v1", "hasExplicitTarget": false, "selectedSlotId": "slot-1", "action": "resume_hot" },
+        "dispatch": { "refId": "x33", "digest": "dig-x33", "receiptVerified": true },
+        "userFeedback": { "kind": "open_new_instead", "persistence": "once", "reasonCategory": "requirement_changed" }
+      }
+    },
+    {
+      "id": "ATTR-34",
+      "group": "non_fault_and_silence",
+      "expectedNode": "USER_SCOPE_CHANGE",
+      "expectedFaultCode": "USER_REQUIREMENT_CHANGED",
+      "bundle": {
+        "attributionId": "a34",
+        "dispatchId": "d34",
+        "capturedAtMs": 1780000100000,
+        "intent": { "refId": "i34", "digest": "dig-i34", "intentNature": "new_requirement" },
+        "dispatch": { "refId": "x34", "digest": "dig-x34", "receiptVerified": true }
+      }
+    },
+    {
+      "id": "ATTR-35",
+      "group": "non_fault_and_silence",
+      "expectedNode": "EXTERNAL_CONSTRAINT",
+      "expectedFaultCode": "EXTERNAL_QUOTA_OR_LATENCY",
+      "bundle": {
+        "attributionId": "a35",
+        "dispatchId": "d35",
+        "capturedAtMs": 1780000100000,
+        "routing": { "refId": "r35", "digest": "dig-r35", "policyVersion": "generic-v1", "hasExplicitTarget": false, "selectedSlotId": "slot-1", "action": "resume_hot" },
+        "dispatch": { "refId": "x35", "digest": "dig-x35", "receiptVerified": true },
+        "userFeedback": { "kind": "switch_engine", "persistence": "remember_project", "reasonCategory": "quota_or_speed" }
+      }
+    },
+    {
+      "id": "ATTR-36",
+      "group": "non_fault_and_silence",
+      "expectedNode": "EXTERNAL_CONSTRAINT",
+      "expectedFaultCode": "EXTERNAL_QUOTA_OR_LATENCY",
+      "bundle": {
+        "attributionId": "a36",
+        "dispatchId": "d36",
+        "capturedAtMs": 1780000100000,
+        "dispatch": { "refId": "x36", "digest": "dig-x36", "receiptVerified": true },
+        "userFeedback": { "kind": "switch_session", "persistence": "once", "reasonCategory": "quota_or_speed" }
+      }
+    },
+    {
+      "id": "ATTR-37",
+      "group": "non_fault_and_silence",
+      "expectedNode": "UNLABELED_SILENCE",
+      "expectedFaultCode": "SILENCE_NOT_ENDORSEMENT",
+      "bundle": {
+        "attributionId": "a37",
+        "dispatchId": "d37",
+        "capturedAtMs": 1780000100000,
+        "routing": { "refId": "r37", "digest": "dig-r37", "policyVersion": "generic-v1", "hasExplicitTarget": false, "selectedSlotId": "slot-1", "action": "resume_hot" },
+        "dispatch": { "refId": "x37", "digest": "dig-x37", "receiptVerified": true },
+        "acceptance": { "refId": "ac37", "digest": "dig-ac37", "verdict": "passed" },
+        "userFeedback": { "kind": "none", "persistence": "none", "reasonCategory": "none" }
+      }
+    },
+    {
+      "id": "ATTR-38",
+      "group": "non_fault_and_silence",
+      "expectedNode": "UNLABELED_SILENCE",
+      "expectedFaultCode": "SILENCE_NOT_ENDORSEMENT",
+      "bundle": {
+        "attributionId": "a38",
+        "dispatchId": "d38",
+        "capturedAtMs": 1780000100000,
+        "routing": { "refId": "r38", "digest": "dig-r38", "policyVersion": "generic-v1", "hasExplicitTarget": false, "selectedSlotId": "slot-1", "action": "resume_hot" },
+        "dispatch": { "refId": "x38", "digest": "dig-x38", "receiptVerified": true }
+      }
+    },
+    {
+      "id": "ATTR-39",
+      "group": "non_fault_and_silence",
+      "expectedNode": "UNDETERMINED",
+      "expectedFaultCode": "MISSING_DISPATCH_RECEIPT",
+      "expectedMissingNodes": ["N06_DISPATCH"],
+      "bundle": {
+        "attributionId": "a39",
+        "dispatchId": "d39",
+        "capturedAtMs": 1780000100000,
+        "routing": { "refId": "r39", "digest": "dig-r39", "policyVersion": "generic-v1", "hasExplicitTarget": false, "selectedSlotId": "slot-1", "action": "resume_hot", "expectedTargetInCandidatePool": true },
+        "dispatch": { "refId": "x39", "digest": "dig-x39", "receiptVerified": null },
+        "userFeedback": { "kind": "switch_session", "persistence": "remember_project", "reasonCategory": "wrong_session" }
+      }
+    },
+    {
+      "id": "ATTR-40",
+      "group": "non_fault_and_silence",
+      "expectedNode": "UNDETERMINED",
+      "expectedFaultCode": "UPSTREAM_CANDIDATE_GAP",
+      "expectedMissingNodes": ["N01_PERCEPTION", "N02_SNAPSHOT"],
+      "bundle": {
+        "attributionId": "a40",
+        "dispatchId": "d40",
+        "capturedAtMs": 1780000100000,
+        "routing": { "refId": "r40", "digest": "dig-r40", "policyVersion": "generic-v1", "hasExplicitTarget": false, "selectedSlotId": "slot-1", "action": "resume_hot", "expectedTargetInCandidatePool": false },
+        "dispatch": { "refId": "x40", "digest": "dig-x40", "receiptVerified": true },
+        "userFeedback": { "kind": "switch_session", "persistence": "remember_project", "reasonCategory": "wrong_session" }
+      }
+    }
+  ]
+}
