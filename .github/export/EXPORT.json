@@ -3156,7 +3156,7 @@
     },
     {
       "target": "packages/harness/src/cli.ts",
-      "sha256": "18816c5d20399c936558e88c4a189f0aaeee285af45a02f92ac85574322fc475"
+      "sha256": "b3dff3e1ca88cdb7b9dce892e1ae1c480296412053dad701acd659312ef3eeb2"
     },
     {
       "target": "packages/harness/src/codex-shadow.ts",
@@ -3164,11 +3164,19 @@
     },
     {
       "target": "packages/harness/src/dispatch.ts",
-      "sha256": "0ef01d665415926d7a620f997c1ff33f4eaa1ff29a891932b6cc7e753b21727b"
+      "sha256": "0afde381a8a26f80ca45744b3f3d000bf385d6489a3436abf31e52204440af17"
+    },
+    {
+      "target": "packages/harness/src/evolution-cli.ts",
+      "sha256": "9152547670abb46676c32363b1330de0a830ccb0636f21f62904ad5ae30e4d87"
+    },
+    {
+      "target": "packages/harness/src/evolution-store.ts",
+      "sha256": "a393bb962d5770e8d72a494aa48565c41e3f7a7691807dccb23b9540fc5767bd"
     },
     {
       "target": "packages/harness/src/index.ts",
-      "sha256": "f0cb2f56b1a5277e2ddc872f4f6293d031fbf775edcb71b912ad36772165cb2b"
+      "sha256": "d47ef10187e4231d135abd9f2ced41e1118c3fee43df0c642c473a28a8c1bcf5"
     },
     {
       "target": "packages/harness/src/lifecycle/claude-code.ts",
@@ -3215,8 +3223,20 @@
       "sha256": "772e6b128191ed75712d56f542c9cfb61315fb95109b322f9714846dc7895d52"
     },
     {
+      "target": "packages/harness/src/portable/attribution.ts",
+      "sha256": "102d520f7ba258d70e7d9539a72bf3399fce37b41e5890d3f6d038c536ebfab1"
+    },
+    {
+      "target": "packages/harness/src/portable/case-redactor.ts",
+      "sha256": "6554f6de919987096e77e06f3465e4762505684ec904d2f5cdcdc139a5e8ff2f"
+    },
+    {
+      "target": "packages/harness/src/portable/consent.ts",
+      "sha256": "e852a7ebefb6227adbac6f2a84b319cfb0362afc614b7eda8810c3172688020c"
+    },
+    {
       "target": "packages/harness/src/portable/decisions.ts",
-      "sha256": "b618eab488468d39296ba48f7e847cca5f6095538beb8de2d042ce84fe38ca8b"
+      "sha256": "4262e97241bd2c5db02e6f551ab217d3364e69cf8f26f559b17fa1c642354b06"
     },
     {
       "target": "packages/harness/src/portable/engines.ts",
@@ -3232,11 +3252,23 @@
     },
     {
       "target": "packages/harness/src/portable/index.ts",
-      "sha256": "29cab04add8061e3bfad0912a075db835c33be28a03338630bb30bfece3236f7"
+      "sha256": "c8e5184b16e6f5401151bd05a59bdebc24bd3790e549b4882a5d3100c9c10a44"
+    },
+    {
+      "target": "packages/harness/src/portable/local-preference.ts",
+      "sha256": "2b1c3e5afe210c47969192439ca82cc99407b6a46d1596deabb9e6810ed20a79"
     },
     {
       "target": "packages/harness/src/portable/session-cost.ts",
       "sha256": "3ad0616e32e50fe64ff89131efac619b3ecb466dbd1645697a3b2f0e34c28a38"
+    },
+    {
+      "target": "packages/harness/src/portable/shadow-eval.ts",
+      "sha256": "df178fdff6127856168254ad29eb9cb205e197e39d56521fba7bb63fadb0e061"
+    },
+    {
+      "target": "packages/harness/src/portable/stats-envelope.ts",
+      "sha256": "36a8dd32d01536095470369fc8a162a52cd98e111679ac10af330bc0b60fe6e8"
     },
     {
       "target": "packages/harness/src/portable/task-card.ts",
@@ -3357,6 +3389,22 @@
     {
       "target": "packages/harness/test/dispatch-acceptance.test.ts",
       "sha256": "3a899d7524196cb4b06e30dc2d203c9f9eba77a7a93abfea40192c8cd5eee8ec"
+    },
+    {
+      "target": "packages/harness/test/evolution/attr-benchmark.test.ts",
+      "sha256": "6cfa6f5c6d296012db0ccf2ff449914cbcfe14852dc8620ba95d037efa3db2b3"
+    },
+    {
+      "target": "packages/harness/test/evolution/ev-suite.test.ts",
+      "sha256": "5505afd423bc21a393d27a6bbad6a1cfda0ca13584ce53a91c7b07ff97626e76"
+    },
+    {
+      "target": "packages/harness/test/evolution/evo-syn-benchmark.test.ts",
+      "sha256": "8c55a8e00e434079c8820903d20b5bc1797b7bc7d39fda7420944e2cef2c4145"
+    },
+    {
+      "target": "packages/harness/test/evolution/evolution-store-cli.test.ts",
+      "sha256": "edee12eeab518cdfa5f6aac1e36838c75b0c6c550be8c0d050a08a4cc3aa14b3"
     },
     {
       "target": "packages/harness/test/fixtures/bench-tasks/acceptance-v2.json",
@@ -3559,6 +3607,22 @@
       "sha256": "aceed1248497b6e9c2361d1be745b63503397601b8307a0785370264798e392c"
     },
     {
+      "target": "packages/harness/test/fixtures/evolution/attr-1.0.json",
+      "sha256": "41419d39d4b28db02bb103a572c89a271c7048ebd0ad8a7db9e1aae09298b3a0"
+    },
+    {
+      "target": "packages/harness/test/fixtures/evolution/evo-syn-1.0.json",
+      "sha256": "566c58cfe5b9e214eae3b437ca5ec9507a3b937d925feca1eff78b45c5d22fbe"
+    },
+    {
+      "target": "packages/harness/test/fixtures/evolution/evo-syn-p1-blind.json",
+      "sha256": "b35b70947a53af55788f58f56c5b2968ba30e2292562edb774b15977a0e53788"
+    },
+    {
+      "target": "packages/harness/test/fixtures/evolution/evo-syn-p1-mixed.json",
+      "sha256": "cd4aa65b92047cb6aa48cf7a9f436e007a4d1c2ba40d495bacdb3a69e74990f1"
+    },
+    {
       "target": "packages/harness/test/fixtures/native/claude-code/4b1f0c2e-7d3a-4e5b-9c6d-1a2b3c4d5e6f.card.json",
       "sha256": "958703a27240bc2887e195a46588f26e71b85c4af4f57ee69cb749fd7fdfb578"
     },
@@ -3628,7 +3692,7 @@
     },
     {
       "target": "packages/harness/test/portable-boundary.test.ts",
-      "sha256": "f740925271c2d2a35782d329ac8b22026411e9a4dbf6f48d5cf12e591a3bc9b8"
+      "sha256": "b404ec9542f550bd7089fc57b1fbcc334f25758ab03a7cebac6699f7c7b3baa8"
     },
     {
       "target": "packages/harness/test/run-usage.test.ts",
