@@ -93,7 +93,15 @@ export type SchedulerAgentFact = { id: SchedulerEngineId; name: string; installe
 export function installedSchedulerAgents(): SchedulerAgentFact[] {
   return SCHEDULER_ENGINES.map(id => {
     let installed = true;
-    try { resolveCli(CLI_FOR_ENGINE[id]); } catch { installed = false; }
+    try {
+      resolveCli(id === "pi" ? "pi" : CLI_FOR_ENGINE[id]);
+    } catch {
+      if (id === "pi") {
+        try { resolveCli("pi-acp"); } catch { installed = false; }
+      } else {
+        installed = false;
+      }
+    }
     return { id, name: ENGINE_NAME[id], installed };
   });
 }
@@ -163,13 +171,24 @@ export function serveSchedulerLocal(runtime: SchedulerRuntime, options: Schedule
       const task = text(request.text, 20_000);
       if (!task) return { ok: false, error: "text_required" };
       const prefer = stringList(request.prefer, 16)?.filter(isSchedulerEngine) as SchedulerEngineId[] | undefined;
+      if (request.lockedOwner !== undefined && (typeof request.lockedOwner !== "string" || !isSchedulerEngine(request.lockedOwner))) {
+        return { ok: false, error: "invalid_owner" };
+      }
+      const lockedOwner = typeof request.lockedOwner === "string" && isSchedulerEngine(request.lockedOwner)
+        ? request.lockedOwner
+        : undefined;
+      const model = text(request.model, 192);
+      const reviewModel = text(request.reviewModel, 192);
       const budget = Number.isInteger(request.budget) && (request.budget as number) > 0 ? request.budget as number : undefined;
       const decidedBy = text(request.decidedBy, 40);
       try {
         const work = await runtime.kernel.create(task, text(request.cwd, 4096), prefer?.length ? prefer : undefined, {
           ...(op === "dispatch_for_review" ? { reviewPlanFirst: true } : {}),
           ...(budget !== undefined ? { budget } : {}),
-          ...(decidedBy && prefer?.length ? { decidedBy } : {}),
+          ...(decidedBy && (prefer?.length || lockedOwner) ? { decidedBy } : {}),
+          ...(lockedOwner ? { lockedOwner } : {}),
+          ...(model ? { model } : {}),
+          ...(reviewModel ? { reviewModel } : {}),
         });
         return { ok: true, workId: work.id };
       } catch (error) {

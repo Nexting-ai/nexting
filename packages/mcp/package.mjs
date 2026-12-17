@@ -8,7 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const built = ["nexting-mcp.mjs", "nexting-scheduler-host.mjs", "nexting-scheduler-core.mjs"];
+const built = ["nexting-mcp.mjs", "nexting-scheduler-host.mjs", "nexting-scheduler-core.mjs", "nexting-pi-mcp.mjs"];
 for (const name of built) {
   if (!existsSync(path.join(here, "dist", name))) throw new Error(`run the build first: dist/${name} is missing`);
 }

@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
-import { allocate, changedFiles, cleanScope, fallbackDraft, inScope, keepRecord, Ledger, markDir, parseOrder, parsePledge, parseProposal, parseRevision, parseVerdict, PRIOR_FIT, refs, SCHEDULER_ENGINES, SchedulerKernel, scopesOverlap, Tide, verifyStep, withReview, workspaceLockRoot, type BillingRoutes, type QuotaSnapshot, type SchedulerEngineId, type StepRunEvent, type StepRunOptions } from "../../src/index.js";
+import { allocate, changedFiles, cleanScope, fallbackDraft, inScope, keepRecord, Ledger, markDir, parseOrder, parsePledge, parseProposal, parseRevision, parseVerdict, PRIOR_FIT, READONLY_CONFINED_ENGINES, refs, SCHEDULER_ENGINES, SchedulerKernel, scopesOverlap, Tide, verifyStep, withReview, workspaceLockRoot, type BillingRoutes, type QuotaSnapshot, type SchedulerEngineId, type StepRunEvent, type StepRunOptions } from "../../src/index.js";
 import { decodePathBytesKey, escapeScopeLiteral, parseNonStandardIndexEntriesBytes, parsePorcelainZBytes, relativeIfSameOrUnder, workTargetsOverlap } from "../../src/scheduler/verify.js";
 
 const H = 3_600_000, NOW = 1_780_000_000_000, dirs: string[] = [], wsDirs: string[] = [], ORDER = { goal: "按月汇总报表", deliverable: "src/report.ts", done: ["汇总正确"], scope: ["src/**"], askWhen: ["删文件"] };
@@ -1833,6 +1833,182 @@ test("a sentence written where a path belongs is not taken as a file in scope", 
   expect(cleanScope("工作目录为 /tmp/project。")).toBeNull();
   const order = parseOrder({ goal: "g", deliverable: "d", done: ["x"], scope: ["text.js", "只改这两个文件，别的不动。"], askWhen: [] });
   expect(order?.scope).toEqual(["text.js"]);
+});
+
+test("READONLY_CONFINED_ENGINES includes pi and lockedOwner fails fast without silent fallback", async () => {
+  expect(READONLY_CONFINED_ENGINES).toContain("pi");
+
+  // 1. Non-readonly lockedOwner (hermes) fails immediately with zero runner calls.
+  const a = await setup(() => done("should not run"));
+  const hermesWork = await a.k.create("做点事", wsTmp(), ["hermes"], { lockedOwner: "hermes" });
+  await until(() => a.k.works.get(hermesWork.id)?.status === "failed");
+  expect(a.calls).toHaveLength(0);
+  expect(a.k.works.get(hermesWork.id)?.error).toContain("Hermes");
+  expect(a.k.works.get(hermesWork.id)?.changes.some((c) => c.text.includes("换人排计划"))).toBe(false);
+  await a.k.shutdown();
+
+  // 2. lockedOwner down during planning fails immediately without falling back to cc/codex.
+  const b = await setup((o) => {
+    if (o.engine === "pi") return { kind: "down", text: "cli_not_found" };
+    return done("unexpected fallback");
+  });
+  const downWork = await b.k.create("排计划失败测试", wsTmp(), ["pi"], { lockedOwner: "pi" });
+  await until(() => b.k.works.get(downWork.id)?.status === "failed");
+  expect(b.calls.map((c) => c.engine)).toEqual(["pi"]);
+  expect(b.k.works.get(downWork.id)?.error).toContain("Pi");
+  expect(b.k.works.get(downWork.id)?.changes.some((c) => c.text.includes("换人排计划"))).toBe(false);
+  await b.k.shutdown();
+
+  // 3. lockedOwner refusing pledge fails immediately without reassigning owner.
+  const c = await setup((o) => {
+    if (o.readOnly && /写一张工单/.test(o.prompt)) {
+      return done(JSON.stringify({
+        title: "拒绝承诺",
+        order: ORDER,
+        steps: [{ act: "写代码", kind: "code", size: "S", brief: "b", inputs: [], acceptance: "a" }],
+      }));
+    }
+    if (o.readOnly && /先立一个承诺/.test(o.prompt)) return done('{"cannot":"缺少凭据"}');
+    return done("should not run");
+  });
+  const cantWork = await c.k.create("拒绝承诺测试", wsTmp(), ["pi"], { lockedOwner: "pi" });
+  await until(() => c.k.works.get(cantWork.id)?.status === "failed");
+  expect(c.calls.every((call) => call.engine === "pi")).toBe(true);
+  expect(c.k.works.get(cantWork.id)?.error).toContain("Pi");
+  await c.k.shutdown();
+
+  // 4. lockedOwner failing during owner execution fails step without swapping to another agent.
+  const d = await setup((o) => {
+    if (o.readOnly && /写一张工单/.test(o.prompt)) {
+      return done(JSON.stringify({
+        title: "执行报错",
+        order: ORDER,
+        steps: [{ act: "写代码", kind: "code", size: "S", brief: "b", inputs: [], acceptance: "a" }],
+      }));
+    }
+    if (o.readOnly && /先立一个承诺/.test(o.prompt)) return done('{"make":"完成","minutes":5,"touch":["src/**"],"given":[]}');
+    return { kind: "error", text: "boom" };
+  });
+  const execErrWork = await d.k.create("执行报错测试", wsTmp(), ["pi"], { lockedOwner: "pi" });
+  await until(() => d.k.works.get(execErrWork.id)?.status === "failed");
+  expect(d.calls.every((call) => call.engine === "pi")).toBe(true);
+  expect(d.k.works.get(execErrWork.id)?.steps[0]?.error).toContain("boom");
+  await d.k.shutdown();
+});
+
+test("propagates model and reviewModel end-to-end, allows same-engine cross-model review, and rejects identical-model self-review", async () => {
+  const file = path.join(tmp(), "models-ledger.jsonl");
+  const ws = wsTmp();
+  const { k, calls } = await setup((o) => {
+    if (o.readOnly && /写一张工单/.test(o.prompt)) {
+      return done(JSON.stringify({
+        title: "跨模型复核",
+        order: ORDER,
+        steps: [{ act: "写报告", kind: "code", size: "S", brief: "写 src/report.ts", inputs: [], acceptance: "src/report.ts 存在" }],
+      }));
+    }
+    if (o.readOnly && /先立一个承诺/.test(o.prompt)) {
+      return done('{"make":"完成 src/report.ts","minutes":5,"touch":["src/**"],"given":[]}');
+    }
+    if (/你是检查员/.test(o.prompt)) {
+      return done(/性质/.test(o.prompt) ? "结论：通过\n性质：新要求\n交回：二次复核通过" : "结论：通过\n交回：独立复核通过");
+    }
+    fs.mkdirSync(path.join(o.cwd, "src"), { recursive: true });
+    fs.writeFileSync(path.join(o.cwd, "src", "report.ts"), "export const ok = true;\n");
+    return done("交回：已写入 src/report.ts");
+  }, { file });
+
+  await expect(k.create("非法模型", ws, ["pi"], { lockedOwner: "pi", model: "--bad model" })).rejects.toThrow("invalid_model_id");
+
+  const w = await k.create("生成报告", ws, ["pi"], {
+    lockedOwner: "pi",
+    model: "xai/grok-4.6",
+    reviewModel: "google-ai-ultra/gemini-4-hydrogen",
+  });
+  await until(() => k.works.get(w.id)?.status === "done");
+
+  expect(calls.map((c) => [c.engine, c.model, Boolean(c.readOnly)])).toEqual([
+    ["pi", "xai/grok-4.6", true],
+    ["pi", "xai/grok-4.6", true],
+    ["pi", "xai/grok-4.6", false],
+    ["pi", "google-ai-ultra/gemini-4-hydrogen", true],
+  ]);
+
+  // Follow-up rework and re-review keep owner model vs reviewModel distinct.
+  expect(k.followUp(w.id, "补充注释")).toBe(true);
+  await until(() => k.works.get(w.id)?.status === "done" && k.works.get(w.id)!.steps.length === 4);
+  expect(calls.slice(4).map((c) => [c.engine, c.model, Boolean(c.readOnly)])).toEqual([
+    ["pi", "xai/grok-4.6", true],
+    ["pi", "xai/grok-4.6", false],
+    ["pi", "google-ai-ultra/gemini-4-hydrogen", true],
+  ]);
+
+  // Ledger replay preserves lockedOwner, model, reviewModel, and per-step model.
+  const replayed = new SchedulerKernel(new Ledger(file), new Tide(new Ledger(null), {}, () => NOW), {
+    root: path.dirname(file),
+    run: () => { throw new Error("must not run"); },
+  });
+  const restored = replayed.works.get(w.id)!;
+  expect([restored.lockedOwner, restored.model, restored.reviewModel]).toEqual([
+    "pi", "xai/grok-4.6", "google-ai-ultra/gemini-4-hydrogen",
+  ]);
+  expect(restored.steps.map((s) => [s.kind, s.engine, s.model])).toEqual([
+    ["code", "pi", "xai/grok-4.6"],
+    ["review", "pi", "google-ai-ultra/gemini-4-hydrogen"],
+    ["code", "pi", "xai/grok-4.6"],
+    ["review", "pi", "google-ai-ultra/gemini-4-hydrogen"],
+  ]);
+
+  // Identical model & reviewModel must NOT permit same-engine self-review (must pick another engine, e.g. cc/codex).
+  const sameCalls: StepRunOptions[] = [];
+  const same = await setup((o) => {
+    sameCalls.push(o);
+    if (o.readOnly && /写一张工单/.test(o.prompt)) {
+      return done(JSON.stringify({
+        title: "同模型禁止自审",
+        order: ORDER,
+        steps: [{ act: "写代码", kind: "code", size: "S", brief: "写", inputs: [], acceptance: "完成" }],
+      }));
+    }
+    if (o.readOnly && /先立一个承诺/.test(o.prompt)) return done('{"make":"完成","minutes":5,"touch":["src/**"],"given":[]}');
+    if (/你是检查员/.test(o.prompt)) return done("结论：通过\n交回：异引擎复核");
+    fs.mkdirSync(path.join(o.cwd, "src"), { recursive: true });
+    fs.writeFileSync(path.join(o.cwd, "src", "report.ts"), "export const x = 1;\n");
+    return done("交回：done");
+  });
+  const sw = await same.k.create("同模型测试", wsTmp(), ["pi"], {
+    lockedOwner: "pi",
+    model: "xai/grok-4.6",
+    reviewModel: "xai/grok-4.6",
+  });
+  await until(() => same.k.works.get(sw.id)?.status === "done");
+  const reviewStep = same.k.works.get(sw.id)!.steps.find((s) => s.kind === "review")!;
+  expect(reviewStep.engine).not.toBe("pi");
+
+  // Standalone review-only task with lockedOwner stays pinned to lockedOwner with its model.
+  const ro = await setup((o) => {
+    if (o.readOnly && /写一张工单/.test(o.prompt)) {
+      return done(JSON.stringify({
+        title: "独立只读审查",
+        order: { goal: "审查", deliverable: "结论", done: ["给出问题"], scope: [], askWhen: [] },
+        steps: [{ act: "只读审查", kind: "review", size: "S", brief: "审查代码", inputs: [], acceptance: "给出结论" }],
+      }));
+    }
+    return done("结论：通过\n交回：未发现阻塞问题");
+  });
+  const row = await ro.k.create("只读审查代码", wsTmp(), ["pi"], {
+    lockedOwner: "pi",
+    model: "google-ai-ultra/gemini-4-hydrogen",
+  });
+  await until(() => ro.k.works.get(row.id)?.status === "done");
+  expect(ro.calls.map((c) => [c.engine, c.model, Boolean(c.readOnly)])).toEqual([
+    ["pi", "google-ai-ultra/gemini-4-hydrogen", true],
+    ["pi", "google-ai-ultra/gemini-4-hydrogen", true],
+  ]);
+
+  await k.shutdown();
+  await same.k.shutdown();
+  await ro.k.shutdown();
 });
 
 test("an owner that cannot run commands in a scoped step keeps its code step; only the test step goes to a sandboxed agent", async () => {
