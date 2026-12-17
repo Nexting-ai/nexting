@@ -12335,7 +12335,10 @@ export function planDeterministicExecutionV2(intent: StructuredIntentFrom03, ctx
     if (intent.status === "blocked") return clarify("当前限制不允许执行，请核对预算和授权范围");
     return clarify(intent.question?.text ?? "请明确目标和验收条件");
   }
-  if (view.halted || view.hasUnresolvedRiskHold || !(view.remainingTokens > 0)) return clarify("可用预算不足或已暂停");
+  // The legacy host must still replan while halted to replace its budget
+  // challenge after a follow-up. It checks the budget again before dispatch.
+  if (intent.status !== undefined && (view.halted || view.hasUnresolvedRiskHold || !(view.remainingTokens > 0)))
+    return clarify("可用预算不足或已暂停");
   const team = collab?.requestedTopology === "team";
   const prior = ticket ? oldSteps.filter(s => s.requiredForAcceptance && s.role !== "reviewer") : [];
   const affected = new Set(ticket?.failedStepIds);

@@ -3268,7 +3268,7 @@
     },
     {
       "target": "packages/harness/src/portable/contracts-v2.ts",
-      "sha256": "bf539f5f35376a9465248e698e2edcde1e39149557dbbadd281ebb150bfcda97"
+      "sha256": "310b311261ab6612e74abfb6e5b022815a2a6e9fdca997f85971a1fd45df49eb"
     },
     {
       "target": "packages/harness/src/portable/decisions.ts",
@@ -3784,7 +3784,7 @@
     },
     {
       "target": "packages/harness/test/planning-v2.test.ts",
-      "sha256": "206e4e0e3c396b58a1e459b61da615c27778afb5743b2c486641551bea72af81"
+      "sha256": "d53d3fb9a1878d36b818dd9e1dd72cef2449349cf61de469656c2adf2d2ded96"
     },
     {
       "target": "packages/harness/test/portable-boundary.test.ts",
