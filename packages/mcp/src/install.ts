@@ -10,11 +10,14 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 
 const MCP_FILES = ["nexting-mcp.mjs", "nexting-scheduler-host.mjs", "nexting-scheduler-core.mjs"];
+const OPTIONAL_MCP_FILES = ["nexting-pi-mcp.mjs"];
+const ALL_MCP_FILES = [...MCP_FILES, ...OPTIONAL_MCP_FILES];
 const clients = ["claude", "codex"] as const;
 type Client = typeof clients[number];
 
 const receiptSchema = z.strictObject({
   version: z.literal(1),
+  incomplete: z.literal(true).optional(),
   home: z.string(),
   files: z.record(z.string(), z.string()),
   clients: z.partialRecord(z.enum(clients), z.strictObject({ profile: z.string(), fingerprint: z.string() })),
@@ -22,10 +25,12 @@ const receiptSchema = z.strictObject({
 });
 
 export interface InstallOptions {
-  mode: "install" | "uninstall";
+  mode: "install" | "uninstall" | "doctor";
   dryRun: boolean;
   env?: NodeJS.ProcessEnv;
   bundleDir?: string;
+  /** A desktop app's Codex executable when the shell has no codex command. */
+  codexFallback?: string;
   skillSourceDir?: string;
   stdout?: (line: string) => void;
 }
@@ -46,14 +51,14 @@ function writeAtomic(file: string, bytes: Buffer | string, mode: number) {
 
 // Never run a pre-existing Claude server just to inspect its registration.
 // 'claude mcp get' health-checks the command. Read only the user-scope entry.
-function registration(client: Client, env: NodeJS.ProcessEnv, profile: string, server: string) {
+function registration(client: Client, program: string, env: NodeJS.ProcessEnv, profile: string, server: string) {
   let value: unknown;
   if (client === "claude") {
     if (!existsSync(profile)) return undefined;
     value = JSON.parse(readFileSync(profile, "utf8")).mcpServers?.nexting;
     if (value === undefined) return undefined;
   } else {
-    const result = spawnSync(client, ["mcp", "get", "nexting", "--json"], { env, encoding: "utf8", timeout: 15_000 });
+    const result = spawnSync(program, ["mcp", "get", "nexting", "--json"], { env, encoding: "utf8", timeout: 15_000 });
     if (result.status === 1 && /No MCP server named ['"]nexting['"] found/.test(result.stderr)) return undefined;
     if (result.status !== 0) throw new Error("Cannot inspect Codex MCP settings. Check codex mcp get nexting --json.");
     value = JSON.parse(result.stdout);
@@ -77,6 +82,7 @@ export function runInstallCommand(options: InstallOptions): { registered: string
   const registered: string[] = [];
   const result = { registered, serverPath, skillPath };
   const installing = options.mode === "install";
+  const checking = options.mode === "doctor";
   const bundle = options.bundleDir ?? path.dirname(fileURLToPath(import.meta.url));
 
   for (const dir of [mcpHome, skillPath, scenes]) {
@@ -87,7 +93,9 @@ export function runInstallCommand(options: InstallOptions): { registered: string
   const receipt = receiptSchema.parse(existing ? JSON.parse(readFileSync(receiptPath, "utf8"))
     : { version: 1, home, files: {}, clients: {}, link: false });
   if (receipt.home !== home) throw new Error("Install receipt belongs to another home directory.");
+  if (checking && receipt.incomplete) throw new Error("Installation is incomplete. Rerun the installer with the same profile, then run doctor again.");
   if (!installing && !existing) {
+    if (checking) throw new Error("No managed installation found. Run the installer first or check the manual MCP registration in your client.");
     if (stat(skillPath) || stat(mcpHome) || stat(link)) {
       throw new Error("No install receipt. Files left untouched. Run the new installer first to migrate a previous installation.");
     }
@@ -100,16 +108,20 @@ export function runInstallCommand(options: InstallOptions): { registered: string
     codex: path.join(env.CODEX_HOME || path.join(home, ".codex"), "config.toml"),
   };
   const found = new Map<Client, ReturnType<typeof registration>>();
+  const programs = new Map<Client, string>();
   for (const client of clients) {
     const saved = receipt.clients[client];
     if (!installing && !saved) continue;
-    const available = env.NEXTING_SKIP_CLI_REGISTER !== "1" &&
-      spawnSync("sh", ["-c", "command -v " + client], { env, stdio: "ignore" }).status === 0;
-    if (saved && (!available || saved.profile !== profiles[client])) {
+    const inPath = spawnSync("sh", ["-c", "command -v " + client], { env, stdio: "ignore" }).status === 0;
+    const program = env.NEXTING_SKIP_CLI_REGISTER === "1" ? undefined
+      : inPath ? client : client === "codex" ? options.codexFallback : undefined;
+    if (saved && (!program || saved.profile !== profiles[client])) {
       throw new Error("Restore the original " + client + " CLI and profile before continuing. MCP files were kept.");
     }
-    if (!available) continue;
-    const current = registration(client, env, profiles[client], serverPath);
+    if (!program) continue;
+    programs.set(client, program);
+    const current = registration(client, program, env, profiles[client], serverPath);
+    if (checking && !current) throw new Error(client + " no longer has the nexting MCP registration. Run the installer again.");
     if (current && (!current.matches || (saved && saved.fingerprint !== current.fingerprint))) {
       throw new Error(client + " MCP conflict. The existing nexting entry was preserved. Move or rename it first.");
     }
@@ -118,14 +130,33 @@ export function runInstallCommand(options: InstallOptions): { registered: string
 
   const linkStat = stat(link);
   const sameLink = linkStat?.isSymbolicLink() && readlinkSync(link) === skillPath;
+  if (checking) {
+    if (receipt.link && !sameLink) throw new Error("Claude skill link is missing or changed: " + link);
+    const files = [
+      ...MCP_FILES.map(name => path.join(mcpHome, name)), path.join(skillPath, "SKILL.md"),
+      ...OPTIONAL_MCP_FILES.map(name => path.join(mcpHome, name)).filter(file => Object.hasOwn(receipt.files, file)),
+      ...Object.keys(receipt.files).filter(file => path.dirname(file) === scenes && file.endsWith(".md")),
+    ];
+    for (const file of files) {
+      if (!stat(file)?.isFile() || digest(readFileSync(file)) !== receipt.files[file]) {
+        throw new Error("Missing or modified: " + file + ". Back up any edits before reinstalling.");
+      }
+    }
+    say("Verified " + files.length + " installed files.");
+    for (const client of found.keys()) registered.push(client === "claude" ? "Claude Code" : "Codex");
+    say(found.size ? "Verified MCP registrations: " + [...found.keys()].join(", ") + "."
+      : "No managed client registrations. Check your manual MCP configuration.");
+    return result;
+  }
   if (installing && found.has("claude") && linkStat && !sameLink) throw new Error("Claude skill conflict at " + link);
 
   function change(client: Client, action: "add" | "remove") {
     const args = ["mcp", action, ...(client === "claude" ? ["--scope", "user"] : []), "nexting"];
     if (action === "add") args.push("--", "node", serverPath);
-    const command = spawnSync(client, args, { env, stdio: "ignore", timeout: 30_000 });
+    const program = programs.get(client)!;
+    const command = spawnSync(program, args, { env, stdio: "ignore", timeout: 30_000 });
     if (command.status !== 0) throw new Error(client + " mcp " + action + " failed. Files were kept. Check the CLI and retry.");
-    const after = registration(client, env, profiles[client], serverPath);
+    const after = registration(client, program, env, profiles[client], serverPath);
     if (action === "add" ? !after?.matches : after !== undefined) {
       throw new Error("Could not verify " + client + " mcp " + action + ". Files were kept.");
     }
@@ -142,7 +173,7 @@ export function runInstallCommand(options: InstallOptions): { registered: string
     // Only consider known destinations. Never follow an arbitrary path from a receipt.
     for (const file of Object.keys(receipt.files)) {
       const dir = path.dirname(file);
-      if (!(dir === mcpHome && MCP_FILES.includes(path.basename(file))) &&
+      if (!(dir === mcpHome && ALL_MCP_FILES.includes(path.basename(file))) &&
           file !== path.join(skillPath, "SKILL.md") && !(dir === scenes && file.endsWith(".md"))) continue;
       if (!stat(file)) continue;
       if (stat(file)?.isFile() && digest(readFileSync(file)) === receipt.files[file]) unlinkSync(file);
@@ -161,6 +192,10 @@ export function runInstallCommand(options: InstallOptions): { registered: string
   ].find(dir => existsSync(path.join(dir, "SKILL.md")));
   if (!skill) throw new Error("Could not locate the Nexting skill beside the MCP package.");
   const sources = new Map(MCP_FILES.map(name => [path.join(mcpHome, name), path.join(bundle, name)]));
+  for (const name of OPTIONAL_MCP_FILES) {
+    const candidate = path.join(bundle, name);
+    if (stat(candidate)?.isFile()) sources.set(path.join(mcpHome, name), candidate);
+  }
   sources.set(path.join(skillPath, "SKILL.md"), path.join(skill, "SKILL.md"));
   const sourceScenes = path.join(skill, "scenes");
   if (existsSync(sourceScenes)) {
@@ -199,12 +234,16 @@ export function runInstallCommand(options: InstallOptions): { registered: string
     say("Previous installation backed up in " + backup);
   }
   const save = () => writeAtomic(receiptPath, JSON.stringify(receipt, null, 2) + "\n", 0o600);
+  // Ensure the receipt can be saved before copying anything. Retain progress
+  // after each file so a failed later write does not block a clean retry.
+  receipt.incomplete = true;
+  save();
   for (const [file, source] of sources) {
     const bytes = readFileSync(source);
     writeAtomic(file, bytes, stat(source)!.mode & 0o755);
     receipt.files[file] = digest(bytes);
+    save();
   }
-  save();
   for (const [client, current] of found) {
     const entry = current ?? change(client, "add");
     if (!entry) throw new Error("Missing registration for " + client);
@@ -218,8 +257,15 @@ export function runInstallCommand(options: InstallOptions): { registered: string
     }
     registered.push(client === "claude" ? "Claude Code" : "Codex");
   }
+  delete receipt.incomplete;
+  save();
   say("Installed: " + serverPath + "\nSkill: " + skillPath);
   if (registered.length) say("Registered with: " + registered.join(", ") + ". Start a new conversation to use Nexting.");
   else say("Add this stdio MCP server to your client manually: node " + serverPath);
+  say("Check this installation without starting a model: node '" + serverPath.replaceAll("'", "'\\''") + "' doctor");
+  const piExtensionPath = path.join(mcpHome, "nexting-pi-mcp.mjs");
+  if (sources.has(piExtensionPath)) {
+    say(`Pi (ephemeral, without editing ~/.pi/agent/mcp.json): pi -e '${piExtensionPath.replaceAll("'", "'\\''")}' --skill '${path.join(skillPath, "SKILL.md").replaceAll("'", "'\\''")}'`);
+  }
   return result;
 }

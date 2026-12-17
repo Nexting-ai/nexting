@@ -49,9 +49,12 @@
 
 **开源版** · [MIT](LICENSE)
 
+**[下载免编译版 ZIP](https://github.com/Nexting-ai/nexting/releases/download/skill-v0.1.0/nexting-skill.zip)** · [tar.gz](https://github.com/Nexting-ai/nexting/releases/download/skill-v0.1.0/nexting-skill.tar.gz) · [SHA-256](https://github.com/Nexting-ai/nexting/releases/download/skill-v0.1.0/nexting-skill.sha256)
+
+解压后，在 `nexting` 文件夹里打开终端，执行以下命令。
+
 ```sh
-git clone --depth 1 https://github.com/Nexting-ai/nexting.git
-sh nexting/skills/nexting/install.sh
+sh install.sh
 ```
 
 <a href="packages/harness/"><img src=".github/assets/source/scheduler.svg" alt="调度器" /></a> <a href="apps/web/"><img src=".github/assets/source/web.svg" alt="Web" /></a> <a href="apps/ios/"><img src=".github/assets/source/ios.svg" alt="iOS" /></a> <a href="apps/android/"><img src=".github/assets/source/android.svg" alt="Android（实验版）" /></a>
@@ -63,11 +66,26 @@ sh nexting/skills/nexting/install.sh
 <details>
 <summary>环境要求与安装详情</summary>
 
-macOS / Linux · Git · Node.js `^22.13.0 || >=24.0.0`
+macOS / Linux · Node.js `^22.13.0 || >=24.0.0`
 
 安装并登录至少两个受支持的 Agent。例如，你可以在 Claude Code 里请 Codex 审查改动。
 
 Nexting 在本机运行，直接使用你已登录的 Agent，无需注册 Nexting 账号。
+
+**检查安装**
+
+```sh
+node ~/.nexting/mcp/nexting-mcp.mjs doctor
+```
+
+卸载免编译版时，在解压后的文件夹里运行 `sh install.sh --uninstall`。
+
+**从源码安装 (Git + npm)**
+
+```sh
+git clone --depth 1 https://github.com/Nexting-ai/nexting.git
+sh nexting/skills/nexting/install.sh
+```
 
 安装脚本从源码构建本机 MCP 服务，为已安装的 Claude Code 和 Codex 注册服务并安装 Nexting Skill。其他客户端配置和常见问题见[上手指南](docs/zh/quickstart-scheduler.md)。
 

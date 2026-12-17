@@ -9,7 +9,8 @@ import { cliInvocation, resolveCli, type CliEngine } from "../cli-paths.js";
 import { resolveBridgeCodexHome } from "../codex-daemon-transport.js";
 import { applyEngineEgress, egressUnknownReason, probeEngineEgress, type EgressEngine } from "../engine-egress.js";
 import { codexMcpAdmissionOverride } from "../selfhost/codex-mcp-isolation.js";
-import type { NativeStreamEngineId, SchedulerEngineId, StepRunEvent, StepRunHandle, StepRunOptions, StepRunResult, StepRunnerDeps, Usage } from "./types.js";
+import { detectOsSandbox, isForbiddenWindowsAclTarget, wrapCommandWithOsSandbox, type OsSandboxCapability, type OsSandboxPolicy } from "./os-sandbox/index.js";
+import { quotaModel, type NativeStreamEngineId, type SchedulerEngineId, type StepRunEvent, type StepRunHandle, type StepRunOptions, type StepRunResult, type StepRunnerDeps, type Usage } from "./types.js";
 
 export const CLI_FOR_ENGINE: Record<SchedulerEngineId, CliEngine> = {
   cc: "claude", codex: "codex", cursor: "cursor", grok: "grok",
@@ -53,8 +54,9 @@ const FORBIDDEN_SYS_PREFIXES = [
 ] as const;
 
 const LIMIT_RE = /usage limit|hit your limit|rate[ _-]?limit|limit reached|quota|\b429\b|\b402\b|insufficient[_ ]quota|balance exhausted|credit[s ]?(?:balance|exhausted)/i;
-const FLAKY_RE = /ECONNRESET|socket hang up|ETIMEDOUT|EPIPE|ENOTFOUND|EAI_AGAIN|proxy CONNECT failed|Bad Gateway|Service Unavailable|Gateway Timeout|\b50[234]\b|\[aborted\]|network error|fetch failed/i;
-const DOWN_RE = /ECONNREFUSED|MISSING_CREDENTIAL|no API key|invalid[_ ]api[_ ]key|not logged in|login required|please log ?in|authentication|auth_required|unauthori[sz]ed|\b401\b|command not found|ENOENT|EACCES|cli_not_found|preflight/i;
+const AUTH_DOWN_RE = /MISSING_CREDENTIAL|no API key|invalid[_ ]api[_ ]key|not logged in|not signed in|login required|sign[ _-]?in required|please log ?in|please sign ?in|authentication|auth_required|unauthori[sz]ed|\b401\b/i;
+const FLAKY_RE = /ECONNRESET|socket hang up|ETIMEDOUT|EPIPE|ENOTFOUND|EAI_AGAIN|UND_ERR_SOCKET|UND_ERR_CONNECT_TIMEOUT|UND_ERR_HEADERS_TIMEOUT|UND_ERR_BODY_TIMEOUT|other side closed|proxy CONNECT failed|Bad Gateway|Service Unavailable|Gateway Timeout|\b50[234]\b|\[aborted\]|network error|fetch failed/i;
+const DOWN_RE = /ECONNREFUSED|MISSING_CREDENTIAL|no API key|invalid[_ ]api[_ ]key|not logged in|not signed in|login required|sign[ _-]?in required|please log ?in|please sign ?in|authentication|auth_required|unauthori[sz]ed|\b401\b|command not found|ENOENT|EACCES|cli_not_found|preflight/i;
 
 export const finiteInt = (v: unknown): number => {
   const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : 0;
@@ -528,6 +530,7 @@ export function shortText(value: string, max = 140): string {
 export function classifyStepFailure(raw: unknown): Exclude<StepRunResult, { kind: "done" }> {
   const text = shortText(String(raw || "error"), 300) || "error", match = text.match(/\|(\d{10,13})/);
   if (LIMIT_RE.test(text)) return { kind: "limit", text, until: match ? toEpochMs(Number(match[1])) : null };
+  if (AUTH_DOWN_RE.test(text)) return { kind: "down", text };
   if (FLAKY_RE.test(text)) return { kind: "flaky", text };
   return DOWN_RE.test(text) ? { kind: "down", text } : { kind: "error", text };
 }
@@ -653,10 +656,10 @@ export function engineEnvironment(engine: SchedulerEngineId, env: NodeJS.Process
   return baseEnv;
 }
 
-export function prepareEngineLaunch(engine: SchedulerEngineId, deps: StepRunnerDeps = {}): { ok: true; path: string; env: NodeJS.ProcessEnv } | { ok: false; event: StepRunEvent } {
+export function prepareEngineLaunch(engine: SchedulerEngineId, deps: StepRunnerDeps = {}, cliOverride?: CliEngine): { ok: true; path: string; env: NodeJS.ProcessEnv } | { ok: false; event: StepRunEvent } {
   let resolvedPath: string;
   try {
-    resolvedPath = (deps.resolveCliImpl ?? resolveCli)(CLI_FOR_ENGINE[engine], deps.cliContext ?? (deps.env ? { env: deps.env } : undefined)).path;
+    resolvedPath = (deps.resolveCliImpl ?? resolveCli)(cliOverride ?? CLI_FOR_ENGINE[engine], deps.cliContext ?? (deps.env ? { env: deps.env } : undefined)).path;
   } catch (error) {
     const msg = error instanceof Error ? error.message : "";
     return { ok: false, event: { kind: "down", text: !msg || msg === "cli_not_found" || msg === "cli_path_missing" ? "cli_not_found" : msg } };
@@ -1309,11 +1312,284 @@ function runCodexAppServerStep(
   };
 }
 
+/** Claude Code's own sandbox (Seatbelt) keeps a command's writes inside the project on macOS. */
+export function ccSandboxSupported(platform: NodeJS.Platform): boolean {
+  return platform === "darwin";
+}
+
+/** Engines that lack a built-in OS sandbox and can be confined by our outer OS-native command sandbox. */
+export const OS_SANDBOX_WRAPPED_ENGINES: readonly SchedulerEngineId[] = [
+  "pi", "cursor", "grok", "opencode", "kimi", "hermes", "openclaw", "dsh", "antigravity",
+];
+
+export function engineHasBuiltinSandbox(engine: SchedulerEngineId, platform: NodeJS.Platform = process.platform): boolean {
+  if (engine === "codex") return true;
+  if (engine === "cc") return ccSandboxSupported(platform);
+  return false;
+}
+
+export function resolveStepOsSandbox(deps: StepRunnerDeps = {}): OsSandboxCapability | null {
+  if (deps.osSandbox === false) return null;
+  if (typeof deps.osSandbox === "function") return deps.osSandbox();
+  if (deps.osSandbox) return deps.osSandbox;
+  // Do not auto-wrap mocked spawnImpl unit tests unless osSandbox is explicitly provided.
+  if (deps.spawnImpl) return null;
+  return detectOsSandbox({ platform: deps.platform, env: deps.env });
+}
+
+export function resolveSandboxedCommandEngines(
+  capability: OsSandboxCapability | null | undefined,
+  platform: NodeJS.Platform = process.platform,
+): readonly SchedulerEngineId[] {
+  const builtin: SchedulerEngineId[] = platform === "darwin" ? ["codex", "cc"] : ["codex"];
+  if (!capability?.available || !capability.enforcesFilesystemWrite) {
+    return builtin;
+  }
+  const combined = new Set<SchedulerEngineId>([...builtin, "cc", ...OS_SANDBOX_WRAPPED_ENGINES]);
+  return [...combined];
+}
+
+/**
+ * Defense-in-depth command filter for OS sandbox backends where kernel read-deny is unavailable
+ * (Linux Landlock, Windows Tier 2 Restricted Token) while outer CLI networkAccess is true.
+ */
+export const SENSITIVE_CRED_CMD_RE =
+  /(?:~[\\/]|[$%]HOME[\\/]|%USERPROFILE%[\\/]|[$]USERPROFILE[\\/]|\/(?:Users|home)\/[^/\s]+\/|\\Users\\[^\\\s]+\\)?(?:\.(?:ssh|aws|gnupg|kube|netrc|npmrc|pypirc|docker[\\/]config\.json)\b)|\b(?:id_rsa|id_ed25519|id_ecdsa|known_hosts|authorized_keys|aws_secret_access_key|credentials\.json)\b|(?:^|[\s/\\'"=])(?:\.aws[\\/])?credentials\b/i;
+
+/** Tool allowlist for Pi CLI runs: grants bash under restricted scope when kernel OS sandbox confines writes. */
+export function piAllowedTools(opts: { readOnly: boolean; restrictedScope: boolean; osSandboxed: boolean }): string {
+  if (opts.readOnly) return "read,grep,find,ls";
+  if (opts.restrictedScope && !opts.osSandboxed) return "read,grep,find,ls,edit,write";
+  return "read,grep,find,ls,edit,write,bash";
+}
+
+export type EngineStateWritablePlan = {
+  dirs: string[];
+  explicitOverrideDirs: string[];
+};
+
+const POSIX_FORBIDDEN_STATE_ROOTS = new Set(["/", "/home", "/users", "/tmp", "/var", "/etc", "/usr", "/bin", "/sbin", "/opt"]);
+
+/**
+ * Resolves narrow per-engine state/session/cache directories that an outer-sandboxed CLI needs writable access to,
+ * honoring engine env overrides while NEVER allowing user home root or OS system roots.
+ */
+export function resolveEngineStateWritableDirs(
+  engine: SchedulerEngineId,
+  cwd: string,
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform = process.platform,
+): EngineStateWritablePlan {
+  const win32 = platform === "win32";
+  const pathApi = win32 ? path.win32 : path.posix;
+  const homeRaw = (win32 ? env.USERPROFILE ?? env.HOME : env.HOME) || (() => { try { return os.homedir(); } catch { return ""; } })();
+  const home = homeRaw ? pathApi.resolve(homeRaw) : "";
+  const expand = (val: string): string => {
+    const trimmed = val.trim();
+    if (!home) return trimmed;
+    if (trimmed === "~") return home;
+    if (/^~[/\\]/.test(trimmed)) return pathApi.join(home, trimmed.slice(2));
+    return trimmed;
+  };
+  const resolveDir = (val: string): string => pathApi.resolve(cwd, expand(val));
+  const normalizeCmp = (p: string) => (win32 ? p.replace(/\//g, "\\").replace(/\\+$/, "").toLowerCase() : (p.length > 1 ? p.replace(/\/+$/, "") : p));
+
+  const homeCmp = home ? normalizeCmp(home) : "";
+  const dirs: string[] = [];
+  const explicitOverrideDirs: string[] = [];
+  const seen = new Set<string>();
+  const add = (candidate: string | null | undefined, explicitOverride = false) => {
+    if (!candidate || !candidate.trim()) return;
+    const resolved = pathApi.resolve(candidate);
+    const cmp = normalizeCmp(resolved);
+    if (!cmp || (homeCmp && cmp === homeCmp)) return;
+    if (win32) {
+      if (isForbiddenWindowsAclTarget(resolved, env)) return;
+    } else if (POSIX_FORBIDDEN_STATE_ROOTS.has(cmp.toLowerCase())) {
+      return;
+    }
+    if (!seen.has(cmp)) {
+      seen.add(cmp);
+      dirs.push(resolved);
+    }
+    if (explicitOverride && !explicitOverrideDirs.includes(resolved)) {
+      explicitOverrideDirs.push(resolved);
+    }
+  };
+
+  switch (engine) {
+    case "cc": {
+      if (env.CLAUDE_CONFIG_DIR?.trim()) add(resolveDir(env.CLAUDE_CONFIG_DIR), true);
+      else if (home) add(pathApi.join(home, ".claude"));
+      break;
+    }
+    case "pi": {
+      const piAgentExplicit = Boolean(env.PI_CODING_AGENT_DIR?.trim());
+      const piAgentDir = piAgentExplicit ? resolveDir(env.PI_CODING_AGENT_DIR!) : (home ? pathApi.join(home, ".pi", "agent") : "");
+      if (piAgentDir) add(piAgentDir, piAgentExplicit);
+      if (env.PI_CODING_AGENT_SESSION_DIR?.trim()) {
+        add(resolveDir(env.PI_CODING_AGENT_SESSION_DIR), true);
+      } else if (piAgentDir) {
+        add(pathApi.join(piAgentDir, "sessions"), piAgentExplicit);
+      }
+      break;
+    }
+    case "opencode": {
+      const xdgDataExplicit = Boolean(env.XDG_DATA_HOME?.trim());
+      const xdgStateExplicit = Boolean(env.XDG_STATE_HOME?.trim());
+      const xdgCacheExplicit = Boolean(env.XDG_CACHE_HOME?.trim());
+      if (xdgDataExplicit || home) {
+        const base = xdgDataExplicit ? resolveDir(env.XDG_DATA_HOME!) : pathApi.join(home, ".local", "share");
+        add(pathApi.join(base, "opencode"), xdgDataExplicit);
+      }
+      if (xdgStateExplicit || home) {
+        const base = xdgStateExplicit ? resolveDir(env.XDG_STATE_HOME!) : pathApi.join(home, ".local", "state");
+        add(pathApi.join(base, "opencode"), xdgStateExplicit);
+      }
+      if (xdgCacheExplicit || home) {
+        const base = xdgCacheExplicit ? resolveDir(env.XDG_CACHE_HOME!) : pathApi.join(home, ".cache");
+        add(pathApi.join(base, "opencode"), xdgCacheExplicit);
+      }
+      break;
+    }
+    case "kimi": {
+      if (env.KIMI_CODE_HOME?.trim()) add(resolveDir(env.KIMI_CODE_HOME), true);
+      else if (home) add(pathApi.join(home, ".kimi-code"));
+      break;
+    }
+    case "dsh": {
+      if (env.DSH_HOME?.trim()) add(resolveDir(env.DSH_HOME), true);
+      else if (home) add(pathApi.join(home, ".dsh"));
+      break;
+    }
+    case "cursor": {
+      if (home) {
+        add(pathApi.join(home, ".cursor"));
+        add(pathApi.join(home, ".config", "cursor"));
+      }
+      break;
+    }
+    case "grok": {
+      if (env.GROK_HOME?.trim()) add(resolveDir(env.GROK_HOME), true);
+      else if (home) add(pathApi.join(home, ".grok"));
+      break;
+    }
+    case "hermes": {
+      if (home) add(pathApi.join(home, ".hermes"));
+      break;
+    }
+    case "openclaw": {
+      if (home) add(pathApi.join(home, ".openclaw"));
+      break;
+    }
+    case "antigravity": {
+      if (home) {
+        add(pathApi.join(home, ".gemini", "antigravity"));
+        add(pathApi.join(home, ".antigravity"));
+      }
+      break;
+    }
+    case "codex":
+      break;
+  }
+  return { dirs, explicitOverrideDirs };
+}
+
+export type OsSandboxedSpawnPlan = {
+  command: string;
+  args: string[];
+  env: NodeJS.ProcessEnv;
+  osSandboxed: boolean;
+  capability: OsSandboxCapability | null;
+  cleanup?: () => Promise<void> | void;
+};
+
+export function prepareOsSandboxedSpawn(
+  bin: string,
+  args: readonly string[],
+  cwd: string,
+  env: NodeJS.ProcessEnv,
+  opts: {
+    engine: SchedulerEngineId;
+    effectiveReadOnly: boolean;
+    restrictedScope: boolean;
+    extraWritableDirs?: readonly string[];
+  },
+  deps: StepRunnerDeps = {},
+): OsSandboxedSpawnPlan {
+  const platform = deps.platform ?? process.platform;
+  const shouldWrap =
+    !opts.effectiveReadOnly &&
+    opts.restrictedScope &&
+    !deps.managedByok &&
+    !engineHasBuiltinSandbox(opts.engine, platform);
+  if (!shouldWrap) {
+    return { command: bin, args: [...args], env, osSandboxed: false, capability: null };
+  }
+  const capability = resolveStepOsSandbox(deps);
+  if (!capability?.available || !capability.enforcesFilesystemWrite) {
+    return { command: bin, args: [...args], env, osSandboxed: false, capability };
+  }
+
+  const engineState = resolveEngineStateWritableDirs(opts.engine, cwd, env, platform);
+  const explicitSet = new Set(engineState.explicitOverrideDirs);
+  const win32 = platform === "win32";
+  const pathApi = win32 ? path.win32 : path.posix;
+  const homeCmp = ((win32 ? env.USERPROFILE ?? env.HOME : env.HOME) || "").replace(/[\\/]+$/, "").toLowerCase();
+
+  // In real (non-mocked) runs, create a missing leaf state dir ONLY when its immediate parent already exists
+  // AND either it came from an explicit isolated env override or the parent is an existing engine subdir (not ~).
+  if (!deps.spawnImpl && platform === process.platform) {
+    for (const dir of engineState.dirs) {
+      if (fs.existsSync(dir)) continue;
+      const parent = pathApi.dirname(dir);
+      const parentCmp = parent.replace(/[\\/]+$/, "").toLowerCase();
+      if (!fs.existsSync(parent)) continue;
+      if (explicitSet.has(dir) || (homeCmp && parentCmp !== homeCmp)) {
+        try { fs.mkdirSync(dir, { recursive: false }); } catch { /* ignore */ }
+      }
+    }
+  }
+
+  const mergedExtraWritable: string[] = [];
+  const seenExtra = new Set<string>();
+  for (const dir of [...engineState.dirs, ...(opts.extraWritableDirs ?? [])]) {
+    if (!dir) continue;
+    const key = win32 ? dir.toLowerCase() : dir;
+    if (seenExtra.has(key)) continue;
+    seenExtra.add(key);
+    mergedExtraWritable.push(dir);
+  }
+
+  const policy: OsSandboxPolicy = {
+    workspaceDir: cwd,
+    ...(mergedExtraWritable.length ? { extraWritableDirs: mergedExtraWritable } : {}),
+    protectGitMeta: true,
+    networkAccess: true,
+  };
+  const wrapped = deps.wrapOsSandboxImpl
+    ? deps.wrapOsSandboxImpl(bin, args, policy)
+    : wrapCommandWithOsSandbox(bin, args, policy, { capability, platform, env });
+  if (!wrapped.capability.available || !wrapped.capability.enforcesFilesystemWrite) {
+    try { void wrapped.cleanup?.(); } catch { /* ignore */ }
+    return { command: bin, args: [...args], env, osSandboxed: false, capability: wrapped.capability };
+  }
+  return {
+    command: wrapped.command,
+    args: wrapped.args,
+    env: wrapped.env ? { ...env, ...wrapped.env } : env,
+    osSandboxed: true,
+    capability: wrapped.capability,
+    ...(wrapped.cleanup ? { cleanup: wrapped.cleanup } : {}),
+  };
+}
+
 function buildCliArgs(
   o: StepRunOptions & { engine: NativeStreamEngineId },
   codexExtraArgs: string[] = [],
   ccStreamControl = false,
   managedByok = false,
+  outerOsSandbox = false,
 ): { args: string[]; stdinPrompt: boolean; streamJsonInput?: boolean } {
   const m = (flag: string) => (o.model ? [flag, o.model] : []);
   const emptyScope = o.scope !== undefined && o.scope.length === 0;
@@ -1321,10 +1597,11 @@ function buildCliArgs(
   const restrictedScope = managedByok || (o.scope !== undefined && !o.scope.includes("**"));
   if (o.engine === "cc") {
     if (ccStreamControl) {
-      const tools = effectiveReadOnly ? "Read,Glob,Grep" : restrictedScope ? "Read,Glob,Grep,Edit,Write" : "Read,Glob,Grep,Edit,Write,Bash";
+      const scopedBash = restrictedScope && outerOsSandbox;
+      const tools = effectiveReadOnly ? "Read,Glob,Grep" : restrictedScope && !scopedBash ? "Read,Glob,Grep,Edit,Write" : "Read,Glob,Grep,Edit,Write,Bash";
       const perm = ["--permission-mode", effectiveReadOnly ? "plan" : "default", "--permission-prompt-tool", "stdio",
         "--tools", tools, "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands",
-        "--settings", '{"disableAllHooks":true,"permissions":{"ask":["Bash","Edit","Write"],"deny":["Bash(git push:*)","Bash(rm -rf:*)"]}}', ...(restrictedScope ? ["--disallowedTools", "Bash"] : [])];
+        "--settings", '{"disableAllHooks":true,"permissions":{"ask":["Bash","Edit","Write"],"deny":["Bash(git push:*)","Bash(rm -rf:*)"]}}', ...(restrictedScope && !scopedBash ? ["--disallowedTools", "Bash"] : [])];
       return {
         args: ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--no-session-persistence", ...m("--model"), ...perm],
         stdinPrompt: false,
@@ -1355,6 +1632,24 @@ function buildCliArgs(
     };
   }
   if (o.engine === "cursor") return { args: ["-p", "--output-format", "stream-json", "--trust", "--workspace", o.cwd, ...m("--model"), "--mode", "ask", o.prompt], stdinPrompt: false };
+  if (o.engine === "pi") {
+    const tools = piAllowedTools({ readOnly: effectiveReadOnly, restrictedScope, osSandboxed: outerOsSandbox });
+    const piModelArgs = managedByok ? [] : m("--model");
+    return {
+      args: [
+        "--mode", "json",
+        "--no-session",
+        "--no-extensions",
+        "--no-mcp",
+        "--no-skills",
+        "--no-context-files",
+        "--tools", tools,
+        ...piModelArgs,
+        "-p", o.prompt,
+      ],
+      stdinPrompt: false,
+    };
+  }
   return {
     args: [
       "-p",
@@ -1393,7 +1688,7 @@ export function runNativeCliStep(options: StepRunOptions & { engine: NativeStrea
     return { done: Promise.resolve({ kind: "down", text: `${options.engine}_scope_requires_acp` }), stop: () => {} };
   }
 
-  const launch = prepareEngineLaunch(options.engine, deps);
+  const launch = prepareEngineLaunch(options.engine, deps, options.engine === "pi" ? "pi" : undefined);
   if (!launch.ok) return { done: Promise.resolve(launch.event), stop: () => {} };
   const normalized = { ...options, cwd };
 
@@ -1456,8 +1751,62 @@ function launchValidatedNativeCli(
   const realWin = !deps.spawnImpl && process.platform === "win32";
   const winStreamKeepAlive = (deps.platform ?? process.platform) === "win32" && (!deps.spawnImpl || deps.platform === "win32");
   const ccStreamControl = options.engine === "cc" && (!effectiveReadOnly || winStreamKeepAlive);
-  const { args, stdinPrompt, streamJsonInput } = buildCliArgs(normalized, [...codexExtraArgs, ...(deps.managedByok?.codexCliConfig ?? [])], ccStreamControl, Boolean(deps.managedByok));
-  const { child, detachedGroup } = spawnPortableChild(launch.path, args, cwd, launch.env, deps);
+  const effectivePlatform = deps.platform ?? process.platform;
+  const ccScopedOwner = options.engine === "cc" && ccStreamControl && !effectiveReadOnly && restrictedScope && !deps.managedByok;
+  // Unlike ACP, native Pi has no pre-execution command approval hook.
+  // A write-only sandbox cannot protect credentials from commands it launches.
+  const piScopedOwner = options.engine === "pi" && !effectiveReadOnly && restrictedScope && !deps.managedByok;
+  const outerOsPrecheck = (ccScopedOwner || piScopedOwner) && !engineHasBuiltinSandbox(options.engine, effectivePlatform) ? resolveStepOsSandbox(deps) : null;
+  const outerOsIntended = Boolean(outerOsPrecheck?.available && outerOsPrecheck.enforcesFilesystemWrite &&
+    (!piScopedOwner || (outerOsPrecheck.enforcesReadDeny && outerOsPrecheck.enforcesGitMetaProtection)));
+  let { args, stdinPrompt, streamJsonInput } = buildCliArgs(
+    normalized,
+    [...codexExtraArgs, ...(deps.managedByok?.codexCliConfig ?? [])],
+    ccStreamControl,
+    Boolean(deps.managedByok),
+    outerOsIntended,
+  );
+  const sandboxedSpawn = prepareOsSandboxedSpawn(
+    launch.path,
+    args,
+    cwd,
+    launch.env,
+    { engine: options.engine, effectiveReadOnly, restrictedScope },
+    outerOsPrecheck ? { ...deps, osSandbox: outerOsPrecheck } : deps,
+  );
+  if (piScopedOwner && outerOsIntended && sandboxedSpawn.osSandboxed &&
+      (!sandboxedSpawn.capability?.enforcesReadDeny || !sandboxedSpawn.capability.enforcesGitMetaProtection)) {
+    // The final wrapper supplied less protection than the probe. Never start this command.
+    return { stop: () => {}, done: Promise.resolve().then(async (): Promise<StepRunEvent> => {
+      try { await sandboxedSpawn.cleanup?.(); } catch { return { kind: "error", text: "sandbox_cleanup_failed" }; }
+      return { kind: "down", text: "pi_sandbox_capability_changed" };
+    }) };
+  }
+  if (outerOsIntended && !sandboxedSpawn.osSandboxed) {
+    // Never leave Bash enabled if wrapping did not establish kernel write enforcement.
+    ({ args, stdinPrompt, streamJsonInput } = buildCliArgs(
+      normalized,
+      [...codexExtraArgs, ...(deps.managedByok?.codexCliConfig ?? [])],
+      ccStreamControl,
+      Boolean(deps.managedByok),
+      false,
+    ));
+    sandboxedSpawn.args = args;
+  }
+  let sandboxCleaned = false;
+  const runSandboxCleanup = (): void => {
+    if (sandboxCleaned) return;
+    sandboxCleaned = true;
+    try { void sandboxedSpawn.cleanup?.(); } catch { /* ignore */ }
+  };
+  let spawned: { child: ChildProcess; detachedGroup: boolean };
+  try {
+    spawned = spawnPortableChild(sandboxedSpawn.command, sandboxedSpawn.args, cwd, sandboxedSpawn.env, deps);
+  } catch (err) {
+    runSandboxCleanup();
+    throw err;
+  }
+  const { child, detachedGroup } = spawned;
 
   child.stdin?.on("error", () => {});
   child.stdout?.on("error", () => {});
@@ -1474,6 +1823,8 @@ function launchValidatedNativeCli(
 
   let buf = "", stderr = "", lastText = "", streamed = "", stopped = false, scopeViolated = false;
   let final: StepRunEvent | null = null, usage: Usage | null = null;
+  let piUsage: Usage | null = null, piCostUsd: number | null = null, piError: string | null = null;
+  const seenPiModels = new Set<string>();
   // Native session the run used (Claude Code session_id, Codex thread_id); booked with the usage so the ledger can be reconciled.
   let nativeSessionId: string | null = null;
   const sessionRef = () => (nativeSessionId ? { nativeSessionId } : {});
@@ -1507,7 +1858,8 @@ function launchValidatedNativeCli(
     if (scopeViolated) return false;
     const toolName = String(name ?? "").trim();
     if (EXEC_STREAM_TOOL_RE.test(toolName)) {
-      if (options.scope !== undefined && !options.scope.includes("**")) {
+      const sandboxed = sandboxedSpawn.osSandboxed && /^bash$/i.test(toolName);
+      if (options.scope !== undefined && !options.scope.includes("**") && !sandboxed) {
         scopeViolated = true;
         final = { kind: "error", text: "scope_violation:**" };
         if (!deferStop) stopProcessTree();
@@ -1555,7 +1907,7 @@ function launchValidatedNativeCli(
       }
       return true;
     }
-    if (effectiveReadOnly || (restrictedScope && !SAFE_CC_EDIT_TOOL_RE.test(toolName))) {
+    if (effectiveReadOnly || (restrictedScope && !SAFE_CC_EDIT_TOOL_RE.test(toolName) && !(sandboxedSpawn.osSandboxed && toolName === "Bash"))) {
       scopeViolated = true;
       final = { kind: "error", text: "scope_violation:**" };
       return false;
@@ -1563,6 +1915,9 @@ function launchValidatedNativeCli(
     if (toolName === "Bash") {
       const command = (input as { command?: unknown } | null)?.command;
       if (typeof command !== "string" || !command.trim() || DANGEROUS_SHELL_RE.test(command)) return false;
+      if (sandboxedSpawn.osSandboxed && sandboxedSpawn.capability?.enforcesReadDeny !== true && SENSITIVE_CRED_CMD_RE.test(command)) {
+        return false;
+      }
     } else if (!extractToolTargetPaths(input, win32Cc).length) {
       return false;
     }
@@ -1598,7 +1953,9 @@ function launchValidatedNativeCli(
             } catch { stopProcessTree(); }
             if (!eligible) stopProcessTree();
           };
-          if (!eligible || /^(Read|Glob|Grep)$/.test(req.tool_name)) respond(eligible);
+          const settled = !eligible || /^(Read|Glob|Grep)$/.test(req.tool_name)
+            || (ccScopedOwner && sandboxedSpawn.osSandboxed && req.tool_name === "Bash");
+          if (settled) respond(eligible);
           else void approveTool(deps, approvalLifetime.signal, "cc", cwd, req.tool_name, req.input).then(respond);
         }
         return;
@@ -1645,6 +2002,67 @@ function launchValidatedNativeCli(
         usage = u ? { input: finiteInt(u.inputTokens), cacheRead: finiteInt(u.cacheReadTokens), cacheWrite: finiteInt(u.cacheWriteTokens), output: finiteInt(u.outputTokens) } : null;
         final = rec.is_error ? classifyStepFailure(rec.result ?? "error") : { kind: "done", text: typeof rec.result === "string" && rec.result ? rec.result : lastText, usage, costUsd: finiteCost(rec.total_cost_usd) };
       }
+    } else if (options.engine === "pi") {
+      if (rec.type === "session" && !nativeSessionId && typeof rec.id === "string" && rec.id) {
+        nativeSessionId = rec.id;
+      } else if (rec.type === "tool_execution_start") {
+        emitTool(rec.toolName ?? rec.name, rec.args ?? rec.input);
+      } else if (rec.type === "turn_end" && rec.message && typeof rec.message === "object" && rec.message.role === "assistant") {
+        const msg = rec.message as Record<string, any>;
+        const textParts = Array.isArray(msg.content)
+          ? msg.content
+              .filter((c: any) => c && c.type === "text" && typeof c.text === "string")
+              .map((c: any) => c.text as string)
+          : [];
+        if (textParts.length) emitText(textParts.join("\n"));
+        const u = msg.usage;
+        if (u && typeof u === "object") {
+          piUsage = {
+            input: finiteInt((piUsage?.input ?? 0) + finiteInt(u.input)),
+            cacheRead: finiteInt((piUsage?.cacheRead ?? 0) + finiteInt(u.cacheRead)),
+            cacheWrite: finiteInt((piUsage?.cacheWrite ?? 0) + finiteInt(u.cacheWrite)),
+            output: finiteInt((piUsage?.output ?? 0) + finiteInt(u.output)),
+          };
+          usage = piUsage;
+          const turnCost = finiteCost(u.cost?.total);
+          if (turnCost !== null && (turnCost > 0 || u.cost?.totalFromProvider === true)) {
+            piCostUsd = finiteCost((piCostUsd ?? 0) + turnCost);
+          }
+        }
+        const qm = quotaModel(msg.provider, msg.model);
+        if (qm) {
+          const key = `${qm.provider}\0${qm.model}`;
+          if (!seenPiModels.has(key)) {
+            seenPiModels.add(key);
+            deps.observeQuotaModels?.([qm]);
+          }
+        }
+        if (msg.stopReason === "error" || msg.stopReason === "aborted") {
+          piError = typeof msg.errorMessage === "string" && msg.errorMessage.trim()
+            ? msg.errorMessage
+            : String(msg.stopReason);
+        }
+      } else if (rec.type === "agent_end") {
+        if (!lastText && Array.isArray(rec.messages)) {
+          const lastAssistant = [...rec.messages].reverse().find((m: any) => m && m.role === "assistant");
+          if (lastAssistant && Array.isArray(lastAssistant.content)) {
+            const parts = lastAssistant.content
+              .filter((c: any) => c && c.type === "text" && typeof c.text === "string")
+              .map((c: any) => c.text as string);
+            if (parts.length) emitText(parts.join("\n"));
+          }
+          if (!piError && lastAssistant && (lastAssistant.stopReason === "error" || lastAssistant.stopReason === "aborted")) {
+            piError = typeof lastAssistant.errorMessage === "string" && lastAssistant.errorMessage.trim()
+              ? lastAssistant.errorMessage
+              : String(lastAssistant.stopReason);
+          }
+        }
+        final = piError
+          ? classifyStepFailure(piError)
+          : { kind: "done", text: lastText, usage, costUsd: piCostUsd, ...sessionRef() };
+      } else if (rec.type === "error") {
+        final = classifyStepFailure(rec.message ?? rec.error ?? rec.data ?? "error");
+      }
     } else if (rec.type === "text" && typeof rec.data === "string") {
       streamed += rec.data; lastText = streamed;
       if (rec.data.trim()) onEvent({ kind: "text", text: shortText(deps.managedByok?.redact(streamed) ?? streamed) });
@@ -1676,11 +2094,12 @@ function launchValidatedNativeCli(
       if (graceTimer) { clearTimeout(graceTimer); graceTimer = undefined; }
       if (detachedGroup || realWin) {
         void waitForProcessGroupExit(child, detachedGroup, realWin).then(
-          () => { clearTimers(); try { child.stdin?.end(); } catch {} child.stdout?.destroy(); child.stderr?.destroy(); resolve(event); },
-          err => { clearTimers(); try { child.stdin?.end(); } catch {} child.stdout?.destroy(); child.stderr?.destroy(); resolve({ kind: "error", text: err instanceof Error ? err.message : "process_group_linger" }); },
+          () => { clearTimers(); try { child.stdin?.end(); } catch {} child.stdout?.destroy(); child.stderr?.destroy(); runSandboxCleanup(); resolve(event); },
+          err => { clearTimers(); try { child.stdin?.end(); } catch {} child.stdout?.destroy(); child.stderr?.destroy(); runSandboxCleanup(); resolve({ kind: "error", text: err instanceof Error ? err.message : "process_group_linger" }); },
         );
       } else {
         clearTimers();
+        runSandboxCleanup();
         resolve(event);
       }
     };
@@ -1691,7 +2110,7 @@ function launchValidatedNativeCli(
       if (final) return finish(final);
       const lastLines = stderr.split("\n").filter(Boolean).slice(-3).join(" ");
       const tail = shortText(deps.managedByok?.redact(lastLines) ?? lastLines, 240);
-      finish(code === 0 && lastText ? { kind: "done", text: lastText, usage, costUsd: null, ...sessionRef() } : classifyStepFailure(tail || `exit_${code ?? "unknown"}`));
+      finish(code === 0 && lastText ? { kind: "done", text: lastText, usage, costUsd: piCostUsd, ...sessionRef() } : classifyStepFailure(tail || `exit_${code ?? "unknown"}`));
     };
     child.once("close", onChildTerminated);
     child.once("exit", code => {

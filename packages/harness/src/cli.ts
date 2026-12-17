@@ -6,18 +6,21 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   ALL_BENCH_MODES, type BenchMode, checkRedLines, compareBenchScores, createRealBenchAdapter, createSimulatedBenchAdapter, estimateBenchRun, formatBenchEstimate,
-  formatBenchPreflight, formatBlindEvalFeishuSummary, loadBlindDataset, preflightBenchRun, formatBenchScore, formatRedLineReport, loadBenchScore, loadBenchTaskSet, loadRunArtifacts, probeRealEngineReadiness, redactSessionSelectionTrace, runBench, runBlindEvaluation,
+  getRealEngineCapabilities, isRealBenchEngine, formatBenchPreflight, formatBlindEvalFeishuSummary, loadBlindDataset, preflightBenchRun, formatBenchScore, formatRedLineReport, loadBenchScore, loadBenchTaskSet, loadRunArtifacts, probeRealEngineReadiness, redactSessionSelectionTrace, runBench, runBlindEvaluation,
   type BenchEngineAdapter, type BlindDatasetSplit, type DispatchEngineCtor, type RealBenchEngineId,
 } from "./bench/index.js";
 import { DispatchDecisionEngine } from "./dispatch.js";
 import { BYOK_HELP, runByokCommand } from "./byok-cli.js";
 import { ByokError, ByokStore } from "./byok.js";
+import { EVOLUTION_CLI_HELP, runEvolutionCommand } from "./evolution-cli.js";
 import { runOperatorTask } from "./operator-runner.js";
+import { SCHEDULER_ENGINES } from "./portable/engines.js";
 import { Ledger } from "./scheduler/ledger.js";
 import { listNativeRecordFiles, readNativeSessionCardWithCache } from "./native/index.js";
 import { defaultTestRegistryPath, readTestRegistry } from "./test-registry.js";
 
-const USAGE_TEXT = "Usage:\n  nexting-harness run --workspace <dir> --prompt <task> [--base-url <url>] [--model <model>] [--api-key <key> | --credential <provider>/<account>] [--max-tokens <n>] [--max-steps <n>] [--allow-shell] [--allow-unsandboxed-shell] [--ledger <file>]\n  nexting-harness redlines --run <dir> [--json] [--require-vendor-usage]\n  nexting-harness bench run --tasks <file> --out <dir> --engine <simulated|codex|cc|auto> [--mode <fresh|next|forced_legacy_resume|all>] [--approve] [--label <text>] [--test-registry <file>] [--repo <dir>] [--base-ref <ref>] [--keep-replicas] [--model <model>] [--codex-effort <level>]\n    (prints the token estimate; executes selected modes only with --approve)\n  nexting-harness bench compare <previous score.json> <new score.json>\n  nexting-harness bench blind-eval --dataset <file> (--baseline <dispatch.js> | --allow-self-check) [--split <all|dev|blind_holdout>] [--bootstrap <n>] [--seed <n>] [--out <dir>] [--json]\n  nexting-harness bench redact --in <raw.json> --out <redacted.json>\n  nexting-harness snapshot [--limit <n>] [--computer-id <id>] [--json] [--claude-root <dir>] [--codex-root <dir>] [--test-registry <file> | --no-test-registry]\n    (read-only: cards for the newest local Claude Code / Codex sessions; test sessions listed in the test registry,\n     default ~/.nexting-harness/test-sessions.json or $NEXTING_HARNESS_TEST_REGISTRY, are excluded)";
+const BENCH_ENGINES_HELP = `simulated|auto|${SCHEDULER_ENGINES.join("|")}`;
+const USAGE_TEXT = `Usage:\n  nexting-harness run --workspace <dir> --prompt <task> [--base-url <url>] [--model <model>] [--api-key <key> | --credential <provider>/<account>] [--max-tokens <n>] [--max-steps <n>] [--allow-shell] [--allow-unsandboxed-shell] [--ledger <file>]\n  nexting-harness redlines --run <dir> [--json] [--require-vendor-usage]\n  nexting-harness bench run --tasks <file> --out <dir> --engine <${BENCH_ENGINES_HELP}> [--mode <fresh|next|forced_legacy_resume|all>] [--approve] [--label <text>] [--test-registry <file>] [--repo <dir>] [--base-ref <ref>] [--keep-replicas] [--model <model>] [--codex-effort <level>]\n    (prints the token estimate; executes selected modes only with --approve)\n  nexting-harness bench compare <previous score.json> <new score.json>\n  nexting-harness bench blind-eval --dataset <file> (--baseline <dispatch.js> | --allow-self-check) [--split <all|dev|blind_holdout>] [--bootstrap <n>] [--seed <n>] [--out <dir>] [--json]\n  nexting-harness bench redact --in <raw.json> --out <redacted.json>\n  nexting-harness snapshot [--limit <n>] [--computer-id <id>] [--json] [--claude-root <dir>] [--codex-root <dir>] [--test-registry <file> | --no-test-registry]\n    (read-only: cards for the newest local Claude Code / Codex sessions; test sessions listed in the test registry,\n     default ~/.nexting-harness/test-sessions.json or $NEXTING_HARNESS_TEST_REGISTRY, are excluded)`;
 
 export async function runHarnessCli(
   argv: readonly string[],
@@ -26,11 +29,14 @@ export async function runHarnessCli(
   writeErr: (line: string) => void = line => process.stderr.write(`${line}\n`),
   byok = new ByokStore(),
 ): Promise<number> {
-  if (argv.length === 0 || argv[0] === "--help" || argv[0] === "-h") { writeOut(USAGE_TEXT + "\n" + BYOK_HELP); return 0; }
+  if (argv.length === 0 || argv[0] === "--help" || argv[0] === "-h") { writeOut(USAGE_TEXT + "\n" + BYOK_HELP + "\n" + EVOLUTION_CLI_HELP); return 0; }
   if (argv[0] === "byok") return runByokCommand(argv.slice(1), byok, writeOut, writeErr);
   if (argv[0] === "redlines") return runRedLinesCommand(argv.slice(1), writeOut, writeErr);
   if (argv[0] === "bench") return runBenchCommand(argv.slice(1), env, writeOut, writeErr);
   if (argv[0] === "snapshot") return runSnapshotCommand(argv.slice(1), env, writeOut, writeErr);
+  if (["consent", "feedback", "preferences", "shadow", "blind-eval", "redact-case", "clear-learning"].includes(argv[0]!)) {
+    return runEvolutionCommand(argv[0]!, argv.slice(1), env, writeOut, writeErr);
+  }
   if (argv[0] !== "run") { writeErr(`Unknown command: ${argv[0]}\n${USAGE_TEXT}`); return 2; }
 
   let workspaceDir = "", prompt = "", baseUrl: string | undefined, model: string | undefined, apiKey: string | undefined;
@@ -128,26 +134,34 @@ function buildBenchAdapter(
   opts: { testRegistryPath: string | null; model?: string; codexEffort?: string; env: NodeJS.ProcessEnv },
 ): BenchEngineAdapter | null {
   if (engineName === "simulated") return createSimulatedBenchAdapter();
-  if (engineName === "codex" || engineName === "cc") {
+  if (isRealBenchEngine(engineName)) {
     return createRealBenchAdapter({
       engines: [engineName],
       testRegistryPath: opts.testRegistryPath,
-      ...(opts.model && engineName === "codex" ? { codexModel: opts.model } : {}),
-      ...(opts.model && engineName === "cc" ? { claudeModel: opts.model } : {}),
+      ...(opts.model ? { model: opts.model, engineModels: { [engineName]: opts.model } } : {}),
       ...(opts.codexEffort ? { codexReasoningEffort: opts.codexEffort } : {}),
       env: opts.env,
     });
   }
   if (engineName === "auto") {
+    const primary: readonly RealBenchEngineId[] = ["cc", "codex"];
     const ready: RealBenchEngineId[] = [];
-    for (const id of ["cc", "codex"] as const) {
+    for (const id of primary) {
       if (probeRealEngineReadiness(id, { env: opts.env })) ready.push(id);
     }
-    if (ready.length === 0) throw new Error("no authenticated local engine found for --engine auto (checked cc, codex)");
+    if (ready.length === 0) {
+      for (const id of SCHEDULER_ENGINES) {
+        if (primary.includes(id)) continue;
+        if (probeRealEngineReadiness(id, { env: opts.env })) ready.push(id);
+      }
+    }
+    if (ready.length === 0) {
+      throw new Error(`no authenticated local engine found for --engine auto (checked ${SCHEDULER_ENGINES.join(", ")})`);
+    }
     return createRealBenchAdapter({
       engines: ready,
       testRegistryPath: opts.testRegistryPath,
-      ...(opts.model ? { codexModel: opts.model, claudeModel: opts.model } : {}),
+      ...(opts.model ? { model: opts.model } : {}),
       ...(opts.codexEffort ? { codexReasoningEffort: opts.codexEffort } : {}),
       env: opts.env,
     });
@@ -207,8 +221,9 @@ async function runBenchCommand(
     } catch (err) { writeErr(`Error: ${err instanceof Error ? err.message : String(err)}`); return 2; }
   }
   if (!tasksFile || !outDir || !engineName) { writeErr(`bench run needs --tasks, --out and --engine.\n${USAGE_TEXT}`); return 2; }
-  if (!["simulated", "codex", "cc", "auto"].includes(engineName)) {
-    writeErr(`Unknown --engine ${engineName}; available: simulated, codex, cc, auto`);
+  const availableEngines = ["simulated", "auto", ...SCHEDULER_ENGINES];
+  if (engineName !== "simulated" && engineName !== "auto" && !isRealBenchEngine(engineName)) {
+    writeErr(`Unknown --engine ${engineName}; available: ${availableEngines.join(", ")}`);
     return 2;
   }
   let loaded;
@@ -230,7 +245,7 @@ async function runBenchCommand(
     writeErr(`Error: ${err instanceof Error ? err.message : String(err)}`);
     return 1;
   }
-  if (!adapter) { writeErr(`Unknown --engine ${engineName}; available: simulated, codex, cc, auto`); return 2; }
+  if (!adapter) { writeErr(`Unknown --engine ${engineName}; available: ${availableEngines.join(", ")}`); return 2; }
   writeOut(`已确认，开始执行（引擎 ${adapter.name}）`);
   try {
     const result = await runBench({
@@ -249,7 +264,8 @@ async function runBenchCommand(
     if (!result.executed) return 1;
     for (const line of formatBenchScore(result.score)) writeOut(line);
     writeOut(`成绩文件：${result.scoreFile}`);
-    const requireVendor = adapter.createsNativeSessions;
+    const requireVendor = adapter.createsNativeSessions
+      && adapter.engines.every(id => isRealBenchEngine(id) && getRealEngineCapabilities(id).supportsNativeUsageAudit);
     const failed = result.score.modes.some(m => m.redLineViolations > 0 || (requireVendor && m.redLineUnchecked > 0));
     return failed ? 1 : 0;
   } catch (err) { writeErr(`Error: ${err instanceof Error ? err.message : String(err)}`); return 1; }

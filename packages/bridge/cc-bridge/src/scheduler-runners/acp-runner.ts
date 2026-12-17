@@ -2,7 +2,7 @@ import { approveTool } from "./tool-approval.js";
 import { randomUUID } from "node:crypto";
 import { PassThrough, Readable, Writable } from "node:stream";
 import { ClientSideConnection, PROTOCOL_VERSION, ndJsonStream, type AnyMessage, type RequestPermissionRequest, type RequestPermissionResponse } from "@agentclientprotocol/sdk";
-import { checkTargetInScope, classifyStepFailure, convertExplicitFileUri, extractToolTargetPaths, finiteInt, humanTool, normalizeFileUriOrPath, prepareEngineLaunch, shortText, spawnPortableChild, terminateChildTree, validateStepWorkdir, waitForProcessGroupExit } from "./cli-runner.js";
+import { checkTargetInScope, classifyStepFailure, convertExplicitFileUri, extractToolTargetPaths, finiteInt, humanTool, normalizeFileUriOrPath, prepareEngineLaunch, prepareOsSandboxedSpawn, SENSITIVE_CRED_CMD_RE, shortText, spawnPortableChild, terminateChildTree, validateStepWorkdir, waitForProcessGroupExit } from "./cli-runner.js";
 import { dshDataDir, readDshSessionUsage } from "./dsh-usage.js";
 import { kimiDataDir, readKimiJournalUsage } from "./kimi-usage.js";
 import { readOpenCodeSessionUsage } from "./opencode-usage.js";
@@ -514,6 +514,17 @@ export function defaultAcpPermissionPolicy(params: RequestPermissionRequest, con
   if (restrictedScope) {
     // Never grant allow_always under restricted scope so every subsequent tool call is checked individually
     if (isTodoOnly || isSafeRead) return pickAllowOnceOrReject();
+    if (
+      context.osSandboxed &&
+      !historyTainted &&
+      kind === "execute" &&
+      !DANGEROUS_CMD_RE.test(cmd) &&
+      (context.osSandboxEnforcesReadDeny === true || !SENSITIVE_CRED_CMD_RE.test(cmd)) &&
+      locationsWellFormed &&
+      contentWellFormed
+    ) {
+      return pickAllowOnceOrReject();
+    }
     const strictMutSnapshots = rawInputSnapshots.map(snap => extractStrictMutationRawPaths(snap, win32));
     const strictMutValid = strictMutSnapshots.every((r): r is string[] => r !== null);
     const actualMutPaths = strictMutValid ? [...new Set([...locationPaths, ...contentDiffPaths, ...strictMutSnapshots.flat()])] : [];
@@ -568,14 +579,36 @@ export function runAcpStep(options: StepRunOptions & { engine: AcpStepEngineId |
           : ["acp"];
   const kimiHome = options.engine === "kimi" ? kimiDataDir(launch.env, cwd) : null;
   const dshHome = options.engine === "dsh" ? dshDataDir(launch.env, cwd) : null;
-  const env = {
+  const env: NodeJS.ProcessEnv = {
     ...launch.env,
     ...(kimiHome ? { KIMI_CODE_HOME: kimiHome } : {}),
     ...(dshHome ? { DSH_HOME: dshHome } : {}),
   };
   const piDirectory = options.engine === "pi" ? piSessionDirectory(env, cwd) : null;
   const isOpenCode = options.engine === "opencode";
-  const { child, detachedGroup } = spawnPortableChild(launch.path, acpArgs, cwd, env, deps);
+  const restrictedScope = options.scope !== undefined && !options.scope.includes("**");
+  const sandboxedSpawn = prepareOsSandboxedSpawn(
+    launch.path,
+    acpArgs,
+    cwd,
+    env,
+    { engine: options.engine, effectiveReadOnly, restrictedScope },
+    deps,
+  );
+  let sandboxCleaned = false;
+  const runSandboxCleanup = async (): Promise<void> => {
+    if (sandboxCleaned) return;
+    sandboxCleaned = true;
+    try { await sandboxedSpawn.cleanup?.(); } catch { /* ignore */ }
+  };
+  let spawned: ReturnType<typeof spawnPortableChild>;
+  try {
+    spawned = spawnPortableChild(sandboxedSpawn.command, sandboxedSpawn.args, cwd, sandboxedSpawn.env, deps);
+  } catch (err) {
+    void runSandboxCleanup();
+    throw err;
+  }
+  const { child, detachedGroup } = spawned;
   child.stdin?.on("error", () => {});
   child.stdout?.on("error", () => {});
   child.stderr?.on("error", () => {});
@@ -833,7 +866,15 @@ export function runAcpStep(options: StepRunOptions & { engine: AcpStepEngineId |
         let settled = false;
         const finish = (res: RequestPermissionResponse) => { if (!settled) { settled = true; pendingPermissions.delete(finish); resolve(res); } };
         pendingPermissions.add(finish);
-        const context = { engine: options.engine, cwd, readOnly: effectiveReadOnly, scope: options.scope, platform: deps.platform };
+        const context = {
+          engine: options.engine,
+          cwd,
+          readOnly: effectiveReadOnly,
+          scope: options.scope,
+          platform: deps.platform,
+          osSandboxed: sandboxedSpawn.osSandboxed,
+          osSandboxEnforcesReadDeny: sandboxedSpawn.capability?.enforcesReadDeny,
+        };
         const once = params.options.find(option => option.kind === "allow_once");
         const allowsOnce = (result: RequestPermissionResponse) =>
           once !== undefined && result.outcome.outcome === "selected" && result.outcome.optionId === once.optionId;
@@ -842,6 +883,8 @@ export function runAcpStep(options: StepRunOptions & { engine: AcpStepEngineId |
           if (!allowsOnce(eligible) || !allowsOnce(await policy(mergedParams, context))) return rejectOrCancel(params);
           if (allowsOnce(defaultAcpPermissionPolicy(mergedParams, { ...context, readOnly: true }))) return eligible;
           const call = mergedParams.toolCall;
+          const scoped = options.scope !== undefined && options.scope.length > 0 && !options.scope.includes("**");
+          if (scoped && !deps.managedByok && sandboxedSpawn.osSandboxed && call.kind === "execute") return eligible;
           if (deps.managedByok && (call.kind === "execute" || call.kind === "fetch" ||
               hasExecOrNetInput(call.rawInput) || /\b(?:bash|shell|terminal|exec|mcp|webfetch)\b/i.test(call.title ?? ""))) {
             return rejectOrCancel(params);
@@ -932,8 +975,10 @@ export function runAcpStep(options: StepRunOptions & { engine: AcpStepEngineId |
     } catch (err) {
       forcedStop = true;
       outcome = { kind: "error", text: err instanceof Error ? err.message : "process_group_linger" };
+    } finally {
+      clearAllTimers();
+      await runSandboxCleanup();
     }
-    clearAllTimers();
     if (!journalSessionId) return outcome;
     if (stopped && outcome.kind === "done") outcome = { kind: "error", text: "cancelled" };
 

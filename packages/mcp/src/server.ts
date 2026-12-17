@@ -12,6 +12,7 @@ type Json = Record<string, unknown>;
 
 const AGENT_IDS = ["cc", "codex", "cursor", "grok", "opencode", "kimi", "hermes", "openclaw", "dsh", "pi", "antigravity"] as const;
 const agentId = z.enum(AGENT_IDS);
+const modelId = z.string().trim().min(1).max(192).regex(/^[a-zA-Z0-9@][a-zA-Z0-9._:/@+~-]{0,191}$/, "Invalid model identifier");
 const AGENT_LIST = "cc (Claude Code), codex, cursor, grok (Grok Build), opencode, kimi (Kimi Code), hermes, openclaw, dsh (DeepSeek Harness), pi, antigravity";
 
 /** Which scheduler agent the calling program is, from the name it gave when it connected. */
@@ -23,6 +24,7 @@ export function agentFromClientName(name: string | undefined): (typeof AGENT_IDS
   if (value.includes("grok")) return "grok";
   if (value.includes("opencode")) return "opencode";
   if (value.includes("kimi")) return "kimi";
+  if (value === "pi" || value.startsWith("pi-") || value.startsWith("pi_")) return "pi";
   if (value.includes("antigravity") || value.includes("gemini")) return "antigravity";
   return undefined;
 }
@@ -135,12 +137,14 @@ export function createNextingMcpServer(options: NextingMcpOptions): McpServer {
     inputSchema: {
       task: z.string().min(1).max(20_000).describe("The whole task, self-contained"),
       folder: z.string().max(4096).optional().describe("Absolute path of the project folder to work in. Without it the work happens in an empty scratch folder."),
-      owner: agentId.optional().describe("The agent you decided should do it"),
+      owner: agentId.optional().describe("The agent you decided should do it (strictly honored: fails fast instead of silently switching to another agent if unavailable)"),
       consider: z.array(agentId).max(11).optional().describe("Instead of one owner: the agents the scheduler may choose from"),
+      model: modelId.optional().describe("Optional model identifier for the owner (for example 'xai/grok-4.6' on Pi or 'sonnet' on Claude Code)"),
+      review_model: modelId.optional().describe("Optional model identifier for the independent read-only review step; when different from `model`, enables same-agent cross-model review"),
       token_budget: z.number().int().positive().optional().describe("Stop and ask once the work has used this many tokens"),
       review_plan_first: z.boolean().optional().describe("True: stop after the plan and pledge so you (or the user) can look before it starts; start it with nexting_go. Default false: start as soon as it is planned."),
     },
-  }, guarded(async ({ task, folder, owner, consider, token_budget, review_plan_first }) => {
+  }, guarded(async ({ task, folder, owner, consider, model, review_model, token_budget, review_plan_first }) => {
     if (connection.insideDispatchedStep()) {
       return fail("You were given this work by the scheduler, so you cannot hand it on. Do it yourself, and say in what you hand back if part of it should go to someone else.");
     }
@@ -149,7 +153,9 @@ export function createNextingMcpServer(options: NextingMcpOptions): McpServer {
     const created = await ask(review_plan_first ? "dispatch_for_review" : "dispatch", {
       text: task, cwd: folder, prefer, budget: token_budget,
       // Only a named owner is this agent's decision; a pick among several is the scheduler's.
-      ...(owner ? { decidedBy: signature() } : {}),
+      ...(owner ? { lockedOwner: owner, decidedBy: signature() } : {}),
+      ...(model ? { model } : {}),
+      ...(review_model ? { reviewModel: review_model } : {}),
     });
     const workId = created.workId as string;
     let { work, now } = await waitForAttention(workId, 90_000, true);
@@ -175,6 +181,17 @@ export function createNextingMcpServer(options: NextingMcpOptions): McpServer {
     inputSchema: { work_id: z.string().max(200) },
   }, guarded(async ({ work_id }) => {
     await command("scheduler_work_go", { workId: work_id });
+    const { work, now } = await readWork(work_id);
+    return say(work ? workSummary(work, now) : { ok: true });
+  }));
+
+  server.registerTool("nexting_retry", {
+    title: "Run a failed step again",
+    description: "For work that failed: run the step that failed again, keeping the steps already done (cheaper than dispatching the whole task again). Use it when the failure was not about the work itself, for example the scheduler restarted or an agent was briefly unavailable, or when the user says to try again. Then collect with nexting_wait.",
+    inputSchema: { work_id: z.string().max(200) },
+  }, guarded(async ({ work_id }) => {
+    if (connection.insideDispatchedStep()) return fail("You were given work by the scheduler; only the lead agent retries work.");
+    await command("scheduler_work_retry", { workId: work_id });
     const { work, now } = await readWork(work_id);
     return say(work ? workSummary(work, now) : { ok: true });
   }));

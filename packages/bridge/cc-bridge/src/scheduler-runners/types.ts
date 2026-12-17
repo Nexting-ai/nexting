@@ -5,14 +5,15 @@ import type { spawn } from "node:child_process";
 import type { RequestPermissionRequest, RequestPermissionResponse } from "@agentclientprotocol/sdk";
 import type { CliContext, CliEngine, CliResolution } from "../cli-paths.js";
 import type { EgressEngine, EgressProbeDeps, EngineEgress, EngineEgressPolicy } from "../engine-egress.js";
+import type { OsSandboxCapability, OsSandboxPolicy, OsSandboxWrapResult } from "./os-sandbox/index.js";
 
 export const SCHEDULER_ENGINES = [
   "cc", "codex", "cursor", "grok",
   "opencode", "kimi", "hermes", "openclaw", "dsh", "pi", "antigravity",
 ] as const;
 export type SchedulerEngineId = typeof SCHEDULER_ENGINES[number];
-export type NativeStreamEngineId = "cc" | "codex" | "cursor" | "grok";
-export type AcpStepEngineId = Exclude<SchedulerEngineId, NativeStreamEngineId>;
+export type NativeStreamEngineId = "cc" | "codex" | "cursor" | "grok" | "pi";
+export type AcpStepEngineId = Exclude<SchedulerEngineId, "cc" | "codex" | "cursor" | "grok">;
 export type Usage = { input: number; cacheRead: number; cacheWrite: number; output: number };
 type RunUsage = { usage?: Usage | null; nativeSessionId?: string | null; usageIncomplete?: true };
 export type StepRunResult = RunUsage & (
@@ -75,7 +76,7 @@ export type QuotaSource = (() => Promise<QuotaSnapshot>) & {
   displayOnly?: true;
 };
 
-export type AcpPermissionContext = { engine: SchedulerEngineId; cwd: string; readOnly: boolean; scope?: string[]; platform?: NodeJS.Platform };
+export type AcpPermissionContext = { engine: SchedulerEngineId; cwd: string; readOnly: boolean; scope?: string[]; platform?: NodeJS.Platform; osSandboxed?: boolean; osSandboxEnforcesReadDeny?: boolean };
 export type StepRunnerDeps = {
   byok?: ByokRunner;
   managedByok?: ManagedByokLaunch;
@@ -94,4 +95,8 @@ export type StepRunnerDeps = {
   allowedRoots?: readonly string[];
   readCodexConfigImpl?: (cwd: string, env: NodeJS.ProcessEnv, signal: AbortSignal) => Promise<unknown>;
   acpPermissionPolicy?: (params: RequestPermissionRequest, context: AcpPermissionContext) => RequestPermissionResponse | Promise<RequestPermissionResponse>;
+  /** OS-native sandbox capability (or lazy detector) for engines without a built-in sandbox. Pass false to disable. */
+  osSandbox?: OsSandboxCapability | (() => OsSandboxCapability) | false;
+  /** Optional wrapper override for tests. */
+  wrapOsSandboxImpl?: (command: string, args: readonly string[], policy: OsSandboxPolicy) => OsSandboxWrapResult;
 };

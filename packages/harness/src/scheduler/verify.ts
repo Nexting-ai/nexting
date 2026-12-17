@@ -1182,8 +1182,32 @@ export type StepVerifyRequest = {
   out: string;
   scope?: string[];
   redo?: boolean;
+  /** What the later steps of the same work are told to do; files they name are theirs to create. */
+  later?: string[];
   ctx?: GitVerifyContext;
 };
+
+function preexistingInScopeFiles(
+  before: DirMark,
+  useGit: boolean,
+  scope: string[] | undefined,
+  allowDeletions: boolean,
+): string[] {
+  if (!useGit || !before.repoTop || !before.files) return [];
+  const subPrefix = before.prefix ?? "";
+  const effectiveScope = scope && scope.length > 0 ? scope : ["**"];
+  const matched: string[] = [];
+  for (const [key, value] of Object.entries(before.files)) {
+    // Only git status porcelain entries (`XY|<meta>`) represent uncommitted edits or untracked files.
+    if (value.length < 3 || value[2] !== "|" || value === "??|dir") continue;
+    const x = value[0]!;
+    const y = value[1]!;
+    if (!allowDeletions && (x === "D" || y === "D")) continue;
+    const rel = !subPrefix ? key : key.startsWith(subPrefix) ? key.slice(subPrefix.length) : `../${key}`;
+    if (inScope(rel, effectiveScope)) matched.push(rel);
+  }
+  return matched;
+}
 
 export async function verifyStep(req: StepVerifyRequest): Promise<Verify & { problems: string[] }> {
   const facts: string[] = [], problems: string[] = [];
@@ -1194,16 +1218,65 @@ export async function verifyStep(req: StepVerifyRequest): Promise<Verify & { pro
     else { hasFailure = true; problems.push(label); }
   };
 
+  const laterFiles = new Set((req.later ?? []).flatMap((text) => namedFiles(text)));
+  const briefFiles = namedFiles(req.brief);
   const readOnlyScope = Array.isArray(req.scope) && req.scope.length === 0;
-  if (!readOnlyScope && (req.kind === "code" || req.kind === "write" || req.kind === "test") && req.before && !req.redo) {
+  // A test step often only runs the tests and rightly changes nothing; a test file it had to write is checked below by name.
+  if (!readOnlyScope && (req.kind === "code" || req.kind === "write") && req.before && !req.redo) {
     if (req.kind === "code" || namedFiles(`${req.brief}\n${req.acceptance}`).length > 0) {
       const after = await markDir(req.workdir, req.useGit, req.ctx);
-      if (after) recordFact(after.sig === req.before.sig ? "改动为空" : "目录里有改动", after.sig !== req.before.sig);
-      else if (!req.ctx?.signal?.aborted) recordFact("无法核验目录改动", false);
+      if (after) {
+        if (after.sig !== req.before.sig) {
+          recordFact("目录里有改动", true);
+        } else {
+          const allowDeletions = DESTRUCTIVE_VERB_RE.test(`${req.brief}\n${req.acceptance}`);
+          const requiredFiles: string[] = [];
+          for (const source of [req.brief, req.acceptance]) {
+            if (source && !DESTRUCTIVE_VERB_RE.test(source)) {
+              for (const name of namedFiles(source)) {
+                if (req.scope?.length && !inScope(name, req.scope)) continue;
+                if (!briefFiles.includes(name) && laterFiles.has(name)) continue;
+                if (!requiredFiles.includes(name)) requiredFiles.push(name);
+              }
+            }
+          }
+          const dirtyInScope = preexistingInScopeFiles(req.before, req.useGit, req.scope, allowDeletions);
+          const dirtySet = new Set(dirtyInScope);
+          let continuationMatch = false;
+          if (requiredFiles.length > 0) {
+            const locatedRels: string[] = [];
+            let allPresent = true;
+            for (const file of requiredFiles) {
+              const located = locateRegularFile(req.workdir, file);
+              if (!located) { allPresent = false; break; }
+              locatedRels.push(path.relative(req.workdir, located).split(path.sep).join("/"));
+            }
+            if (allPresent) {
+              continuationMatch = requiredFiles.some((file, idx) => {
+                const locatedRel = locatedRels[idx]!;
+                if (dirtySet.has(locatedRel) || dirtySet.has(file)) return true;
+                return !file.includes("/") && dirtyInScope.some((dirty) => path.posix.basename(dirty) === file);
+              });
+            }
+          } else {
+            const hasNarrowScope = Boolean(req.scope?.length) && !req.scope!.includes("**");
+            continuationMatch = hasNarrowScope && dirtyInScope.length > 0;
+          }
+          if (continuationMatch) {
+            recordFact("范围内已有未提交改动", true);
+          } else {
+            recordFact("改动为空", false);
+          }
+        }
+      } else if (!req.ctx?.signal?.aborted) {
+        recordFact("无法核验目录改动", false);
+      }
     }
   }
 
   const expectedFiles: string[] = [];
+  // A step that only looks (research, a check, an empty scope) is not expected to leave files behind.
+  const writes = !readOnlyScope && req.kind !== "research" && req.kind !== "review";
   for (const source of [req.acceptance, req.out]) {
     if (source && !DESTRUCTIVE_VERB_RE.test(source)) {
       for (const name of namedFiles(source)) if (!expectedFiles.includes(name)) expectedFiles.push(name);
@@ -1212,6 +1285,8 @@ export async function verifyStep(req: StepVerifyRequest): Promise<Verify & { pro
   for (const file of expectedFiles) {
     const present = Boolean(locateRegularFile(req.workdir, file));
     if (req.scope?.length && !inScope(file, req.scope) && !present) continue;
+    if (!writes && !present) continue;
+    if (!present && !briefFiles.includes(file) && laterFiles.has(file)) continue;
     recordFact(present ? `${file} 存在` : `${file} 不存在`, present);
   }
   return { ok: hasFailure ? false : hasPass ? true : null, facts, problems };
