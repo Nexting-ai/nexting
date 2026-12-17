@@ -770,6 +770,9 @@ test("per-origin inbox, scoped candidates, and incomplete usage through snapshot
     const events = new Ledger(path.join(root, "ledger.jsonl")).all();
     expect(events.filter(e => e.type === "budget.receipt" && e.tokens === null && e.usageIncomplete)).toHaveLength(2);
     expect(events.some(e => e.type === "origin.message")).toBe(false);
+    const confined = await runtime.kernel.create("6*7", undefined, ["kimi", "pi"], { originSessionKey: "confined" });
+    expect(confined.executionPlan?.topology).toBe("direct_single");
+    expect(confined.executionPlan?.steps.some(step => step.pinnedEngine === "kimi")).toBe(false);
   } finally { await runtime.stop(); fs.rmSync(root, { recursive: true }); }
 });
 
