@@ -44,7 +44,7 @@ function makeHarness(ledgerFile?: string) {
   const deliveries: Array<Parameters<NonNullable<DispatchRequest["deliver"]>>[0]> = [];
   const deliver = (target: Parameters<NonNullable<DispatchRequest["deliver"]>>[0]): DeliveryOutcome => {
     deliveries.push(target);
-    return { status: "delivered" };
+    return { status: "delivered", sessionId: target.sessionId ?? "created", computerId: target.computerId ?? "mac-1" };
   };
   const makeEngine = () =>
     new DispatchDecisionEngine({

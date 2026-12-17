@@ -1,9 +1,10 @@
 import { execFileSync, spawn } from "node:child_process";
+import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  connectRunningScheduler, readSchedulerEndpoint, schedulerEndpointPath, type SchedulerLocalClient, type SchedulerLocalReply,
+  defaultSchedulerHome, connectRunningScheduler, readSchedulerEndpoint, schedulerEndpointPath, type SchedulerLocalClient, type SchedulerLocalReply,
 } from "../../bridge/cc-bridge/src/selfhost/scheduler-local-client.js";
 
 // Finds the scheduler on this computer, or starts one. A paired bridge is used
@@ -11,6 +12,8 @@ import {
 // host process is started and leaves by itself once nothing is in hand.
 
 export type SchedulerConnectionOptions = {
+  originSessionKey?: string;
+  sharedProcess?: boolean;
   endpointFile?: string | null;
   /** Path of the scheduler host program; null never starts one (tests, or a host managed elsewhere). */
   hostProgram?: string | null;
@@ -46,9 +49,39 @@ export class SchedulerConnection {
   private readonly hostProgram: string | null;
 
   constructor(private readonly options: SchedulerConnectionOptions = {}) {
-    this.env = options.env ?? process.env;
+    this.options = { ...options };
+    this.env = { ...(options.env ?? process.env) };
     this.endpointFile = options.endpointFile === undefined ? schedulerEndpointPath(this.env) : options.endpointFile;
     this.hostProgram = options.hostProgram === undefined ? bundledHostProgram(this.env) : options.hostProgram;
+  }
+
+  get sharedProcess(): boolean {
+    return this.options.sharedProcess === true || this.env.NEXTING_MCP_SHARED_PROCESS === "1";
+  }
+
+  originSessionKey(): string {
+    const key = this.options.originSessionKey?.trim() || this.env.NEXTING_ORIGIN_SESSION_KEY?.trim();
+    if (this.sharedProcess) throw Error("origin_session_required");
+    if (key) return key;
+    const thread = this.env.CODEX_THREAD_ID?.trim();
+    const session = this.env.CLAUDE_SESSION_ID?.trim();
+    const id = thread || session;
+    if (!id) throw Error("origin_session_required");
+    const namespace = [thread ? "codex" : "claude"];
+    const digest = createHash("sha256").update(JSON.stringify([...namespace, id])).digest("hex");
+    const dir = path.join(defaultSchedulerHome(this.env), "conversation-bindings");
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const file = path.join(dir, digest);
+    if (!fs.existsSync(file)) {
+      const temp = path.join(dir, randomUUID());
+      fs.writeFileSync(temp, randomUUID(), { mode: 0o600, flag: "wx" });
+      try { fs.linkSync(temp, file); }
+      catch (err) { if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err; }
+      finally { fs.unlinkSync(temp); }
+    }
+    const origin = fs.readFileSync(file, "utf8");
+    if (!/^[a-f0-9-]{36}$/.test(origin)) throw Error("invalid_origin_binding");
+    return origin;
   }
 
   /** `bridge` when the paired computer bridge answers (phone sees the same work), `local` for the standalone host. */

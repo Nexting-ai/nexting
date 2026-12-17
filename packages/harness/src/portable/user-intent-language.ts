@@ -33,7 +33,8 @@ export function directsSend(text: string, recipient: string, channel: string) {
 
 // Chinese ordinals and common token ceilings. Unsupported or imprecise numbers
 // stay unknown instead of quietly rounding or taking the last few digits.
-export function quantity(value: string): number | undefined {
+export function quantity(value: string | undefined): number | undefined {
+  if (!value) return undefined;
   const cleaned = value.replace(/[,，]/g, "");
   if (/^\d+$/.test(cleaned)) {
     const n = Number(cleaned);
@@ -98,7 +99,7 @@ export function readRequest(text: string) {
   const independent = review && /独立|不同的|independent|different/i.test(text);
   const count = /([零一二两三四五六七八九十百千万\d]+)\s*(?:名|位|个|人)|\b(one|two|three|four|\d+)\s+(?:different |independent )?(?:agents?|reviewers?)/i.exec(text);
   const independentCount = independent ? count ? quantity(count[1] ?? count[2]) ??
-    ["", "one", "two", "three", "four"].indexOf(count[2]?.toLowerCase()) : 1 : undefined;
+    ["", "one", "two", "three", "four"].indexOf(count[2]?.toLowerCase() ?? "") : 1 : undefined;
   const summarize = /(?:句话|句)?摘要|总结|\bsummar(?:y|ize)\b/i.test(text);
   const changes = /变更清单|变化|变更列表|改动清单|change(?:s| ?log| list)/i.test(text);
   const noWrite = stopWrite || /(?:未|没|不)(?:批准|同意|允许|做)(?:修改|改|写入|更新)/.test(text) ||

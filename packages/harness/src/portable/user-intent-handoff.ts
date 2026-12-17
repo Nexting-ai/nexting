@@ -30,6 +30,7 @@ export function projectUserIntent(intent: UserIntent) {
     ref: reference(intent),
     planning: {
       ...requirements(), ...boundaries(), isReadOnly: intent.isReadOnly,
+      ...(intent.question && { question: { ...intent.question } }),
       intentId: intent.intentId, userRequestId: intent.userRequestId, parentMatterId: intent.matterId,
       accountScope: intent.accountScope, originSessionKey: intent.originSessionKey, rawText: intent.rawText,
       followUpKind: intent.followUpKind, parts: [...intent.parts], initialApprovalGrant: null,

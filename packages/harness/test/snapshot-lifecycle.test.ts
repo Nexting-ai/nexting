@@ -233,7 +233,7 @@ test("A7 a normal directory with a similar name is not excluded, and either rule
 test("A8 scheduler and UI read through one shared SessionSnapshotReader", () => {
   const store = new SessionSnapshotStore({ now: () => T0 });
   const reader = createSessionSnapshotReader(store);
-  expect([Object.isFrozen(reader), Object.keys(reader).sort()]).toEqual([true, ["get", "list"]]);
+  expect([Object.isFrozen(reader), Object.keys(reader).sort()]).toEqual([true, ["get", "getByRef", "list"]]);
   store.apply({ type: "turn_started", sessionId: "s1", engine: "cc", computerId: "mac-1", workspaceDir: "/work/app", at: T0, humanMessage: "Edit src/auth.ts" });
   store.apply({ type: "turn_completed", sessionId: "s1", at: T0, toolEditedFiles: ["src/auth.ts"] });
   const engine = new DispatchDecisionEngine({ snapshots: reader, now: () => T0 });
@@ -278,5 +278,23 @@ test("A8 get/list and journal replay make zero network, process, or model calls"
   } finally {
     for (const spy of spies) spy.mockRestore();
     syncBuiltinESMExports();
+  }
+});
+
+test("legacy journal entries are read only in an unscoped store", () => {
+  const journalPath = path.join(tmp(), "legacy.jsonl");
+  const seed = { sessionId: "legacy", engine: "cc", computerId: "mac", workspaceDir: "/work" };
+  const entries = [
+    { kind: "register", seed, at: T0 },
+    { kind: "event", event: { ...seed, type: "turn_started", humanMessage: "protected instruction", at: T0 + 1 } },
+    { kind: "register", seed: { ...seed, sessionId: "bound", accountScope: "a" }, at: T0 },
+    { kind: "event", event: { sessionId: "bound", type: "turn_started", humanMessage: "legacy content", at: T0 + 2 } },
+  ];
+  fs.writeFileSync(journalPath, entries.map(r => JSON.stringify({ v: 1, ...r })).join("\n"));
+  expect(new SessionSnapshotStore({ journalPath }).get("legacy")?.lastHumanMessage).toBe("protected instruction");
+  for (const accountScope of ["a", "b"]) {
+    const store = new SessionSnapshotStore({ journalPath, accountScope });
+    expect(store.get("legacy")).toBeUndefined();
+    expect(store.get("bound")?.lastHumanMessage ?? null).toBeNull();
   }
 });

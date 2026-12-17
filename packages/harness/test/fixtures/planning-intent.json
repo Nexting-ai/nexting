@@ -1,0 +1,15 @@
+{
+  "intentId": "intent",
+  "userRequestId": "request",
+  "originSessionKey": "origin",
+  "accountScope": null,
+  "rawText": "计算 6 乘以 7",
+  "goal": "计算乘积",
+  "deliverable": "一个数字",
+  "acceptanceCriteria": ["等于 42"],
+  "hardConstraints": ["只读"],
+  "forbiddenActions": ["联网"],
+  "isReadOnly": true,
+  "allowEngineFallback": true,
+  "clarified": true
+}

@@ -1,4 +1,6 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { SCHEDULER_ENGINES, tracksSessionUsage } from "./types.js";
 
@@ -11,7 +13,7 @@ const VALID_STEP_KINDS = new Set<string>(["plan", "research", "code", "write", "
 const VALID_STEP_SIZES = new Set<string>(["S", "M", "L"]);
 const VALID_STEP_STATUSES = new Set<string>(["wait", "queued", "run", "done", "failed", "you"]);
 const VALID_STEP_ORIGINS = new Set<string>(["plan", "gate", "redo", "replan", "next"]);
-const VALID_ASK_REASONS = new Set<string>(["redo_limit", "budget", "bad_check", "timeout", "scope", "dep"]);
+const VALID_ASK_REASONS = new Set<string>(["accept", "redo_limit", "budget", "bad_check", "timeout", "scope", "dep"]);
 const VALID_BREACH_KINDS = new Set<string>(["late", "scope", "check", "you"]);
 const VALID_MADE_BY = new Set<string>(["owner", "next", "you"]);
 const VALID_NATURES = new Set<string>(["返工", "新要求", "rework", "new_request"]);
@@ -98,6 +100,20 @@ function validStepList(steps: unknown): boolean {
 
 function validateAndRepairKnownShape(rec: Record<string, unknown>): { ok: boolean; repaired: boolean } {
   switch (rec.type) {
+    case "budget.handoff_rejected":
+    case "budget.handoff_accepted":
+    case "budget.operation_cancelled":
+      return { ok: str(rec.taskId) && str(rec.operationId) && str(rec.dispatchId), repaired: false };
+    case "budget.released":
+      return { ok: rec.reissue === undefined || (rec.reason === "refused" && str(rec.executorDigest) &&
+        obj(rec.reissue) && str(rec.reissue.previousDispatchId) && str(rec.reissue.queueTicketDigest) &&
+        /^[a-f0-9]{64}$/.test(rec.reissue.queueTicketDigest) && !("queueTicket" in rec.reissue)), repaired: false };
+    case "budget.queue_revoked":
+    case "budget.queue_enqueued":
+      return { ok: (rec.reason === undefined || (rec.type === "budget.queue_revoked" &&
+          (rec.reason === "stale_revision" || rec.reason === "cancelled"))) &&
+        str(rec.taskId) && str(rec.operationId) && str(rec.previousDispatchId) &&
+        str(rec.queueTicketDigest) && /^[a-f0-9]{64}$/.test(rec.queueTicketDigest) && !("queueTicket" in rec), repaired: false };
     case "budget.run_started":
       return {
         ok: tracksSessionUsage(rec.engine) && str(rec.receiptId) && str(rec.taskId) && str(rec.nativeSessionId) &&
@@ -243,18 +259,67 @@ function parseLedgerRecord(rawLine: string): { event: LedgerEvent; repaired: boo
   return check.ok ? { event: decoded as LedgerEvent, repaired: check.repaired } : null;
 }
 
+// Keep the bounded set of reusable lock files out of exported run directories.
+// Unix workers may inherit different TMPDIR values for the same ledger.
+function ledgerLockPath(file: string) {
+  const uid = process.getuid?.();
+  const dir = path.join(uid === undefined ? tmpdir() : "/tmp", `nexting-ledger-locks-${uid ?? "user"}`);
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const info = lstatSync(dir);
+  if (!info.isDirectory() || (uid !== undefined && (info.uid !== uid || (info.mode & 0o077) !== 0)))
+    throw new Error("unsafe_ledger_lock_directory");
+  const canonical = existsSync(file) ? realpathSync.native(file)
+    : path.join(realpathSync.native(path.dirname(file)), path.basename(file));
+  const stripe = createHash("sha256").update(canonical).digest("hex").slice(0, 2);
+  return path.join(dir, stripe + ".lock");
+}
+
 export class Ledger {
   private readonly records: LedgerEvent[] = [];
   private readonly subscribers = new Set<LedgerSubscriber>();
   private nextSeq = 1;
-  private dirtyTail = false;
+  private diskOffset = 0;
+  private locked = false;
 
   constructor(readonly file: string | null) {
     if (!file) return;
     mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-    if (!existsSync(file)) return;
-    const raw = readFileSync(file, "utf8");
-    if (!raw) return;
+    if (existsSync(file)) this.transaction(() => {});
+  }
+
+  // SQLite holds only the OS writer lock. JSONL remains the source of truth.
+  // A dead writer loses its lock automatically, without stale-file deletion.
+  private transaction(commit: () => void) {
+    if (!this.file || this.locked) return commit();
+    const { DatabaseSync } = process.getBuiltinModule("node:sqlite") as typeof import("node:sqlite");
+    const lock = new DatabaseSync(ledgerLockPath(this.file));
+    try {
+      lock.exec("PRAGMA busy_timeout=5000; BEGIN IMMEDIATE");
+      this.locked = true;
+      this.syncFromDisk(this.file);
+      commit();
+    } finally {
+      this.locked = false;
+      lock.close();
+    }
+  }
+
+  private syncFromDisk(file: string) {
+    const size = existsSync(file) ? statSync(file).size : 0;
+    if (size === this.diskOffset) return;
+    if (size < this.diskOffset) throw new Error("ledger_truncated");
+    const tail = Buffer.alloc(size - this.diskOffset);
+    const fd = openSync(file, "r");
+    try {
+      let read = 0;
+      while (read < tail.length) {
+        const count = readSync(fd, tail, read, tail.length - read, this.diskOffset + read);
+        if (!count) throw new Error("ledger_short_read");
+        read += count;
+      }
+    } finally { closeSync(fd); }
+    const raw = tail.toString("utf8");
+    const additions: LedgerEvent[] = [];
     const lines = raw.split(/\r?\n/);
     let needsRepair = !raw.endsWith("\n");
     if (!raw.endsWith("\n") && lines.length > 0) {
@@ -262,7 +327,7 @@ export class Ledger {
       // even if a partial write stopped at a closing brace before '\n' landed.
       lines.pop();
     }
-    let lastSeq = 0;
+    let lastSeq = this.nextSeq - 1;
     for (let idx = 0; idx < lines.length; idx++) {
       const trimmed = lines[idx]!.trim();
       if (!trimmed) {
@@ -276,48 +341,93 @@ export class Ledger {
       }
       if (parsed.repaired) needsRepair = true;
       lastSeq = parsed.event.seq;
-      this.records.push(parsed.event);
-      this.nextSeq = parsed.event.seq + 1;
+      additions.push(parsed.event);
     }
     if (needsRepair) {
       const tmp = `${file}.${process.pid}.${Date.now()}.repair.tmp`;
-      const normalized = this.records.length ? `${this.records.map(r => JSON.stringify(r)).join("\n")}\n` : "";
-      writeFileSync(tmp, normalized, { mode: 0o600 });
-      renameSync(tmp, file);
-    }
+      const valid = [...this.records, ...additions];
+      const normalized = valid.length ? valid.map(r => JSON.stringify(r)).join("\n") + "\n" : "";
+      try {
+        writeFileSync(tmp, normalized, { mode: 0o600 });
+        renameSync(tmp, file);
+      } catch (error) {
+        try { unlinkSync(tmp); } catch { /* no temporary file */ }
+        throw error;
+      }
+      this.diskOffset = Buffer.byteLength(normalized);
+    } else this.diskOffset = size;
+    for (const record of additions) this.records.push(record);
+    this.nextSeq = lastSeq + 1;
   }
 
   all(): readonly LedgerEvent[] {
+    if (this.file && !this.locked && (existsSync(this.file) ? statSync(this.file).size : 0) !== this.diskOffset)
+      this.transaction(() => {});
     return this.records;
   }
 
-  append(type: string, payload: Record<string, unknown> = {}, timestamp = Date.now()): LedgerEvent {
-    const seq = this.nextSeq;
-    const entry: LedgerEvent = { ...payload, seq, at: Number.isFinite(timestamp) ? timestamp : Date.now(), type };
-    if (this.file) {
-      if (this.dirtyTail) {
-        const tmp = `${this.file}.${process.pid}.${Date.now()}.recover.tmp`;
-        const normalized = `${[...this.records, entry].map(r => JSON.stringify(r)).join("\n")}\n`;
-        try {
-          writeFileSync(tmp, normalized, { mode: 0o600 });
-          renameSync(tmp, this.file);
-          this.dirtyTail = false;
-        } catch (err) {
-          try { unlinkSync(tmp); } catch { /* ignore */ }
-          throw err;
-        }
-      } else {
-        try {
-          appendFileSync(this.file, `${JSON.stringify(entry)}\n`, { mode: 0o600 });
-        } catch (err) {
-          this.dirtyTail = true;
-          throw err;
-        }
+  private readonly notifications: { event: LedgerEvent; isolateErrors: boolean }[] = [];
+  private isolateErrors = false;
+  private deferring = false;
+
+  get notificationsPending() { return this.deferring; }
+
+  /** Flush in append order, including events produced by a subscriber. */
+  withDeferredNotifications(commit: () => void, isolateErrors = false, deferFlush = false) {
+    const outer = this.deferring;
+    const previous = this.isolateErrors;
+    this.deferring = true;
+    this.isolateErrors = previous || isolateErrors;
+    try {
+      this.transaction(commit);
+    } finally {
+      this.deferring = outer;
+      this.isolateErrors = previous;
+      if (!outer) {
+        if (deferFlush) queueMicrotask(() => this.flush());
+        else this.flush();
       }
     }
-    this.nextSeq = seq + 1;
-    this.records.push(entry);
-    for (const listener of this.subscribers) listener(entry);
+  }
+
+  private flush() {
+    if (this.deferring || !this.notifications.length) return;
+    this.deferring = true;
+    try {
+      for (const notification of this.notifications) {
+        for (const listener of this.subscribers) {
+          try { listener(notification.event); }
+          catch (error) {
+            if (!notification.isolateErrors) throw error;
+          }
+        }
+      }
+    } finally {
+      this.notifications.length = 0;
+      this.deferring = false;
+    }
+  }
+
+  append(type: string, payload: Record<string, unknown> = {}, timestamp = Date.now(), onPersisted?: () => void): LedgerEvent {
+    let entry!: LedgerEvent;
+    this.withDeferredNotifications(() => {
+      entry = { ...payload, seq: this.nextSeq, at: Number.isFinite(timestamp) ? timestamp : Date.now(), type };
+      if (this.file) {
+        const line = JSON.stringify(entry) + "\n";
+        // Fail closed if a writer outside the lock changed the verified tail.
+        if ((existsSync(this.file) ? statSync(this.file).size : 0) !== this.diskOffset)
+          throw new Error("budget_revision_conflict");
+        appendFileSync(this.file, line, { mode: 0o600 });
+        this.diskOffset += Buffer.byteLength(line);
+      }
+      this.nextSeq++;
+      this.records.push(entry);
+      onPersisted?.();
+      const notify = { event: entry, isolateErrors: this.isolateErrors };
+      if (type === "operation.sending" || type === "local.budget") {
+        queueMicrotask(() => { this.notifications.push(notify); this.flush(); });
+      } else this.notifications.push(notify);
+    });
     return entry;
   }
 

@@ -28,7 +28,7 @@ export type CodexAccountSnapshot = {
   planType?: string;
 };
 export type AccountRead = { account: CodexAccountSnapshot | null; error: CodexAccountFailure | null; epoch: string };
-export type SavedCodexQueueItem = { id: string; text: string; clientUserMessageId?: string; createdAt: string; accountEpoch?: string; blockedReason?: CodexAccountFailure };
+export type SavedCodexQueueItem = { writePending?: true; id: string; text: string; clientUserMessageId?: string; createdAt: string; accountEpoch?: string; blockedReason?: CodexAccountFailure };
 export class CodexAccountRefusal extends Error {
   constructor(readonly code: CodexAccountFailure) { super(code); }
 }

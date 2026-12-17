@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { selfHostedComputerName } from "../bridge-profile.js";
 import { EnvelopeCodec } from "../e2e/codec.js";
@@ -34,9 +34,11 @@ export const StepKindSchema = z.enum(["plan", "research", "code", "write", "revi
 export const StepSizeSchema = z.enum(["S", "M", "L"]);
 export const StepStatusSchema = z.enum(["wait", "queued", "run", "done", "failed", "you"]);
 export const StepOriginSchema = z.enum(["plan", "gate", "redo", "replan", "next"]);
-export const AskReasonSchema = z.enum(["redo_limit", "budget", "bad_check", "timeout", "scope", "dep"]);
+export const AskReasonSchema = z.enum(["accept", "redo_limit", "budget", "bad_check", "timeout", "scope", "dep"]);
 
 export const StepViewSchema = z.strictObject({
+  matterId: z.string().optional(), planId: z.string().optional(), matterRevision: z.number().int().optional(),
+  acceptanceDigest: z.string().optional(), fullLength: z.number().optional(), truncated: z.boolean().optional(),
   id: z.string(), i: z.number(), act: z.string(), kind: StepKindSchema, size: StepSizeSchema,
   brief: z.string(), inputs: z.array(z.number()), acceptance: z.string(), status: StepStatusSchema,
   proposed: SchedulerEngineIdSchema.optional(), proposedWhy: z.string().optional(),
@@ -100,7 +102,7 @@ const BillingRecoverySchema = z.strictObject({
 const TaskCardCommandSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("go"), workId: z.string() }),
   z.strictObject({ type: z.literal("cancel"), workId: z.string() }),
-  z.strictObject({ type: z.literal("follow_up"), workId: z.string() }),
+  z.strictObject({ type: z.literal("follow_up"), workId: z.string(), matterId: z.string().optional(), matterRevision: z.number().int().positive().optional() }),
   z.strictObject({ type: z.literal("give"), workId: z.string(), to: SchedulerEngineIdSchema }),
   z.strictObject({ type: z.literal("rate"), workId: z.string(), rating: z.enum(["up", "down"]).nullable(), want: SchedulerEngineIdSchema.optional() }),
 ]);
@@ -123,12 +125,22 @@ export const TaskCardSchema = z.strictObject({
 export type TaskCardView = z.infer<typeof TaskCardSchema>;
 
 export const WorkViewSchema = z.strictObject({
+  pendingOperations: z.array(z.strictObject({ operationId: z.string(), dispatchId: z.string() })).optional(),
+  pendingReportId: z.string().optional(),
+  plannerUsageIncomplete: z.boolean().optional(), executionUsageIncomplete: z.boolean().optional(),
+  reportDigest: z.string().optional(), reportLength: z.number().optional(), reportTruncated: z.boolean().optional(),
+  matterId: z.string().optional(), matterRevision: z.number().int().positive().optional(),
+  clarificationQuestions: z.array(z.string()).optional(),
+  report: z.strictObject({ reportId: z.string(), originSessionKey: z.string(), matterId: z.string(), matterRevision: z.number(), text: z.string() }).optional(),
   id: z.string(), text: z.string(), cwd: z.string(), workdir: z.string(), title: z.string(),
   status: WorkStatusSchema, createdAt: z.number(), prefer: z.array(SchedulerEngineIdSchema),
   planner: z.strictObject({ engine: SchedulerEngineIdSchema, why: z.string(), usage: UsageViewSchema.nullable().optional() }).optional(),
   owner: SchedulerEngineIdSchema.optional(), ownerWhy: z.string().optional(), cant: z.array(SchedulerEngineIdSchema).optional(),
   order: WorkOrderViewSchema.optional(), promising: SchedulerEngineIdSchema.optional(), pledge: PledgeViewSchema.optional(),
-  go: z.boolean(), used: z.number().optional(), budget: z.number().optional(), replans: z.number().optional(),
+  go: z.boolean(), used: z.number().nullable().optional(), knownUsedTokens: z.number().optional(), usageIncomplete: z.boolean().optional(),
+  budgetGeneration: z.number().optional(),
+  pendingBudgetRequest: z.strictObject({ planId: z.string(), matterRevision: z.number(), challengeDigest: z.string(), oldMaxTokens: z.number(), suggestedNewMaxTokens: z.number(), budgetGeneration: z.number() }).optional(),
+  budget: z.number().optional(), replans: z.number().optional(),
   acceptedDespiteCheck: z.boolean().optional(), verdict: z.enum(["good", "edit", "redo"]).optional(),
   // Who it was given to, as a decision: written down once, and what the user said about it (thumbs, who they would rather have had).
   decided: z.boolean().optional(), routeRating: z.enum(["up", "down"]).optional(), routeWant: SchedulerEngineIdSchema.optional(),
@@ -194,6 +206,7 @@ export const EngineTideViewSchema = z.strictObject({
 });
 export type EngineTideView = z.infer<typeof EngineTideViewSchema>;
 
+const BoundedId = z.string().min(1).max(200);
 export const SchedulerSnapshotSchema = z.strictObject({
   version: z.literal(1), now: z.number(), mode: SchedulerModeSchema,
   prefs: SchedulerPrefsSchema, picked: z.array(SchedulerEngineIdSchema),
@@ -203,30 +216,52 @@ export const SchedulerSnapshotSchema = z.strictObject({
   agentFacts: z.partialRecord(SchedulerEngineIdSchema, AgentFactsViewSchema).optional(),
   tide: z.array(EngineTideViewSchema),
   nextRise: z.number().nullable(),
+  omittedActiveWorks: z.number().int().nonnegative().optional(),
+  omittedHistoryWorks: z.number().int().nonnegative().optional(),
   omittedWorks: z.number().int().nonnegative().optional(),
+  workIndex: z.strictObject({ ids: z.array(BoundedId).max(200), offset: z.number().int().nonnegative(), total: z.number().int().nonnegative() }).optional(),
 });
 export type SchedulerSnapshot = z.infer<typeof SchedulerSnapshotSchema>;
 
-export const SchedulerEventKindSchema = z.enum(["work_updated", "pledge_updated", "tide_updated", "command_receipt"]);
+export const SchedulerEventKindSchema = z.enum(["work_updated", "pledge_updated", "tide_updated", "command_receipt", "origin_report"]);
 export type SchedulerEventKind = z.infer<typeof SchedulerEventKindSchema>;
 
 const NonEmpty = z.string().min(1);
-const BoundedId = z.string().min(1).max(200);
 const PositiveInt = z.number().int().positive();
 
+const OriginTransfer = z.strictObject({
+  originSessionKey: BoundedId, reportId: BoundedId, matterId: BoundedId, matterRevision: PositiveInt,
+  transferId: BoundedId, chunkIndex: z.number().int().nonnegative(), chunkCount: z.number().int().min(0).max(512),
+  totalLength: z.number().int().min(0).max(32 * 1024 * 1024), digest: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  chunk: z.string().max(65536).optional(), control: z.enum(["commit", "cancel"]).optional(),
+});
+export type OriginTransferFrame = z.infer<typeof OriginTransfer>;
 export const SchedulerOutboundPayloadSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("scheduler_snapshot"), revision: z.number().int().nonnegative(), snapshot: SchedulerSnapshotSchema }),
   z.strictObject({
     type: z.literal("scheduler_event"), revision: z.number().int().nonnegative(), kind: SchedulerEventKindSchema,
+    origin: OriginTransfer.optional(),
     requestId: BoundedId.optional(), ok: z.boolean().optional(), error: z.string().optional(),
+    page: z.strictObject({ text: z.string(), offset: z.number(), fullLength: z.number(), digest: z.string(), stepId: z.string() }).optional(),
     workId: BoundedId.optional(), snapshot: SchedulerSnapshotSchema.optional(),
   }),
 ]);
 export type SchedulerOutboundPayload = z.infer<typeof SchedulerOutboundPayloadSchema>;
 
 export const SchedulerInboundPayloadSchema = z.discriminatedUnion("type", [
-  z.strictObject({ type: z.literal("scheduler_get_snapshot"), requestId: BoundedId }),
-  z.strictObject({ type: z.literal("scheduler_work_create"), requestId: BoundedId, text: NonEmpty, cwd: z.string().optional(), prefer: z.array(SchedulerEngineIdSchema).optional(), budget: PositiveInt.optional() }),
+  z.strictObject({ type: z.literal("scheduler_origin_result"), requestId: BoundedId, originSessionKey: BoundedId,
+    reportId: BoundedId, transferId: BoundedId, chunkIndex: z.number().int().nonnegative(),
+    actualMessageCountForReportId: z.number().int().nonnegative().optional(), storedDigest: z.string().length(64).optional() }),
+  z.strictObject({ type: z.literal("scheduler_get_snapshot"), requestId: BoundedId, workId: BoundedId.optional(), workOffset: z.number().int().nonnegative().optional() }),
+  z.strictObject({ type: z.literal("scheduler_poll_origin_report"), requestId: BoundedId, workId: BoundedId, reportId: BoundedId,
+    originSessionKey: BoundedId, offset: z.number().int().nonnegative(), limit: PositiveInt.max(16384) }),
+  z.strictObject({ type: z.literal("scheduler_read_acceptance"), requestId: BoundedId, workId: BoundedId, stepId: BoundedId,
+    acceptanceDigest: BoundedId, offset: z.number().int().nonnegative(), limit: PositiveInt.max(16384) }),
+  z.strictObject({ type: z.literal("scheduler_report_recheck"), requestId: BoundedId, workId: BoundedId }),
+  z.strictObject({ type: z.literal("scheduler_budget_approve"), requestId: BoundedId, workId: BoundedId,
+    expectedPlanId: BoundedId.optional(), expectedMatterRevision: PositiveInt.optional(), expectedChallengeDigest: z.string().length(64).optional(),
+    oldMaxTokens: PositiveInt, newMaxTokens: PositiveInt, budgetGeneration: PositiveInt, decision: z.enum(["allow", "deny"]) }),
+  z.strictObject({ type: z.literal("scheduler_work_create"), originSessionKey: z.string().trim().min(1).max(200).optional(), requestId: BoundedId, text: NonEmpty, cwd: z.string().optional(), prefer: z.array(SchedulerEngineIdSchema).optional(), budget: PositiveInt.optional() }),
   z.strictObject({ type: z.literal("scheduler_work_go"), requestId: BoundedId, workId: BoundedId }),
   z.strictObject({
     type: z.literal("scheduler_work_approve"),
@@ -234,9 +269,9 @@ export const SchedulerInboundPayloadSchema = z.discriminatedUnion("type", [
     workId: BoundedId,
     stepId: BoundedId,
     expectedRevision: z.number().int().nonnegative(),
-    expectedReason: AskReasonSchema.optional(),
+    expectedReason: AskReasonSchema.optional(), expectedAcceptanceDigest: z.string().max(64).optional(), expectedMatterRevision: PositiveInt.optional(),
     expectedToolBrief: z.string().max(16_384).optional(),
-    decision: z.enum(["allow", "deny"]).optional(),
+    decision: z.enum(["allow", "deny"]),
     expectedOutside: z.array(z.string()).max(200).optional(),
     expectedScope: z.array(z.string()).max(200).optional(),
   }),
@@ -244,10 +279,14 @@ export const SchedulerInboundPayloadSchema = z.discriminatedUnion("type", [
     type: z.literal("scheduler_work_retry"), requestId: BoundedId, workId: BoundedId, stepId: BoundedId.optional(),
     billingConfirmation: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   }),
+  z.strictObject({ type: z.literal("scheduler_usage_recheck"), requestId: BoundedId, workId: BoundedId }),
+  z.strictObject({ type: z.literal("scheduler_review_attest"), requestId: BoundedId, workId: BoundedId, stepId: BoundedId,
+    decision: z.enum(["allow", "deny"]).optional(), expectedRevision: z.number().int().nonnegative(), expectedAcceptanceDigest: z.string().length(64),
+    expectedMatterRevision: PositiveInt, expectedScope: z.array(z.string()).max(200).optional() }),
   z.strictObject({ type: z.literal("scheduler_review_recheck"), requestId: BoundedId, workId: BoundedId, stepId: BoundedId }),
   z.strictObject({ type: z.literal("scheduler_work_cancel"), requestId: BoundedId, workId: BoundedId }),
   z.strictObject({ type: z.literal("scheduler_work_verdict"), requestId: BoundedId, workId: BoundedId, verdict: z.enum(["good", "edit", "redo"]) }),
-  z.strictObject({ type: z.literal("scheduler_work_followup"), requestId: BoundedId, workId: BoundedId, text: NonEmpty }),
+  z.strictObject({ type: z.literal("scheduler_work_followup"), requestId: BoundedId, workId: BoundedId, text: NonEmpty, matterId: BoundedId.optional(), matterRevision: z.number().int().positive().optional() }),
   // Thumbs up / down on who the work was given to (null takes it back); with a thumbs down, optionally who the user would rather have had.
   z.strictObject({ type: z.literal("scheduler_work_rate"), requestId: BoundedId, workId: BoundedId, rating: z.enum(["up", "down"]).nullable(), want: SchedulerEngineIdSchema.optional() }),
   // The user hands the work to another agent: what is in hand stops and the same request starts again with them.
@@ -256,7 +295,7 @@ export const SchedulerInboundPayloadSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("scheduler_set_prefs"), requestId: BoundedId, order: z.array(SchedulerEngineIdSchema).optional(), off: z.array(SchedulerEngineIdSchema).optional() }),
   z.strictObject({ type: z.literal("scheduler_set_picked"), requestId: BoundedId, picked: z.array(SchedulerEngineIdSchema) }),
   z.strictObject({ type: z.literal("scheduler_tide_refresh"), requestId: BoundedId, engines: z.array(SchedulerEngineIdSchema).optional() }),
-  z.strictObject({ type: z.literal("scheduler_pledge_make"), requestId: BoundedId, who: NonEmpty, make: NonEmpty, minutes: PositiveInt, cwd: z.string().optional(), touch: z.array(z.string()).optional(), given: z.array(z.string()).optional() }),
+  z.strictObject({ type: z.literal("scheduler_pledge_make"), originSessionKey: BoundedId.optional(), requestId: BoundedId, who: NonEmpty, make: NonEmpty, minutes: PositiveInt, cwd: z.string().optional(), touch: z.array(z.string()).optional(), given: z.array(z.string()).optional() }),
   z.strictObject({ type: z.literal("scheduler_pledge_revise"), requestId: BoundedId, pledgeId: BoundedId, why: NonEmpty, minutes: PositiveInt.optional(), make: NonEmpty.optional(), touch: z.array(z.string()).optional(), given: z.array(z.string()).optional() }),
   z.strictObject({ type: z.literal("scheduler_pledge_keep"), requestId: BoundedId, pledgeId: BoundedId }),
   z.strictObject({ type: z.literal("scheduler_pledge_drop"), requestId: BoundedId, pledgeId: BoundedId, why: z.string().optional() }),
@@ -294,7 +333,8 @@ export const MAX_SCHEDULER_WIRE_BYTES = 1_500_000;
 const MAX_PLAINTEXT_BYTES = 1_080_000;
 const ACTIVE_WORK_STATUSES = new Set<string>(["planning", "planned", "running", "queued", "waiting_you"]);
 const STATUS_PRIORITY: Record<string, number> = { waiting_you: 0, failed: 1, running: 2, planning: 3, queued: 4, planned: 5 };
-const activeWork = (work: WorkView) => ACTIVE_WORK_STATUSES.has(work.status) || work.billingRecovery !== undefined;
+const actionable = (work: WorkView) => !!(work.billingRecovery || work.pendingBudgetRequest || work.pendingReportId || work.steps.some(s => s.status === "you"));
+const activeWork = (work: WorkView) => ACTIVE_WORK_STATUSES.has(work.status) || actionable(work);
 
 function trimStr(value: string | undefined, max: number): string | undefined {
   if (value === undefined) return undefined;
@@ -389,6 +429,35 @@ export function sanitizeSchedulerSnapshot(raw: unknown): SchedulerSnapshot {
   return repaired.data;
 }
 
+export function reportPreview(work: Pick<WorkView, "report" | "reportLength" | "reportDigest">, limit = 4096) {
+  const report = work.report!;
+  const reportLength = work.reportLength ?? report.text.length;
+  return { report: { ...report, text: report.text.slice(0, limit) }, reportLength, reportTruncated: reportLength > limit,
+    reportDigest: work.reportDigest ?? createHash("sha256").update(report.text).digest("hex") };
+}
+
+export function gateDocument(step: StepView, work: WorkView) {
+  return JSON.stringify({ workId: work.id, stepId: step.id, reason: step.reason ?? null, act: step.act, brief: step.brief,
+    cwd: work.cwd, scope: work.order?.scope ?? [], outside: step.outside ?? [], matterRevision: work.matterRevision ?? null });
+}
+
+export function gatePreview(step: StepView, work: WorkView, actLimit: number, briefLimit: number, cwdLimit = Infinity) {
+  if (step.reason === "accept") return acceptancePreview(step, briefLimit);
+  const document = gateDocument(step, work);
+  const clipped = (items?: string[]) => !!items && (items.length > 200 || items.some(item => item.length > 4096));
+  const limit = step.id.startsWith("tool-") ? 16384 : briefLimit;
+  return { acceptanceDigest: step.acceptanceDigest ?? createHash("sha256").update(document).digest("hex"),
+    matterRevision: work.matterRevision, fullLength: step.fullLength ?? document.length,
+    truncated: !!step.truncated || step.act.length > actLimit || step.brief.length > limit ||
+      work.cwd.length > cwdLimit || clipped(work.order?.scope) || clipped(step.outside), brief: step.brief.slice(0, limit) };
+}
+
+export function acceptancePreview(step: StepView, limit = 4096) {
+  const fullLength = step.fullLength ?? step.brief.length;
+  return { acceptanceDigest: step.acceptanceDigest, matterId: step.matterId, planId: step.planId,
+    matterRevision: step.matterRevision, brief: step.brief.slice(0, limit), fullLength, truncated: fullLength > limit };
+}
+
 export function compactSchedulerSnapshot(snapshot: SchedulerSnapshot, level = 0, maxWorksCap = Infinity): SchedulerSnapshot {
   const maxHistoryWorks = level === 0 ? 50 : level === 1 ? 15 : 0;
   const maxDetail = level === 0 ? 1200 : level === 1 ? 300 : 0;
@@ -405,11 +474,14 @@ export function compactSchedulerSnapshot(snapshot: SchedulerSnapshot, level = 0,
 
   const activeWorks = snapshot.works
     .filter(activeWork)
-    .sort((a, b) => (STATUS_PRIORITY[a.status] ?? 9) - (STATUS_PRIORITY[b.status] ?? 9) || b.createdAt - a.createdAt);
+    .sort((a, b) => Number(actionable(b)) - Number(actionable(a)) || (STATUS_PRIORITY[a.status] ?? 9) - (STATUS_PRIORITY[b.status] ?? 9) || b.createdAt - a.createdAt);
   const endedWorks = snapshot.works.filter(w => !activeWork(w)).slice(0, maxHistoryWorks);
   const candidatePool = [...activeWorks, ...endedWorks];
   const selectedWorks = candidatePool.slice(0, maxWorksCap).sort((a, b) => b.createdAt - a.createdAt);
-  const omittedWorks = Math.max(0, activeWorks.length - selectedWorks.filter(activeWork).length) + (snapshot.omittedWorks ?? 0);
+  const selectedActive = selectedWorks.filter(activeWork).length;
+  const omittedActiveWorks = activeWorks.length - selectedActive + (snapshot.omittedActiveWorks ?? 0);
+  const omittedHistoryWorks = snapshot.works.length - activeWorks.length - (selectedWorks.length - selectedActive) + (snapshot.omittedHistoryWorks ?? 0);
+  const omittedWorks = snapshot.works.length - selectedWorks.length + (snapshot.omittedWorks ?? 0);
 
   const trimPledge = (p: PledgeView): PledgeView => ({
     ...p,
@@ -441,7 +513,9 @@ export function compactSchedulerSnapshot(snapshot: SchedulerSnapshot, level = 0,
     picked: snapshot.picked.slice(0, 11),
     down,
     keep,
-    ...(omittedWorks > 0 ? { omittedWorks } : {}),
+    ...(omittedWorks > 0 ? { omittedWorks, omittedActiveWorks, omittedHistoryWorks, workIndex: snapshot.workIndex ?? {
+      ids: snapshot.works.slice(0, 200).map(w => trimId(w.id, 200)), offset: 0, total: snapshot.works.length,
+    } } : {}),
     works: selectedWorks.map(w => {
       const isActive = activeWork(w);
       if (level >= 4) {
@@ -451,7 +525,7 @@ export function compactSchedulerSnapshot(snapshot: SchedulerSnapshot, level = 0,
           act: trimStr(s.act, 120) ?? "",
           kind: s.kind,
           size: s.size,
-          brief: s.id.startsWith("tool-") ? s.brief.slice(0, 16384) : trimStr(s.brief, 240) ?? "",
+          ...gatePreview(s, w, 120, 240, 200),
           inputs: [],
           acceptance: trimStr(s.acceptance, 80) ?? "",
           status: s.status,
@@ -477,6 +551,8 @@ export function compactSchedulerSnapshot(snapshot: SchedulerSnapshot, level = 0,
           createdAt: w.createdAt,
           prefer: [],
           go: w.go,
+          used: w.used, budget: w.budget, usageIncomplete: w.usageIncomplete, knownUsedTokens: w.knownUsedTokens,
+          pendingReportId: w.pendingReportId, pendingBudgetRequest: w.pendingBudgetRequest, budgetGeneration: w.budgetGeneration,
           ...(w.owner ? { owner: w.owner } : {}),
           ...(w.error !== undefined ? { error: trimStr(w.error, 40) } : {}),
           ...(w.billingRecovery ? { billingRecovery: w.billingRecovery } : {}),
@@ -496,6 +572,7 @@ export function compactSchedulerSnapshot(snapshot: SchedulerSnapshot, level = 0,
       const rawSteps = level >= 3 ? selectStepsForLevel3(w.steps) : w.steps;
       const nextWork: WorkView = {
         ...w,
+        ...(w.report && reportPreview(w, level ? 512 : 4096)),
         id: trimId(w.id, 200),
         prefer: w.prefer.slice(0, 11),
         ...(w.cant ? { cant: w.cant.slice(0, 11) } : {}),
@@ -515,7 +592,8 @@ export function compactSchedulerSnapshot(snapshot: SchedulerSnapshot, level = 0,
             ...s,
             id: trimId(s.id, 200),
             act: trimStr(s.act, actLimit) ?? "",
-            brief: isGate && s.id.startsWith("tool-") ? s.brief.slice(0, 16384) : trimStr(s.brief, briefLimit) ?? "",
+            ...(isGate ? gatePreview(s, w, actLimit, s.reason === "accept" ? (level ? 512 : 4096) : briefLimit, maxPath)
+              : { brief: trimStr(s.brief, briefLimit) ?? "" }),
             acceptance: trimStr(s.acceptance, maxShort) ?? "",
             inputs: s.inputs.slice(0, 16),
             ...(s.avoid ? { avoid: s.avoid.slice(0, 11) } : {}),
@@ -580,21 +658,18 @@ export function boundOutboundPayload(payload: SchedulerOutboundPayload): Schedul
   const sanitized: SchedulerOutboundPayload = payload.type === "scheduler_event" && payload.error !== undefined
     ? { ...payload, error: trimStr(payload.error, 400) }
     : payload;
+  const pageLimit = 80;
   for (const level of [0, 1, 2, 3, 4]) {
     const candidate: SchedulerOutboundPayload = sanitized.type === "scheduler_snapshot"
-      ? { ...sanitized, snapshot: compactSchedulerSnapshot(sanitized.snapshot, level) }
+      ? { ...sanitized, snapshot: compactSchedulerSnapshot(sanitized.snapshot, level, pageLimit) }
       : sanitized.snapshot
-        ? { ...sanitized, snapshot: level >= 3 ? undefined : compactSchedulerSnapshot(sanitized.snapshot, level) }
+        ? { ...sanitized, snapshot: level >= 3 ? undefined : compactSchedulerSnapshot(sanitized.snapshot, level, pageLimit) }
         : sanitized;
     if (Buffer.byteLength(JSON.stringify(candidate), "utf8") <= MAX_PLAINTEXT_BYTES) return candidate;
   }
   if (sanitized.type === "scheduler_snapshot") {
-    const prioritizedWorks = [
-      ...sanitized.snapshot.works.filter(w => w.status === "waiting_you"),
-      ...sanitized.snapshot.works.filter(w => w.status !== "waiting_you"),
-    ];
-    const reordered: SchedulerSnapshot = { ...sanitized.snapshot, works: prioritizedWorks };
-    let lo = 0, hi = reordered.works.length;
+    const reordered = sanitized.snapshot;
+    let lo = 0, hi = Math.min(pageLimit, reordered.works.length);
     while (lo < hi) {
       const mid = Math.ceil((lo + hi) / 2);
       const probe: SchedulerOutboundPayload = { ...sanitized, snapshot: compactSchedulerSnapshot(reordered, 4, mid) };
@@ -606,8 +681,9 @@ export function boundOutboundPayload(payload: SchedulerOutboundPayload): Schedul
   return { ...sanitized, snapshot: undefined };
 }
 
-function gateSignature(reason?: string, outside?: readonly string[], scope?: readonly string[], toolBrief?: string): string {
+function gateSignature(reason?: string, outside?: readonly string[], scope?: readonly string[], toolBrief?: string, acceptanceDigest?: string, matterRevision?: number): string {
   return JSON.stringify({
+    acceptanceDigest, matterRevision,
     ...(toolBrief === undefined ? {} : { toolBrief }),
     reason: reason ?? null,
     outside: outside ?? [],
@@ -625,6 +701,7 @@ export class SelfHostedSchedulerChannel {
   private newProcess = true;
   private readonly sequenceRecovery: SelfHostedSequenceRecovery;
   private readonly push: SelfHostedPushEndpoint;
+  private readonly deliveredPages = new Map<string, number>();
   private readonly sentGatesByRevision = new Map<number, Map<string, string>>();
 
   constructor(private readonly keys: GrokE2EKeys, private readonly store: SessionKeyStore, private readonly sender: string) {
@@ -652,6 +729,7 @@ export class SelfHostedSchedulerChannel {
     this.ready = false;
     this.generation += 1;
     this.sentGatesByRevision.clear();
+    this.deliveredPages.clear();
   }
   recoverSequence(frame: unknown): SequenceFrame { return this.sequenceRecovery.handle(frame); }
   registerPush(frame: unknown, send: (reply: PushFrame) => void, log: (line: string) => void): void { this.push.respond(frame, send, log); }
@@ -661,21 +739,29 @@ export class SelfHostedSchedulerChannel {
     request: {
       workId: string;
       stepId: string;
+      decision?: "allow" | "deny";
       expectedRevision: number;
-      expectedReason?: string;
+      expectedReason?: string; expectedAcceptanceDigest?: string; expectedMatterRevision?: number;
       expectedToolBrief?: string;
       expectedOutside?: readonly string[];
       expectedScope?: readonly string[];
     },
-    liveExpected: { reason?: string; outside?: readonly string[]; scope?: readonly string[]; toolBrief?: string },
+    liveExpected: { acceptanceDigest?: string; matterRevision?: number; reason?: string; outside?: readonly string[]; scope?: readonly string[]; toolBrief?: string },
   ): boolean {
     if (!this.ready) return false;
     const revGates = this.sentGatesByRevision.get(request.expectedRevision);
     if (!revGates) return false;
-    const deliveredSig = revGates.get(`${request.workId}:${request.stepId}`);
+    const deliveredSig = revGates.get(JSON.stringify([request.workId, request.stepId]));
     if (!deliveredSig) return false;
-    const clientSig = gateSignature(request.expectedReason, request.expectedOutside, request.expectedScope, request.expectedToolBrief);
-    const liveSig = gateSignature(liveExpected.reason, liveExpected.outside, liveExpected.scope, liveExpected.toolBrief);
+    if (request.decision === "deny") {
+      const delivered = JSON.parse(deliveredSig);
+      return !!request.expectedAcceptanceDigest && request.expectedAcceptanceDigest === delivered.acceptanceDigest &&
+        request.expectedAcceptanceDigest === liveExpected.acceptanceDigest;
+    }
+    if (JSON.parse(deliveredSig).incomplete) return false;
+    const clientSig = gateSignature(request.expectedReason, request.expectedOutside, request.expectedScope, request.expectedToolBrief, request.expectedAcceptanceDigest, request.expectedMatterRevision);
+    const clipped = (values?: readonly string[]) => values && preserveGateOutside(values);
+    const liveSig = gateSignature(liveExpected.reason, clipped(liveExpected.outside), clipped(liveExpected.scope), liveExpected.toolBrief?.slice(0, 16384), liveExpected.acceptanceDigest, liveExpected.matterRevision);
     return deliveredSig === clientSig && clientSig === liveSig;
   }
 
@@ -683,6 +769,7 @@ export class SelfHostedSchedulerChannel {
     const generation = ++this.generation;
     this.ready = false;
     this.sentGatesByRevision.clear();
+    this.deliveredPages.clear();
     await this.keys.syncFromCloud(signal);
     signal?.throwIfAborted();
     if (this.newProcess) {
@@ -720,14 +807,28 @@ export class SelfHostedSchedulerChannel {
     return {
       wire,
       commitSent: () => {
-        if (committed || !snapshot || !this.ready || this.generation !== capturedGeneration) return;
+        if (committed || !this.ready || this.generation !== capturedGeneration) return;
         committed = true;
+        if (validated.type === "scheduler_event" && validated.ok && validated.page && validated.workId) {
+          const page = validated.page;
+          const key = JSON.stringify([validated.workId, page.stepId, page.digest, page.fullLength]);
+          if ((this.deliveredPages.get(key) ?? 0) === page.offset) {
+            this.deliveredPages.set(key, page.offset + page.text.length);
+            if (this.deliveredPages.size > 256) this.deliveredPages.delete(this.deliveredPages.keys().next().value!);
+          }
+        }
+        if (!snapshot) return;
         const gateMap = new Map<string, string>();
         for (const w of snapshot.works) {
           if (w.status !== "waiting_you") continue;
           for (const s of w.steps) {
             if (s.status === "you") {
-              gateMap.set(`${w.id}:${s.id}`, gateSignature(s.reason, s.outside, w.order?.scope, s.id.startsWith("tool-") ? s.brief : undefined));
+              const key = JSON.stringify([w.id, s.id, s.acceptanceDigest, s.fullLength]);
+              if (s.truncated && (!s.fullLength || this.deliveredPages.get(key) !== s.fullLength)) {
+                gateMap.set(JSON.stringify([w.id, s.id]), JSON.stringify({ incomplete: true, acceptanceDigest: s.acceptanceDigest }));
+                continue;
+              }
+              gateMap.set(JSON.stringify([w.id, s.id]), gateSignature(s.reason, s.outside, w.order?.scope, s.id.startsWith("tool-") ? s.brief : undefined, s.acceptanceDigest, s.matterRevision));
             }
           }
         }

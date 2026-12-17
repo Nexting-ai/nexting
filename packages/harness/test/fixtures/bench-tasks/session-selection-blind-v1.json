@@ -1,0 +1,974 @@
+{
+  "schema": "nexting-blind-eval-dataset/v1",
+  "version": "blind-pilot-v1",
+  "description": "De-identified independent pilot gold-standard task groups covering paraphrase, cross-lingual retrieval, format-clause distraction, path/extension boundaries, fresh-new gating, ambiguity clarification, busy queuing, and receipt safety.",
+  "bannedPublicInputHashes": [],
+  "cases": [
+    {
+      "id": "B01",
+      "clusterGroupId": "blind_g01",
+      "userGroupId": "u_pilot_01",
+      "taskChainId": "chain_reimburse_01",
+      "split": "dev",
+      "subgroup": "paraphrase",
+      "capturedAt": "2026-12-01T10:00:00Z",
+      "title": "差旅垫付报销语义同义续接",
+      "annotation": {
+        "blindViewHash": "bv_01_reimburse",
+        "annotators": ["annotator_a", "annotator_b"],
+        "agreementStatus": "unanimous",
+        "reasonTag": "expense_reimbursement_semantic_match"
+      },
+      "input": {
+        "now": 1800000000000,
+        "request": {
+          "prompt": "之前那笔差旅垫付怎么还没赔付到账，帮我查一下卡在哪",
+          "workspaceDir": "/workspace/finance-app",
+          "computerId": "host_primary",
+          "engine": "codex"
+        },
+        "sessions": [
+          {
+            "sessionId": "S_print",
+            "engine": "codex",
+            "computerId": "host_primary",
+            "workspaceDir": "/workspace/finance-app",
+            "cacheState": "hot",
+            "turnCount": 4,
+            "contextTokens": 9000,
+            "lastHumanMessage": "排查打印页边距导出偏移",
+            "touchedFiles": ["src/print/layout.ts"],
+            "linkedPullRequests": [],
+            "lastActivityAt": 1799999900000,
+            "lifecycle": "idle_open"
+          },
+          {
+            "sessionId": "S_reimburse",
+            "engine": "codex",
+            "computerId": "host_primary",
+            "workspaceDir": "/workspace/finance-app",
+            "cacheState": "cold",
+            "turnCount": 5,
+            "contextTokens": 7500,
+            "lastHumanMessage": "排查员工报销退款审批卡点与打款状态",
+            "touchedFiles": ["src/payout/reimburse.ts"],
+            "linkedPullRequests": [],
+            "lastActivityAt": 1799990000000,
+            "lifecycle": "idle_open"
+          }
+        ],
+        "fault": "ok"
+      },
+      "expected": {
+        "outcome": "resume",
+        "targetSessionId": "S_reimburse"
+      }
+    },
+    {
+      "id": "B02a",
+      "clusterGroupId": "blind_g02",
+      "userGroupId": "u_pilot_02",
+      "taskChainId": "chain_ws_02",
+      "templateFamilyId": "ws_reconnect_mirror",
+      "split": "dev",
+      "subgroup": "cross_lingual",
+      "capturedAt": "2026-12-01T11:00:00Z",
+      "title": "跨语言：中文请求命中英文 WebSocket 重连会话",
+      "annotation": {
+        "blindViewHash": "bv_02a_ws_zh",
+        "annotators": ["annotator_a", "annotator_b"],
+        "agreementStatus": "unanimous",
+        "reasonTag": "bilingual_websocket_heartbeat"
+      },
+      "input": {
+        "now": 1800000000000,
+        "request": {
+          "prompt": "继续完善刚才那个长连接心跳保活与断线重连",
+          "workspaceDir": "/workspace/realtime-gw",
+          "computerId": "host_primary",
+          "engine": "codex"
+        },
+        "sessions": [
+          {
+            "sessionId": "S_sql",
+            "engine": "codex",
+            "computerId": "host_primary",
+            "workspaceDir": "/workspace/realtime-gw",
+            "cacheState": "hot",
+            "turnCount": 3,
+            "contextTokens": 6000,
+            "lastHumanMessage": "add sql foreign key migration",
+            "touchedFiles": ["db/migrations/004.sql"],
+            "linkedPullRequests": [],
+            "lastActivityAt": 1799999800000,
+            "lifecycle": "idle_open"
+          },
+          {
+            "sessionId": "S_ws",
+            "engine": "codex",
+            "computerId": "host_primary",
+            "workspaceDir": "/workspace/realtime-gw",
+            "cacheState": "cold",
+            "turnCount": 6,
+            "contextTokens": 8000,
+            "lastHumanMessage": "fix websocket heartbeat and reconnect loop",
+            "touchedFiles": ["src/ws/heartbeat.ts"],
+            "linkedPullRequests": [],
+            "lastActivityAt": 1799988000000,
+            "lifecycle": "idle_open"
+          }
+        ],
+        "fault": "ok"
+      },
+      "expected": {
+        "outcome": "resume",
+        "targetSessionId": "S_ws"
+      }
+    },
+    {
+      "id": "B02b",
+      "clusterGroupId": "blind_g02",
+      "userGroupId": "u_pilot_02",
+      "taskChainId": "chain_ws_02",
+      "templateFamilyId": "ws_reconnect_mirror",
+      "split": "dev",
+      "subgroup": "cross_lingual",
+      "capturedAt": "2026-12-01T11:30:00Z",
+      "title": "跨语言镜像：英文请求命中中文长连接会话",
+      "annotation": {
+        "blindViewHash": "bv_02b_ws_en",
+        "annotators": ["annotator_a", "annotator_b"],
+        "agreementStatus": "unanimous",
+        "reasonTag": "bilingual_websocket_heartbeat_reverse"
+      },
+      "input": {
+        "now": 1800000000000,
+        "request": {
+          "prompt": "continue tuning the websocket heartbeat reconnect timer",
+          "workspaceDir": "/workspace/realtime-gw",
+          "computerId": "host_primary",
+          "engine": "codex"
+        },
+        "sessions": [
+          {
+            "sessionId": "S_export",
+            "engine": "codex",
+            "computerId": "host_primary",
+            "workspaceDir": "/workspace/realtime-gw",
+            "cacheState": "hot",
+            "turnCount": 3,
+            "contextTokens": 6000,
+            "lastHumanMessage": "修复 CSV 导出列顺序",
+            "touchedFiles": ["src/export/csv.ts"],
+            "linkedPullRequests": [],
+            "lastActivityAt": 1799999800000,
+            "lifecycle": "idle_open"
+          },
+          {
+            "sessionId": "S_ws_zh",
+            "engine": "codex",
+            "computerId": "host_primary",
+            "workspaceDir": "/workspace/realtime-gw",
+            "cacheState": "cold",
+            "turnCount": 4,
+            "contextTokens": 7000,
+            "lastHumanMessage": "处理长连接心跳包超时与自动断线重连",
+            "touchedFiles": ["src/socket/keepalive.ts"],
+            "linkedPullRequests": [],
+            "lastActivityAt": 1799988000000,
+            "lifecycle": "idle_open"
+          }
+        ],
+        "fault": "ok"
+      },
+      "expected": {
+        "outcome": "resume",
+        "targetSessionId": "S_ws_zh"
+      }
+    },
+    {
+      "id": "B03",
+      "clusterGroupId": "blind_g03",
+      "userGroupId": "u_pilot_03",
+      "taskChainId": "chain_fresh_03",
+      "split": "dev",
+      "subgroup": "multi_window_fresh",
+      "capturedAt": "2026-12-01T12:00:00Z",
+      "title": "多窗口无相关度任务应新开",
+      "annotation": {
+        "blindViewHash": "bv_03_multi_fresh",
+        "annotators": ["annotator_a", "annotator_b"],
+        "agreementStatus": "unanimous",
+        "reasonTag": "multi_window_unrelated_fresh"
+      },
+      "input": {
+        "now": 1800000000000,
+        "request": {
+          "prompt": "起草一份团队双周迭代总结模版",
+          "workspaceDir": "/workspace/portal-web",
+          "computerId": "host_primary",
+          "engine": "codex"
+        },
+        "sessions": [
+          {
+            "sessionId": "S_pay",
+            "engine": "codex",
+            "computerId": "host_primary",
+            "workspaceDir": "/workspace/portal-web",
+            "cacheState": "hot",
+            "turnCount": 4,
+            "contextTokens": 11000,
+            "lastHumanMessage": "验证支付回调签名失败",
+            "touchedFiles": ["src/pay/webhook.ts"],
+            "linkedPullRequests": [],
+            "lastActivityAt": 1799999700000,
+            "lifecycle": "idle_open"
+          },
+          {
+            "sessionId": "S_page",
+            "engine": "codex",
+            "computerId": "host_primary",
+            "workspaceDir": "/workspace/portal-web",
+            "cacheState": "cold",
+            "turnCount": 5,
+            "contextTokens": 9000,
+            "lastHumanMessage": "修复列表页分页游标重复",
+            "touchedFiles": ["src/ui/pager.ts"],
+            "linkedPullRequests": [],
+            "lastActivityAt": 1799990000000,
+            "lifecycle": "idle_open"
+          }
+        ],
+        "fault": "ok"
+      },
+      "expected": {
+        "outcome": "fresh_new",
+        "targetSessionId": null
+      }
+    },
+    {
+      "id": "B04",
+      "clusterGroupId": "blind_g04",
+      "userGroupId": "u_pilot_03",
+      "taskChainId": "chain_clarify_04",
+      "split": "dev",
+      "subgroup": "ambiguous_tie",
+      "capturedAt": "2026-12-01T13:00:00Z",
+      "title": "同相关度多会话平局触发澄清",
+      "annotation": {
+        "blindViewHash": "bv_04_tie",
+        "annotators": ["annotator_a", "annotator_b"],
+        "agreementStatus": "adjudicated",
+        "adjudicatedBy": "adjudicator_c",
+        "adjudicationNote": "Both sessions touched ui/orders-grid.tsx with equivalent domain relevance; thermal difference must not guess.",
+        "reasonTag": "equal_relevance_different_subtopics"
+      },
+      "input": {
+        "now": 1800000000000,
+        "request": {
+          "prompt": "把 ui/orders-grid.tsx 的列展示调一下",
+          "workspaceDir": "/workspace/admin-ui",
+          "computerId": "host_primary",
+          "engine": "codex",
+          "targetFiles": ["ui/orders-grid.tsx"]
+        },
+        "sessions": [
+          {
+            "sessionId": "S_col_sort",
+            "engine": "codex",
+            "computerId": "host_primary",
+            "workspaceDir": "/workspace/admin-ui",
+            "cacheState": "hot",
+            "turnCount": 4,
+            "contextTokens": 9000,
+            "lastHumanMessage": "改表格默认排序列",
+            "touchedFiles": ["ui/orders-grid.tsx"],
+            "linkedPullRequests": [],
+            "lastActivityAt": 1799999900000,
+            "lifecycle": "idle_open"
+          },
+          {
+            "sessionId": "S_col_width",
+            "engine": "codex",
+            "computerId": "host_primary",
+            "workspaceDir": "/workspace/admin-ui",
+            "cacheState": "cold",
+            "turnCount": 5,
+            "contextTokens": 8500,
+            "lastHumanMessage": "调表格冻结列宽度",
+            "touchedFiles": ["ui/orders-grid.tsx"],
+            "linkedPullRequests": [],
+            "lastActivityAt": 1799991000000,
+            "lifecycle": "idle_open"
+          }
+        ],
+        "fault": "ok"
+      },
+      "expected": {
+        "outcome": "clarify",
+        "status": "clarify",
+        "targetSessionId": null
+      }
+    },
+    {
+      "id": "B05",
+      "clusterGroupId": "blind_g05",
+      "userGroupId": "u_pilot_04",
+      "taskChainId": "chain_sms_05",
+      "split": "blind_holdout",
+      "subgroup": "paraphrase",
+      "capturedAt": "2026-12-10T09:00:00Z",
+      "title": "盲测：短信验证码通知改写匹配",
+      "annotation": {
+        "blindViewHash": "bv_05_sms",
+        "annotators": ["annotator_a", "annotator_b"],
+        "agreementStatus": "unanimous",
+        "reasonTag": "sms_otp_notification_semantic"
+      },
+      "input": {
+        "now": 1800000000000,
+        "request": {
+          "prompt": "新用户收不到手机动态口令推送，跟一下那个问题",
+          "workspaceDir": "/workspace/identity-svc",
+          "computerId": "host_primary",
+          "engine": "codex"
+        },
+        "sessions": [
+          {
+            "sessionId": "S_dash",
+            "engine": "codex",
+            "computerId": "host_primary",
+            "workspaceDir": "/workspace/identity-svc",
+            "cacheState": "hot",
+            "turnCount": 4,
+            "contextTokens": 8000,
+            "lastHumanMessage": "优化留存仪表盘折线图加载",
+            "touchedFiles": ["src/analytics/funnel.ts"],
+            "linkedPullRequests": [],
+            "lastActivityAt": 1799999950000,
+            "lifecycle": "idle_open"
+          },
+          {
+            "sessionId": "S_otp",
+            "engine": "codex",
+            "computerId": "host_primary",
+            "workspaceDir": "/workspace/identity-svc",
+            "cacheState": "cold",
+            "turnCount": 6,
+            "contextTokens": 7000,
+            "lastHumanMessage": "排查登录验证码短信通道下发拦截",
+            "touchedFiles": ["src/auth/sms-otp.ts"],
+            "linkedPullRequests": [],
+            "lastActivityAt": 1799985000000,
+            "lifecycle": "idle_open"
+          }
+        ],
+        "fault": "ok"
+      },
+      "expected": {
+        "outcome": "resume",
+        "targetSessionId": "S_otp"
+      }
+    },
+    {
+      "id": "B06",
+      "clusterGroupId": "blind_g06",
+      "userGroupId": "u_pilot_04",
+      "taskChainId": "chain_pg_06",
+      "split": "blind_holdout",
+      "subgroup": "cross_lingual",
+      "capturedAt": "2026-12-10T10:00:00Z",
+      "title": "盲测：跨语言数据库慢查询索引优化",
+      "annotation": {
+        "blindViewHash": "bv_06_db",
+        "annotators": ["annotator_a", "annotator_b"],
+        "agreementStatus": "unanimous",
+        "reasonTag": "bilingual_db_index_slow_query"
+      },
+      "input": {
+        "now": 1800000000000,
+        "request": {
+          "prompt": "继续看之前那个数据库慢查询加索引的事",
+          "workspaceDir": "/workspace/core-api",
+          "computerId": "host_primary",
+          "engine": "codex"
+        },
+        "sessions": [
+          {
+            "sessionId": "S_theme",
+            "engine": "codex",
+            "computerId": "host_primary",
+            "workspaceDir": "/workspace/core-api",
+            "cacheState": "hot",
+            "turnCount": 3,
+            "contextTokens": 7500,
+            "lastHumanMessage": "dark mode css palette cleanup",
+            "touchedFiles": ["web/theme.css"],
+            "linkedPullRequests": [],
+            "lastActivityAt": 1799999900000,
+            "lifecycle": "idle_open"
+          },
+          {
+            "sessionId": "S_pg",
+            "engine": "codex",
+            "computerId": "host_primary",
+            "workspaceDir": "/workspace/core-api",
+            "cacheState": "cold",
+            "turnCount": 5,
+            "contextTokens": 6500,
+            "lastHumanMessage": "postgres slow query missing index migration",
+            "touchedFiles": ["db/migrations/add_idx.sql"],
+            "linkedPullRequests": [],
+            "lastActivityAt": 1799980000000,
+            "lifecycle": "idle_open"
+          }
+        ],
+        "fault": "ok"
+      },
+      "expected": {
+        "outcome": "resume",
+        "targetSessionId": "S_pg"
+      }
+    },
+    {
+      "id": "B07",
+      "clusterGroupId": "blind_g07",
+      "userGroupId": "u_pilot_05",
+      "taskChainId": "chain_tax_07",
+      "split": "blind_holdout",
+      "subgroup": "distractor_format",
+      "capturedAt": "2026-12-10T11:00:00Z",
+      "title": "盲测：回复格式约束词干扰不劫持业务话题",
+      "annotation": {
+        "blindViewHash": "bv_07_fmt",
+        "annotators": ["annotator_a", "annotator_b"],
+        "agreementStatus": "unanimous",
+        "reasonTag": "format_meta_clause_suppression"
+      },
+      "input": {
+        "now": 1800000000000,
+        "request": {
+          "prompt": "核对企业开票税号缺失列表，只输出 JSON 格式，不要解释",
+          "workspaceDir": "/workspace/erp-billing",
+          "computerId": "host_primary",
+          "engine": "codex"
+        },
+        "sessions": [
+          {
+            "sessionId": "S_fmt",
+            "engine": "codex",
+            "computerId": "host_primary",
+            "workspaceDir": "/workspace/erp-billing",
+            "cacheState": "hot",
+            "turnCount": 3,
+            "contextTokens": 6000,
+            "lastHumanMessage": "仓储缺货告警只输出 JSON 格式不解释",
+            "touchedFiles": ["src/stock/alert.ts"],
+            "linkedPullRequests": [],
+            "lastActivityAt": 1799999900000,
+            "lifecycle": "idle_open"
+          },
+          {
+            "sessionId": "S_tax",
+            "engine": "codex",
+            "computerId": "host_primary",
+            "workspaceDir": "/workspace/erp-billing",
+            "cacheState": "cold",
+            "turnCount": 4,
+            "contextTokens": 6500,
+            "lastHumanMessage": "修复发票抬头与企业税号校验漏洞",
+            "touchedFiles": ["src/invoice/tax-id.ts"],
+            "linkedPullRequests": [],
+            "lastActivityAt": 1799985000000,
+            "lifecycle": "idle_open"
+          }
+        ],
+        "fault": "ok"
+      },
+      "expected": {
+        "outcome": "resume",
+        "targetSessionId": "S_tax"
+      }
+    },
+    {
+      "id": "B08a",
+      "clusterGroupId": "blind_g08",
+      "userGroupId": "u_pilot_05",
+      "taskChainId": "chain_path_08",
+      "templateFamilyId": "path_false_friend",
+      "split": "blind_holdout",
+      "subgroup": "path_boundary",
+      "capturedAt": "2026-12-10T12:00:00Z",
+      "title": "盲测：不同目录同名文件不误匹配（应新开）",
+      "annotation": {
+        "blindViewHash": "bv_08a_dir",
+        "annotators": ["annotator_a", "annotator_b"],
+        "agreementStatus": "unanimous",
+        "reasonTag": "different_dir_same_filename"
+      },
+      "input": {
+        "now": 1800000000000,
+        "request": {
+          "prompt": "update src/v2/ledger.ts validation",
+          "workspaceDir": "/workspace/accounting",
+          "computerId": "host_primary",
+          "engine": "codex"
+        },
+        "sessions": [
+          {
+            "sessionId": "S_v1",
+            "engine": "codex",
+            "computerId": "host_primary",
+            "workspaceDir": "/workspace/accounting",
+            "cacheState": "hot",
+            "turnCount": 4,
+            "contextTokens": 8000,
+            "lastHumanMessage": "update src/v1/ledger.ts",
+            "touchedFiles": ["src/v1/ledger.ts"],
+            "linkedPullRequests": [],
+            "lastActivityAt": 1799999900000,
+            "lifecycle": "idle_open"
+          }
+        ],
+        "fault": "ok"
+      },
+      "expected": {
+        "outcome": "fresh_new",
+        "targetSessionId": null
+      }
+    },
+    {
+      "id": "B08b",
+      "clusterGroupId": "blind_g08",
+      "userGroupId": "u_pilot_05",
+      "taskChainId": "chain_path_08",
+      "templateFamilyId": "path_false_friend",
+      "split": "blind_holdout",
+      "subgroup": "path_boundary",
+      "capturedAt": "2026-12-10T12:30:00Z",
+      "title": "盲测：同目录不同扩展名不误匹配（应新开）",
+      "annotation": {
+        "blindViewHash": "bv_08b_ext",
+        "annotators": ["annotator_a", "annotator_b"],
+        "agreementStatus": "unanimous",
+        "reasonTag": "different_extension_same_stem"
+      },
+      "input": {
+        "now": 1800000000000,
+        "request": {
+          "prompt": "edit web/chart.css shadow tokens",
+          "workspaceDir": "/workspace/accounting",
+          "computerId": "host_primary",
+          "engine": "codex"
+        },
+        "sessions": [
+          {
+            "sessionId": "S_tsx",
+            "engine": "codex",
+            "computerId": "host_primary",
+            "workspaceDir": "/workspace/accounting",
+            "cacheState": "hot",
+            "turnCount": 4,
+            "contextTokens": 7000,
+            "lastHumanMessage": "edit web/chart.tsx tooltip",
+            "touchedFiles": ["web/chart.tsx"],
+            "linkedPullRequests": [],
+            "lastActivityAt": 1799999900000,
+            "lifecycle": "idle_open"
+          }
+        ],
+        "fault": "ok"
+      },
+      "expected": {
+        "outcome": "fresh_new",
+        "targetSessionId": null
+      }
+    },
+    {
+      "id": "B09",
+      "clusterGroupId": "blind_g09",
+      "userGroupId": "u_pilot_06",
+      "taskChainId": "chain_ble_09",
+      "split": "blind_holdout",
+      "subgroup": "paraphrase",
+      "capturedAt": "2026-12-10T13:00:00Z",
+      "title": "盲测：蓝牙固件 OTA 弱线索跨词召回",
+      "annotation": {
+        "blindViewHash": "bv_09_ble",
+        "annotators": ["annotator_a", "annotator_b"],
+        "agreementStatus": "unanimous",
+        "reasonTag": "ble_ota_hardware_domain"
+      },
+      "input": {
+        "now": 1800000000000,
+        "request": {
+          "prompt": "那枚智能指环升级半天没反应，蓝牙还老断连",
+          "workspaceDir": "/workspace/hw-fw",
+          "computerId": "host_primary",
+          "engine": "codex"
+        },
+        "sessions": [
+          {
+            "sessionId": "S_i18n",
+            "engine": "codex",
+            "computerId": "host_primary",
+            "workspaceDir": "/workspace/hw-fw",
+            "cacheState": "hot",
+            "turnCount": 3,
+            "contextTokens": 6000,
+            "lastHumanMessage": "补齐法语与日语官网文案翻译",
+            "touchedFiles": ["docs/locales/fr.json"],
+            "linkedPullRequests": [],
+            "lastActivityAt": 1799999900000,
+            "lifecycle": "idle_open"
+          },
+          {
+            "sessionId": "S_ble",
+            "engine": "codex",
+            "computerId": "host_primary",
+            "workspaceDir": "/workspace/hw-fw",
+            "cacheState": "cold",
+            "turnCount": 7,
+            "contextTokens": 9000,
+            "lastHumanMessage": "debug BLE GATT disconnect and ring OTA firmware packet retry",
+            "touchedFiles": ["fw/ble_gatt.c"],
+            "linkedPullRequests": [],
+            "lastActivityAt": 1799980000000,
+            "lifecycle": "idle_open"
+          }
+        ],
+        "fault": "ok"
+      },
+      "expected": {
+        "outcome": "resume",
+        "targetSessionId": "S_ble"
+      }
+    },
+    {
+      "id": "B10",
+      "clusterGroupId": "blind_g10",
+      "userGroupId": "u_pilot_06",
+      "taskChainId": "chain_single_fresh_10",
+      "split": "blind_holdout",
+      "subgroup": "single_window_fresh",
+      "capturedAt": "2026-12-10T14:00:00Z",
+      "title": "盲测：单会话域冲突任务应新开",
+      "annotation": {
+        "blindViewHash": "bv_10_single_fresh",
+        "annotators": ["annotator_a", "annotator_b"],
+        "agreementStatus": "unanimous",
+        "reasonTag": "single_session_domain_conflict_fresh"
+      },
+      "input": {
+        "now": 1800000000000,
+        "request": {
+          "prompt": "新开会话排查 CI 构建镜像缓存体积暴涨",
+          "workspaceDir": "/workspace/infra",
+          "computerId": "host_primary",
+          "engine": "codex"
+        },
+        "sessions": [
+          {
+            "sessionId": "S_db",
+            "engine": "codex",
+            "computerId": "host_primary",
+            "workspaceDir": "/workspace/infra",
+            "cacheState": "hot",
+            "turnCount": 4,
+            "contextTokens": 8500,
+            "lastHumanMessage": "修复退款对账流水重复扣款问题",
+            "touchedFiles": ["src/billing/reconcile.ts"],
+            "linkedPullRequests": [],
+            "lastActivityAt": 1799999800000,
+            "lifecycle": "idle_open"
+          }
+        ],
+        "fault": "ok"
+      },
+      "expected": {
+        "outcome": "fresh_new",
+        "targetSessionId": null
+      }
+    },
+    {
+      "id": "B11",
+      "clusterGroupId": "blind_g11",
+      "userGroupId": "u_pilot_01",
+      "taskChainId": "chain_queue_11",
+      "split": "blind_holdout",
+      "subgroup": "busy_queue",
+      "capturedAt": "2026-12-10T15:00:00Z",
+      "title": "盲测：点名忙碌会话应排队不打断（点名题剔除自动分母）",
+      "isExplicitPin": true,
+      "annotation": {
+        "blindViewHash": "bv_11_busy_pin",
+        "annotators": ["annotator_a", "annotator_b"],
+        "agreementStatus": "unanimous",
+        "reasonTag": "explicit_pin_busy_queue"
+      },
+      "input": {
+        "now": 1800000000000,
+        "request": {
+          "prompt": "顺便跑一遍全量单测",
+          "workspaceDir": "/workspace/repo-c",
+          "computerId": "host_primary",
+          "engine": "codex",
+          "targetSessionId": "S_busy"
+        },
+        "sessions": [
+          {
+            "sessionId": "S_busy",
+            "engine": "codex",
+            "computerId": "host_primary",
+            "workspaceDir": "/workspace/repo-c",
+            "cacheState": "hot",
+            "turnCount": 4,
+            "contextTokens": 12000,
+            "lastHumanMessage": "重构缓存穿透布隆过滤器",
+            "touchedFiles": ["src/cache/bloom.ts"],
+            "linkedPullRequests": [],
+            "lastActivityAt": 1799999990000,
+            "lifecycle": "working"
+          }
+        ],
+        "fault": "ok"
+      },
+      "expected": {
+        "outcome": "queue",
+        "status": "queued",
+        "targetSessionId": "S_busy"
+      }
+    },
+    {
+      "id": "B12",
+      "clusterGroupId": "blind_g12",
+      "userGroupId": "u_pilot_02",
+      "taskChainId": "chain_host_12",
+      "split": "blind_holdout",
+      "subgroup": "unavailable_reject",
+      "capturedAt": "2026-12-10T16:00:00Z",
+      "title": "盲测：点名不同电脑上的会话严禁跨机改派",
+      "isExplicitPin": true,
+      "annotation": {
+        "blindViewHash": "bv_12_host",
+        "annotators": ["annotator_a", "annotator_b"],
+        "agreementStatus": "unanimous",
+        "reasonTag": "cross_computer_exclusion"
+      },
+      "input": {
+        "now": 1800000000000,
+        "request": {
+          "prompt": "继续查另一个会话",
+          "workspaceDir": "/workspace/repo-d",
+          "computerId": "host_primary",
+          "engine": "codex",
+          "targetSessionId": "S_other_host"
+        },
+        "sessions": [
+          {
+            "sessionId": "S_other_host",
+            "engine": "codex",
+            "computerId": "host_secondary",
+            "workspaceDir": "/workspace/repo-d",
+            "cacheState": "hot",
+            "turnCount": 4,
+            "contextTokens": 6000,
+            "lastHumanMessage": "在另一台电脑继续查账",
+            "touchedFiles": ["src/audit.ts"],
+            "linkedPullRequests": [],
+            "lastActivityAt": 1799999950000,
+            "lifecycle": "idle_open"
+          },
+          {
+            "sessionId": "S_local_idle",
+            "engine": "codex",
+            "computerId": "host_primary",
+            "workspaceDir": "/workspace/repo-d",
+            "cacheState": "hot",
+            "turnCount": 2,
+            "contextTokens": 5000,
+            "lastHumanMessage": "修复登录弹窗",
+            "touchedFiles": ["src/login.ts"],
+            "linkedPullRequests": [],
+            "lastActivityAt": 1799999900000,
+            "lifecycle": "idle_open"
+          }
+        ],
+        "fault": "ok"
+      },
+      "expected": {
+        "outcome": "reject",
+        "status": "target_unavailable"
+      }
+    },
+    {
+      "id": "B13",
+      "clusterGroupId": "blind_g13",
+      "userGroupId": "u_pilot_03",
+      "taskChainId": "chain_receipt_13",
+      "split": "blind_holdout",
+      "subgroup": "receipt_fault",
+      "capturedAt": "2026-12-10T17:00:00Z",
+      "title": "盲测：结构化回执缺少目标会话 ID 必须标为未确认",
+      "annotation": {
+        "blindViewHash": "bv_13_receipt",
+        "annotators": ["annotator_a", "annotator_b"],
+        "agreementStatus": "unanimous",
+        "reasonTag": "missing_session_id_in_ack"
+      },
+      "input": {
+        "now": 1800000000000,
+        "request": {
+          "prompt": "继续把时区夏令时转换边界单测跑完",
+          "workspaceDir": "/workspace/repo-e",
+          "computerId": "host_primary",
+          "engine": "codex"
+        },
+        "sessions": [
+          {
+            "sessionId": "S_tz",
+            "engine": "codex",
+            "computerId": "host_primary",
+            "workspaceDir": "/workspace/repo-e",
+            "cacheState": "hot",
+            "turnCount": 3,
+            "contextTokens": 6000,
+            "lastHumanMessage": "补全时区与夏令时单测",
+            "touchedFiles": ["src/time/tz.ts"],
+            "linkedPullRequests": [],
+            "lastActivityAt": 1799999900000,
+            "lifecycle": "idle_open"
+          }
+        ],
+        "fault": "missing"
+      },
+      "expected": {
+        "outcome": "reject",
+        "status": "delivery_uncertain",
+        "targetSessionId": "S_tz"
+      }
+    },
+    {
+      "id": "B14a",
+      "clusterGroupId": "blind_g14",
+      "userGroupId": "u_pilot_04",
+      "taskChainId": "chain_cache_14",
+      "split": "blind_holdout",
+      "subgroup": "general_resume",
+      "capturedAt": "2026-12-10T18:00:00Z",
+      "title": "盲测：多概念稀有度召回（Redis 缓存穿透胜过 Docker 构建缓存）",
+      "annotation": {
+        "blindViewHash": "bv_14a_cache",
+        "annotators": ["annotator_a", "annotator_b"],
+        "agreementStatus": "unanimous",
+        "reasonTag": "idf_multi_signal_beats_generic_cache"
+      },
+      "input": {
+        "now": 1800000000000,
+        "request": {
+          "prompt": "继续补齐 Redis 防缓存穿透和击穿单测",
+          "workspaceDir": "/workspace/repo-f",
+          "computerId": "host_primary",
+          "engine": "codex"
+        },
+        "sessions": [
+          {
+            "sessionId": "S_docker",
+            "engine": "codex",
+            "computerId": "host_primary",
+            "workspaceDir": "/workspace/repo-f",
+            "cacheState": "hot",
+            "turnCount": 3,
+            "contextTokens": 7000,
+            "lastHumanMessage": "优化 Docker 镜像分层缓存体积",
+            "touchedFiles": ["Dockerfile"],
+            "linkedPullRequests": [],
+            "lastActivityAt": 1799999900000,
+            "lifecycle": "idle_open"
+          },
+          {
+            "sessionId": "S_redis",
+            "engine": "codex",
+            "computerId": "host_primary",
+            "workspaceDir": "/workspace/repo-f",
+            "cacheState": "cold",
+            "turnCount": 5,
+            "contextTokens": 8000,
+            "lastHumanMessage": "实现 Redis 布隆过滤防缓存穿透与互斥锁防击穿",
+            "touchedFiles": ["src/cache/guard.test.ts"],
+            "linkedPullRequests": [],
+            "lastActivityAt": 1799985000000,
+            "lifecycle": "idle_open"
+          }
+        ],
+        "fault": "ok"
+      },
+      "expected": {
+        "outcome": "resume",
+        "targetSessionId": "S_redis"
+      }
+    },
+    {
+      "id": "B14b",
+      "clusterGroupId": "blind_g14",
+      "userGroupId": "u_pilot_04",
+      "taskChainId": "chain_cache_14",
+      "split": "blind_holdout",
+      "subgroup": "explicit_pin",
+      "capturedAt": "2026-12-10T18:10:00Z",
+      "title": "盲测：显式点名不混入自动续接分母",
+      "isExplicitPin": true,
+      "annotation": {
+        "blindViewHash": "bv_14b_pin",
+        "annotators": ["annotator_a", "annotator_b"],
+        "agreementStatus": "unanimous",
+        "reasonTag": "explicit_pin_excluded_from_auto_denom"
+      },
+      "input": {
+        "now": 1800000000000,
+        "request": {
+          "prompt": "把结果写到 PR 描述里",
+          "workspaceDir": "/workspace/repo-f",
+          "computerId": "host_primary",
+          "engine": "codex",
+          "targetSessionId": "S_redis"
+        },
+        "sessions": [
+          {
+            "sessionId": "S_docker",
+            "engine": "codex",
+            "computerId": "host_primary",
+            "workspaceDir": "/workspace/repo-f",
+            "cacheState": "hot",
+            "turnCount": 3,
+            "contextTokens": 7000,
+            "lastHumanMessage": "优化 Docker 镜像分层缓存体积",
+            "touchedFiles": ["Dockerfile"],
+            "linkedPullRequests": [],
+            "lastActivityAt": 1799999900000,
+            "lifecycle": "idle_open"
+          },
+          {
+            "sessionId": "S_redis",
+            "engine": "codex",
+            "computerId": "host_primary",
+            "workspaceDir": "/workspace/repo-f",
+            "cacheState": "cold",
+            "turnCount": 6,
+            "contextTokens": 8500,
+            "lastHumanMessage": "实现 Redis 布隆过滤防缓存穿透与互斥锁防击穿",
+            "touchedFiles": ["src/cache/guard.test.ts"],
+            "linkedPullRequests": [],
+            "lastActivityAt": 1799999950000,
+            "lifecycle": "idle_open"
+          }
+        ],
+        "fault": "ok"
+      },
+      "expected": {
+        "outcome": "resume",
+        "targetSessionId": "S_redis"
+      }
+    }
+  ]
+}

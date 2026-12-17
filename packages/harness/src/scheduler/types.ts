@@ -1,3 +1,4 @@
+import type { BridgeAdmissionPrecondition } from "../portable/contracts-v2.js";
 import type { BillingRoute } from "../byok.js";
 
 export { ENGINE_NAME, isSchedulerEngine, ROSTER, SCHEDULER_ENGINES, type Prefs, type SchedulerEngineId } from "../portable/engines.js";
@@ -5,8 +6,10 @@ import { isSchedulerEngine, SCHEDULER_ENGINES, type Prefs, type SchedulerEngineI
 export const tracksSessionUsage = (engine: unknown): boolean =>
   engine === "kimi" || engine === "pi" || engine === "opencode" || engine === "dsh";
 export type Usage = { input: number; cacheRead: number; cacheWrite: number; output: number };
-export type RunUsage = { usage?: Usage | null; nativeSessionId?: string | null; usageIncomplete?: true };
-export type StepRunOptions = { engine: SchedulerEngineId; prompt: string; cwd: string; model?: string; billing?: BillingRoute; readOnly?: boolean; scope?: string[]; scratchDir?: string; execution?: { workId: string; stepId: string } };
+export type RunUsage = { rejectedBeforeTurn?: "oauth_expired"; nativeTurnId?: string; deliveryId?: string; usage?: Usage | null; nativeSessionId?: string | null; usageIncomplete?: true };
+export type StepRunOptions = {
+  onNativeUsage?: (sessionId: string, turnId: string, usage: Usage) => void;
+  dispatchId?: string; onLaunchFailure?: () => void; beforeSend?: () => void; admissionPrecondition?: BridgeAdmissionPrecondition; engine: SchedulerEngineId; prompt: string; cwd: string; model?: string; billing?: BillingRoute; readOnly?: boolean; scope?: string[]; scratchDir?: string; execution?: { workId: string; stepId: string } };
 export type StepRunEvent =
   | { kind: "text"; text: string } | { kind: "tool"; text: string }
   | { kind: "usage_started"; nativeSessionId: string }

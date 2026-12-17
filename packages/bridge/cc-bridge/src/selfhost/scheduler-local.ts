@@ -9,7 +9,7 @@ import { resolveCli } from "../cli-paths.js";
 import {
   processAlive, readSchedulerEndpoint, SCHEDULER_LOCAL_VERSION, type SchedulerEndpoint, type SchedulerLocalReply,
 } from "./scheduler-local-client.js";
-import { parseSchedulerInboundPayload, type SchedulerSnapshot } from "./scheduler-protocol.js";
+import { compactSchedulerSnapshot, parseSchedulerInboundPayload, type SchedulerSnapshot } from "./scheduler-protocol.js";
 import type { SchedulerGateExpectation, SchedulerRuntime } from "./scheduler-runtime.js";
 
 // The local door into the scheduler: a socket only this user can reach, for
@@ -80,6 +80,7 @@ export function schedulerStamp(snapshot: SchedulerSnapshot, workId?: string): st
 
 function normalizedGate(gate: SchedulerGateExpectation): string {
   return JSON.stringify({
+    acceptanceDigest: gate.acceptanceDigest, matterRevision: gate.matterRevision,
     reason: gate.reason ?? null,
     outside: [...(gate.outside ?? [])],
     scope: [...(gate.scope ?? [])],
@@ -126,16 +127,53 @@ export function serveSchedulerLocal(runtime: SchedulerRuntime, options: Schedule
   const waiters = new Set<() => void>();
   let retired = false;
   let closed = false;
+  const requestPrefix = randomBytes(16).toString("hex");
   let requestCounter = 0;
 
   const unsubscribe = runtime.onChange(() => {
     for (const wake of [...waiters]) wake();
   });
 
+  function snapshotForWire(origin: unknown, workId?: string) {
+    const source = runtime.buildSnapshot(typeof origin === "string" ? origin : "", workId);
+    if (Buffer.byteLength(JSON.stringify(source)) < MAX_LINE_BYTES - 4096) return source;
+    for (let level = 0; level < 4; level++) {
+      const snapshot = compactSchedulerSnapshot(source, level);
+      if (Buffer.byteLength(JSON.stringify(snapshot)) < MAX_LINE_BYTES - 4096) return snapshot;
+    }
+    let low = 0, high = source.works.length;
+    while (low < high) {
+      const mid = Math.ceil((low + high) / 2);
+      if (Buffer.byteLength(JSON.stringify(compactSchedulerSnapshot(source, 4, mid))) < MAX_LINE_BYTES - 4096) low = mid;
+      else high = mid - 1;
+    }
+    return compactSchedulerSnapshot(source, 4, low);
+  }
+
   async function handle(request: Record<string, unknown>, signal: AbortSignal): Promise<SchedulerLocalReply> {
     const op = request.op;
+    const caller = request.originSessionKey;
+    const denied = { ok: false, error: "origin_mismatch" };
+    const target = text(request.workId, 200);
+    if (target && !runtime.kernel.ownsWork(target, caller)) return denied;
+    if (op === "list_works") {
+      const offset = Number(request.offset ?? 0);
+      if (!Number.isSafeInteger(offset) || offset < 0) return { ok: false, error: "invalid_range" };
+      const ids = [...runtime.kernel.works.keys()].filter(id => runtime.kernel.ownsWork(id, caller));
+      return { ok: true, workIds: ids.slice(offset, offset + 100), total: ids.length };
+    }
+    if (op === "read_acceptance" || op === "poll_origin_reports") {
+      if (retired) return { ok: false, error: "scheduler_moved" };
+      const { workId, stepId, reportId, originSessionKey, acceptanceDigest, offset = 0, limit = 16384 } = request;
+      try {
+        const fields = op === "read_acceptance" ? { type: "scheduler_read_acceptance", stepId, acceptanceDigest, offset, limit }
+          : { type: "scheduler_poll_origin_report", originSessionKey, reportId, offset, limit };
+        return { ...await runtime.executeCommand(parseSchedulerInboundPayload({ ...fields, workId,
+          requestId: "local-" + requestPrefix + "-" + ++requestCounter }), () => false) };
+      } catch { return { ok: false, error: "invalid_receiver_request" }; }
+    }
     if (op === "snapshot") {
-      const snapshot = runtime.buildSnapshot();
+      const snapshot = snapshotForWire(request.originSessionKey, text(request.workId, 200));
       return { ok: true, snapshot, stamp: schedulerStamp(snapshot, text(request.workId, 200)) };
     }
     if (op === "agents") {
@@ -147,7 +185,7 @@ export function serveSchedulerLocal(runtime: SchedulerRuntime, options: Schedule
       const limit = Math.min(MAX_WAIT_MS, Math.max(0, Number(request.timeoutMs) || 0));
       const deadline = now() + limit;
       for (;;) {
-        const snapshot = runtime.buildSnapshot();
+        const snapshot = snapshotForWire(request.originSessionKey, text(request.workId, 200));
         const stamp = schedulerStamp(snapshot, workId);
         const remaining = deadline - now();
         if (stamp !== since || remaining <= 0 || signal.aborted || closed) {
@@ -168,8 +206,11 @@ export function serveSchedulerLocal(runtime: SchedulerRuntime, options: Schedule
     }
     if (retired) return { ok: false, error: "scheduler_moved" };
     if (op === "dispatch" || op === "dispatch_for_review") {
-      const task = text(request.text, 20_000);
-      if (!task) return { ok: false, error: "text_required" };
+      const { originSessionKey } = request;
+      if (originSessionKey !== undefined && (typeof originSessionKey !== "string" || !originSessionKey.trim() || originSessionKey.length > 200))
+        return { ok: false, error: "invalid_origin" };
+      const task = typeof request.text === "string" ? request.text.slice(0, 20_000) : "";
+      if (!task.trim()) return { ok: false, error: "text_required" };
       const prefer = stringList(request.prefer, 16)?.filter(isSchedulerEngine) as SchedulerEngineId[] | undefined;
       if (request.lockedOwner !== undefined && (typeof request.lockedOwner !== "string" || !isSchedulerEngine(request.lockedOwner))) {
         return { ok: false, error: "invalid_owner" };
@@ -180,9 +221,15 @@ export function serveSchedulerLocal(runtime: SchedulerRuntime, options: Schedule
       const model = text(request.model, 192);
       const reviewModel = text(request.reviewModel, 192);
       const budget = Number.isInteger(request.budget) && (request.budget as number) > 0 ? request.budget as number : undefined;
+      const requestId = request.requestId;
+      if (requestId !== undefined && (typeof requestId !== "string" || !requestId.trim() || requestId.length > 200))
+        return { ok: false, error: "invalid_request_id" };
       const decidedBy = text(request.decidedBy, 40);
       try {
         const work = await runtime.kernel.create(task, text(request.cwd, 4096), prefer?.length ? prefer : undefined, {
+          originSessionKey,
+          ...(requestId && { request: { id: requestId, digest: createHash("sha256")
+            .update(JSON.stringify([op, task, request.cwd, prefer, budget, decidedBy, originSessionKey])).digest("hex") } }),
           ...(op === "dispatch_for_review" ? { reviewPlanFirst: true } : {}),
           ...(budget !== undefined ? { budget } : {}),
           ...(decidedBy && (prefer?.length || lockedOwner) ? { decidedBy } : {}),
@@ -197,6 +244,7 @@ export function serveSchedulerLocal(runtime: SchedulerRuntime, options: Schedule
     }
     if (op === "pledge_make") {
       const result = runtime.kernel.makePledge({
+        originSessionKey: typeof caller === "string" ? caller : undefined,
         who: String(request.who ?? ""),
         make: String(request.make ?? ""),
         minutes: Number(request.minutes),
@@ -206,32 +254,56 @@ export function serveSchedulerLocal(runtime: SchedulerRuntime, options: Schedule
       });
       return "error" in result ? { ok: false, error: result.error } : { ok: true, pledge: result.pledge, clashes: result.clashes };
     }
+    const confirmedOrigin = (id: string) => typeof caller === "string" && !!caller.trim() && runtime.kernel.workOrigin(id) === caller;
+    if ((op === "approve" || op === "approve_budget_resume") && (!target || !confirmedOrigin(target))) return denied;
+    if (op === "approve_budget_resume") {
+      const { requestId, workId, oldMaxTokens, newMaxTokens, budgetGeneration } = request;
+      if (request.decision !== "allow" || typeof requestId !== "string" || !requestId.trim() || requestId.length > 200 ||
+          typeof workId !== "string" || typeof oldMaxTokens !== "number" || typeof newMaxTokens !== "number" ||
+          typeof budgetGeneration !== "number") return { ok: false, error: "invalid_budget_approval" };
+      try {
+        const result = runtime.approveLocalBudget(workId, requestId, oldMaxTokens, newMaxTokens, budgetGeneration, request.confirmation_token);
+        return { ok: result.resumed, ...result };
+      } catch (error) { return { ok: false, error: String(error) }; }
+    }
     if (op === "approve") {
       const workId = text(request.workId, 200);
       const stepId = text(request.stepId, 200);
       const expected = (request.expected && typeof request.expected === "object" ? request.expected : {}) as SchedulerGateExpectation;
       if (!workId || !stepId) return { ok: false, error: "work_and_step_required" };
+      if (request.decision !== "allow" && request.decision !== "deny") return { ok: false, error: "explicit_decision_required" };
       const result = await runtime.executeCommand(
         {
-          type: "scheduler_work_approve", requestId: `local-${++requestCounter}`, workId, stepId, expectedRevision: 0,
-          ...(request.decision === "deny" ? { decision: "deny" as const } : {}),
+          type: "scheduler_work_approve", requestId: `local-${requestPrefix}-${++requestCounter}`, workId, stepId, expectedRevision: 0,
+          decision: request.decision, expectedAcceptanceDigest: expected.acceptanceDigest, expectedMatterRevision: expected.matterRevision,
         },
         // The approver repeats the gate it was shown; anything that moved since is refused.
         (_command, live) => normalizedGate(expected) === normalizedGate(live),
+        request.confirmation_token,
       );
       return { ...result };
     }
     if (op === "command") {
       const command = request.command;
       if (!command || typeof command !== "object" || Array.isArray(command)) return { ok: false, error: "command_required" };
+      if ("type" in command && command.type === "scheduler_work_approve") return { ok: false, error: "use_approve" };
       let parsed;
       try {
-        parsed = parseSchedulerInboundPayload({ ...command, requestId: `local-${++requestCounter}` });
+        parsed = parseSchedulerInboundPayload({ ...command, requestId: ("requestId" in command ? command.requestId : undefined) ?? `local-${requestPrefix}-${++requestCounter}` });
       } catch {
         return { ok: false, error: "command_rejected" };
       }
+      if (parsed.type === "scheduler_pledge_make") return { ok: false, error: "use_pledge_make" };
       if (parsed.type === "scheduler_work_approve") return { ok: false, error: "use_approve" };
-      const result = await runtime.executeCommand(parsed, () => false);
+      if ("workId" in parsed && parsed.workId && !runtime.kernel.ownsWork(parsed.workId, caller)) return denied;
+      if (parsed.type === "scheduler_budget_approve" && !confirmedOrigin(parsed.workId)) return denied;
+      if ("pledgeId" in parsed) {
+        if (!runtime.kernel.ownsPledge(parsed.pledgeId, caller)) return denied;
+      }
+      if (parsed.type === "scheduler_work_create" || parsed.type === "scheduler_poll_origin_report") {
+        if (!caller || parsed.originSessionKey !== caller) return denied;
+      }
+      const result = await runtime.executeCommand(parsed, () => false, request.confirmation_token);
       return { ...result };
     }
     return { ok: false, error: "unknown_op" };

@@ -617,6 +617,7 @@ export type CCSessionDescriptor = SessionInfo & {
 };
 
 export type ClaudeDiscoveryOptions = {
+  onProcessSample?: (observedAt: number) => void;
   subagentRegistry?: CCSubagentRegistry;
 };
 
@@ -635,6 +636,7 @@ export async function discoverSessions(
       subagentRegistry = null;
     }
   }
+  options.onProcessSample?.(Date.now());
   const { exactIds, byCwd: live } = await liveClaudeProcs();
   let projectDirs: string[] = [];
   try {
@@ -770,73 +772,105 @@ function legacyPathIsInside(root: string, candidate: string): boolean {
   );
 }
 
-/** Locate a legacy session only when its strict ID has one safe disk candidate. */
-export async function findSessionFile(
-  sessionId: string,
-  dir = projectsDir(),
-): Promise<string | null> {
-  if (!LEGACY_SESSION_ID_RE.test(sessionId)) return null;
+type SessionFileIndex = Map<string, string | Error>;
 
-  let root: string;
-  try {
-    root = await fsp.realpath(dir);
-    const rootStat = await fsp.lstat(root);
-    if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) return null;
-  } catch {
-    return null;
+function indexCandidate(index: SessionFileIndex, id: string, file: string) {
+  index.set(id, index.has(id) ? new SessionFileLookupError("ambiguous_session") : file);
+}
+
+/** Resolve all requested ids in one traversal without trusting catalog path fields. */
+export async function indexClaudeSessionFiles(
+  ids: ReadonlySet<string>, dir: string,
+): Promise<SessionFileIndex> {
+  const index: SessionFileIndex = new Map();
+  if (!ids.size) return index;
+  let failure: Error | undefined;
+  function noteFailure(error: unknown) {
+    if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") {
+      failure ??= error instanceof Error ? error : new Error("record_lookup_failed");
+    }
   }
-
+  function finish() {
+    if (failure) for (const id of ids) if (!index.has(id)) index.set(id, failure);
+    return index;
+  }
+  const invalidPath = (link: boolean) => Object.assign(new Error("unsafe_session_path"), {
+    code: link ? "ELOOP" : "ENOTDIR",
+  });
+  let root: string;
   let projectDirs;
   try {
+    const stat = await fsp.lstat(dir);
+    if (stat.isSymbolicLink() || !stat.isDirectory()) throw invalidPath(stat.isSymbolicLink());
+    root = await fsp.realpath(dir);
     projectDirs = await fsp.readdir(root, { withFileTypes: true });
-  } catch {
-    return null;
+  } catch (error) {
+    noteFailure(error);
+    return finish();
   }
-  const candidates: string[] = [];
   for (const entry of projectDirs) {
     if (
       !LEGACY_PROJECT_BUCKET_RE.test(entry.name) ||
       entry.name === "." ||
-      entry.name === ".." ||
-      entry.isSymbolicLink() ||
-      !entry.isDirectory()
+      entry.name === ".."
     ) {
       continue;
     }
+    if (entry.isSymbolicLink()) {
+      noteFailure(invalidPath(true));
+      continue;
+    }
+    if (!entry.isDirectory()) continue;
     const bucket = path.join(root, entry.name);
     try {
       const bucketStat = await fsp.lstat(bucket);
-      if (bucketStat.isSymbolicLink() || !bucketStat.isDirectory()) continue;
+      if (bucketStat.isSymbolicLink() || !bucketStat.isDirectory()) throw invalidPath(bucketStat.isSymbolicLink());
       const canonicalBucket = await fsp.realpath(bucket);
       if (
         !legacyPathIsInside(root, canonicalBucket) ||
         path.dirname(canonicalBucket) !== root ||
         path.basename(canonicalBucket) !== entry.name
       ) {
-        continue;
+        throw invalidPath(true);
       }
 
-      const observed = path.join(canonicalBucket, `${sessionId}.jsonl`);
-      const stat = await fsp.lstat(observed);
-      if (stat.isSymbolicLink() || !stat.isFile()) continue;
-      const canonicalFile = await fsp.realpath(observed);
-      if (
-        !legacyPathIsInside(root, canonicalFile) ||
-        !legacyPathIsInside(canonicalBucket, canonicalFile) ||
-        path.dirname(canonicalFile) !== canonicalBucket
-      ) {
-        continue;
+      const names = ids.size === 1 ? [`${ids.values().next().value}.jsonl`] : await fsp.readdir(canonicalBucket);
+      for (const name of names) {
+        if (!name.endsWith(".jsonl")) continue;
+        const id = name.slice(0, -6);
+        if (!ids.has(id) || !LEGACY_SESSION_ID_RE.test(id)) continue;
+        try {
+          const observed = path.join(canonicalBucket, name);
+          const stat = await fsp.lstat(observed);
+          if (stat.isSymbolicLink() || !stat.isFile()) throw invalidPath(stat.isSymbolicLink());
+          const canonicalFile = await fsp.realpath(observed);
+          if (legacyPathIsInside(root, canonicalFile) && legacyPathIsInside(canonicalBucket, canonicalFile) &&
+              path.dirname(canonicalFile) === canonicalBucket) indexCandidate(index, id, canonicalFile);
+          else throw invalidPath(true);
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== "ENOENT" && error instanceof Error) index.set(id, error);
+        }
       }
-      candidates.push(canonicalFile);
-    } catch {
-      // Missing, raced, unreadable, or unsafe buckets do not become candidates.
+    } catch (error) {
+      noteFailure(error);
     }
   }
-  if (candidates.length === 0) return null;
-  if (candidates.length > 1) {
-    throw new SessionFileLookupError("ambiguous_session");
+  return finish();
+}
+
+/** Locate a legacy session only when its strict ID has one safe disk candidate. */
+export async function findSessionFile(sessionId: string, dir = projectsDir()): Promise<string | null> {
+  if (!LEGACY_SESSION_ID_RE.test(sessionId)) return null;
+  // Legacy viewers follow a configured root link only. Bucket and file checks stay strict.
+  let root: string;
+  try { root = await fsp.realpath(dir); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
   }
-  return candidates[0]!;
+  const candidate = (await indexClaudeSessionFiles(new Set([sessionId]), root)).get(sessionId);
+  if (candidate instanceof Error) throw candidate;
+  return candidate ?? null;
 }
 
 /** Read one session's full transcript by sessionId (for on-demand viewer fetch). */

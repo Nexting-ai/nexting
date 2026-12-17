@@ -114,11 +114,21 @@ jobs:
           cache: npm
           cache-dependency-path: packages/harness/package-lock.json
 
+      - name: Compile isolated portable sources with both supported compilers
+        run: |
+          isolated=$(mktemp -d)
+          cp packages/harness/src/portable/*.ts "$isolated/"
+          cd "$isolated"
+          echo '{"compilerOptions":{"types":[],"lib":["ES2022"],"target":"ES2022","module":"ESNext","moduleResolution":"bundler"}}' > tsconfig.json
+          for version in 5.7.3 7.0.2; do
+            npm exec --yes --package="typescript@$version" -- tsc --strict --noEmit
+          done
+
       - name: Install, build, and test harness
         run: |
           npm --prefix packages/harness ci
           npm --prefix packages/harness run build
-          npm --prefix packages/harness test
+          npm --prefix packages/harness test -- --no-file-parallelism
 
   build-and-test:
     name: Packages, boundary, and integration
@@ -159,7 +169,7 @@ jobs:
         run: npm run test:boundary
 
       - name: Run harness tests
-        run: npm --prefix packages/harness test
+        run: npm --prefix packages/harness test -- --no-file-parallelism
 
       - name: Run packages/bridge/cc-bridge tests
         run: npm --prefix packages/bridge/cc-bridge test

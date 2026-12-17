@@ -1,7 +1,119 @@
-import type { BillingRouteView, EngineTideView, SchedulerSnapshot, StepView, WorkView } from '../../../packages/bridge/cc-bridge/src/selfhost/scheduler-protocol.js';
+import type { BillingRouteView, EngineTideView, OriginTransferFrame, SchedulerSnapshot, StepView, WorkView } from '../../../packages/bridge/cc-bridge/src/selfhost/scheduler-protocol.js';
 import { AgentClient, ENGINE_LABELS, type Pairing } from './client.js';
 import type { Frame } from './crypto.js';
 import { mountLocalEvolutionSection } from './evolution-panel.js';
+
+type OriginMessage = NonNullable<WorkView['report']>;
+const ownedKey = (account: string, origin: string) => JSON.stringify(['scheduler-origin', account, origin]);
+async function digestOf(text: string) {
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('');
+}
+
+function conversationMessages(address: string[], message?: OriginMessage, signal?: AbortSignal) {
+  return new Promise<OriginMessage[]>((resolve, reject) => {
+    const open = indexedDB.open('scheduler-conversations', 1);
+    open.onupgradeneeded = () => open.result.createObjectStore('messages');
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      if (signal?.aborted) { db.close(); reject(signal.reason); return; }
+      const tx = db.transaction('messages', message ? 'readwrite' : 'readonly');
+      const store = tx.objectStore('messages');
+      const read = store.getAll(address);
+      const abort = () => {
+        try { tx.abort(); } catch { /* A transaction already committed must report completion. */ }
+      };
+      signal?.addEventListener('abort', abort, { once: true });
+      const close = () => { signal?.removeEventListener('abort', abort); db.close(); };
+      read.onsuccess = () => {
+        if (signal?.aborted) abort();
+        else if (message && !read.result.length) store.add(message, address);
+      };
+      tx.onabort = () => { close(); reject(tx.error ?? signal?.reason); };
+      tx.oncomplete = () => { close(); resolve(read.result); };
+    };
+  });
+}
+
+export function reportReceiver(account: string, key: string, save = conversationMessages, now = Date.now) {
+  type Commit = { status: 'committing'; controller: AbortController; commitPromise: Promise<boolean>; cancelled: boolean };
+  const transfers = new Map<string, { commit?: Commit; signature: string; chunks: string[]; at: number; started: number; text?: string; timer?: ReturnType<typeof setTimeout> }>();
+  function discard(id: string) {
+    clearTimeout(transfers.get(id)?.timer);
+    transfers.delete(id);
+  }
+  return async (frame: Frame, client: Pick<AgentClient, "send">) => {
+    const origin = frame.origin as OriginTransferFrame;
+    if (!origin || !origin.reportId) return;
+    const { transferId, originSessionKey, reportId, matterId, matterRevision, chunkIndex, chunkCount, totalLength, digest, chunk } = origin;
+    if (originSessionKey !== key && localStorage.getItem(ownedKey(account, originSessionKey)) !== 'owned') return;
+    const address = [account, originSessionKey, reportId];
+    const reply = { type: 'scheduler_origin_result', requestId: frame.requestId, transferId, chunkIndex, originSessionKey, reportId };
+    if (chunkCount) {
+      const signature = JSON.stringify([address, matterId, matterRevision, chunkCount, totalLength, digest]);
+      const at = now();
+      for (const [id, buffer] of transfers)
+        if (!buffer.commit && (at - buffer.at > 30000 || at - buffer.started > 600000)) discard(id);
+      if (!Number.isSafeInteger(chunkCount) || chunkCount < 1 || chunkCount > 512 ||
+          !Number.isSafeInteger(totalLength) || totalLength < 0 || chunkCount !== Math.max(1, Math.ceil(totalLength / 65536))) return;
+      if (!origin.control && typeof chunk === 'string' && chunk.length === Math.min(65536, totalLength) && chunkIndex === 0 && !transfers.has(transferId) && transfers.size < 32)
+        transfers.set(transferId, { signature, chunks: [], at, started: at });
+      const buffer = transfers.get(transferId);
+      if (!buffer || buffer.signature !== signature) return;
+      if (origin.control === 'cancel') {
+        const commit = buffer.commit;
+        if (commit) {
+          if (commit.cancelled) return;
+          commit.cancelled = true;
+          commit.controller.abort();
+          if (await commit.commitPromise) return;
+        }
+        if (transfers.get(transferId) === buffer) discard(transferId);
+        await client.send(reply);
+        return;
+      }
+      if (buffer.commit || chunkIndex !== buffer.chunks.length) return;
+      if (origin.control === 'commit') {
+        if (chunkIndex !== chunkCount || buffer.text === undefined) return;
+        clearTimeout(buffer.timer);
+        const controller = new AbortController();
+        const message = { originSessionKey, reportId, matterId, matterRevision, text: buffer.text };
+        const commitPromise = Promise.resolve().then(() => save(address, message, controller.signal))
+          .then(() => true, error => { if (controller.signal.aborted) return false; throw error; });
+        buffer.commit = { status: 'committing', controller, commitPromise, cancelled: false };
+        try {
+          if (!await commitPromise) return;
+        } finally { discard(transferId); }
+      } else {
+        if (chunkIndex >= chunkCount || typeof chunk !== 'string' ||
+            chunk.length !== Math.min(65536, totalLength - chunkIndex * 65536)) return;
+        buffer.at = at;
+        clearTimeout(buffer.timer);
+        buffer.timer = setTimeout(() => discard(transferId), Math.min(30000, buffer.started + 600000 - at));
+        if (typeof buffer.timer === 'object') buffer.timer.unref();
+        buffer.chunks.push(chunk);
+        if (buffer.chunks.length === chunkCount) {
+          const text = buffer.chunks.join('');
+          if (text.length !== totalLength || await digestOf(text) !== digest) {
+            discard(transferId);
+            throw Error('Report digest mismatch');
+          }
+          if (transfers.get(transferId) !== buffer) return;
+          buffer.text = text;
+        }
+      }
+      await client.send(reply);
+      return;
+    }
+    const messages = await save(address);
+    const stored = messages[0];
+    if (stored && (stored.originSessionKey !== originSessionKey || stored.reportId !== reportId || stored.matterId !== matterId ||
+        stored.matterRevision !== matterRevision || stored.text.length !== totalLength)) throw Error('Wrong conversation message');
+    await client.send({ ...reply, actualMessageCountForReportId: messages.length,
+      ...(stored && { storedDigest: await digestOf(stored.text) }) });
+  };
+}
 
 const quotaEngines = ['cc', 'codex', 'cursor', 'grok', 'kimi', 'opencode', 'pi', 'dsh'] as const;
 type QuotaEngine = typeof quotaEngines[number];
@@ -88,14 +200,47 @@ function billingLabel(route: BillingRouteView): string {
   return [ENGINE_LABELS[route.engine], route.label, route.model].filter(Boolean).join(' · ');
 }
 
-function workRow(work: WorkView, active: boolean, send: (frame: Frame) => void): HTMLElement {
+type Page = { stepId: string; digest: string; text: string; fullLength: number; offset: number };
+function workRow(work: WorkView, active: boolean, send: (frame: Frame) => void, pages: Map<string, Page>, originSessionKey: string): HTMLElement {
   const item = element('article');
   item.className = 'scheduler-row';
   const recovery = work.billingRecovery;
   item.append(element('h4', work.title), element('p', recovery ? 'Paused for billing' : workStatuses[work.status]));
   if (work.used !== undefined && work.budget !== undefined) {
     const format = new Intl.NumberFormat();
-    item.append(element('p', format.format(work.used) + ' of ' + format.format(work.budget) + ' budget tokens used'));
+    item.append(element('p', (work.used === null ? 'Unknown (at least ' + format.format(work.knownUsedTokens ?? 0) + ')' : format.format(work.used)) + ' of ' + format.format(work.budget) + ' budget tokens used'));
+  }
+  if (work.executionUsageIncomplete || work.pendingOperations?.length) {
+    item.append(element('p', 'Usage is unknown until a native turn receipt is available.'),
+      quietButton('Recheck native usage', active, () => send({ type: 'scheduler_usage_recheck', workId: work.id })));
+  }
+  if (work.error === 'report_pending') {
+    const check = element('button', 'Check report delivery');
+    check.disabled = !active;
+    check.onclick = () => send({ type: 'scheduler_report_recheck', workId: work.id });
+    item.append(check);
+  }
+  if (work.pendingReportId || work.reportTruncated) {
+    const reportId = work.pendingReportId ?? work.report?.reportId;
+    if (reportId) {
+      const page = pages.get(reportId);
+      if (page) item.append(element('pre', page.text));
+      const fields = { workId: work.id, originSessionKey, reportId };
+      if (!page || page.text.length < page.fullLength) item.append(quietButton(page ? 'Read next page' : 'Receive report', active, () =>
+        send({ ...fields, type: 'scheduler_poll_origin_report', offset: page?.text.length ?? 0, limit: 16384 })));
+    }
+  }
+  if (work.pendingBudgetRequest) {
+    const { oldMaxTokens, suggestedNewMaxTokens, budgetGeneration, planId, matterRevision, challengeDigest } = work.pendingBudgetRequest;
+    item.append(element('p', 'Budget revision ' + budgetGeneration + ' · Increase from ' + oldMaxTokens + ' to ' + suggestedNewMaxTokens + ' tokens?'));
+    for (const decision of ['allow', 'deny'] as const) {
+      const button = element('button', decision === 'allow' ? 'Increase and resume' : 'Cancel task');
+      button.disabled = !active;
+      button.onclick = () => send({ type: 'scheduler_budget_approve', workId: work.id, expectedPlanId: planId,
+        expectedMatterRevision: matterRevision, expectedChallengeDigest: challengeDigest,
+        decision, oldMaxTokens, newMaxTokens: suggestedNewMaxTokens, budgetGeneration });
+      item.append(button);
+    }
   }
   for (const route of work.billingRoutes ?? []) {
     if (route.engine !== recovery?.engine) item.append(element('p', billingLabel(route)));
@@ -157,7 +302,8 @@ function quietButton(text: string, enabled: boolean, onclick: () => void): HTMLB
   return button;
 }
 
-export type TaskCardState = { handing: Set<string>; replying: Set<string> };
+type FollowDraft = { matterRevision?: number; text: string; requestId?: string; submitting?: boolean; staleRevision?: boolean };
+export type TaskCardState = { drafts: Map<string, FollowDraft>; pages?: Map<string, Page>; handing: Set<string>; replying: Set<string> };
 type CardCommand = NonNullable<NonNullable<WorkView['card']>['cancel']>;
 
 /** The frame a card's command becomes on the scheduler channel. A follow-up carries the words the user typed. */
@@ -165,23 +311,25 @@ export function commandFrame(command: CardCommand, text?: string): Frame {
   switch (command.type) {
     case 'go': return { type: 'scheduler_work_go', workId: command.workId };
     case 'cancel': return { type: 'scheduler_work_cancel', workId: command.workId };
-    case 'follow_up': return { type: 'scheduler_work_followup', workId: command.workId, text: text ?? '' };
+    case 'follow_up': return { type: 'scheduler_work_followup', workId: command.workId, ...(command.matterId && { matterId: command.matterId, matterRevision: command.matterRevision }), text: text ?? '' };
     case 'give': return { type: 'scheduler_work_give', workId: command.workId, to: command.to };
     case 'rate': return { type: 'scheduler_work_rate', workId: command.workId, rating: command.rating, ...(command.want ? { want: command.want } : {}) };
   }
 }
 
 const gateLabels: Record<NonNullable<StepView['reason']>, string> = {
-  budget: 'Increase the token budget', scope: 'Expand the file scope', dep: 'Continue with a pending dependency',
+  accept: 'Accept this delivery?', budget: 'Increase the token budget', scope: 'Expand the file scope', dep: 'Continue with a pending dependency',
   redo_limit: 'Accept the current result despite review findings', bad_check: 'Accept without a successful check', timeout: 'Accept after a timeout',
 };
 
-function approval(work: WorkView, gate: StepView, revision: number, active: boolean, send: (frame: Frame) => void) {
+function approval(work: WorkView, gate: StepView, revision: number, active: boolean, send: (frame: Frame) => void, page?: Page) {
   const panel = element('section');
   panel.className = 'approval dispatch-approval';
+  const incomplete = gate.truncated && page?.text.length !== gate.fullLength;
   const tool = gate.id.startsWith('tool-');
   const next = work.steps.find(step => step.i === gate.i + 1 && step.kind === 'external');
-  const heading = tool ? 'Allow this tool once?' : gate.reason ? gateLabels[gate.reason] : 'Approve external action?';
+  const attestation = gate.id.startsWith('attest-');
+  const heading = attestation ? 'Independent verification required. Check the delivery and every reviewer claim before confirming.' : tool ? 'Allow this tool once?' : gate.reason ? gateLabels[gate.reason] : 'Approve external action?';
   panel.append(element('strong', heading));
   if (tool) {
     // Show the actual tool folder and complete arguments. Echo the original brief unchanged in the reply.
@@ -195,25 +343,37 @@ function approval(work: WorkView, gate: StepView, revision: number, active: bool
   } else {
     if (work.cwd) panel.append(element('p', 'Folder · ' + work.cwd));
     panel.append(element('p', gate.reason ? gate.act : next?.act || gate.act));
-    const details = gate.brief || next?.brief;
-    if (details) panel.append(element('p', details));
-    if (gate.reason === 'budget' && work.used !== undefined && work.budget !== undefined) panel.append(element('p', 'Used ' + work.used + ' of ' + work.budget + ' tokens'));
+    const details = gate.truncated ? undefined : gate.brief || next?.brief;
+    if (details) panel.append(element(attestation || gate.reason === 'accept' ? 'pre' : 'p', details));
+    if (gate.reason === 'budget' && work.used !== undefined && work.budget !== undefined) panel.append(element('p', 'Used ' + (work.used ?? 'unknown') + ' of ' + work.budget + ' tokens'));
   }
+  if (incomplete) panel.append(quietButton('Read next page', active, () =>
+      send({ type: 'scheduler_read_acceptance', workId: work.id, stepId: gate.id, acceptanceDigest: gate.acceptanceDigest,
+        offset: page?.text.length ?? 0, limit: 16384 })));
+  if (gate.truncated) panel.append(element('pre', page?.text ?? gate.brief));
   if (work.order) panel.append(element('p', 'Current scope · ' + (work.order.scope.join(', ') || 'Read only')));
   if (gate.outside?.length) panel.append(element('p', 'Additional access · ' + (gate.outside.includes('**') ? 'All files in this folder' : gate.outside.join(', '))));
 
   // Bind each answer to the exact request that was displayed, including its original revision.
   const answer = (decision: 'allow' | 'deny') => {
     if (!panel.isConnected) return;
+    if (attestation) {
+      send({ decision,
+        type: 'scheduler_review_attest', workId: work.id, stepId: gate.id, expectedRevision: revision,
+        expectedAcceptanceDigest: gate.acceptanceDigest, expectedMatterRevision: gate.matterRevision, expectedScope: work.order?.scope,
+      });
+      return;
+    }
     send({
       type: 'scheduler_work_approve', workId: work.id, stepId: gate.id, expectedRevision: revision, decision,
       expectedScope: work.order?.scope, expectedReason: gate.reason, expectedOutside: gate.outside,
+      expectedAcceptanceDigest: gate.acceptanceDigest, expectedMatterRevision: gate.matterRevision,
       expectedToolBrief: tool ? gate.brief : undefined,
     });
   };
   const buttons = element('div');
   buttons.className = 'dispatch-actions';
-  const allow = quietButton(tool ? 'Allow once' : 'Approve step', active, () => answer('allow'));
+  const allow = quietButton(attestation ? 'I independently verified these checks' : tool ? 'Allow once' : 'Approve step', active && !incomplete, () => answer('allow'));
   allow.className = 'primary';
   const deny = quietButton(tool ? 'Deny tool' : 'Deny and cancel task', active, () => answer('deny'));
   buttons.append(allow, deny);
@@ -236,7 +396,7 @@ export function taskCard(work: WorkView, active: boolean, send: (frame: Frame) =
   item.append(element('h4', card?.title || work.title || work.text), element('p', workStatuses[work.status]));
   if (work.status === 'waiting_you' && revision !== undefined) {
     for (const step of work.steps) {
-      if (step.status === 'you') item.append(approval(work, step, revision, active, send));
+      if (step.status === 'you') item.append(approval(work, step, revision, active, send, state.pages?.get(step.acceptanceDigest ?? '')));
     }
   }
   if (!card) return item;
@@ -274,7 +434,11 @@ export function taskCard(work: WorkView, active: boolean, send: (frame: Frame) =
   const denialCancels = revision !== undefined && work.status === 'waiting_you' &&
     work.steps.some(step => step.status === 'you' && !step.id.startsWith('tool-'));
   if (card.cancel && !denialCancels) { const cancel = card.cancel; actions.append(quietButton('Cancel', active, () => send(commandFrame(cancel)))); }
-  if (card.followUp) actions.append(quietButton(replying ? 'Never mind' : 'Follow up', active, () => { replying ? state.replying.delete(work.id) : state.replying.add(work.id); rerender(); }));
+  if (card.followUp) actions.append(quietButton(replying ? 'Never mind' : 'Follow up', active, () => { if (replying) {
+    state.replying.delete(work.id);
+    state.drafts.delete(work.id);
+  } else state.replying.add(work.id);
+  rerender(); }));
   if (card.giveTo.length) actions.append(quietButton(handing ? 'Keep it there' : 'Hand to someone else', active, () => { handing ? state.handing.delete(work.id) : state.handing.add(work.id); rerender(); }));
   if (actions.childElementCount) item.append(actions);
 
@@ -299,15 +463,26 @@ export function taskCard(work: WorkView, active: boolean, send: (frame: Frame) =
     input.required = true;
     input.placeholder = 'Say what to change or add';
     input.setAttribute('aria-label', 'Follow-up');
+    input.className = 'dispatch-followup';
+    const draft = state.drafts.get(work.id);
+    input.value = draft?.text ?? '';
+    input.readOnly = !!draft?.submitting;
+    if (draft && draft.matterRevision !== work.matterRevision) draft.staleRevision = true;
+    const warning = element('p', 'Task revised — review follow-up before sending. Edit the draft to confirm.');
+    warning.hidden = !draft?.staleRevision;
     const submit = element('button', 'Send');
     submit.type = 'submit';
-    submit.disabled = !active;
-    form.append(input, submit);
+    submit.disabled = !active || !!draft?.staleRevision;
+    input.oninput = () => {
+      state.drafts.set(work.id, { matterRevision: work.matterRevision, text: input.value });
+      warning.hidden = true;
+      submit.disabled = !active;
+    };
+    form.append(input, submit, warning);
     form.onsubmit = event => {
       event.preventDefault();
       const text = input.value.trim();
-      if (!text) return;
-      state.replying.delete(work.id);
+      if (!text || submit.disabled || !form.isConnected || state.drafts.get(work.id)?.staleRevision) return;
       send(commandFrame(followUp, text));
     };
     item.append(form);
@@ -355,6 +530,8 @@ export function taskCard(work: WorkView, active: boolean, send: (frame: Frame) =
 }
 
 export function mountSchedulerPanel() {
+  let originSessionKey: string = crypto.randomUUID();
+  const pages = new Map<string, Page>();
   const open = document.querySelector<HTMLButtonElement>('#open-scheduler')!;
   const dialog = document.querySelector<HTMLDialogElement>('#scheduler-dialog')!;
   const close = document.querySelector<HTMLButtonElement>('#close-scheduler')!;
@@ -369,7 +546,14 @@ export function mountSchedulerPanel() {
   const taskCwd = document.querySelector<HTMLInputElement>('#dispatch-cwd')!;
   const taskSend = document.querySelector<HTMLButtonElement>('#dispatch-send')!;
   const taskRows = document.querySelector<HTMLElement>('#dispatch-rows')!;
-  const cardState: TaskCardState = { handing: new Set(), replying: new Set() };
+  const navigation = element('nav');
+  navigation.setAttribute('aria-label', 'Task pages');
+  taskRows.before(navigation);
+  let directory: SchedulerSnapshot['workIndex'];
+  let selected: string | undefined;
+  let inspecting: string | undefined;
+  let picked: string | undefined;
+  const cardState: TaskCardState = { drafts: new Map(), pages, handing: new Set(), replying: new Set() };
   const reviewSection = document.querySelector<HTMLElement>('#review-queue')!;
   const reviews = document.querySelector<HTMLElement>('#review-rows')!;
   const evolutionHost = dialog.querySelector<HTMLElement>('.scheduler-body') ?? dialog;
@@ -381,11 +565,45 @@ export function mountSchedulerPanel() {
   let snapshot: SchedulerSnapshot | undefined;
   let revision: number | undefined;
   let visible = new Set<QuotaEngine>(quotaEngines);
+  let pendingCreate: { requestId: string; text: string; cwd: string; originSessionKey: string } | undefined;
+  let pendingKey: string | undefined;
+  const unconfirmed = 'Unconfirmed task. Retry to check the original request.';
+  function rememberCreate(draft?: typeof pendingCreate) {
+    pendingCreate = draft;
+    if (!pendingKey) return;
+    try {
+      if (draft) sessionStorage.setItem(pendingKey, JSON.stringify(draft));
+      else sessionStorage.removeItem(pendingKey);
+    } catch { /* Still retain the in-memory request when storage is disabled. */ }
+  }
+  function restoreCreate() {
+    if (!pendingKey) return;
+    try {
+      const draft = JSON.parse(sessionStorage.getItem(pendingKey) ?? 'null');
+      if (!draft || draft.originSessionKey !== originSessionKey || typeof draft.requestId !== 'string' ||
+          !draft.requestId || typeof draft.text !== 'string' || typeof draft.cwd !== 'string') return;
+      pendingCreate = draft;
+      taskText.value = draft.text;
+      taskCwd.value = draft.cwd;
+      status.textContent = unconfirmed;
+    } catch { /* Ignore corrupt or unavailable storage. */ }
+  }
+  const invalidateDraft = () => {
+    if (pendingCreate && (pendingCreate.text !== taskText.value || pendingCreate.cwd !== taskCwd.value.trim()))
+      rememberCreate();
+  };
+  taskText.addEventListener('input', invalidateDraft);
+  taskCwd.addEventListener('input', invalidateDraft);
   let pending: { id: string; timer: ReturnType<typeof setTimeout> } | undefined;
   const preferenceKey = (pair: Pairing) => 'scheduler-quotas:' + JSON.stringify([pair.serverUrl, pair.accountScope, pair.web.deviceId]);
 
   function clearPending() {
-    if (pending) clearTimeout(pending.timer);
+    if (pending) {
+      clearTimeout(pending.timer);
+      for (const draft of cardState.drafts.values()) {
+        if (draft.requestId === pending.id) draft.submitting = false;
+      }
+    }
     pending = undefined;
   }
 
@@ -393,31 +611,71 @@ export function mountSchedulerPanel() {
     const active = client?.canExecute === true && !pending;
     refresh.disabled = !active;
     const schedulerWorks = snapshot?.works ?? [];
+    if (!directory && schedulerWorks.filter(work => !work.billingRecovery && work.status !== 'waiting_you').length > 12)
+      directory = { offset: 0, ids: schedulerWorks.map(work => work.id), total: schedulerWorks.length };
+    navigation.replaceChildren();
+    if (directory) {
+      const { offset, ids, total } = directory;
+      const control = (label: string, request: { workOffset: number; workId?: string }) => {
+        const button = element('button', label);
+        button.type = 'button';
+        button.disabled = !active;
+        button.onclick = () => {
+          inspecting = typeof request.workId === 'string' ? request.workId : undefined;
+          send({ type: 'scheduler_get_snapshot', ...request });
+        };
+        navigation.append(button);
+      };
+      navigation.append(element('p', 'Tasks ' + (offset + 1) + '–' + (offset + ids.length) + ' of ' + total));
+      if (selected) control('Back to tasks', { workOffset: offset });
+      if (offset) control('Previous tasks', { workOffset: Math.max(0, offset - 200) });
+      if (offset + ids.length < total) control(ids.length ? 'Next tasks' : 'List tasks', { workOffset: offset + ids.length });
+      const picker = element('select');
+      picker.setAttribute('aria-label', 'Task ID');
+      for (const id of ids) picker.add(new Option(id, id, false, id === (picked ?? selected)));
+      picker.onchange = () => { picked = picker.value; };
+      navigation.append(picker);
+      const load = element('button', 'Inspect task');
+      load.type = 'button';
+      load.disabled = !active || !ids.length;
+      load.onclick = () => { inspecting = picker.value; send({ type: 'scheduler_get_snapshot', workId: inspecting }); };
+      navigation.append(load);
+    }
     taskSend.disabled = !active || snapshot?.mode === 'dryrun' || !snapshot;
     // Keep the focused input attached while refreshing approvals on other tasks.
-    const editing = active && document.activeElement instanceof HTMLInputElement && taskRows.contains(document.activeElement)
-      ? document.activeElement.closest<HTMLElement>('[data-work-id]') : null;
+    const focused = document.activeElement instanceof HTMLInputElement && taskRows.contains(document.activeElement)
+      ? document.activeElement : undefined;
+    const editing = focused?.closest<HTMLElement>('[data-work-id]');
+    const cursor = focused && [focused.selectionStart, focused.selectionEnd] as const;
     const tasks = schedulerWorks.filter(work => !work.billingRecovery).sort((a, b) => b.createdAt - a.createdAt);
     const waiting = tasks.filter(work => work.status === 'waiting_you');
     const other = tasks.filter(work => work.status !== 'waiting_you');
     const shown = [...waiting, ...other.filter((work, i) => i < 12 || work.id === editing?.dataset.workId)];
-    const cards = shown.map(work => {
-      if (editing && editing.dataset.workId === work.id && work.card?.followUp && work.status !== 'waiting_you') return editing;
-      return taskCard(work, active, send, cardState, render, revision);
-    });
-    const index = editing ? cards.indexOf(editing) : -1;
-    if (editing && index !== -1) {
-      for (const child of Array.from(taskRows.children)) if (child !== editing) child.remove();
-      editing.before(...cards.slice(0, index));
-      editing.after(...cards.slice(index + 1));
-    } else taskRows.replaceChildren(...cards);
-    const paused = schedulerWorks.filter(work => work.billingRecovery);
-    const recent = schedulerWorks.filter(work => !work.billingRecovery && work.billingRoutes?.length).slice(0, 8);
+    const cards = shown.map(work => taskCard(work, active, send, cardState, render, revision));
+    taskRows.replaceChildren(...cards);
+    if (editing && cursor) {
+      const input = cards.find(card => card.dataset.workId === editing.dataset.workId)?.querySelector<HTMLInputElement>('.dispatch-followup');
+      input?.focus({ preventScroll: true });
+      input?.setSelectionRange(cursor[0], cursor[1]);
+    }
+    const paused = schedulerWorks.filter(work => work.billingRecovery || work.pendingBudgetRequest || work.error === 'report_pending');
+    const recent = schedulerWorks.filter(work => !paused.includes(work) && (work.billingRoutes?.length || work.usageIncomplete || work.reportTruncated)).slice(0, 8);
     workSection.hidden = paused.length === 0 && recent.length === 0;
-    workRows.replaceChildren(...[...paused, ...recent].map(work => workRow(work, active && snapshot?.mode !== 'dryrun', send)));
+    workRows.replaceChildren(...[...paused, ...recent].map(work => {
+      let origin = originSessionKey;
+      const previous = work.report?.originSessionKey;
+      try {
+        if (previous && pairing && localStorage.getItem(ownedKey(preferenceKey(pairing), previous)) === 'owned') origin = previous;
+      } catch { /* Only the current tab can receive reports without storage. */ }
+      return workRow(work, active && snapshot?.mode !== 'dryrun', send, pages, origin);
+    }));
     quotas.replaceChildren(...quotaEngines.filter(engine => visible.has(engine)).map(engine =>
       quotaRow(engine, snapshot?.tide.find(row => row.engine === engine))));
     const queued = schedulerWorks.flatMap(work => {
+      if (work.error === 'review_pending') {
+        const next = work.steps.find(step => step.kind === 'review' && step.status === 'done' && !step.superseded);
+        return next ? [{ work, next }] : [];
+      }
       if (work.status !== 'queued') return [];
       const next = work.steps.find(step => step.status === 'wait' || step.status === 'queued');
       return next?.kind === 'review' && next.status === 'queued' ? [{ work, next }] : [];
@@ -426,7 +684,7 @@ export function mountSchedulerPanel() {
     reviews.replaceChildren(...queued.map(({ work, next }) => {
       const item = element('article');
       item.className = 'scheduler-row';
-      item.append(element('h4', work.title), element('p', next.why || 'Waiting for a reviewer'));
+      item.append(element('h4', work.title), element('p', work.error === 'review_pending' ? 'Waiting for independent verification' : next.why || 'Waiting for a reviewer'));
       const wake = timeLabel(next.queuedUntil);
       if (wake) item.append(element('small', 'Next check ' + wake));
       for (const step of work.steps) {
@@ -446,17 +704,26 @@ export function mountSchedulerPanel() {
 
   taskForm.onsubmit = event => {
     event.preventDefault();
-    const text = taskText.value.trim();
-    if (!text || taskSend.disabled) return;
+    const text = taskText.value;
+    if (!text.trim() || taskSend.disabled) return;
     const cwd = taskCwd.value.trim();
-    send({ type: 'scheduler_work_create', text, ...(cwd ? { cwd } : {}) });
-    taskText.value = '';
+    invalidateDraft();
+    if (!pendingCreate || pendingCreate.originSessionKey !== originSessionKey)
+      rememberCreate({ requestId: crypto.randomUUID(), text, cwd, originSessionKey });
+    send({ type: 'scheduler_work_create', originSessionKey, text, ...(cwd ? { cwd } : {}) }, pendingCreate!.requestId);
   };
 
-  function send(frame: Frame) {
+  function send(frame: Frame, id: string = crypto.randomUUID()) {
     if (!client?.canExecute || pending) return;
-    const id = crypto.randomUUID();
+    if (frame.type === 'scheduler_work_followup' && typeof frame.workId === 'string') {
+      const draft = cardState.drafts.get(frame.workId);
+      if (!draft || draft.staleRevision || draft.submitting || draft.matterRevision !== frame.matterRevision) return;
+      id = draft.requestId ?? id;
+      draft.requestId = id;
+      draft.submitting = true;
+    }
     pending = { id, timer: setTimeout(() => {
+      inspecting = undefined;
       clearPending();
       status.textContent = 'Update not confirmed. Check the current state before trying again.';
       render();
@@ -465,6 +732,7 @@ export function mountSchedulerPanel() {
     render();
     void client.send({ ...frame, requestId: id }).catch(error => {
       if (pending?.id !== id) return;
+      inspecting = undefined;
       clearPending();
       status.textContent = error instanceof Error ? error.message : 'Update could not be sent';
       render();
@@ -495,7 +763,12 @@ export function mountSchedulerPanel() {
     client = undefined;
     snapshot = undefined;
     revision = undefined;
+    pages.clear();
     cardState.handing.clear();
+    directory = undefined;
+    selected = undefined;
+    inspecting = undefined;
+    picked = undefined;
     cardState.replying.clear();
     taskRows.replaceChildren();
     clearPending();
@@ -503,27 +776,78 @@ export function mountSchedulerPanel() {
 
   open.onclick = () => {
     if (!pairing?.web.bridges.scheduler || dialog.open) return;
+    restoreCreate();
     dialog.showModal();
     status.textContent = 'Connecting to your scheduler…';
+    const receiveReport = reportReceiver(preferenceKey(pairing), originSessionKey);
     const connection = new AgentClient(pairing, 'scheduler', {
       state: (state, detail) => {
         if (client !== connection) return;
         if (state !== 'ready') {
+          pages.clear();
           clearPending();
           revision = undefined;
         }
-        if (!pending) status.textContent = state === 'ready' ? '' : detail;
+        if (!pending) status.textContent = state === 'ready' ? pendingCreate ? unconfirmed : '' : detail;
         render();
       },
-      unknown: () => { if (client === connection) clearPending(); },
+      unknown: () => { if (client === connection) { clearPending(); render(); } },
       frame: frame => {
         if (client !== connection) return;
+        if (frame.kind === 'origin_report' && pairing) {
+          void receiveReport(frame, connection).catch(() => {
+            if (client === connection) status.textContent = 'Report not confirmed. Recheck delivery after reconnecting.';
+          });
+          return;
+        }
         const next = frame.snapshot as SchedulerSnapshot | undefined;
         if (next?.version === 1 && Array.isArray(next.tide) && Array.isArray(next.works)) {
+          if (next.omittedWorks && !next.workIndex) {
+            directory = { offset: 0, ids: [], total: next.works.length + next.omittedWorks };
+            selected = undefined;
+          } else if (next.workIndex && (next.omittedWorks || next.workIndex.total > next.works.length || directory)) {
+            directory = next.workIndex;
+            selected = undefined;
+          } else if (inspecting && next.works.length === 1 && next.works[0]?.id === inspecting) {
+            selected = inspecting;
+            inspecting = undefined;
+          } else if (!selected || next.works.length !== 1 || next.works[0]?.id !== selected) {
+            directory = undefined;
+            selected = undefined;
+          }
           snapshot = next;
           revision = typeof frame.revision === 'number' ? frame.revision : undefined;
         }
+        if (frame.type === 'scheduler_event' && typeof frame.requestId === 'string') {
+          for (const [workId, draft] of cardState.drafts) {
+            if (draft.requestId !== frame.requestId) continue;
+            if (frame.ok === true) {
+              cardState.drafts.delete(workId);
+              cardState.replying.delete(workId);
+            } else if (frame.ok === false) {
+              draft.submitting = false;
+              draft.requestId = undefined;
+              if (frame.error === 'stale_matter') draft.staleRevision = true;
+              cardState.replying.add(workId);
+            }
+          }
+        }
+        if (pendingCreate && frame.type === 'scheduler_event' && frame.requestId === pendingCreate.requestId &&
+            typeof frame.ok === 'boolean' && pendingCreate.originSessionKey === originSessionKey) {
+          if (frame.ok && pendingCreate.text === taskText.value && pendingCreate.cwd === taskCwd.value.trim()) taskText.value = '';
+          rememberCreate();
+        }
         if (pending && frame.type === 'scheduler_event' && frame.requestId === pending.id) {
+          inspecting = undefined;
+          const page = frame.page as Page | undefined;
+          if (frame.ok && page) {
+            const key = snapshot?.works.some(work => work.pendingReportId === page.stepId || work.report?.reportId === page.stepId) ? page.stepId : page.digest;
+            const previous = pages.get(key);
+            if (!page.offset) pages.set(key, page);
+            else if (previous?.digest === page.digest && previous.stepId === page.stepId &&
+              previous.fullLength === page.fullLength && previous.text.length === page.offset)
+              pages.set(key, { ...page, text: previous.text + page.text });
+          }
           clearPending();
           const error = frame.error === 'approval_snapshot_stale_or_truncated' || frame.error === 'step_not_waiting_approval'
             ? 'This request changed or expired. Review the current task before answering.'
@@ -547,11 +871,24 @@ export function mountSchedulerPanel() {
     setPairing(next?: Pairing) {
       if (dialog.open) dialog.close();
       stop();
+      cardState.drafts.clear();
+      pendingKey = undefined;
+      pendingCreate = undefined;
+      taskText.value = taskCwd.value = '';
       pairing = next;
       open.hidden = !next?.web.bridges.scheduler;
       visible = new Set(quotaEngines);
+      originSessionKey = crypto.randomUUID();
       if (next?.web.bridges.scheduler) {
         try {
+          const account = preferenceKey(next);
+          const binding = 'scheduler-origin:' + account;
+          originSessionKey = sessionStorage.getItem(binding) || crypto.randomUUID();
+          sessionStorage.setItem(binding, originSessionKey);
+          sessionStorage.setItem('scheduler-origin', originSessionKey);
+          pendingKey = 'scheduler-pending-create:' + account + ':' + originSessionKey;
+          restoreCreate();
+          localStorage.setItem(ownedKey(account, originSessionKey), 'owned');
           const saved: unknown = JSON.parse(localStorage.getItem(preferenceKey(next)) ?? 'null');
           if (Array.isArray(saved)) visible = new Set(quotaEngines.filter(engine => saved.includes(engine)));
         } catch { /* Storage may be disabled. */ }

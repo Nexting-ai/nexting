@@ -1,26 +1,39 @@
 import { readFile } from "node:fs/promises";
-import { count, emptyUsage, finishReport, inWindow, jsonLines, parseTimestamp, type NativeUsageReport, type UsageWindowFilter } from "./types.js";
+import { codexCounts, validCount, emptyUsage, finishReport, inWindow, jsonLines, parseTimestamp, type NativeUsageReport, type UsageWindowFilter } from "./types.js";
 import type { Usage } from "../scheduler/types.js";
 
-type Counters = { input: number; cached: number; cacheWrite: number; output: number; total: number };
+type Counters = { reported?: Partial<Usage>; input: number; cached: number; cacheWrite: number; output: number; complete: boolean; total: number };
 
 const obj = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === "object" && !Array.isArray(v);
 
-function counters(raw: unknown): Counters | null {
+function counters(raw: unknown, prior: Counters | null = null): Counters | null {
   if (!obj(raw)) return null;
-  const input = count(raw.input_tokens), output = count(raw.output_tokens);
-  const total = raw.total_tokens === undefined ? input + output : count(raw.total_tokens);
-  return { input, cached: count(raw.cached_input_tokens), cacheWrite: count(raw.cache_write_input_tokens), output, total };
+  const parsed = codexCounts(raw) ?? (validCount(raw.cache_write_input_tokens) ? {
+    complete: false, hasInput: false, input: 0, hasOutput: false, output: 0, hasCached: false, cached: 0,
+  } : null);
+  if (!parsed) return null;
+  const complete = parsed.complete && (raw.cache_write_input_tokens === undefined || validCount(raw.cache_write_input_tokens));
+  const cached = parsed.hasCached ? parsed.cached : prior?.cached ?? 0;
+  const input = parsed.hasInput ? parsed.input : Math.max(cached, prior?.input ?? 0);
+  const output = parsed.hasOutput ? parsed.output : prior?.output ?? 0;
+  const cacheWrite = validCount(raw.cache_write_input_tokens) ? raw.cache_write_input_tokens : prior?.cacheWrite ?? 0;
+  const reported = { ...prior?.reported };
+  if (parsed.hasInput) reported.input = input;
+  if (parsed.hasOutput) reported.output = output;
+  if (parsed.hasCached) reported.cacheRead = cached;
+  if (validCount(raw.cache_write_input_tokens)) reported.cacheWrite = cacheWrite;
+  return { input, cached, complete, cacheWrite, output, total: input + output, reported };
 }
 
 const diff = (a: Counters, b: Counters): Counters => ({
-  input: Math.max(0, a.input - b.input), cached: Math.max(0, a.cached - b.cached), cacheWrite: Math.max(0, a.cacheWrite - b.cacheWrite),
+  complete: a.complete && b.complete, input: Math.max(0, a.input - b.input), cached: Math.max(0, a.cached - b.cached), cacheWrite: Math.max(0, a.cacheWrite - b.cacheWrite),
   output: Math.max(0, a.output - b.output), total: Math.max(0, a.total - b.total),
 });
 
 /** Codex `input_tokens` already include `cached_input_tokens`; `output_tokens` include reasoning. */
 function addCounters(into: Usage, c: Counters): void {
-  const cached = Math.min(c.cached, c.input);
+  // A later cumulative record can classify earlier input as cached.
+  const cached = Math.min(c.cached, into.input + c.input);
   into.input += c.input - cached; into.cacheRead += cached; into.cacheWrite += c.cacheWrite; into.output += c.output;
 }
 
@@ -37,6 +50,7 @@ function addCounters(into: Usage, c: Counters): void {
 export function parseCodexRolloutUsage(text: string, filter?: UsageWindowFilter): NativeUsageReport {
   const usage = emptyUsage();
   let sessionId: string | null = null, prev: Counters | null = null, turns = 0, duplicatesSkipped = 0;
+  let incomplete = false, rollbackCount = 0, unverifiedRollbackCount = 0;
   let firstAt: number | null = null, lastAt: number | null = null;
   for (const rec of jsonLines(text)) {
     const payload = obj(rec.payload) ? rec.payload : null;
@@ -47,22 +61,46 @@ export function parseCodexRolloutUsage(text: string, filter?: UsageWindowFilter)
       continue;
     }
     if (rec.type !== "event_msg" || payload.type !== "token_count" || !obj(payload.info)) continue;
-    const total = counters(payload.info.total_token_usage);
-    if (!total) continue;
     const at = parseTimestamp(rec.timestamp);
     if (filter?.until !== undefined && at !== null && at > filter.until) break;
+    let total: Counters | null = counters(payload.info.total_token_usage, prev);
+    if (!total) {
+      if (inWindow(at, filter) && (obj(payload.info.total_token_usage) || obj(payload.info.last_token_usage)))
+        incomplete = true;
+      continue;
+    }
     let increment: Counters | null;
     if (prev === null) increment = total;
-    else if (total.total === prev.total) { duplicatesSkipped++; continue; }
-    else if (total.total > prev.total) increment = diff(total, prev);
-    else increment = counters(payload.info.last_token_usage);
+    else if (total.input < prev.input || total.output < prev.output ||
+        total.cached < prev.cached || total.cacheWrite < prev.cacheWrite) {
+      // A new lineage cannot inherit omitted counters from the old one.
+      // Only a complete aggregate decrease can substantiate last_token_usage.
+      total = counters(payload.info.total_token_usage)!;
+      const last = total.complete && total.total < prev.total ? counters(payload.info.last_token_usage) : null;
+      increment = last?.complete ? last : null;
+      if (increment) rollbackCount++;
+      else unverifiedRollbackCount++;
+    } else {
+      increment = diff(total, prev);
+      if (!increment.input && !increment.output && !increment.cached && !increment.cacheWrite) {
+        duplicatesSkipped++;
+        continue;
+      }
+    }
     prev = total;
-    if (!increment || !inWindow(at, filter)) continue;
+    if (!inWindow(at, filter)) continue;
+    if (!increment) { incomplete = true; continue; }
+    incomplete ||= !increment.complete;
     addCounters(usage, increment);
     turns++;
     if (at !== null) { firstAt ??= at; lastAt = at; }
   }
-  return finishReport({ engine: "codex", source: "codex_rollout", sessionId, usage, turns, duplicatesSkipped, firstAt, lastAt });
+  const currentThreadUsage = emptyUsage();
+  if (prev) addCounters(currentThreadUsage, prev);
+  return finishReport({ engine: "codex", source: "codex_rollout", sessionId, usage, turns, duplicatesSkipped, firstAt, lastAt,
+    ...(rollbackCount ? { rollbackCount } : {}), ...(unverifiedRollbackCount ? { unverifiedRollbackCount } : {}),
+    ...(prev && !prev.complete ? { currentThreadUsageIncomplete: true } : {}),
+    ...(prev ? { currentThreadUsage, reportedCounters: prev.reported } : {}), ...(incomplete ? { usageIncomplete: true } : {}) });
 }
 
 /** Reads one rollout file read-only. */

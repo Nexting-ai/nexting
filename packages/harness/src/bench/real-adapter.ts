@@ -1,3 +1,5 @@
+import { createRealBenchAdapter as createNativeAdapter, probeRealEngineReadiness as probeNativeReadiness, type DirectoryAccess } from "./native-bench-adapter.js";
+export { BenchAdapterCleanupError, prepareIsolatedCodexHome, verifyDispatchMarkerInFiles, type DirectoryAccess } from "./native-bench-adapter.js";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -24,6 +26,10 @@ import type { BenchMode, BenchTask } from "./tasks.js";
 export type { RealBenchEngineId, RealEngineCapabilities, RealEngineDriver } from "./drivers/index.js";
 
 export type RealBenchAdapterOptions = {
+  accountScope?: string | null;
+  terminateGraceMs?: number;
+  streamDrainGraceMs?: number;
+  spawn?: typeof import("node:child_process").spawn;
   engines?: readonly RealBenchEngineId[];
   computerId?: string;
   claudeBin?: string;
@@ -169,11 +175,15 @@ export function probeRealCliVersions(options: ProbeRealCliOptions = {}): Partial
 
 export function probeRealEngineReadiness(
   engine: RealBenchEngineId,
-  options: ProbeRealCliOptions = {},
+  options: RealBenchAdapterOptions = {},
 ): boolean {
   const env = options.env ?? process.env;
   const driver = getRealEngineDriver(engine);
   const bin = resolveEngineBin(engine, options, env);
+  if (engine === "cc" || engine === "codex") {
+    return probeNativeReadiness(engine, { ...options, engines: [engine],
+      ...(engine === "cc" ? { claudeBin: bin } : { codexBin: bin }) });
+  }
   return driver.probeReadiness(bin, env);
 }
 
@@ -185,9 +195,20 @@ export function probeRealEngineReadiness(
  * - Layer 2b (`cursor`, `grok`): reusable native-stream drivers (honest Red Line 5 `unchecked` without fabricated vendor totals).
  * - Layer 3 (`opencode`, `kimi`, `hermes`, `openclaw`, `dsh`, `antigravity`): zero-dependency ACP JSON-RPC 2.0 over stdio driver.
  */
-export function createRealBenchAdapter(options: RealBenchAdapterOptions = {}): BenchEngineAdapter {
+export function createRealBenchAdapter(options: RealBenchAdapterOptions = {}): BenchEngineAdapter & {
+  getDirectoryAudit(): readonly DirectoryAccess[];
+  cleanup(): Promise<void>;
+} {
   const env = options.env ?? process.env;
   const engines: readonly RealBenchEngineId[] = options.engines && options.engines.length > 0 ? options.engines : ["codex", "cc"];
+  const nativeEngines = engines.filter(engine => engine === "cc" || engine === "codex");
+  const native = nativeEngines.length ? createNativeAdapter({
+    ...options, engines: nativeEngines,
+    claudeBin: resolveEngineBin("cc", options, env),
+    codexBin: resolveEngineBin("codex", options, env),
+    claudeModel: resolveEngineModel("cc", options),
+    codexModel: resolveEngineModel("codex", options),
+  }) : undefined;
   const computerId = options.computerId ?? os.hostname();
   const claudeConfigDir = options.claudeConfigDir ?? env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), ".claude");
   const codexHome = options.codexHome ?? env.CODEX_HOME ?? path.join(os.homedir(), ".codex");
@@ -309,12 +330,15 @@ export function createRealBenchAdapter(options: RealBenchAdapterOptions = {}): B
       return true;
     },
 
-    cleanup() {
-      runAllCleanups();
+    accountScope: native?.accountScope ?? options.accountScope ?? null,
+    getDirectoryAudit: () => native?.getDirectoryAudit() ?? [],
+    async cleanup() {
+      try { await native?.cleanup(); } finally { runAllCleanups(); }
     },
 
     async deliver(target: DeliveryTarget & { mode: BenchMode; task: BenchTask; workspaceDir?: string }): Promise<DeliveryOutcome> {
       const engine = target.engine;
+      if (native && (engine === "cc" || engine === "codex")) return native.deliver(target);
       if (!isRealBenchEngine(engine)) {
         return { status: "target_unavailable", detail: `real bench adapter does not support engine ${engine}` };
       }
@@ -423,6 +447,7 @@ export function createRealBenchAdapter(options: RealBenchAdapterOptions = {}): B
     },
 
     async execute(input): Promise<BenchExecution> {
+      if (native && (input.engine === "cc" || input.engine === "codex")) return native.execute(input);
       const live = liveRuns.get(input.dispatchId);
       liveRuns.delete(input.dispatchId);
       if (!live) {
@@ -518,7 +543,10 @@ export function createRealBenchAdapter(options: RealBenchAdapterOptions = {}): B
       };
     },
 
-    async generateTurnEndBrief({ sessionId, engine, workspaceDir, prompt }) {
+    async generateTurnEndBrief(input) {
+      const { sessionId, engine, workspaceDir, prompt } = input;
+      if (!engines.includes(engine)) return null;
+      if (native && (engine === "cc" || engine === "codex")) return native.generateTurnEndBrief!(input);
       if (!isRealBenchEngine(engine)) return null;
       const driver = getRealEngineDriver(engine);
       if (!driver.generateTurnEndBrief) return null;

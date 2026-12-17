@@ -1,25 +1,26 @@
 #!/usr/bin/env node
+import { formatCacheRemaining } from "./snapshot.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import {
-  checkRedLines, compareBenchScores, createRealBenchAdapter, createSimulatedBenchAdapter, estimateBenchRun, formatBenchEstimate,
-  formatBenchPreflight, preflightBenchRun, formatBenchScore, formatRedLineReport, getRealEngineCapabilities, isRealBenchEngine,
-  loadBenchScore, loadBenchTaskSet, loadRunArtifacts, probeRealEngineReadiness, runBench,
-  type BenchEngineAdapter, type RealBenchEngineId,
+  ALL_BENCH_MODES, type BenchMode, checkRedLines, compareBenchScores, createRealBenchAdapter, createSimulatedBenchAdapter, estimateBenchRun, formatBenchEstimate,
+  getRealEngineCapabilities, isRealBenchEngine, formatBenchPreflight, formatBlindEvalFeishuSummary, loadBlindDataset, preflightBenchRun, formatBenchScore, formatRedLineReport, loadBenchScore, loadBenchTaskSet, loadRunArtifacts, probeRealEngineReadiness, redactSessionSelectionTrace, runBench, runBlindEvaluation,
+  type BenchEngineAdapter, type BlindDatasetSplit, type DispatchEngineCtor, type RealBenchEngineId,
 } from "./bench/index.js";
+import { DispatchDecisionEngine } from "./dispatch.js";
 import { BYOK_HELP, runByokCommand } from "./byok-cli.js";
 import { ByokError, ByokStore } from "./byok.js";
 import { EVOLUTION_CLI_HELP, runEvolutionCommand } from "./evolution-cli.js";
 import { runOperatorTask } from "./operator-runner.js";
 import { SCHEDULER_ENGINES } from "./portable/engines.js";
 import { Ledger } from "./scheduler/ledger.js";
-import { listNativeRecordFiles, readNativeSessionCard } from "./native/index.js";
+import { listNativeRecordFiles, readNativeSessionCardWithCache } from "./native/index.js";
 import { defaultTestRegistryPath, readTestRegistry } from "./test-registry.js";
 
 const BENCH_ENGINES_HELP = `simulated|auto|${SCHEDULER_ENGINES.join("|")}`;
-const USAGE_TEXT = `Usage:\n  nexting-harness run --workspace <dir> --prompt <task> [--base-url <url>] [--model <model>] [--api-key <key> | --credential <provider>/<account>] [--max-tokens <n>] [--max-steps <n>] [--allow-shell] [--allow-unsandboxed-shell] [--ledger <file>]\n  nexting-harness redlines --run <dir> [--json] [--require-vendor-usage]\n  nexting-harness bench run --tasks <file> --out <dir> --engine <${BENCH_ENGINES_HELP}> [--approve] [--label <text>] [--test-registry <file>] [--repo <dir>] [--base-ref <ref>] [--keep-replicas] [--model <model>] [--codex-effort <level>]\n    (prints the token estimate; executes both modes only with --approve)\n  nexting-harness bench compare <previous score.json> <new score.json>\n  nexting-harness snapshot [--limit <n>] [--computer-id <id>] [--json] [--claude-root <dir>] [--codex-root <dir>] [--test-registry <file> | --no-test-registry]\n    (read-only: cards for the newest local Claude Code / Codex sessions; test sessions listed in the test registry,\n     default ~/.nexting-harness/test-sessions.json or $NEXTING_HARNESS_TEST_REGISTRY, are excluded)`;
+const USAGE_TEXT = `Usage:\n  nexting-harness run --workspace <dir> --prompt <task> [--base-url <url>] [--model <model>] [--api-key <key> | --credential <provider>/<account>] [--max-tokens <n>] [--max-steps <n>] [--allow-shell] [--allow-unsandboxed-shell] [--ledger <file>]\n  nexting-harness redlines --run <dir> [--json] [--require-vendor-usage]\n  nexting-harness bench run --tasks <file> --out <dir> --engine <${BENCH_ENGINES_HELP}> [--mode <fresh|next|forced_legacy_resume|all>] [--approve] [--label <text>] [--test-registry <file>] [--repo <dir>] [--base-ref <ref>] [--keep-replicas] [--model <model>] [--codex-effort <level>]\n    (prints the token estimate; executes selected modes only with --approve)\n  nexting-harness bench compare <previous score.json> <new score.json>\n  nexting-harness bench blind-eval --dataset <file> (--baseline <dispatch.js> | --allow-self-check) [--split <all|dev|blind_holdout>] [--bootstrap <n>] [--seed <n>] [--out <dir>] [--json]\n  nexting-harness bench redact --in <raw.json> --out <redacted.json>\n  nexting-harness snapshot [--limit <n>] [--computer-id <id>] [--json] [--claude-root <dir>] [--codex-root <dir>] [--test-registry <file> | --no-test-registry]\n    (read-only: cards for the newest local Claude Code / Codex sessions; test sessions listed in the test registry,\n     default ~/.nexting-harness/test-sessions.json or $NEXTING_HARNESS_TEST_REGISTRY, are excluded)`;
 
 export async function runHarnessCli(
   argv: readonly string[],
@@ -180,10 +181,13 @@ async function runBenchCommand(
       return 0;
     } catch (err) { writeErr(`Error: ${err instanceof Error ? err.message : String(err)}`); return 2; }
   }
+  if (sub === "blind-eval") return runBlindEvalCliCommand(args.slice(1), writeOut, writeErr);
+  if (sub === "redact") return runBlindRedactCliCommand(args.slice(1), writeOut, writeErr);
   if (sub !== "run") { writeErr(`Unknown bench command: ${sub ?? "(none)"}\n${USAGE_TEXT}`); return 2; }
   let tasksFile = "", outDir = "", engineName = "", approve = false, label: string | null = null;
   let repoDir: string | null = null, baseRef: string | null = null, keepReplicas = false;
   let model: string | undefined, codexEffort: string | undefined;
+  const selectedModes = new Set<BenchMode>();
   let routingPolicy: "shadow" | "codex_smart_v1" | undefined;
   let testRegistryPath: string | null = defaultTestRegistryPath(env);
   for (let i = 1; i < args.length; i++) {
@@ -199,6 +203,13 @@ async function runBenchCommand(
       else if (arg === "--base-ref") baseRef = value();
       else if (arg === "--model") model = value();
       else if (arg === "--codex-effort") codexEffort = value();
+      else if (arg === "--mode") {
+        for (const name of value().split(",").map(s => s.trim())) {
+          if (name === "all") ALL_BENCH_MODES.forEach(mode => selectedModes.add(mode));
+          else if (ALL_BENCH_MODES.includes(name as BenchMode)) selectedModes.add(name as BenchMode);
+          else throw new Error(`Unknown benchmark mode: ${name}`);
+        }
+      }
       else if (arg === "--routing-policy") {
         const rp = value();
         if (rp !== "shadow" && rp !== "codex_smart_v1") throw new Error("--routing-policy must be shadow or codex_smart_v1");
@@ -218,7 +229,8 @@ async function runBenchCommand(
   let loaded;
   try { loaded = loadBenchTaskSet(path.resolve(tasksFile)); } catch (err) { writeErr(`Error: ${err instanceof Error ? err.message : String(err)}`); return 2; }
   // D4: the estimate is always printed before anything runs; execution needs an explicit --approve.
-  const estimate = estimateBenchRun(loaded.set, { multiStep: engineName !== "simulated" || Boolean(loaded.set.replica || loaded.set.tasks.some(t => t.replica)) });
+  const modes = selectedModes.size ? [...selectedModes] : undefined;
+  const estimate = estimateBenchRun(loaded.set, { modes, multiStep: engineName !== "simulated" || Boolean(loaded.set.replica || loaded.set.tasks.some(t => t.replica)) });
   for (const line of formatBenchEstimate(estimate, loaded.set)) writeOut(line);
   const preflight = preflightBenchRun({ set: loaded.set, taskSetFile: loaded.file, repoDir, baseRef });
   if (!preflight.ok) {
@@ -238,7 +250,7 @@ async function runBenchCommand(
   try {
     const result = await runBench({
       set: loaded.set, taskSetFile: loaded.file, taskSetSha256: loaded.sha256, adapter, outDir: path.resolve(outDir),
-      approve: true, testRegistryPath, label, repoDir, baseRef, keepReplicas,
+      modes, approve: true, testRegistryPath, label, repoDir, baseRef, keepReplicas,
       ...(routingPolicy ? { routingPolicy } : {}),
       onTaskDone: (mode, res, index, total) => {
         if (!adapter!.createsNativeSessions) return;
@@ -257,6 +269,112 @@ async function runBenchCommand(
     const failed = result.score.modes.some(m => m.redLineViolations > 0 || (requireVendor && m.redLineUnchecked > 0));
     return failed ? 1 : 0;
   } catch (err) { writeErr(`Error: ${err instanceof Error ? err.message : String(err)}`); return 1; }
+}
+
+async function runBlindEvalCliCommand(
+  args: readonly string[], writeOut: (line: string) => void, writeErr: (line: string) => void,
+): Promise<number> {
+  let datasetFile = "", baselineModule = "", outDir = "", asJson = false, allowSelfCheck = false;
+  let split: BlindDatasetSplit | "all" = "all";
+  let bootstrapIterations = 2000, seed = 42;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]!;
+    const val = () => { const v = args[++i]; if (v === undefined || v.startsWith("--")) throw new Error(`Missing value for ${arg}`); return v; };
+    try {
+      if (arg === "--dataset") datasetFile = val();
+      else if (arg === "--baseline") baselineModule = val();
+      else if (arg === "--allow-self-check") allowSelfCheck = true;
+      else if (arg === "--out") outDir = val();
+      else if (arg === "--split") {
+        const s = val();
+        if (s !== "all" && s !== "dev" && s !== "blind_holdout") throw new Error("--split must be all, dev, or blind_holdout");
+        split = s;
+      } else if (arg === "--bootstrap") {
+        const b = Number(val());
+        if (!Number.isInteger(b) || b < 100) throw new Error("--bootstrap must be an integer >= 100");
+        bootstrapIterations = b;
+      } else if (arg === "--seed") {
+        const s = Number(val());
+        if (!Number.isInteger(s)) throw new Error("--seed must be an integer");
+        seed = s;
+      } else if (arg === "--json") asJson = true;
+      else { writeErr(`Unknown option: ${arg}\n${USAGE_TEXT}`); return 2; }
+    } catch (err) { writeErr(`Error: ${err instanceof Error ? err.message : String(err)}`); return 2; }
+  }
+  if (!datasetFile) { writeErr(`bench blind-eval requires --dataset <file>\n${USAGE_TEXT}`); return 2; }
+  if (!baselineModule && !allowSelfCheck) {
+    writeErr(`bench blind-eval requires an independent --baseline <dispatch.js> (or --allow-self-check for smoke check)\n${USAGE_TEXT}`);
+    return 2;
+  }
+  try {
+    const dataset = loadBlindDataset(path.resolve(datasetFile));
+    let baselineEngine: DispatchEngineCtor = DispatchDecisionEngine;
+    let baselineLabel = "builtin";
+    if (baselineModule) {
+      const mod = await import(pathToFileURL(path.resolve(baselineModule)).href) as { DispatchDecisionEngine?: DispatchEngineCtor };
+      if (!mod.DispatchDecisionEngine) throw new Error(`${baselineModule} does not export DispatchDecisionEngine`);
+      baselineEngine = mod.DispatchDecisionEngine;
+      baselineLabel = path.basename(baselineModule);
+    }
+    const report = await runBlindEvaluation({
+      dataset,
+      baselineEngine,
+      candidateEngine: DispatchDecisionEngine,
+      baselineLabel,
+      candidateLabel: "current",
+      split,
+      bootstrapIterations,
+      seed,
+      allowSelfCheck,
+    });
+    const summaryMd = formatBlindEvalFeishuSummary(report);
+    if (outDir) {
+      const targetDir = path.resolve(outDir);
+      fs.mkdirSync(targetDir, { recursive: true, mode: 0o700 });
+      fs.writeFileSync(path.join(targetDir, "blind-eval-report.json"), `${JSON.stringify(report, null, 2)}\n`, { mode: 0o600 });
+      fs.writeFileSync(path.join(targetDir, "blind-eval-summary.md"), `${summaryMd}\n`, { mode: 0o600 });
+    }
+    if (asJson) writeOut(JSON.stringify(report, null, 2));
+    else writeOut(summaryMd);
+    return report.allRedlinesPassed ? 0 : 1;
+  } catch (err) {
+    writeErr(`Error: ${err instanceof Error ? err.message : String(err)}`);
+    return 1;
+  }
+}
+
+function runBlindRedactCliCommand(
+  args: readonly string[], writeOut: (line: string) => void, writeErr: (line: string) => void,
+): number {
+  let inFile = "", outFile = "";
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]!;
+    const val = () => { const v = args[++i]; if (v === undefined || v.startsWith("--")) throw new Error(`Missing value for ${arg}`); return v; };
+    try {
+      if (arg === "--in") inFile = val();
+      else if (arg === "--out") outFile = val();
+      else { writeErr(`Unknown option: ${arg}\n${USAGE_TEXT}`); return 2; }
+    } catch (err) { writeErr(`Error: ${err instanceof Error ? err.message : String(err)}`); return 2; }
+  }
+  if (!inFile || !outFile) { writeErr(`bench redact requires --in <raw.json> and --out <redacted.json>\n${USAGE_TEXT}`); return 2; }
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.resolve(inFile), "utf8"));
+    const items = Array.isArray(raw) ? raw : [raw];
+    const redacted = items.map((item, idx) => redactSessionSelectionTrace({
+      id: typeof item?.id === "string" ? item.id : `trace_${idx + 1}`,
+      now: typeof item?.now === "number" ? item.now : Date.now(),
+      request: item.request,
+      sessions: item.sessions ?? [],
+    }));
+    const payload = Array.isArray(raw) ? redacted : redacted[0];
+    fs.mkdirSync(path.dirname(path.resolve(outFile)), { recursive: true, mode: 0o700 });
+    fs.writeFileSync(path.resolve(outFile), `${JSON.stringify(payload, null, 2)}\n`, { mode: 0o600 });
+    writeOut(`Redacted ${redacted.length} trace(s) -> ${path.resolve(outFile)}`);
+    return 0;
+  } catch (err) {
+    writeErr(`Error: ${err instanceof Error ? err.message : String(err)}`);
+    return 1;
+  }
 }
 
 async function runSnapshotCommand(
@@ -284,21 +402,25 @@ async function runSnapshotCommand(
   }
   // Test sessions are dropped before the limit is applied, so `--limit n` still yields up to n real sessions.
   const cards = [];
+  const observedAt = Date.now();
   const files = await listNativeRecordFiles({ ...(claudeRoot ? { claudeRoot } : {}), ...(codexRoot ? { codexRoot } : {}) });
   for (const { file, engine } of files) {
     if (cards.length >= limit) break;
     try {
-      const card = await readNativeSessionCard(file, { computerId, engine, testRegistryPath });
+      const card = await readNativeSessionCardWithCache(file, { computerId, engine, testRegistryPath, now: () => observedAt });
       if (card) cards.push(card);
     } catch (err) {
       writeErr(`Skipped ${file}: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
-  if (json) { writeOut(JSON.stringify(cards, null, 2)); return 0; }
-  for (const c of cards) {
+  if (json) {
+    writeOut(JSON.stringify(cards.map(({ card: { cacheRemainingMs, ...card } }) => card), null, 2));
+    return 0;
+  }
+  for (const { card: c } of cards) {
     writeOut([
-      `${c.engine} ${c.sessionId}  ${c.lifecycle}  cache=${c.cacheState}  turns=${c.turnCount}  context=${c.contextTokens}`,
-      `  dir=${c.workspaceDir}${c.gitContext ? `  branch=${c.gitContext.branch}` : ""}  last=${new Date(c.lastActivityAt).toISOString()}`,
+      `${c.engine} ${c.sessionId}  ${c.lifecycle}  cache=${c.cacheState}  turns=${c.turnCount}  context=${c.contextTokens}  cacheRemaining=${c.cacheRemainingMs === null ? "unknown" : formatCacheRemaining(c.cacheRemainingMs)}`,
+      `  dir=${c.workspaceDir}${c.gitContext ? `  branch=${c.gitContext.branch}` : ""}  last=${c.lastActivityAt === null ? "unknown" : new Date(c.lastActivityAt).toISOString()}`,
       `  human: ${c.lastHumanMessage === null ? "(none)" : c.lastHumanMessage.slice(0, 160)}`,
       `  files(${c.touchedFiles.length}): ${c.touchedFiles.slice(0, 5).join(", ")}${c.touchedFiles.length > 5 ? ", ..." : ""}`,
       `  prs: ${c.linkedPullRequests.join(", ") || "(none)"}`,

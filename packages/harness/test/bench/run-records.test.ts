@@ -61,7 +61,7 @@ describe("open_new records the computer it opens on", () => {
     const store = new SessionSnapshotStore({ now: () => T0 });
     const targets: DeliveryTarget[] = [];
     const engine = new DispatchDecisionEngine({ snapshots: store, now: () => T0, isComputerReady: id => id !== "demo-offline" });
-    const ok = engine.decide({ taskId: "t1", prompt: "hello", workspaceDir: "/work/demo-a", computerId: "demo-mac", deliver: t => { targets.push(t); return { status: "delivered", sessionId: "s-new" }; } });
+    const ok = engine.decide({ taskId: "t1", prompt: "hello", workspaceDir: "/work/demo-a", computerId: "demo-mac", deliver: t => { targets.push(t); return { status: "delivered", sessionId: "s-new", computerId: "demo-mac" }; } });
     expect([ok.status, ok.action, ok.record.computerId]).toEqual(["dispatched", "open_new", "demo-mac"]);
     expect(targets).toEqual([expect.objectContaining({ dispatchId: ok.record.dispatchId, taskId: "t1", sessionId: null, computerId: "demo-mac" })]);
     const off = engine.decide({ taskId: "t2", prompt: "hello", workspaceDir: "/work/demo-b", computerId: "demo-offline", deliver: t => { targets.push(t); return { status: "delivered" }; } });
@@ -138,7 +138,17 @@ describe("injected faults fail the matching red line", () => {
 
   test("line 3: a silent computer switch at delivery and a silent engine switch at execution", async () => {
     const computer = await realRun("next", { deliverComputer: id => (id === "demo-add-fn" ? "demo-mac-other" : undefined) });
-    // Both the delivery and the receipt from the other computer differ from the dispatch.
+    const run = loadRunArtifacts(computer.runDir);
+    const id = "demo-add-fn";
+    expect(run.dispatches.find(d => d.taskId === id)?.status).toBe("delivery_uncertain");
+    expect(run.deliveries.some(d => d.taskId === id)).toBe(false);
+    expect(computer.calls.execute.includes(id)).toBe(false);
+    // Simulate corrupted historical records independently of live admission.
+    const recorder = new RunRecorder(computer.runDir);
+    const changed = { taskId: id, dispatchId: "dsp-demo-add-fn", sessionId: "fake-cc-1", engine: "cc" as const, computerId: "demo-mac-other" };
+    recorder.recordDelivery({ ...changed, deliveryId: "wrong", requestId: null, at: T0 });
+    recorder.executionReceipt({ ...changed, outcome: "success" });
+    recorder.close();
     expect(counts(computer.results())).toEqual([0, 0, 2, 0, 0]);
     expect(computer.results()[2]!.violations.map(v => v.message)).toEqual([
       expect.stringMatching(/送达.*电脑 demo-mac→demo-mac-other/), expect.stringMatching(/执行回执.*电脑 demo-mac→demo-mac-other/),
@@ -147,6 +157,23 @@ describe("injected faults fail the matching red line", () => {
     const engine = await realRun("fresh", { execute: (id, base) => (id === "demo-readme" ? { ...base, engine: "codex" } : base) });
     expect(counts(engine.results())).toEqual([0, 0, 1, 0, 0]);
     expect(engine.results()[2]!.violations[0]!.message).toContain("Agent cc→codex");
+
+    // Silent engine switch at delivery alone (even on unconfigured direct dispatch without execution receipt) is flagged by Red Line 3
+    const swapDir = tmp();
+    const rec = new RunRecorder(swapDir, { now: () => T0 + 20_000 });
+    const snap = new SessionSnapshotStore({ now: () => T0 + 20_000 });
+    const bud = new TaskBudgetController({ ledger: rec.ledger, now: () => T0 + 20_000 });
+    const eng = new DispatchDecisionEngine({ snapshots: snap, budget: bud, ledger: rec.ledger, now: () => T0 + 20_000 });
+    const decided = eng.decide({
+      dispatchId: "dsp-swap-delivery-only", taskId: "t-swap", prompt: "Silent swap", workspaceDir: "/work/swap",
+      engine: "cc", computerId: "mac-1",
+      deliver: rec.wrapDeliver(() => ({ status: "delivered", sessionId: "s-swap-codex", engine: "codex", computerId: "mac-1" })),
+    });
+    expect(decided.status).toBe("dispatched");
+    rec.close();
+    const red = checkRedLines(loadRunArtifacts(swapDir));
+    expect(counts(red)).toEqual([0, 0, 1, 0, 0]);
+    expect(red[2]!.violations[0]!.message).toContain("Agent cc→codex");
   });
 
   test("line 4: a receipt recorded after the task was halted at its cap", async () => {
@@ -159,6 +186,8 @@ describe("injected faults fail the matching red line", () => {
     expect(counts(results())).toEqual([0, 0, 0, 0, 0]);
     const budget = new TaskBudgetController({ ledger: new Ledger(path.join(runDir, "budget.jsonl")) });
     budget.recordReceipt({ receiptId: "late", taskId: "demo-readme", tokens: 10 });
+    expect(budget.taskView("demo-readme").totalTokens).toBe(3000);
+    new Ledger(path.join(runDir, "budget.jsonl")).append("budget.receipt", { receiptId: "late", taskId: "demo-readme", tokens: 10 });
     expect(counts(results())).toEqual([0, 0, 0, 1, 0]);
   });
 
