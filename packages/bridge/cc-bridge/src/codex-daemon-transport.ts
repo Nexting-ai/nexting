@@ -13,6 +13,7 @@ import { spawnEngine } from "./engine-spawn.js";
 import { resolveCodexBin } from "./engine/codex-adapter.js";
 import { findDesktopAppServerPid } from "./codex-thread-source.js";
 import { parsePsOutput } from "./scanner.js";
+import { writeQueuedStdio } from "./engine/adapter.js";
 import type { ChildLike, SpawnFn } from "./session-runner.js";
 import {
   describeEngineEgress,
@@ -1488,6 +1489,7 @@ export function createCodexManagedSocketChild(socketPath: string): ChildLike {
     }
   }
 
+  const canWriteGuarded = () => !closed && ws.readyState === WebSocket.OPEN;
   ws.on("open", flushPending);
   ws.on("message", (data) => {
     const text =
@@ -1520,6 +1522,21 @@ export function createCodexManagedSocketChild(socketPath: string): ChildLike {
 
   return {
     stdin: {
+      canWriteGuarded,
+      writeQueued(s) {
+        const line = s.trim();
+        if (!line || line.includes("\n") || !canWriteGuarded()) return "failed_unsent";
+        try {
+          ws.send(line);
+          return "sent";
+        } catch { return "uncertain"; }
+      },
+      writeGuarded: async (s, guard) => {
+        const line = s.trim();
+        if (!line || line.includes("\n") || !canWriteGuarded() || !guard() || !canWriteGuarded()) return false;
+        ws.send(line);
+        return true;
+      },
       write: (s: string) => {
         for (const raw of s.split("\n")) {
           const line = raw.trim();
@@ -1560,6 +1577,8 @@ export function createCodexManagedSocketChild(socketPath: string): ChildLike {
  * managed daemon; the adapter widens its new-session ready budget. */
 function coldStartChild(child: ChildLike): ChildLike {
   child.coldStart = true;
+  const stdin = child.stdin;
+  stdin.writeQueued ??= line => writeQueuedStdio(stdin, line);
   return child;
 }
 

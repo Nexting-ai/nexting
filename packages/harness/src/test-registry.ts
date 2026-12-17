@@ -29,12 +29,12 @@ const strings = (value: unknown): string[] =>
 /** Parses any accepted registry format; throws on malformed JSON (e.g. a file caught mid-write). */
 export function parseTestRegistry(text: string): TestRegistry {
   const trimmed = text.trim();
-  if (trimmed.startsWith("[")) return { roots: [], sessionIds: strings(JSON.parse(trimmed)) };
+  if (trimmed.startsWith("[")) return { roots: [], sessionIds: union([], strings(JSON.parse(trimmed))) };
   if (trimmed.startsWith("{")) {
     const parsed = JSON.parse(trimmed) as { roots?: unknown; sessionIds?: unknown };
-    return { roots: strings(parsed.roots), sessionIds: strings(parsed.sessionIds) };
+    return { roots: union([], strings(parsed.roots).map(r => r.replace(/\/+$/, "") || "/")), sessionIds: union([], strings(parsed.sessionIds)) };
   }
-  return { roots: [], sessionIds: trimmed.split(/\r?\n/).map(l => l.trim()).filter(l => l && !l.startsWith("#")) };
+  return { roots: [], sessionIds: union([], trimmed.split(/\r?\n/).map(l => l.trim()).filter(l => l && !l.startsWith("#"))) };
 }
 
 /** Reads the registry; a missing or corrupt file never throws and reads as empty with its status. */

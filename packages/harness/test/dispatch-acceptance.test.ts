@@ -18,7 +18,7 @@ function harness(opts: { computers?: Record<string, boolean>; engines?: Record<s
   const store = new SessionSnapshotStore({ now: () => clock.now });
   const deliveries: Delivery[] = [];
   const outcome: { next: DeliveryOutcome } = { next: { status: "delivered" } };
-  const deliver = (t: Delivery): DeliveryOutcome => { deliveries.push(t); return outcome.next; };
+  const deliver = (t: Delivery): DeliveryOutcome => { deliveries.push(t); return outcome.next.status === "delivered" ? { ...outcome.next, sessionId: t.sessionId ?? "created", computerId: t.computerId ?? "mac-1" } : outcome.next; };
   const make = (snapshots: SessionSnapshotReader = store) => new DispatchDecisionEngine({
     snapshots, now: () => clock.now, ...(opts.budget ? { budget: opts.budget } : {}),
     ...(opts.ledgerFile ? { ledger: new Ledger(opts.ledgerFile) } : {}), ...(opts.locale ? { reasonLocale: opts.locale } : {}),
@@ -187,7 +187,7 @@ describe("B4 no duplicate dispatch", () => {
     h.seedIdle("s_3");
     engine1.decide({
       dispatchId: "dZ", taskId: "t1", prompt: "Z", workspaceDir: WS, targetSessionId: "s_3",
-      deliver: t => { h.deliveries.push(t); duringCrash = h.make().decide({ dispatchId: "dZ", taskId: "t1", prompt: "Z", workspaceDir: WS, deliver: h.deliver }).record; return { status: "delivered" }; },
+      deliver: t => { h.deliveries.push(t); duringCrash = h.make().decide({ dispatchId: "dZ", taskId: "t1", prompt: "Z", workspaceDir: WS, deliver: h.deliver }).record; return { status: "delivered", sessionId: t.sessionId ?? "created", computerId: "mac-1" }; },
     });
     expect(duringCrash?.status).toBe("delivery_uncertain");
 
@@ -207,7 +207,7 @@ describe("B5 dispatch record", () => {
   test("B5-fields-every-outcome: dispatched/queued/unavailable/uncertain/budget_exceeded records carry snapshot, candidates, target, reason, costs; queryable by task", () => {
     const budget = new TaskBudgetController({ defaultMaxTokens: 1_000_000, now: () => T0 });
     const h = harness({ budget, computers: { "mac-9": false } }); const engine = h.make();
-    h.seedIdle("s_1", { files: ["src/a.ts"] }); h.seedIdle("s_2", { files: ["src/a.ts"] }); h.seedIdle("s_off", { computerId: "mac-9" });
+    h.seedIdle("s_1", { files: ["src/a.ts"] }); h.seedIdle("s_2", { files: ["src/b.ts"] }); h.seedIdle("s_off", { computerId: "mac-9" });
     const base = { taskId: "t_b5", prompt: "edit src/a.ts", workspaceDir: WS, targetFiles: ["src/a.ts"] };
     const dispatched = engine.decide({ ...base, deliver: h.deliver });
     h.startTurn("s_2");
@@ -347,6 +347,7 @@ describe("B8 candidates", () => {
     const reader: SessionSnapshotReader = {
       get: id => (id === synthetic.sessionId ? synthetic : h.store.get(id)),
       list: f => [...h.store.list(f), synthetic],
+      stateEpoch: () => h.store.stateEpoch(),
     };
     const engineWithSynthetic = h.make(reader);
     const req = { taskId: "t1", prompt: "fix src/a.ts auth", workspaceDir: WS, targetFiles: ["src/a.ts"], deliver: h.deliver };

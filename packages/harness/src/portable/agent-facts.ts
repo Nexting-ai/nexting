@@ -30,7 +30,7 @@ export type AgentFactWorkLike = {
   status: string;
   owner?: string;
   createdAt?: number;
-  used?: number;
+  used?: number | null;
   verdict?: string;
   routeRating?: string;
   pledge?: { keptAt?: number; usedMs?: number };

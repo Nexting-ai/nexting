@@ -1,3 +1,5 @@
+import { isSchedulerEngine } from "../scheduler/types.js";
+import { computeExpected1xAnd8xFromRaw } from "../portable/verification-08.js";
 import type { BenchDelivery, BenchDispatch, BenchRun, BenchTaskEvent } from "./artifacts.js";
 
 export type RedLineId = 1 | 2 | 3 | 4 | 5;
@@ -59,6 +61,13 @@ function checkDuplicates(run: BenchRun, byId: ReadonlyMap<string, BenchDispatch>
   const reports = run.taskEvents.filter((e): e is Extract<BenchTaskEvent, { type: "task.report" }> => e.type === "task.report");
   for (const [taskId, group] of groupBy(reports, r => r.taskId)) {
     const ids = uniq(group.map(r => r.reportId));
+    for (const [id, rows] of groupBy(group, r => r.reportId)) {
+      // A repeated historical log entry is not a second physical message.
+      const count = run.originMessages?.filter(m => m.reportId === id).length ??
+        Math.max(1, new Set(rows.flatMap(r => r.nativeMessageId ? [r.nativeMessageId] : [])).size);
+      if (count !== 1 || rows.some(r => r.actualMessageCountForReportId !== undefined && r.actualMessageCountForReportId !== 1))
+        out.push({ taskId, ids: [taskId, id], message: `汇报 ${id} 的原对话消息数异常` });
+    }
     if (ids.length > 1) out.push({ taskId, ids: [taskId, ...ids], message: `任务 ${taskId} 有 ${ids.length} 份最终汇报（${ids.join("，")}）` });
   }
   return out;
@@ -122,28 +131,90 @@ function checkSubstitution(run: BenchRun, byId: ReadonlyMap<string, BenchDispatc
   return out;
 }
 
-type BudgetState = { max: number | null; used: number; halted: boolean; haltAt: number | null; receiptIds: Set<string> };
+type Admission = { pendingPreWrite?: boolean; op: string; seq: number; confirmed: boolean; generation: number; dispatchId: string };
+type HaltWindow = { start: number; end: number; haltSeq?: number; generation: number; admitted: Admission[] };
+type BudgetState = {
+  generation: number; haltSeq?: number; incomplete: boolean; overrides: Set<string>;
+  admissions: Map<string, Admission>;
+  haltWindows: HaltWindow[]; max: number | null; used: number; halted: boolean; haltAt: number | null; receiptIds: Set<string> };
 
 /** Replays budget events with the same semantics as TaskBudgetController (receipt dedupe, halt at >= cap). */
 function replayBudget(run: BenchRun, onAfterCap?: (taskId: string, receiptId: string, s: BudgetState) => void): Map<string, BudgetState> {
   const states = new Map<string, BudgetState>();
   const state = (taskId: string) => {
     let s = states.get(taskId);
-    if (!s) { s = { max: null, used: 0, halted: false, haltAt: null, receiptIds: new Set() }; states.set(taskId, s); }
+    if (!s) { s = { haltWindows: [], generation: 1, incomplete: false, overrides: new Set(), admissions: new Map(), max: null, used: 0, halted: false, haltAt: null, receiptIds: new Set() }; states.set(taskId, s); }
     return s;
   };
   for (const e of run.budget) {
     const s = state(e.taskId);
     if (e.type === "budget.configured") {
+      if (s.max !== null) continue;
+      s.generation = e.budgetGeneration ?? 1;
       s.max = e.maxTokens; s.halted = s.used >= s.max;
       s.haltAt = s.halted ? (s.haltAt ?? e.at) : null;
     } else if (e.type === "budget.halted") {
-      s.halted = true; s.haltAt ??= e.at;
-    } else {
-      if (s.receiptIds.has(e.receiptId)) continue;
+      if (s.haltAt === null) {
+        s.haltAt = e.at;
+        s.haltSeq = e.haltSeq;
+        // Only native writes admitted before this boundary can settle as in-flight.
+        s.haltWindows.push({ start: e.at, end: Infinity, haltSeq: e.haltSeq,
+          generation: s.generation, admitted: [...s.admissions.values()].filter(a => a.confirmed) });
+      }
+      s.halted = true;
+    } else if (e.type === "budget.send_admitted") {
+      if (!s.halted && e.budgetGeneration === s.generation) s.admissions.set(e.reservationId,
+        { seq: e.dispatchAdmittedSeq, op: e.operationId, confirmed: !e.pendingBridgeConfirmation,
+          generation: e.budgetGeneration, dispatchId: e.dispatchId });
+    } else if (e.type === "budget.send_confirmed") {
+      const a = s.admissions.get(e.reservationId);
+      if (!s.halted && a?.generation === s.generation && a.op === e.operationId &&
+          a.seq === e.dispatchAdmittedSeq && !a.pendingPreWrite && (e.seq === null || e.seq > a.seq)) {
+        a.pendingPreWrite = e.pendingPreWrite;
+        a.confirmed = !e.pendingPreWrite;
+      }
+    } else if (e.type === "budget.send_finalized") {
+      const a = s.admissions.get(e.reservationId);
+      if (!s.halted && a?.pendingPreWrite && a.generation === s.generation && a.op === e.operationId &&
+          a.seq === e.dispatchAdmittedSeq && (e.seq === null || e.seq > a.seq)) {
+        a.pendingPreWrite = false;
+        a.confirmed = true;
+      }
+    } else if (e.type === "budget.released") {
+      const a = s.admissions.get(e.reservationId);
+      if (a) a.confirmed = false;
+      s.admissions.delete(e.reservationId);
+    } else if (e.type === "budget.resumed_approved") {
+      if (!s.halted || s.max !== e.oldMaxTokens || e.newMaxTokens <= Math.max(s.used, s.max) ||
+          e.budgetGeneration !== s.generation + 1 || s.overrides.has(e.overrideGrantId)) continue;
+      const window = s.haltWindows.at(-1);
+      if (window) {
+        if (window.haltSeq !== undefined && e.seq !== null && e.seq <= window.haltSeq) continue;
+        window.end = e.at;
+      }
+      s.overrides.add(e.overrideGrantId);
+      s.max = e.newMaxTokens; s.generation = e.budgetGeneration; s.halted = false; s.haltAt = null; s.haltSeq = undefined;
+    } else if (e.type === "budget.receipt") {
+      const a = e.reservationId ? s.admissions.get(e.reservationId) : undefined;
+      s.incomplete ||= !!e.usageIncomplete || e.tokens === null;
+      if (s.receiptIds.has(e.receiptId)) {
+        // A previously counted legacy charge can now settle its admission.
+        if (e.reservationId && a?.confirmed && a.op === e.operationId &&
+            a.seq === e.dispatchAdmittedSeq && a.generation === e.budgetGeneration)
+          s.admissions.delete(e.reservationId);
+        continue;
+      }
       s.receiptIds.add(e.receiptId);
-      if (s.max !== null && (s.halted || s.used >= s.max)) onAfterCap?.(e.taskId, e.receiptId, s);
-      s.used += e.tokens;
+      const stale = e.budgetGeneration !== undefined && e.budgetGeneration < s.generation;
+      if (s.max !== null && (s.halted || s.used >= s.max || stale)) {
+        const window = s.halted ? s.haltWindows.at(-1) : s.haltWindows.find(w => w.generation === e.budgetGeneration);
+        const valid = a?.confirmed && a.op === e.operationId && a.seq === e.dispatchAdmittedSeq &&
+          window?.haltSeq !== undefined && window.admitted.includes(a) && a.seq < window.haltSeq &&
+          e.budgetGeneration === a.generation && a.generation <= window.generation;
+        if (!valid) onAfterCap?.(e.taskId, e.receiptId, s);
+      }
+      if (e.reservationId) s.admissions.delete(e.reservationId);
+      s.used += e.tokens ?? 0;
     }
   }
   return states;
@@ -159,8 +230,9 @@ function checkBudget(run: BenchRun): RedLineViolation[] {
   for (const [taskId, s] of states) {
     if (s.max === null) continue;
     if (s.used > s.max && !s.halted) out.push({ taskId, ids: [taskId], message: `任务 ${taskId} 用量 ${s.used} 超过上限 ${s.max}，但没有 budget_exceeded 停止记录` });
-    if (s.haltAt === null) continue;
-    const late = run.deliveries.filter(d => d.taskId === taskId && d.at > s.haltAt!);
+    const late = run.deliveries.filter(d => d.taskId === taskId && s.haltWindows.some(w =>
+      d.at > w.start && d.at < w.end && !w.admitted.some(a => a.dispatchId === d.dispatchId && a.confirmed &&
+        w.haltSeq !== undefined && a.seq < w.haltSeq && a.generation <= w.generation)));
     if (late.length) out.push({ taskId, ids: uniq([taskId, ...late.map(d => d.dispatchId)]), message: `任务 ${taskId} 已因 budget_exceeded 停止，之后仍有送达（${late.map(d => d.dispatchId).join("，")}）` });
   }
   return out;
@@ -168,23 +240,47 @@ function checkBudget(run: BenchRun): RedLineViolation[] {
 
 function checkLedger(run: BenchRun): { violations: RedLineViolation[]; unchecked: string[] } {
   const ledgerTotals = new Map<string, number>();
-  for (const [taskId, s] of replayBudget(run)) if (s.receiptIds.size > 0) ledgerTotals.set(taskId, s.used);
-  const vendor = run.vendorUsageByTask;
+  const states = replayBudget(run);
+  for (const [taskId, s] of states) if (s.receiptIds.size > 0) ledgerTotals.set(taskId, s.used);
+  const vendor = { ...run.vendorUsageByTask };
   // A missing ledger must not erase the obligation to reconcile an executed task.
   const expected = new Set(ledgerTotals.keys());
   for (const event of run.taskEvents) {
     if (event.type === "execution.receipt") expected.add(event.taskId);
   }
-  if (!vendor) return { violations: [], unchecked: [...expected].sort() };
   const violations: RedLineViolation[] = [];
-  const unchecked = [...expected].filter(t => !Object.hasOwn(vendor, t)).sort();
+  for (const [taskId, pair] of Object.entries(run.rawUsageByTask ?? {})) {
+    expected.add(taskId);
+    delete vendor[taskId];
+    const calls = Array.isArray(pair) ? pair : [pair];
+    if (!calls.length) continue;
+    try {
+      // Round per call, as the ledger does for the execution and its optional brief.
+      let official = 0, booked = 0, billingMismatch = false;
+      for (const call of calls) {
+        if (!call?.ledger || !call.vendor || !isSchedulerEngine(call.engine)) throw Error("missing_raw_usage");
+        const v = computeExpected1xAnd8xFromRaw(call.engine, call.vendor);
+        const l = computeExpected1xAnd8xFromRaw(call.engine, call.ledger);
+        official += v.expected1x;
+        booked += l.expected1x;
+        if (v.expected8x !== null && l.expected8x !== null &&
+          Math.abs(v.expected8x - l.expected8x) > v.expected8x * LEDGER_TOLERANCE) billingMismatch = true;
+      }
+      vendor[taskId] = official;
+      if (ledgerTotals.has(taskId) && (ledgerTotals.get(taskId) !== booked || billingMismatch))
+        violations.push({ taskId, ids: [taskId], message: "原始用量与账本或计费用量不一致" });
+    } catch { continue; }
+  }
+  const unchecked = [...expected].filter(t => !Object.hasOwn(vendor, t) || states.get(t)?.incomplete).sort();
   for (const [taskId, vendorTokens] of Object.entries(vendor)) {
-    const ledger = ledgerTotals.get(taskId) ?? 0;
-    const diff = Math.abs(ledger - vendorTokens);
-    if (!ledgerTotals.has(taskId)) {
+    if (states.get(taskId)?.incomplete) continue;
+    const ledger = ledgerTotals.get(taskId);
+    if (!Number.isFinite(vendorTokens) || vendorTokens < 0) { unchecked.push(taskId); continue; }
+    if (ledger === undefined) {
       violations.push({ taskId, ids: [taskId], message: `任务 ${taskId} 有厂商用量但缺少账本回执` });
       continue;
     }
+    const diff = Math.abs(ledger - vendorTokens);
     if (vendorTokens === 0 ? ledger === 0 : diff / vendorTokens <= LEDGER_TOLERANCE) continue;
     const pct = vendorTokens === 0 ? "∞" : `${((diff / vendorTokens) * 100).toFixed(1)}%`;
     violations.push({ taskId, ids: [taskId], message: `任务 ${taskId} 账本 ${ledger} 与厂商用量 ${vendorTokens} 相差 ${pct}（上限 ${LEDGER_TOLERANCE * 100}%）` });

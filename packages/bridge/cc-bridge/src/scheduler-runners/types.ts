@@ -14,7 +14,7 @@ export type SchedulerEngineId = typeof SCHEDULER_ENGINES[number];
 export type NativeStreamEngineId = "cc" | "codex" | "cursor" | "grok";
 export type AcpStepEngineId = Exclude<SchedulerEngineId, NativeStreamEngineId>;
 export type Usage = { input: number; cacheRead: number; cacheWrite: number; output: number };
-type RunUsage = { usage?: Usage | null; nativeSessionId?: string | null; usageIncomplete?: true };
+type RunUsage = { rejectedBeforeTurn?: "oauth_expired"; nativeTurnId?: string; deliveryId?: string; usage?: Usage | null; nativeSessionId?: string | null; usageIncomplete?: true };
 export type StepRunResult = RunUsage & (
   | { kind: "done"; text: string; usage: Usage | null; costUsd: number | null }
   | { kind: "limit"; text: string; until: number | null }
@@ -23,6 +23,10 @@ export type StepRunResult = RunUsage & (
   | { kind: "flaky"; text: string }
 );
 export type StepRunOptions = {
+  onNativeUsage?: (sessionId: string, turnId: string, usage: Usage) => void;
+  admissionPrecondition?: import("../scheduler/index.js").BridgeAdmissionPrecondition;
+  beforeSend?: () => void;
+  onLaunchFailure?: () => void;
   engine: SchedulerEngineId;
   prompt: string;
   cwd: string;

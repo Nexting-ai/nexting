@@ -8,7 +8,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import { StringDecoder } from "node:string_decoder";
 import type { TranslatedFrame } from "./stream-translate.js";
-import type { EngineAdapter, EngineReadyState } from "./engine/adapter.js";
+import { canWriteStdio, queuedWriteOutcome, writeQueuedLine, type AdapterIO, type EngineAdapter, type EngineReadyState } from "./engine/adapter.js";
 import { createClaudeAdapter } from "./engine/claude-adapter.js";
 import {
   writeMcpConfig,
@@ -21,7 +21,13 @@ export type ChildLike = {
   pid?: number;
   /** Set by spawns that start a fresh runtime instead of attaching a warm one. */
   coldStart?: boolean;
-  stdin: { write: (s: string) => void };
+  stdin: {
+    write: (s: string) => void;
+    writeQueued?: AdapterIO["writeQueued"];
+    /** Buffered transports must check the guard at their physical write boundary. */
+    canWriteGuarded?: () => boolean;
+    writeGuarded?: (line: string, guard: () => boolean) => Promise<boolean>;
+  };
   stdout: { on: (ev: "data", cb: (chunk: Buffer | string) => void) => void };
   stderr?: { on: (ev: "data", cb: (chunk: Buffer | string) => void) => void };
   on: (ev: string, cb: (...a: any[]) => void) => void;
@@ -62,6 +68,7 @@ export type SessionRunnerOptions = {
   onFrame: (frame: TranslatedFrame) => void;
   /** Recheck execution admission after asynchronous media preparation. */
   beforeSend?: () => void;
+  validateCreateCwd?: () => boolean;
   /** Settle a refused queued send using its original request identity. */
   onSendError?: (error: unknown, requestId?: string) => void;
   onExit?: (code: number | null, signal?: string | null) => void;
@@ -82,7 +89,7 @@ export type SessionRunnerOptions = {
 export type FrameSink = (frame: TranslatedFrame) => void;
 
 export type SessionRunner = {
-  send: (content: string, requestId?: string, isCurrent?: () => boolean, onHandoff?: () => void) => void | Promise<"dispatched" | "skipped" | "error">;
+  send: (content: string, requestId?: string, isCurrent?: () => boolean, onHandoff?: () => void, admitWrite?: () => boolean | Promise<() => boolean>, confirmWrite?: (current: () => boolean, registerUnwritten: (rollback: () => void) => void) => boolean, correlation?: symbol) => void | Promise<"dispatched" | "skipped" | "error">;
   answer: (
     controlRequestId: string,
     updatedInput: unknown,
@@ -166,6 +173,28 @@ export function createSessionRunner(opts: SessionRunnerOptions): SessionRunner {
   let child: ChildLike;
   let childGeneration = 0;
   let childLive = true;
+  let terminated = false;
+
+  // Managed routes release their lease on kill or exit, independently of
+  // adapter disposal. A failed spawn can emit error without ever exiting.
+  function terminate() {
+    if (terminated) return;
+    terminated = true;
+    try { dispose(); }
+    finally { child?.kill(); }
+  }
+
+  // stop() need not produce an exit event. Retire timers and MCP resources
+  // once, even when error and exit follow the same intentional shutdown.
+  function dispose() {
+    if (!childLive) return;
+    childLive = false;
+    if (opts.mcp) {
+      cleanupMcpConfig(opts.mcp.engine, opts.mcp.sessionId, opts.mcp.home);
+      releaseMcpRelay(opts.mcp);
+    }
+    adapter.dispose?.();
+  }
 
   // Frames fan out to every sink (cloud forward + optional local terminal).
   const sinks = new Set<FrameSink>();
@@ -185,14 +214,22 @@ export function createSessionRunner(opts: SessionRunnerOptions): SessionRunner {
     }
   };
 
-  const io = { write: (line: string) => child.stdin.write(line) };
+  const io: AdapterIO = {
+    validateCreateCwd: opts.validateCreateCwd,
+    write: line => child.stdin.write(line),
+    writeQueued(line) {
+      const original = child;
+      if (!isNetworkExecutionCurrent(original) || !childLive || child !== original) return "failed_unsent";
+      return queuedWriteOutcome(original.stdin, line);
+    },
+  };
   adapter.setEventSink?.(emit);
 
 
   function startChild(resumeSessionId?: string): void {
     const {bin, args, env} = adapter.command(resumeSessionId, {cwd: opts.cwd, mcpConfigPath: mcpConfigPath ?? undefined});
     child = opts.spawn(opts.command ?? bin, args, {
-      cwd: resolveSafeCwd(opts.cwd), resumeSessionId,
+      cwd: opts.validateCreateCwd ? opts.cwd : resolveSafeCwd(opts.cwd), resumeSessionId,
       routeSessionId: opts.routeSessionId ?? opts.sessionId,
       preferDesktopForNew: resumeSessionId ? false : opts.preferDesktopForNew,
       preferStdio: opts.preferStdio, env,
@@ -224,38 +261,25 @@ export function createSessionRunner(opts: SessionRunnerOptions): SessionRunner {
     }
   });
 
-  // Engine handshake (claude: noop; codex: initialize + thread setup). Listener is already attached above so handshake responses are not missed.
-  adapter.start(io, resumeSessionId);
-
-  // Remove the per-session MCP config once the child is gone (exit or spawn
-  // error). Engine-aware: claude unlinks its JSON file, codex strips its fenced
-  // block out of the shared config.toml. Never throws.
-  function cleanupMcp() {
-    if (opts.mcp) {
-      cleanupMcpConfig(opts.mcp.engine, opts.mcp.sessionId, opts.mcp.home);
-      releaseMcpRelay(opts.mcp);
-    }
-  }
-
   // MUST handle 'error' — an unhandled spawn failure (ENOENT etc.) crashes the
   // whole bridge process. Surface it instead so the phone gets a real error.
   child.on("error", (err: Error) => {
-    if (generation !== childGeneration) return;
-    childLive = false;
-    cleanupMcp();
-    adapter.dispose?.();
-    opts.onError?.(err);
+    if (generation !== childGeneration || terminated) return;
+    try { terminate(); } finally { opts.onError?.(err); }
   });
   child.on("exit", (code: number | null, signal: string | null) => {
     if (generation !== childGeneration) return;
-    childLive = false;
-    cleanupMcp();
-    adapter.dispose?.();
+    terminated = true;
+    dispose();
     opts.onExit?.(code ?? null, signal ?? null);
   });
 
+  // Engine handshake (claude: noop; codex: initialize + thread setup). Listener is already attached above so handshake responses are not missed.
+  adapter.start(io, resumeSessionId);
+
   }
-  startChild(opts.resumeSessionId);
+  try { startChild(opts.resumeSessionId); }
+  catch (error) { terminate(); throw error; }
 
   // Sends run through a serial chain so an image prefetch (codex downloads
   // trusted media URLs into its data-URL cache before the turn is encoded —
@@ -265,17 +289,81 @@ export function createSessionRunner(opts: SessionRunnerOptions): SessionRunner {
   let sendChain: Promise<void> = Promise.resolve();
 
   return {
-    send: (content, requestId, isCurrent = () => true, onHandoff) => {
+    send: (content, requestId, isCurrent = () => true, onHandoff, admitWrite, confirmWrite, correlation) => {
       let handedOff = false;
       const run = sendChain.then(async () => {
+        const original = child;
+        const writable = () => !!original.stdin.writeGuarded || canWriteStdio(original.stdin);
         if (!isCurrent() || !isNetworkExecutionCurrent(child)) return "skipped" as const;
         opts.beforeSend?.();
         await adapter.prefetchTurnMedia?.(content);
+        if (confirmWrite && !opts.resumeSessionId && adapter.waitForCreatedThread &&
+            !await adapter.waitForCreatedThread()) {
+          if (childLive) emit({ type: "event", kind: "send_receipt",
+            payload: { requestId, ok: false, error: "session_not_ready_timeout", safeToRetry: true } });
+          return "skipped" as const;
+        }
         if (!isCurrent() || !isNetworkExecutionCurrent(child)) return "skipped" as const;
         opts.beforeSend?.();
-        handedOff = true; onHandoff?.();
-        const line = adapter.encodeUserTurn(content, requestId);
-        if (line) child.stdin.write(line);
+        if (admitWrite) {
+          const ready = () => {
+            if (adapter.canWriteNow?.(content) !== false) return true;
+            emit({ type: "event", kind: "send_receipt",
+              payload: { requestId, ok: false, error: "session_busy", safeToRetry: true } });
+            return false;
+          };
+          if (!childLive || !ready() || !writable()) return "skipped" as const;
+          if (correlation && original.stdin.canWriteGuarded?.() === false) return "skipped" as const;
+          const admitted = admitWrite();
+          if (typeof admitted === "boolean") {
+            if (!admitted) return "skipped" as const;
+          } else {
+            const commit = await admitted;
+            if (!childLive || !isCurrent() || !isNetworkExecutionCurrent(child)) return "skipped" as const;
+            opts.beforeSend?.();
+            if (!ready() || !writable() || !commit()) return "skipped" as const;
+          }
+        }
+        const current = () => childLive && child === original && isCurrent() && isNetworkExecutionCurrent(original);
+        if (admitWrite && (!current() || !writable())) return "skipped" as const;
+        // Ordinary Codex turns can synchronously emit a receipt during encoding.
+        // Controlled turns register only inside the final write guard below.
+        if (!admitWrite) {
+          handedOff = true;
+          onHandoff?.();
+        }
+        const line = adapter.encodeUserTurn(content, requestId, !!admitWrite, correlation);
+        if (admitWrite) {
+          let rollback: (() => void) | undefined;
+          let sent = false;
+          const ready = () => current() && adapter.canWriteNow?.(content, requestId) !== false && writable();
+          const guard = () => {
+            if (handedOff || !ready() || (confirmWrite && !confirmWrite(ready, undo => { rollback = undo; })))
+              return false;
+            // A controlled confirmation has already run ready() inside its
+            // final check. Re-entering the host now could veto a settled send.
+            const committed = !!correlation && !!confirmWrite;
+            if (!writable() || (!committed && !ready())) return false;
+            handedOff = true;
+            onHandoff?.();
+            return committed || current();
+          };
+          try {
+            if (!line) return "skipped" as const;
+            if (original.stdin.writeGuarded) sent = await original.stdin.writeGuarded(line, guard);
+            else if (guard() && writable()) {
+              original.stdin.write(line);
+              sent = true;
+            }
+            if (!sent) return "skipped" as const;
+          } finally {
+            if (!sent) {
+              handedOff = false;
+              adapter.discardUnwrittenTurn?.(requestId);
+              rollback?.();
+            }
+          }
+        } else if (line) child.stdin.write(line);
         return "dispatched" as const;
       });
       sendChain = run.then(() => undefined, () => undefined);
@@ -417,10 +505,15 @@ export function createSessionRunner(opts: SessionRunnerOptions): SessionRunner {
       return command.pending;
     },
     steerQueuedTurn: (itemId) => {
+      const original = child;
+      if (!childLive || !isNetworkExecutionCurrent(original)) return false;
       const line = adapter.steerQueuedTurn?.(itemId) ?? "";
       if (!line) return false;
-      child.stdin.write(line);
-      return true;
+      if (!childLive || original !== child || !isNetworkExecutionCurrent(original)) {
+        adapter.queuedTurnWriteResult?.(line, "failed_unsent");
+        return false;
+      }
+      return writeQueuedLine(line, io, adapter.queuedTurnWriteResult);
     },
     steerLiveTurn: (content, requestId) => {
       const line = adapter.steerLiveTurn?.(content, requestId) ?? "";
@@ -444,10 +537,7 @@ export function createSessionRunner(opts: SessionRunnerOptions): SessionRunner {
     },
     respondRequest: (requestId, result, responseId) =>
       adapter.respondRequest?.(requestId, result, responseId) ?? false,
-    stop: () => {
-      childLive = false;
-      child.kill();
-    },
+    stop: terminate,
     addSink: (s) => sinks.add(s),
     removeSink: (s) => sinks.delete(s),
     rewriteMcpRoute: (realSessionId) => {

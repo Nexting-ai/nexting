@@ -8,6 +8,7 @@ Detailed per-suite reports (Chinese, including per-task breakdowns and raw run n
 - **Initial 12-task real-engine baseline (`baseline-v1`):** [BENCHMARK-BASELINE-V1.zh.md](../../bench/BENCHMARK-BASELINE-V1.zh.md)
 - **7-task session routing & Codex shadow/smart-switch study (`session-routing-v2`):** [BENCHMARK-SESSION-ROUTING-V2.zh.md](../../bench/BENCHMARK-SESSION-ROUTING-V2.zh.md)
 - **Harness CLI, red-line schema, and task-set reference:** [packages/harness/README.md](../../packages/harness/README.md)
+- **Session selection blind labeling & cluster-bootstrap evaluation:** [session-selection-blind-eval.md](./session-selection-blind-eval.md)
 
 ---
 

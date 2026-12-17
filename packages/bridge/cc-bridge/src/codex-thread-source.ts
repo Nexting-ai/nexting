@@ -916,6 +916,10 @@ export type CodexThreadSource = {
   /** thread/list-backed session list, or null when the caller must fall back
    * to the disk scan (spawn/RPC/parse failure or respawn backoff window). */
   listSessions: () => Promise<SessionInfo[] | null>;
+  rolloutObservedAtFor?: (sessions: SessionInfo[]) => ReadonlyMap<string, number> | undefined;
+  rolloutRunningFor?: (sessions: SessionInfo[]) => ReadonlyMap<string, number> | undefined;
+  catalogOnlyFor?: (sessions: SessionInfo[]) => ReadonlySet<string> | undefined;
+  observationsFor?: (sessions: SessionInfo[]) => ReadonlyMap<string, number> | undefined;
   /** Widen the next official read (pages) and/or resolve ids by thread/read. */
   requestWindow: (request: CodexSidebarWindowRequest) => void;
   /** Window metadata of the last successful official read (null after a
@@ -946,6 +950,12 @@ export function createCodexThreadSource(
     });
   const spawnFn: SpawnFn = opts.spawn ?? createCodexDesktopStateSpawn();
   const now = opts.now ?? Date.now;
+  // Object identity survives cache hits, page expansion and demotion from the first page.
+  const fetched = new WeakMap<CodexThread, number>();
+  const rolloutObservedAt = new WeakMap<SessionInfo[], ReadonlyMap<string, number>>();
+  const rolloutRunning = new WeakMap<SessionInfo[], ReadonlyMap<string, number>>();
+  const catalogOnly = new WeakMap<SessionInfo[], ReadonlySet<string>>();
+  const observations = new WeakMap<SessionInfo[], ReadonlyMap<string, number>>();
   const pickerVisible = opts.isPickerVisibleCwd ?? (() => true);
 
   // Requested depth decays to one page; reach ids expire independently.
@@ -1175,7 +1185,7 @@ export function createCodexThreadSource(
     });
   }
 
-  type ListedThreads = { threads: CodexThread[]; window: CodexSidebarWindow };
+  type ListedThreads = { times: ReadonlyMap<string, number>; threads: CodexThread[]; window: CodexSidebarWindow };
 
   /** The bounded official window: `pages` recency pages of active threads
    * (one by default) plus up to five archived pages, every pin, ids requested
@@ -1205,7 +1215,12 @@ export function createCodexThreadSource(
             ...(cursor ? { cursor } : {}),
           });
         const data = Array.isArray(res?.data) ? res.data : [];
-        rows.push(...data.map((row) => ({ ...row, archived })));
+        const observedAt = now();
+        for (const row of data) {
+          const thread = { ...row, archived };
+          fetched.set(thread, observedAt);
+          rows.push(thread);
+        }
         const next =
           typeof res?.nextCursor === "string" && res.nextCursor ? res.nextCursor : null;
         if (!next || next === cursor || data.length === 0) {
@@ -1319,6 +1334,7 @@ export function createCodexThreadSource(
         if (result.thread?.id?.toLowerCase() !== id) {
           throw new Error("codex_pinned_thread_unavailable");
         }
+        fetched.set(result.thread, now());
         return result.thread;
       }));
       for (const thread of pinned) {
@@ -1371,7 +1387,9 @@ export function createCodexThreadSource(
           }
           out.set(id, thread);
           if (readCache.size >= 2048) readCache.clear();
-          readCache.set(id, { thread, at, ...(managedAtFor ? { managedAt: managedAtFor(id) } : {}) });
+          const readAt = now();
+          if (thread) fetched.set(thread, readAt);
+          readCache.set(id, { thread, at: readAt, ...(managedAtFor ? { managedAt: managedAtFor(id) } : {}) });
         }));
       }
       return out;
@@ -1419,6 +1437,11 @@ export function createCodexThreadSource(
         extrasActive.push(thread);
       }
     }
+    // Recency projection may clone a thread. Capture the winning row before projection.
+    const times = new Map<string, number>();
+    for (const row of [...activeRows, ...archivedRows, ...extrasActive, ...extrasArchived, ...pinnedRows]) {
+      times.set(row.id.toLowerCase(), fetched.get(row) ?? 0);
+    }
     const orderedActive = mergeCodexSidebarRecency({
       active: activeRows,
       extras: extrasActive,
@@ -1429,6 +1452,7 @@ export function createCodexThreadSource(
       extras: extrasArchived,
     });
     return {
+      times,
       threads: [
         ...orderedActive,
         ...pinnedRows.filter((thread) => !thread.archived),
@@ -1449,7 +1473,7 @@ export function createCodexThreadSource(
     };
   }
 
-  const readRolloutRuntimeStatus = createRolloutRuntimeReader();
+  const readRolloutTurn = createRolloutTurnReader(undefined, { now });
 
   // --- first-line origin cache: per (path, mtime). List and content are
   // separate — opening a session reads that rollout; the sidebar must not
@@ -1569,6 +1593,9 @@ export function createCodexThreadSource(
       ]);
 
       const sessions: SessionInfo[] = [];
+      const unloaded = new Set<string>();
+      const runningAt = new Map<string, number>();
+      const observedAt = new Map<string, number>();
       for (const t of threads) {
         if (!t?.id) continue;
         if (t.cwd === CODEX_PROBE_CWD) continue; // our own probe sessions
@@ -1578,6 +1605,7 @@ export function createCodexThreadSource(
         }
         const meta = await fileMetaFor(t);
         if (!meta.sidebarThread) continue;
+        if (t.status?.type === "notLoaded") unloaded.add(idLc);
         const info = threadToSessionInfo(t, {
           origin: meta.origin,
           openIn: openSet.has(idLc) ? "desktop-app" : null,
@@ -1595,8 +1623,15 @@ export function createCodexThreadSource(
           typeof t.path === "string" &&
           uuidFromRolloutPath(t.path) === idLc
         ) {
-          const runtimeStatus = await readRolloutRuntimeStatus(t.path);
-          if (runtimeStatus) info.status = runtimeStatus;
+          const turn = await readRolloutTurn(t.path);
+          if (turn?.observedAt !== undefined) {
+            info.status = turn.status === "running" ? "running" : "idle";
+            observedAt.set(idLc, turn.observedAt);
+            if (info.status === "running") {
+              unloaded.delete(idLc);
+              runningAt.set(idLc, turn.observedAt);
+            }
+          }
         }
         const { title, nameSource } = pickThreadTitle(t, indexMap.get(idLc));
         info.title = title;
@@ -1604,7 +1639,12 @@ export function createCodexThreadSource(
         sessions.push(info);
       }
       lastWindow = listed.window;
-      return applyCodexSidebarState(sessions, appState);
+      const result = applyCodexSidebarState(sessions, appState);
+      rolloutObservedAt.set(result, observedAt);
+      rolloutRunning.set(result, runningAt);
+      catalogOnly.set(result, unloaded);
+      observations.set(result, listed.times);
+      return result;
     } catch (e) {
       // Never let a later publication reuse found/missing from an older read.
       lastWindow = null;
@@ -1634,6 +1674,10 @@ export function createCodexThreadSource(
 
   return {
     listSessions,
+    rolloutObservedAtFor: sessions => rolloutObservedAt.get(sessions),
+    rolloutRunningFor: sessions => rolloutRunning.get(sessions),
+    catalogOnlyFor: sessions => catalogOnly.get(sessions),
+    observationsFor: sessions => observations.get(sessions),
     readTitle,
     requestWindow,
     window: () => lastWindow,

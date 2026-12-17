@@ -77,7 +77,7 @@ export async function startSchedulerHost(options: SchedulerHostOptions = {}) {
     const [{ createSchedulerRuntime }, { serveSchedulerLocal }, { ByokStore }] = await Promise.all([
       import("./selfhost/scheduler-runtime.js"), import("./selfhost/scheduler-local.js"), import("./scheduler/index.js"),
     ]);
-    runtime = createSchedulerRuntime(root, options.runtime ?? { byok: new ByokStore() }, {
+    runtime = createSchedulerRuntime(root, { schedulerInbox: true, ...(options.runtime ?? { byok: new ByokStore(), planningMode: "v2" }) }, {
       canAskForTools: () => server?.hasClients() ?? false,
     });
     server = serveSchedulerLocal(runtime, { endpointFile, owner: "local", now });
