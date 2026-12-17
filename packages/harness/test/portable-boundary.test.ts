@@ -17,6 +17,7 @@ test("portable files import only their siblings and use nothing of the host", ()
     "consent.ts",
     "decisions.ts",
     "engines.ts",
+    "estimate.ts",
     "events.ts",
     "handoff.ts",
     "index.ts",
@@ -24,6 +25,7 @@ test("portable files import only their siblings and use nothing of the host", ()
     "session-cost.ts",
     "shadow-eval.ts",
     "stats-envelope.ts",
+    "supervision.ts",
     "task-card.ts",
   ]);
   for (const file of files) {
