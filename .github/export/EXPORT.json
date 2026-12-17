@@ -3276,7 +3276,7 @@
     },
     {
       "target": "packages/harness/src/dispatch-v2.ts",
-      "sha256": "58bffa1a3381aefecb63856be530f83e071297ffaf23f656157fb4eb20b79e31"
+      "sha256": "33b0fd6bbb31d3937d75b1c87955121c8aed2ea9121a48e6c5d9dd56adc2dab8"
     },
     {
       "target": "packages/harness/src/dispatch.ts",
@@ -3372,7 +3372,7 @@
     },
     {
       "target": "packages/harness/src/portable/contracts-v2.ts",
-      "sha256": "e1b9563f83fd2d192dcb27d3d951c9a9a498032ccfc9bab6ad71442168e6f899"
+      "sha256": "310b311261ab6612e74abfb6e5b022815a2a6e9fdca997f85971a1fd45df49eb"
     },
     {
       "target": "packages/harness/src/portable/decisions.ts",
@@ -3424,7 +3424,7 @@
     },
     {
       "target": "packages/harness/src/portable/user-intent-handoff.ts",
-      "sha256": "d9d24cc1f711d856531b580e4cec146b235d9b7ad84b61f10fe052e89b02eb79"
+      "sha256": "2174233e935be10fbfbd26f99738d59f8fbce2b4782ddb1054df00958b77f85d"
     },
     {
       "target": "packages/harness/src/portable/user-intent-language.ts",
@@ -3432,7 +3432,7 @@
     },
     {
       "target": "packages/harness/src/portable/user-intent.ts",
-      "sha256": "89bb7cc058bd778a4918cfddbbf25de46622388103d301a5a8053b6325b043eb"
+      "sha256": "779506ec5467c30db0966829835ff0a04bd7f6e8be944841ac091632fb8490b7"
     },
     {
       "target": "packages/harness/src/portable/verification-08.ts",
@@ -3620,7 +3620,7 @@
     },
     {
       "target": "packages/harness/test/dispatch-v2.test.ts",
-      "sha256": "041c8a7cedcd4e0b052e7475ca5aa9bec752b5b40cf9d066bc33b8ab38729369"
+      "sha256": "39a51ed1ada13bd7818ee08b25b7f15e01914ab088b5d51e17e2fc512d81f483"
     },
     {
       "target": "packages/harness/test/evolution/attr-benchmark.test.ts",
@@ -3972,7 +3972,7 @@
     },
     {
       "target": "packages/harness/test/planning-v2.test.ts",
-      "sha256": "a0878cbc1c8a79ccb1ffc66e47eaa0f0849ffc0c37de8d540747b2afc10ddd03"
+      "sha256": "d53d3fb9a1878d36b818dd9e1dd72cef2449349cf61de469656c2adf2d2ded96"
     },
     {
       "target": "packages/harness/test/portable-boundary.test.ts",
@@ -4044,7 +4044,7 @@
     },
     {
       "target": "packages/harness/test/user-intent.test.ts",
-      "sha256": "a14f07b6d644fcb6d9edf4ac9633d16d6ec3021fa958e8d8f22fe0bba717741f"
+      "sha256": "bf959271cf03db7899f41039a8e0dc3445348da76d99441f39226b5c95eee047"
     },
     {
       "target": "packages/harness/test/verification-08.test.ts",

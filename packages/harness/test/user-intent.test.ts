@@ -41,6 +41,7 @@ test("only a complete current identity can supply context", () => {
 });
 
 test("rejects stale or non-unique preferred sessions and never moves a binding to a different host", () => {
+  expect(resolve("只让 session-a 看", { sessions: [{ ...session, sessionId: "session-a" }] }).pinnedSessionId).toBe("session-a");
   const previous = resolve("只让 A 看", { sessions: [session] });
   for (const other of [{ ...session, status: "expired" as const }, { ...session, computerId: "other" },
     { ...session, accountScope: "anonymous" }, { ...session, project: "other" }]) {

@@ -1,6 +1,7 @@
 // Offline intent contract. The host owns identity, trusted observations and grants.
 // A resolved request is evidence for a plan, never an instruction to perform I/O.
 import { isSchedulerEngine, type SchedulerEngineId } from "./engines.js";
+import type { PlanningIntentStatus } from "./contracts-v2.js";
 import { directsSend, directsWrite, instructions, quantity, readCeiling, readRequest } from "./user-intent-language.js";
 
 export type IntentScope = {
@@ -61,7 +62,7 @@ export type UserIntentInput = IntentIdentity & {
   candidate?: unknown;
 };
 
-export type IntentStatus = "ready" | "answer" | "clarify" | "wait" | "blocked" | "cancel";
+export type IntentStatus = PlanningIntentStatus;
 export type IntentPart = "fresh" | "rework" | "new_requirement" | "constraint_update" | "cancel" | "question";
 export type IntentQuestion = "target" | "session" | "template" | "draft" | "budget_unit" | "scope" | "goal";
 export type IntentSource = { field: string; sourceId: string; quote?: string };
@@ -191,10 +192,11 @@ function identifyItem(text: string, items: readonly IntentReference[]) {
 }
 
 function namedSession(text: string, sessions: readonly IntentSession[]) {
-  return only(sessions.filter(s => {
-    const label = (s.label ?? s.sessionId).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return only(sessions.filter(s => [s.label, s.sessionId].some(value => {
+    if (!value) return false;
+    const label = value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     return new RegExp("(?<![a-zA-Z0-9_-])" + label + "(?![a-zA-Z0-9_-])").test(text);
-  }));
+  })));
 }
 
 // Identity and availability are separate. A matching label without the original

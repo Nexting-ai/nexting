@@ -28,6 +28,20 @@ const ctx: PlannerContextFromHost = {
 const plan = (overrides: Partial<StructuredIntentFrom03> = {}, context = ctx) =>
   planDeterministicExecutionV2({ ...fixture, ...overrides }, context, now, { targetScope: ["src/a.ts"] });
 const write = { isReadOnly: false, hardConstraints: [], explicitCollaboration: { requiresConfirmBeforeWrite: true } };
+
+test("a budget hold blocks resolved 03 work but preserves legacy approval replanning", () => {
+  const context = { ...ctx, budget: { ...ctx.budget, readonlyView: (id: string) =>
+    ({ ...ctx.budget.readonlyView(id), halted: true }) } };
+  expect(plan({ status: "ready" }, context).steps).toEqual([]);
+  expect(plan({}, context).topology).toBe("direct_single");
+});
+
+test.each(["wait", "blocked", "clarify"] as const)("03 %s cannot dispatch even with a complete goal", status => {
+  const p = plan({ status, clarified: true, question: { text: "使用哪个会话？" } });
+  expect(p.topology).toBe("clarify_needed");
+  expect(p.steps).toEqual([]);
+  if (status === "clarify") expect(p.clarificationQuestions).toEqual(["使用哪个会话？"]);
+});
 const auth = { ...ctx.hostAuth, currentAuthorizationRevision: 2 };
 function grantFor(p: ExecutionPlanV2, index = 0): ApprovalGrant {
   return {

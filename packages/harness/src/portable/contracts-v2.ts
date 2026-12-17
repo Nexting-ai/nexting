@@ -836,7 +836,61 @@ export interface VerifiedPlannerContextFromHost {
   budget: TaskBudgetPort;
 }
 
-export interface StructuredIntentFrom03 {
+export type PlanningIntentStatus = "ready" | "answer" | "clarify" | "wait" | "blocked" | "cancel";
+
+// Legacy hosts supply only pins. A projected 03 decision also carries the exact
+// currently eligible session (possibly the one explicitly allowed substitute).
+export interface IntentExecutionConstraints {
+  status?: PlanningIntentStatus;
+  clarified?: boolean;
+  eligibleSessionIds?: readonly string[];
+  preferences?: readonly string[];
+  fallbackWhenBusy?: string;
+  pinnedSessionId?: string;
+  allowQueueMatchedBusy?: boolean;
+  budgetCeilingTokens?: number;
+}
+
+export function constrainIntentBudgetV2(view: TaskBudgetReadonlyView, ceiling?: number): TaskBudgetReadonlyView {
+  if (ceiling === undefined) return view;
+  const maxTokens = Number.isSafeInteger(ceiling) && ceiling >= 0 ? Math.min(view.maxTokens, ceiling) : 0;
+  const remainingTokens = Math.min(view.remainingTokens, maxTokens - view.usedTokens - view.reservedTokens);
+  return { ...view, maxTokens, remainingTokens: Math.max(0, remainingTokens),
+    halted: view.halted || !(remainingTokens > 0) };
+}
+
+/** undefined: unbound. null: refuse, never fall back to unrestricted scoring. */
+export function resolveIntentSessionV2(intent: IntentExecutionConstraints): string | null | undefined {
+  const { status, eligibleSessionIds: ids, pinnedSessionId: pin } = intent;
+  if (intent.clarified === false || (status !== undefined && status !== "ready" && status !== "answer")) return null;
+  if (pin !== undefined && (typeof pin !== "string" || !pin.trim() || pin.trim() !== pin)) return null;
+  if (ids === undefined) return pin;
+  if (!Array.isArray(ids) || ids.length > 1) return null;
+  if (!ids.length) return pin ? null : undefined;
+  const id = ids[0];
+  if (typeof id !== "string" || !id.trim() || id.trim() !== id || (pin && pin !== id)) return null;
+  return id;
+}
+
+/** "Use B if A is busy" expires if the primary can no longer be verified
+ * as busy. A new plan must choose again, without widening the old list. */
+export function resolveDispatchSessionV2(input: DispatchDecisionInputV2): string | null | undefined {
+  const { intent, stepContract, hostAuth, snapshot } = input;
+  const id = resolveIntentSessionV2(intent);
+  if (!id || id !== intent.fallbackWhenBusy) return id;
+  const [primary] = intent.preferences ?? [];
+  if (!primary || primary === id || intent.preferences?.length !== 1) return null;
+  const computer = intent.pinnedComputerId ?? hostAuth.defaultComputerId;
+  const engine = stepContract.pinnedEngine ?? intent.pinnedEngine;
+  const matches = snapshot.cards.filter(c => c.ref.accountScope === hostAuth.accountScope &&
+    c.ref.computerId === computer && c.ref.sessionId === primary && (!engine || c.ref.engine === engine));
+  const [card] = matches;
+  return matches.length === 1 && card?.readStatus === "fresh" && card.hasReliableRuntimeLifecycle &&
+    card.workspaceDir === stepContract.workspaceDir && card.lifecycle === "working" ? id : null;
+}
+
+export interface StructuredIntentFrom03 extends IntentExecutionConstraints {
+  question?: { field?: string; text: string };
   intentId: string;
   userRequestId: string;
   originSessionKey: string;
@@ -857,12 +911,8 @@ export interface StructuredIntentFrom03 {
   };
   pinnedComputerId?: string;
   pinnedEngine?: SchedulerEngineId;
-  pinnedSessionId?: string;
   allowEngineFallback: boolean;
   allowCrossComputer?: boolean;
-
-  allowQueueMatchedBusy?: boolean;
-  budgetCeilingTokens?: number;
   followUpKind?: "fresh" | "rework" | "new_requirement" | "constraint_update" | "cancel";
   parentMatterId?: string;
   clarified: boolean;
@@ -1672,10 +1722,9 @@ export interface VerifiedDispatchDecisionInputV2 {
   hostAuth: HostAuthContext;
   snapshot: SnapshotReadResultV2;
   stepContract: AuthorizedStepExecutionContractV2;
-  intent: {
+  intent: IntentExecutionConstraints & {
     pinnedComputerId?: string;
     pinnedEngine?: SchedulerEngineId;
-    pinnedSessionId?: string;
     allowEngineFallback: boolean;
     allowCrossComputer?: boolean;
 
@@ -6026,10 +6075,9 @@ export interface DispatchDecisionInputV2 {
   hostAuth: HostAuthContext;
   snapshot: SnapshotReadResultV2;
   stepContract: RoutingAuthorizedStepExecutionContractV2;
-  intent: {
+  intent: IntentExecutionConstraints & {
     pinnedComputerId?: string;
     pinnedEngine?: SchedulerEngineId;
-    pinnedSessionId?: string;
     allowEngineFallback: boolean;
     allowCrossComputer?: boolean;
     targetFiles?: readonly string[];
@@ -12221,7 +12269,7 @@ export function planDeterministicExecutionV2(intent: StructuredIntentFrom03, ctx
     "matter-" + sha256Hex(canonicalJsonStringify([intent.accountScope, intent.originSessionKey, intent.userRequestId]));
   const matterRevision = (current?.currentRevision ?? ticket?.fromMatterRevision ?? 0) + 1;
   const planId = "plan-" + sha256Hex(canonicalJsonStringify([matterId, matterRevision, intent.intentId, intent.userRequestId, intent.rawText, intent.goal, intent.deliverable, judgments]));
-  const view = ctx.budget.readonlyView(ctx.taskId);
+  const view = constrainIntentBudgetV2(ctx.budget.readonlyView(ctx.taskId), intent.budgetCeilingTokens);
   const receipts: PlanningPortableTokenReceipt[] = [];
   const steps: Contract[] = [];
   const scope: string[] = [];
@@ -12247,7 +12295,7 @@ export function planDeterministicExecutionV2(intent: StructuredIntentFrom03, ctx
       acceptancePlanDigest: computeAcceptancePlanDigest({ matterId, matterRevision, expectedParticipants, acceptanceSteps }),
       workOrder: { goal: intent.goal, deliverable: intent.deliverable, done: [...intent.acceptanceCriteria], scope, askWhen: [...intent.hardConstraints] },
       reworkCount: ctx.reworkCount, stopConditions: { maxRedo: ctx.maxRedoLimit,
-        maxBudgetTokens: Math.min(view.maxTokens, intent.budgetCeilingTokens ?? view.maxTokens), stopOnScopeViolation: true },
+        maxBudgetTokens: view.maxTokens, stopOnScopeViolation: true },
       aggregationMode: topology === "direct_single" ? "direct_reply" : "single_summary",
       requiresIndependentReview: judgments > 0, plannerEngineUsed, plannerReceipts: receipts,
       ...(question ? { clarificationQuestions: [question] } : {}), ...(blockedDetail ? { blockedDetail } : {}),
@@ -12281,8 +12329,16 @@ export function planDeterministicExecutionV2(intent: StructuredIntentFrom03, ctx
       steps.push({ ...previous, index: steps.length, inputs: [], cancelledInRevision: matterRevision, requiredForAcceptance: false });
     }
   }
-  if (intent.followUpKind === "cancel") return finish("cancelled_by_revision");
-  if (!intent.clarified) return clarify("请明确目标和验收条件");
+  if (intent.followUpKind === "cancel" || intent.status === "cancel") return finish("cancelled_by_revision");
+  if (!intent.clarified || resolveIntentSessionV2(intent) === null) {
+    if (intent.status === "wait") return clarify("请等待指定会话或其他执行条件就绪");
+    if (intent.status === "blocked") return clarify("当前限制不允许执行，请核对预算和授权范围");
+    return clarify(intent.question?.text ?? "请明确目标和验收条件");
+  }
+  // The legacy host must still replan while halted to replace its budget
+  // challenge after a follow-up. It checks the budget again before dispatch.
+  if (intent.status !== undefined && (view.halted || view.hasUnresolvedRiskHold || !(view.remainingTokens > 0)))
+    return clarify("可用预算不足或已暂停");
   const team = collab?.requestedTopology === "team";
   const prior = ticket ? oldSteps.filter(s => s.requiredForAcceptance && s.role !== "reviewer") : [];
   const affected = new Set(ticket?.failedStepIds);
@@ -12303,6 +12359,8 @@ export function planDeterministicExecutionV2(intent: StructuredIntentFrom03, ctx
     }
   }
   const retained = prior.map(s => !affected.has(s.stepId) ? inputs.completed?.find(e => e.stepId === s.stepId) : undefined);
+  if (intent.isReadOnly && prior.some((s, i) => !s.readOnly && !retained[i]))
+    return clarify("当前只读限制不允许重做写入步骤");
   const targets = inputs.targetScope ?? [];
   const jobs = prior.length ? prior.map((s, i) => ({
     act: retained[i] ? "只读核验原交付 " + s.stepId : s.act,
