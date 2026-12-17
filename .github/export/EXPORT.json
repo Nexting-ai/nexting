@@ -1228,7 +1228,7 @@
     },
     {
       "target": "docs/licenses/DEPENDENCIES.md",
-      "sha256": "e1fffa40943d26dbfd0d2570a9fca7e4571876e343c68e4b278b040e83f19aa2"
+      "sha256": "0d32b410b096024870f4ebc423d13acb1ee6e726734a3e7b7e1ea4f3bf70e033"
     },
     {
       "target": "docs/licenses/THIRD-PARTY-LUCIDE.txt",
@@ -1324,11 +1324,11 @@
     },
     {
       "target": "packages/bridge/cc-bridge/package-lock.json",
-      "sha256": "d3ba9ecacdef42398713c5ee1c88df08a94f8ae313a1e73ba3d0fdb1a9031f61"
+      "sha256": "540d3f759a3484e7b045d59659392d3bef083fa329a1e4b3da0366d64f1bb283"
     },
     {
       "target": "packages/bridge/cc-bridge/package.json",
-      "sha256": "f98d2d04ae8ee3ec3f75a04eec850856f51fde22b6477e921f5e42367cceacae"
+      "sha256": "9fe8a4f17f2912401724fb143e72458863c8bbf165fbee6a9d0ae35010bf5c58"
     },
     {
       "target": "packages/bridge/cc-bridge/README.md",
@@ -1608,7 +1608,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/control-plane-transport.ts",
-      "sha256": "4a9ccc0248ef1669d4886d4ed5f66bae204ecde46f854011a33aeea84f257323"
+      "sha256": "e166700649ee6a9ef6708dfdc474a30d86d02c94500ff8a5f885657b4713877f"
     },
     {
       "target": "packages/bridge/cc-bridge/src/control-route-selection.ts",
@@ -2224,7 +2224,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/engine/grok/usage.ts",
-      "sha256": "935ed4ec03fd1802df070db7e3e0e3780552c4077b095aa7887418e49111ab74"
+      "sha256": "bebca2fa587e7ed5121a43a4cea5692554a86fb5ae7c3b5c05e173ccf2c93343"
     },
     {
       "target": "packages/bridge/cc-bridge/src/engine/managed-history-store.ts",
@@ -2368,7 +2368,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/model-info.ts",
-      "sha256": "d3c854b0b1060d0b58dabf11f4820203d29538ded8299e791d1cdcdbdb5e6ba7"
+      "sha256": "05c431951bb64c29bd97e406ac73fb14703b967650bcc794de2a19cc91f8635c"
     },
     {
       "target": "packages/bridge/cc-bridge/src/mouse-seq-guard.ts",
@@ -2524,7 +2524,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/scheduler-runners/quota-readers.ts",
-      "sha256": "2ca8a3caffb3d845676c1c2cdc6aa830b736580c3c1ee9a57683dd1a05ce877d"
+      "sha256": "ec1de4959aaafd89969605c6bc7028182a3a419219b933835beea857614ccfd6"
     },
     {
       "target": "packages/bridge/cc-bridge/src/scheduler-runners/tool-approval.ts",
@@ -2660,7 +2660,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/session-network-transport.ts",
-      "sha256": "ed1fb3556293bceadac92984f411f1f681081315649d4addc1fe220981359446"
+      "sha256": "d3d2a12b63ef337ca684d6c1d119d60e374f2168e732cfdace9895edfb7bea20"
     },
     {
       "target": "packages/bridge/cc-bridge/src/session-runner.ts",
@@ -2740,7 +2740,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/usage-fetch.ts",
-      "sha256": "8bc7beafb5cd3f592cb9970b7e34fd09639864c494e9028f3b3546de42379518"
+      "sha256": "9006d92bfbd1c2a95ece10937d40c3e4845db038fe4d03eaa3683a11adef5706"
     },
     {
       "target": "packages/bridge/cc-bridge/src/vt-render.ts",
@@ -3036,7 +3036,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/test/undici-dispatcher-compat.test.ts",
-      "sha256": "5e38b65ec1aa7cf8beeaf099d4162c5cd2899ca872781727e53d086b055f9910"
+      "sha256": "600536dde04a9979ad085641986caf1ca214f95c704e9f1e8363ffb553ae2a7e"
     },
     {
       "target": "packages/bridge/cc-bridge/tests/integration/bridge-admission-node06.test.ts",

@@ -1158,7 +1158,7 @@ export function createSessionNetworkTransport(
       });
       return lane.fetch as unknown as typeof networkFetch;
     }
-    if (!lane.dispatcher) lane.dispatcher = lane.context.proxyUrl ? new ProxyAgent({ uri: lane.context.proxyUrl, proxyTunnel: true }) : new Agent();
+    if (!lane.dispatcher) lane.dispatcher = lane.context.proxyUrl ? new ProxyAgent(lane.context.proxyUrl) : new Agent();
     return (input, init) => networkFetch(input, { ...init, dispatcher: lane.dispatcher });
   }
   access.set(logical, {

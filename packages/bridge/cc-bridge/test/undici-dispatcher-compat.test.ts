@@ -52,7 +52,7 @@ test(`runtime fetch accepts an undici Agent (Node ${process.versions.node}, buil
 
 test("runtime fetch accepts an undici ProxyAgent and tunnels through it", async () => {
   const proxy = await connectProxy();
-  const dispatcher = new ProxyAgent({ uri: proxy.url, proxyTunnel: true, connections: 1, pipelining: 0 });
+  const dispatcher = new ProxyAgent({ uri: proxy.url, connections: 1, pipelining: 0 });
   closers.push(() => dispatcher.destroy());
   const res = await fetch(await origin(), { dispatcher } as RequestInit & { dispatcher: ProxyAgent });
   expect(await res.text()).toBe("ok");

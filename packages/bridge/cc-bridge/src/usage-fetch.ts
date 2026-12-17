@@ -234,7 +234,7 @@ export async function fetchKimiCodeUsage(opts?: {
     process.env.HTTPS_PROXY ||
     process.env.http_proxy ||
     process.env.all_proxy;
-  const dispatcher = proxy ? new ProxyAgent({ uri: proxy, proxyTunnel: true }) : undefined;
+  const dispatcher = proxy ? new ProxyAgent(proxy) : undefined;
   try {
     const res = await fetch(url, {
       headers: { Authorization: `Bearer ${key}` },
@@ -265,7 +265,7 @@ export async function fetchClaudeUsage(
     process.env.HTTPS_PROXY ||
     process.env.http_proxy ||
     process.env.all_proxy;
-  const dispatcher = proxy ? new ProxyAgent({ uri: proxy, proxyTunnel: true }) : undefined;
+  const dispatcher = proxy ? new ProxyAgent(proxy) : undefined;
   try {
     const res = await fetch("https://api.anthropic.com/api/oauth/usage", {
       headers: {
@@ -702,7 +702,7 @@ async function readCodexUsage(auth: CodexAuth, proxyUrl?: string): Promise<Usage
     process.env.HTTPS_PROXY ||
     process.env.http_proxy ||
     process.env.all_proxy;
-  const dispatcher = proxy ? new ProxyAgent({ uri: proxy, proxyTunnel: true }) : undefined;
+  const dispatcher = proxy ? new ProxyAgent(proxy) : undefined;
   const version = await codexVersion();
   try {
     const headers: Record<string, string> = {

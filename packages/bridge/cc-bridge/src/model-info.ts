@@ -97,7 +97,7 @@ async function fetchModelCatalog(
     process.env.HTTPS_PROXY ||
     process.env.http_proxy ||
     process.env.all_proxy;
-  const dispatcher = proxy ? new ProxyAgent({ uri: proxy, proxyTunnel: true }) : undefined;
+  const dispatcher = proxy ? new ProxyAgent(proxy) : undefined;
   try {
     const res = await fetch(url, {
       headers,
