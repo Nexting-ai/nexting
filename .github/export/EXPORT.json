@@ -1228,7 +1228,7 @@
     },
     {
       "target": "docs/licenses/DEPENDENCIES.md",
-      "sha256": "e1fffa40943d26dbfd0d2570a9fca7e4571876e343c68e4b278b040e83f19aa2"
+      "sha256": "0d32b410b096024870f4ebc423d13acb1ee6e726734a3e7b7e1ea4f3bf70e033"
     },
     {
       "target": "docs/licenses/THIRD-PARTY-LUCIDE.txt",
@@ -1324,11 +1324,11 @@
     },
     {
       "target": "packages/bridge/cc-bridge/package-lock.json",
-      "sha256": "f087862fb86f3da72c77894ce3e8aa95b7975121ffe623c9ad2f5eb64de27069"
+      "sha256": "540d3f759a3484e7b045d59659392d3bef083fa329a1e4b3da0366d64f1bb283"
     },
     {
       "target": "packages/bridge/cc-bridge/package.json",
-      "sha256": "7be8ae375e94cebb0c7210b90e9d04999493566780a141cb4618db2bb960d948"
+      "sha256": "9fe8a4f17f2912401724fb143e72458863c8bbf165fbee6a9d0ae35010bf5c58"
     },
     {
       "target": "packages/bridge/cc-bridge/README.md",
@@ -2460,7 +2460,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/scheduler-runners/acp-runner.ts",
-      "sha256": "40744de4014525eb9348bb8cc6af423650572be9afc9d4723022e0950a152875"
+      "sha256": "4e03f516f50874f963071a8af12ecfb0e42c0a0551151ce2be66caaac32f30ea"
     },
     {
       "target": "packages/bridge/cc-bridge/src/scheduler-runners/cli-runner.ts",
@@ -2716,7 +2716,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/transcript-watcher.ts",
-      "sha256": "276241cf7013f52d7c033c68403c5c1d2d42881bd7823d744f870447048243e5"
+      "sha256": "86aa7f6f1f54a7e56c8a15f5a154bb6731a79f4e3f4200abfbed4a43fdd00c20"
     },
     {
       "target": "packages/bridge/cc-bridge/src/transcript-window-core.ts",
@@ -3052,11 +3052,11 @@
     },
     {
       "target": "packages/bridge/desktop-bridge/package-lock.json",
-      "sha256": "545cb85f146db6b56645ef70aaf5f568e5273da258025c30d2dc97e291f4a5dc"
+      "sha256": "421fcf58cac93777b61b477a517c43dfe9e35170d03ec8d7a27d4d53eb011139"
     },
     {
       "target": "packages/bridge/desktop-bridge/package.json",
-      "sha256": "c42a84477a6ac4ce2a99cdced6c1bd7a6f5b8d9b069e2026532f47bb55b114f1"
+      "sha256": "cb644c28d1c1163478bed5eae38f216a730ff667480790dfd3d427ea8234d88b"
     },
     {
       "target": "packages/bridge/desktop-bridge/src/platform/user-lock.ts",
@@ -3164,11 +3164,11 @@
     },
     {
       "target": "packages/harness/package-lock.json",
-      "sha256": "d2c6509fb2a3eb2bac63a135ec9f85ad1b5910e2e4f1ff5886b4956e8d1870ad"
+      "sha256": "bfa65e9d8ee91b9986e22b493a9d3bb4d0dfd98ba6d5782487aa52ce33e0a49d"
     },
     {
       "target": "packages/harness/package.json",
-      "sha256": "4d33846dc18ae5a3d3541457ce5c5a54f676a78751f721c497f9f480ccfc2482"
+      "sha256": "2ed48bd231b9733b2a9129549709f819f58d7bcc4da7f3397aca1d360525d373"
     },
     {
       "target": "packages/harness/README.md",
@@ -3576,7 +3576,7 @@
     },
     {
       "target": "packages/harness/test/bench/real-bench.test.ts",
-      "sha256": "485ba59a127283dbb98cc003670d6cff4a9287a369f4897a03cf6664c37bcb19"
+      "sha256": "6a37bfe85e70ca0741497ad7a967e128714a8ce1ac8eb2b65d5c6733781f9ccc"
     },
     {
       "target": "packages/harness/test/bench/real-drivers.test.ts",
@@ -4072,11 +4072,11 @@
     },
     {
       "target": "packages/mcp/package-lock.json",
-      "sha256": "918b727dc5c9639eea0be7215b8e706f6f54f92c5900618240d3e94f8cd1fa96"
+      "sha256": "6df4fe7ff1b169c34fd23c4de6bfceb2d94ebb929e8e142fa82c81df86d01644"
     },
     {
       "target": "packages/mcp/package.json",
-      "sha256": "326fe63085e4b3268d873ccac1a1adf9e87b1ff287f374b9721fab36ff7f2094"
+      "sha256": "611af65f102f260ca29f8f3b60d267c944e307566f37f7081a1d4b16972d0b74"
     },
     {
       "target": "packages/mcp/package.mjs",

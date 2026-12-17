@@ -23,10 +23,10 @@ Declared in each subpackage `package.json` (`dependencies` and `optionalDependen
 
 | Package | Declared range | Resolved version | Scope | Declared license | Consumer |
 | --- | --- | --- | --- | --- | --- |
-| `@agentclientprotocol/sdk` | `1.3.0` | `1.3.0` | Runtime | Apache-2.0 | `packages/bridge/cc-bridge` |
-| `chokidar` | `^3.6.0` | `3.6.0` | Runtime | MIT | `packages/bridge/cc-bridge` |
+| `@agentclientprotocol/sdk` | `2.15.0` | `2.15.0` | Runtime | Apache-2.0 | `packages/bridge/cc-bridge` |
+| `chokidar` | `^6.0.1` | `6.0.1` | Runtime | MIT | `packages/bridge/cc-bridge` |
 | `fzstd` | `0.1.1` | `0.1.1` | Runtime | MIT | `packages/bridge/cc-bridge` |
-| `https-proxy-agent` | `^7.0.6` | `7.0.6` | Runtime | MIT | `packages/bridge/cc-bridge` |
+| `https-proxy-agent` | `^9.1.0` | `9.1.0` | Runtime | MIT | `packages/bridge/cc-bridge` |
 | `jsonc-parser` | `3.3.1` | `3.3.1` | Runtime | MIT | `packages/bridge/cc-bridge` |
 | `node-pty` | `^1.1.0` | `1.1.0` | Optional runtime | MIT | `packages/bridge/cc-bridge` |
 | `pg` | `8.23.1` / `^8.13.1` | `8.23.1` | Runtime | MIT | `relay`, `push` |
@@ -45,27 +45,16 @@ All non-dev packages resolved across `packages/bridge/cc-bridge/package-lock.jso
 
 | Package | Version | Declared license | Consumer |
 | --- | --- | --- | --- |
-| `@agentclientprotocol/sdk` | `1.3.0` | Apache-2.0 | `packages/bridge/cc-bridge` |
-| `agent-base` | `7.1.4` | MIT | `packages/bridge/cc-bridge` |
-| `anymatch` | `3.1.3` | ISC | `packages/bridge/cc-bridge` |
-| `binary-extensions` | `2.3.0` | MIT | `packages/bridge/cc-bridge` |
-| `braces` | `3.0.3` | MIT | `packages/bridge/cc-bridge` |
-| `chokidar` | `3.6.0` | MIT | `packages/bridge/cc-bridge` |
+| `@agentclientprotocol/sdk` | `2.15.0` | Apache-2.0 | `packages/bridge/cc-bridge` |
+| `agent-base` | `9.0.0` | MIT | `packages/bridge/cc-bridge` |
+| `chokidar` | `6.0.1` | MIT | `packages/bridge/cc-bridge` |
 | `debug` | `4.4.3` | MIT | `packages/bridge/cc-bridge` |
-| `fill-range` | `7.1.1` | MIT | `packages/bridge/cc-bridge` |
-| `fsevents` | `2.3.3` | MIT (optional, macOS only) | `packages/bridge/cc-bridge` |
 | `fzstd` | `0.1.1` | MIT | `packages/bridge/cc-bridge` |
-| `glob-parent` | `5.1.2` | ISC | `packages/bridge/cc-bridge` |
-| `https-proxy-agent` | `7.0.6` | MIT | `packages/bridge/cc-bridge` |
-| `is-binary-path` | `2.1.0` | MIT | `packages/bridge/cc-bridge` |
-| `is-extglob` | `2.1.1` | MIT | `packages/bridge/cc-bridge` |
-| `is-glob` | `4.0.3` | MIT | `packages/bridge/cc-bridge` |
-| `is-number` | `7.0.0` | MIT | `packages/bridge/cc-bridge` |
+| `https-proxy-agent` | `9.1.0` | MIT | `packages/bridge/cc-bridge` |
 | `jsonc-parser` | `3.3.1` | MIT | `packages/bridge/cc-bridge` |
 | `ms` | `2.1.3` | MIT | `packages/bridge/cc-bridge` |
 | `node-addon-api` | `7.1.1` | MIT (optional) | `packages/bridge/cc-bridge` |
 | `node-pty` | `1.1.0` | MIT (optional) | `packages/bridge/cc-bridge` |
-| `normalize-path` | `3.0.0` | MIT | `packages/bridge/cc-bridge` |
 | `pg` | `8.23.1` | MIT | `relay`, `push` |
 | `pg-cloudflare` | `1.4.1` | MIT (optional) | `relay`, `push` |
 | `pg-connection-string` | `2.14.1` | MIT | `relay`, `push` |
@@ -74,16 +63,15 @@ All non-dev packages resolved across `packages/bridge/cc-bridge/package-lock.jso
 | `pg-protocol` | `1.16.1` | MIT | `relay`, `push` |
 | `pg-types` | `2.2.0` | MIT | `relay`, `push` |
 | `pgpass` | `1.0.5` | MIT | `relay`, `push` |
-| `picomatch` | `2.3.2` | MIT | `packages/bridge/cc-bridge` |
 | `postgres-array` | `2.0.0` | MIT | `relay`, `push` |
 | `postgres-bytea` | `1.0.1` | MIT | `relay`, `push` |
 | `postgres-date` | `1.0.7` | MIT | `relay`, `push` |
 | `postgres-interval` | `1.2.0` | MIT | `relay`, `push` |
+| `proxy-agent-negotiate` | `1.1.0` | MIT | `packages/bridge/cc-bridge` |
 | `qrcode-terminal` | `0.12.0` | Apache-2.0 (upstream `package.json` `licenses` field and LICENSE; bundles QRCode for JavaScript, Copyright (c) 2009 Kazuhiko Arase, MIT) | `relay` |
-| `readdirp` | `3.6.0` | MIT | `packages/bridge/cc-bridge` |
+| `readdirp` | `5.1.1` | MIT | `packages/bridge/cc-bridge` |
 | `smol-toml` | `1.9.1` | BSD-3-Clause | `packages/bridge/cc-bridge` |
 | `split2` | `4.2.0` | ISC | `relay`, `push` |
-| `to-regex-range` | `5.0.1` | MIT | `packages/bridge/cc-bridge` |
 | `undici` | `7.30.5` | MIT | `packages/bridge/cc-bridge` |
 | `ws` | `8.23.2` | MIT | `packages/bridge/cc-bridge` |
 | `ws` | `8.23.0` | MIT | `relay` |
@@ -104,7 +92,8 @@ Used only during local compilation, typechecking, bundling, and automated testin
 | `playwright` | `1.66.0` | Apache-2.0 | `web` (browser test harness) |
 | `tsx` | `4.23.15` | MIT | `harness`, `packages/bridge/cc-bridge`, `packages/bridge/desktop-bridge`, `relay`, `push`, `web` |
 | `typescript` | `7.0.2` | Apache-2.0 | `harness`, `packages/bridge/cc-bridge`, `packages/bridge/desktop-bridge`, `relay`, `push`, `web` |
-| `vitest` | `4.1.12` | MIT | `harness`, `packages/bridge/cc-bridge`, `packages/bridge/desktop-bridge` |
+| `vite` | `8.4.2` | MIT | `packages/mcp` (Vitest peer) |
+| `vitest` | `5.1.2` | MIT | `harness`, `packages/bridge/cc-bridge`, `packages/bridge/desktop-bridge`, `packages/mcp` |
 | `ws` | `8.23.2` | MIT | `web` (test harness only) |
 
 ## iOS Swift Packages and Bundled Assets

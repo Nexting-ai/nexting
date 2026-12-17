@@ -1,7 +1,7 @@
 import { approveTool } from "./tool-approval.js";
 import { randomUUID } from "node:crypto";
 import { PassThrough, Readable, Writable } from "node:stream";
-import { ClientSideConnection, PROTOCOL_VERSION, ndJsonStream, type AnyMessage, type RequestPermissionRequest, type RequestPermissionResponse } from "@agentclientprotocol/sdk";
+import { client, methods, PROTOCOL_VERSION, ndJsonStream, type AnyMessage, type RequestPermissionRequest, type RequestPermissionResponse } from "@agentclientprotocol/sdk";
 import { checkTargetInScope, classifyStepFailure, convertExplicitFileUri, extractToolTargetPaths, finiteInt, readUsage, humanTool, normalizeFileUriOrPath, prepareEngineLaunch, prepareOsSandboxedSpawn, SENSITIVE_CRED_CMD_RE, shortText, spawnPortableChild, terminateChildTree, validateStepWorkdir, waitForProcessGroupExit } from "./cli-runner.js";
 import { dshDataDir, readDshSessionUsage } from "./dsh-usage.js";
 import { kimiDataDir, readKimiJournalUsage } from "./kimi-usage.js";
@@ -834,8 +834,8 @@ export function runAcpStep(options: StepRunOptions & { engine: AcpStepEngineId |
     const rej = opts.find(o => o?.kind === "reject_once") ?? opts.find(o => o?.kind === "reject_always");
     return rej ? { outcome: { outcome: "selected", optionId: rej.optionId } } : CANCELLED;
   };
-  const connection = new ClientSideConnection(() => ({
-    requestPermission(params) {
+  const connection = client()
+    .onRequest(methods.client.session.requestPermission, ({ params }) => {
       if (stopped) return CANCELLED;
       const frameId = isPlainRecord(params._meta) ? params._meta[wireMetaKey] : undefined;
       const wireFrame = typeof frameId === "number" ? wirePermByFrameId.get(frameId) : undefined;
@@ -893,8 +893,8 @@ export function runAcpStep(options: StepRunOptions & { engine: AcpStepEngineId |
             ? eligible : rejectOrCancel(params);
         })().then(result => finish(stopped ? CANCELLED : result), () => finish(CANCELLED));
       });
-    },
-    sessionUpdate({ sessionId, update }) {
+    })
+    .onNotification(methods.client.session.update, ({ params: { sessionId, update } }) => {
       const sid = String(sessionId ?? "");
       if (!activeSessionId || sid !== activeSessionId) return;
       if (update.sessionUpdate === "agent_message_chunk" && update.content?.type === "text") {
@@ -906,8 +906,8 @@ export function runAcpStep(options: StepRunOptions & { engine: AcpStepEngineId |
         const summary = humanTool(update.title ?? update.kind, update.rawInput ?? update.locations?.[0]?.path);
         if (summary) onEvent({ kind: "tool", text: summary });
       }
-    },
-  }), stream);
+    })
+    .connect(stream).agent;
 
   const flushWithin = (p: Promise<unknown>, ms = 40): Promise<void> =>
     Promise.race([p.then(() => undefined, () => undefined), new Promise<void>(r => { const t = setTimeout(r, ms); t.unref?.(); })]);
@@ -915,8 +915,8 @@ export function runAcpStep(options: StepRunOptions & { engine: AcpStepEngineId |
   const done = (async (): Promise<StepRunEvent> => {
     let outcome: StepRunResult;
     try {
-      await connection.initialize({ protocolVersion: PROTOCOL_VERSION, clientInfo: { name: "nexting-agent-control", version: "1" }, clientCapabilities: {} });
-      const created = await connection.newSession({ cwd, mcpServers: [] });
+      await connection.request(methods.agent.initialize, { protocolVersion: PROTOCOL_VERSION, clientInfo: { name: "nexting-agent-control", version: "1" }, clientCapabilities: {} });
+      const created = await connection.request(methods.agent.session.new, { cwd, mcpServers: [] });
       if (typeof created?.sessionId !== "string" || !created.sessionId.trim()) {
         throw new Error("acp_invalid_session");
       }
@@ -934,11 +934,11 @@ export function runAcpStep(options: StepRunOptions & { engine: AcpStepEngineId |
         journalSessionId = activeSessionId;
       }
       if (stopped) {
-        await flushWithin(connection.cancel({ sessionId: activeSessionId }), 40);
+        await flushWithin(connection.notify(methods.agent.session.cancel, { sessionId: activeSessionId }), 40);
         outcome = { kind: "error", text: "cancelled" };
       } else {
         options.beforeSend?.();
-        const res = await connection.prompt({ sessionId: activeSessionId, prompt: [{ type: "text", text: options.prompt }] });
+        const res = await connection.request(methods.agent.session.prompt, { sessionId: activeSessionId, prompt: [{ type: "text", text: options.prompt }] });
         const reportedSession = (res as { sessionId?: string }).sessionId;
         if (reportedSession != null && reportedSession !== activeSessionId) throw Error("native_session_mismatch");
         const u = (res as Record<string, any>).usage;
@@ -1005,7 +1005,7 @@ export function runAcpStep(options: StepRunOptions & { engine: AcpStepEngineId |
     stop() {
       if (stopped) return;
       stopped = true; settlePending();
-      if (activeSessionId) cancelInflight = connection.cancel({ sessionId: activeSessionId }).catch(() => {});
+      if (activeSessionId) cancelInflight = connection.notify(methods.agent.session.cancel, { sessionId: activeSessionId }).catch(() => {});
       if ((kimiHome || dshHome) && journalSessionId) {
         // Give the ACP turn time to finish cancellation and flush usage before the existing process-tree cleanup.
         fallbackTimer = setTimeout(shutdownChild, kimiHome ? KIMI_STOP_GRACE_MS : DSH_STOP_GRACE_MS);
