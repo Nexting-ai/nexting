@@ -3276,7 +3276,7 @@
     },
     {
       "target": "packages/harness/src/portable/index.ts",
-      "sha256": "7d1dbbe788face1559992209276a7ce4b5a773c797ed4f3f5aff9e1782775b8c"
+      "sha256": "b35bb90a0f3a9ee4f779fac0d8ed17da3c4b585b6e7a92c5dbfba6db02601823"
     },
     {
       "target": "packages/harness/src/portable/local-preference.ts",
@@ -3301,6 +3301,18 @@
     {
       "target": "packages/harness/src/portable/task-card.ts",
       "sha256": "96255decf30a3b4bf9ec6722a2eba8a2e6d6f96d995ba1313543def31b9d5be5"
+    },
+    {
+      "target": "packages/harness/src/portable/user-intent-handoff.ts",
+      "sha256": "d9d24cc1f711d856531b580e4cec146b235d9b7ad84b61f10fe052e89b02eb79"
+    },
+    {
+      "target": "packages/harness/src/portable/user-intent-language.ts",
+      "sha256": "5e7282de1fee01f4466108b67369a35d9e18ed292c03e5acd8f333a7c48492d2"
+    },
+    {
+      "target": "packages/harness/src/portable/user-intent.ts",
+      "sha256": "24420144a9bce2203963fd9e1c2c19147e0f65aa624ede05bee127cdb7da2392"
     },
     {
       "target": "packages/harness/src/scheduler/allocate.ts",
@@ -3723,6 +3735,10 @@
       "sha256": "72996ad7b5fd50b3b9686163a691b29324b392296483990ed4c5c2f6c7171bcc"
     },
     {
+      "target": "packages/harness/test/fixtures/user-intent.ts",
+      "sha256": "93707aa06acfa5e17d49864843d9d85e73f0997356ed011cfe7fd0fd8dc9fce4"
+    },
+    {
       "target": "packages/harness/test/lifecycle-real-cli.test.ts",
       "sha256": "176bfe18a9fd7a8f813f158f6ac716a226432d3017bd76e1c082c55901de1ebc"
     },
@@ -3744,7 +3760,7 @@
     },
     {
       "target": "packages/harness/test/portable-boundary.test.ts",
-      "sha256": "a87ac8f55762decfe00dcd6360a8bd24435e580e42fa25b8050a7d04a510918f"
+      "sha256": "997c6514c8e7a7903d197f4d4af8796ecb53c0af699dc9d7d95b6d76fc62e8b6"
     },
     {
       "target": "packages/harness/test/run-usage.test.ts",
@@ -3789,6 +3805,18 @@
     {
       "target": "packages/harness/test/usage-real-cli.test.ts",
       "sha256": "b0d917c26b9d8bd084cae551026586077cfd4b86bb68059891ba796446fe3b37"
+    },
+    {
+      "target": "packages/harness/test/user-intent-handoff.test.ts",
+      "sha256": "1e5323f0f2e0e7c74acff936539c6de29d2a93908eb1d5bf6ea7e5783f4dcf35"
+    },
+    {
+      "target": "packages/harness/test/user-intent-replay.test.ts",
+      "sha256": "65d39f43834bf1583ca1589a139c3a48488b8242989f3d9836b6b5f032e1df11"
+    },
+    {
+      "target": "packages/harness/test/user-intent.test.ts",
+      "sha256": "a14f07b6d644fcb6d9edf4ac9633d16d6ec3021fa958e8d8f22fe0bba717741f"
     },
     {
       "target": "packages/harness/tsconfig.json",

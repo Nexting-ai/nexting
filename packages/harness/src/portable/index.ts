@@ -18,3 +18,5 @@ export * from "./blind-eval.js";
 export * from "./estimate.js";
 export * from "./supervision.js";
 export * from "./agent-perception.js";
+export * from "./user-intent.js";
+export * from "./user-intent-handoff.js";

@@ -28,6 +28,9 @@ test("portable files import only their siblings and use nothing of the host", ()
     "stats-envelope.ts",
     "supervision.ts",
     "task-card.ts",
+    "user-intent-handoff.ts",
+    "user-intent-language.ts",
+    "user-intent.ts",
   ]);
   for (const file of files) {
     const text = fs.readFileSync(path.join(dir, file), "utf8");
