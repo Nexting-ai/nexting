@@ -6,7 +6,7 @@ import {
   BYOK_ENGINES, byokProviderLabel, isByokEngine, Ledger, sameBillingRoute, SchedulerKernel, Tide,
   type BillingRoute, type ByokStore, type Limits, type QuotaSource, type StepRunHandle, type StepRunner,
 } from "../scheduler/index.js";
-import { createLocalQuotaSources, createPortableStepRunner, type StepRunnerDeps } from "../scheduler-runners/index.js";
+import { createLocalQuotaSources, createPortableStepRunner, detectOsSandbox, resolveSandboxedCommandEngines, type OsSandboxCapability, type StepRunnerDeps } from "../scheduler-runners/index.js";
 import { DispatchQuotaAccounts } from "../scheduler-runners/dispatch-quota.js";
 import { isDispatchQuotaEngine } from "../scheduler-runners/types.js";
 import { probeSelfHostedEgress } from "./agent-readiness.js";
@@ -35,6 +35,10 @@ export type SchedulerRuntimeOptions = {
   now?: () => number;
   limits?: Partial<Limits>;
   allowedRoots?: readonly string[];
+  /** OS-native sandbox capability (or lazy detector) for engines without a built-in sandbox. Pass false to disable. */
+  osSandbox?: OsSandboxCapability | (() => OsSandboxCapability) | false;
+  /** Explicit override for agents permitted to run commands inside a sandbox during scoped steps. */
+  commandEngines?: readonly SchedulerEngineId[];
 };
 
 export type SchedulerRuntimeHooks = {
@@ -102,6 +106,20 @@ export function createSchedulerRuntime(runtimeDir: string, options: SchedulerRun
   let stopped = false;
   const toolApprovals = new SchedulerToolApprovals(notify);
   const runnerFactory = options.runnerFactory ?? createPortableStepRunner;
+  const osSandbox: OsSandboxCapability | null =
+    options.osSandbox === false
+      ? null
+      : typeof options.osSandbox === "function"
+        ? options.osSandbox()
+        : options.osSandbox !== undefined
+          ? options.osSandbox
+          : options.stepRunner
+            ? null
+            : detectOsSandbox();
+  const sandboxedCommandEngines = options.commandEngines
+    ?? (osSandbox?.available && osSandbox.enforcesFilesystemWrite
+      ? resolveSandboxedCommandEngines(osSandbox)
+      : resolveSandboxedCommandEngines(null));
   const activeRuns = new Set<StepRunHandle>();
   let lingerError: Error | null = null;
   const trackedRunner: StepRunner = (runOpts, onEvent) => {
@@ -111,6 +129,7 @@ export function createSchedulerRuntime(runtimeDir: string, options: SchedulerRun
       ? dispatchAccounts.begin(runOpts.engine, runOpts.cwd) : undefined;
     const baseRunner = options.stepRunner ?? runnerFactory({
       ...(byok ? { byok: { store: byok, directory: byokDirectory } } : {}),
+      ...(osSandbox ? { osSandbox } : options.osSandbox === false ? { osSandbox: false as const } : {}),
       probeEgressImpl, allowedScratchRoot: path.join(runtimeDir, "scratch"), allowedRoots: options.allowedRoots,
       observeQuotaModels: account?.observe,
       requestToolApproval: (tool, signal) => {
@@ -152,6 +171,7 @@ export function createSchedulerRuntime(runtimeDir: string, options: SchedulerRun
   const kernel = new SchedulerKernel(ledger, tide, {
     root: runtimeDir,
     run: trackedRunner,
+    commandEngines: sandboxedCommandEngines,
     ...(byok ? { billingRoutes: () => byok.billingRoutes() } : {}),
     inUse: options.inUse,
     now,
@@ -396,6 +416,8 @@ export function createSchedulerRuntime(runtimeDir: string, options: SchedulerRun
     kernel,
     tide,
     toolApprovals,
+    osSandbox,
+    sandboxedCommandEngines,
     buildSnapshot,
     executeCommand,
     /** Fires after anything a snapshot would show has changed. */
