@@ -66,6 +66,25 @@ function input(cards: SessionCardV2[] = [card()]): Input {
 const packet = (i: Input) => decideDispatchV2(i).packet;
 const target = (i: Input) => packet(i).selectedTarget;
 const pin = { pinnedSessionId: "refunds", allowEngineFallback: true };
+
+test("03 fallback is an exact eligible session, never an invitation to score other sessions", () => {
+  const i = input([card(), card("backup", "other")]);
+  const intent = { status: "ready", clarified: true, allowEngineFallback: false,
+    allowQueueMatchedBusy: false, eligibleSessionIds: ["backup"] } as const;
+  expect(target({ ...i, intent })?.sessionId).toBe("backup");
+  const conditional = { ...intent, preferences: ["refunds"], fallbackWhenBusy: "backup" };
+  expect(target({ ...i, intent: conditional })).toBeNull();
+  const busy = input([card("refunds", "refunds", { lifecycle: "working" }), card("backup")]);
+  expect(target({ ...busy, intent: conditional })?.sessionId).toBe("backup");
+  expect(packet({ ...i, intent: { ...intent, budgetCeilingTokens: 1 } }).refusal?.cause).toBe("budget_exceeded");
+  for (const restriction of [{ status: "wait" as const }, { pinnedSessionId: "refunds" },
+    { eligibleSessionIds: ["missing"] }, { eligibleSessionIds: ["backup", "refunds"] }]) {
+    expect(target({ ...i, intent: { ...intent, ...restriction } })).toBeNull();
+  }
+  for (const lifecycle of ["working", "waiting_user"] as const) {
+    expect(target({ ...input([card(), card("backup", "other", { lifecycle })]), intent })).toBeNull();
+  }
+});
 const prior = (ref = card().ref): NonNullable<Input["personalPrior"]> => ({
   ownerUserId: "owner", consentMode: "local_only", policyVersion: "v1", learningRevocationVersion: 2,
   expiresAt: now + 10, accountScope, projectKey: "app", sessionBoosts: { [canonicalSessionRefKey(ref)]: 5000 },

@@ -1,7 +1,7 @@
 import { evaluateCodexShadowAdvice } from "./codex-shadow.js";
 import { estimateSessionCost } from "./portable/session-cost.js";
 import {
-  canonicalSessionRefKey, evaluateScopedQuotaView, inferWorkspacePlatform, normalizeScopePath,
+  canonicalSessionRefKey, constrainIntentBudgetV2, evaluateScopedQuotaView, inferWorkspacePlatform, normalizeScopePath, resolveDispatchSessionV2,
   SNAPSHOT_ELIGIBILITY_MATRIX, validatePersonalPrior, verifyStepAuthorizationGrant,
   type DispatchDecisionInputV2 as Input, type DispatchDecisionPacketV2 as Packet,
   type PortableCandidateSnapshot, type PortableShadowAdviceSummary, type PreDecisionCandidateExclusionV2 as Exclusion,
@@ -261,12 +261,13 @@ function sanitizeCardForStrategy(card: Card, input: Input, allowedRefKeys?: Read
 function requested(input: Input): Packet["requestedTarget"] {
   const { intent, hostAuth, stepContract } = input;
   const engine = stepContract.pinnedEngine ?? intent.pinnedEngine ?? null;
-  const pinLevel = intent.pinnedSessionId ? "session" : engine ? "engine" : intent.pinnedComputerId ? "computer" : "none";
+  const sessionId = resolveDispatchSessionV2(input) ?? null;
+  const pinLevel = sessionId ? "session" : engine ? "engine" : intent.pinnedComputerId ? "computer" : "none";
   return {
     accountScope: hostAuth.accountScope, defaultComputerId: hostAuth.defaultComputerId,
     computerId: intent.pinnedComputerId ?? (intent.allowCrossComputer ? null : hostAuth.defaultComputerId),
-    engine, sessionId: intent.pinnedSessionId ?? null, pinLevel,
-    allowEngineFallback: intent.allowEngineFallback && !engine && !intent.pinnedSessionId,
+    engine, sessionId, pinLevel,
+    allowEngineFallback: intent.allowEngineFallback && !engine && !sessionId,
     allowCrossComputer: intent.allowCrossComputer === true && !intent.pinnedComputerId,
   };
 }
@@ -284,7 +285,7 @@ function matches(lock: Packet["requestedTarget"], ref: SessionRef) {
 
 function checkScope(input: Input): Refusal | undefined {
   const { snapshot, hostAuth, stepContract, budgetView } = input;
-  if (input.operationId !== stepContract.operationId || input.taskId !== budgetView.taskId) {
+  if (resolveDispatchSessionV2(input) === null || input.operationId !== stepContract.operationId || input.taskId !== budgetView.taskId) {
     return { status: "target_unavailable", cause: "unauthorized_scope" };
   }
   const ws = stepContract.workspaceDir;
@@ -426,7 +427,8 @@ function decide(rawInput: Input, options: DispatchOptionsV2, refreshFailure?: Re
         ...(normalizedWorkItemId !== undefined ? { workItemId: normalizedWorkItemId } : { workItemId: undefined }),
       };
   const input: Input = normalizedIntent === rawInput.intent ? rawInput : { ...rawInput, intent: normalizedIntent };
-  const { hostAuth: auth, snapshot, stepContract, intent, budgetView, engineCapabilities: caps } = input;
+  const { hostAuth: auth, snapshot, stepContract, intent, engineCapabilities: caps } = input;
+  const budgetView = constrainIntentBudgetV2(input.budgetView, intent.budgetCeilingTokens);
   const lock = requested(input);
   const strategy = (options.registry ?? defaults).get(options.strategyId ?? input.routingPolicy);
   const excludedCandidates: Exclusion[] = [];
@@ -553,7 +555,9 @@ function decide(rawInput: Input, options: DispatchOptionsV2, refreshFailure?: Re
       return refuse("unauthorized_scope");
     }
     if (card.lifecycle === "archived") return refuse("session_archived");
-    if (card.lifecycle === "waiting_user") return refuse("session_busy");
+    if (intent.eligibleSessionIds && card.readStatus !== "fresh") return refuse("session_not_found");
+    if (card.lifecycle === "waiting_user" || (card.lifecycle === "working" &&
+        (intent.eligibleSessionIds || intent.allowQueueMatchedBusy === false))) return refuse("session_busy");
     const host = input.computers.find(c => c.computerId === card.ref.computerId);
     if (!host?.online) return refuse("computer_offline");
     if (!routeFor(card.ref)) return refuse("engine_unavailable");
@@ -838,7 +842,8 @@ function decide(rawInput: Input, options: DispatchOptionsV2, refreshFailure?: Re
     if (SNAPSHOT_ELIGIBILITY_MATRIX[blockedExactWorkCard.readStatus].autoSelect !== true) {
       return refuse("session_not_found");
     }
-    if (blockedExactWorkCard.lifecycle === "waiting_user") return refuse("session_busy");
+    if (blockedExactWorkCard.lifecycle === "waiting_user" ||
+        (blockedExactWorkCard.lifecycle === "working" && intent.allowQueueMatchedBusy === false)) return refuse("session_busy");
     if (blockedExactWorkCard.lifecycle === "working") return select(blockedExactWorkCard, input.routingPolicy);
     return refuse("session_not_found");
   }

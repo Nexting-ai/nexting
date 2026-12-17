@@ -1,6 +1,7 @@
 // Offline intent contract. The host owns identity, trusted observations and grants.
 // A resolved request is evidence for a plan, never an instruction to perform I/O.
 import { isSchedulerEngine, type SchedulerEngineId } from "./engines.js";
+import type { PlanningIntentStatus } from "./contracts-v2.js";
 import { directsSend, directsWrite, instructions, quantity, readCeiling, readRequest } from "./user-intent-language.js";
 
 export type IntentScope = {
@@ -61,7 +62,7 @@ export type UserIntentInput = IntentIdentity & {
   candidate?: unknown;
 };
 
-export type IntentStatus = "ready" | "answer" | "clarify" | "wait" | "blocked" | "cancel";
+export type IntentStatus = PlanningIntentStatus;
 export type IntentPart = "fresh" | "rework" | "new_requirement" | "constraint_update" | "cancel" | "question";
 export type IntentQuestion = "target" | "session" | "template" | "draft" | "budget_unit" | "scope" | "goal";
 export type IntentSource = { field: string; sourceId: string; quote?: string };
@@ -191,10 +192,11 @@ function identifyItem(text: string, items: readonly IntentReference[]) {
 }
 
 function namedSession(text: string, sessions: readonly IntentSession[]) {
-  return only(sessions.filter(s => {
-    const label = (s.label ?? s.sessionId).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return only(sessions.filter(s => [s.label, s.sessionId].some(value => {
+    if (!value) return false;
+    const label = value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     return new RegExp("(?<![a-zA-Z0-9_-])" + label + "(?![a-zA-Z0-9_-])").test(text);
-  }));
+  })));
 }
 
 // Identity and availability are separate. A matching label without the original
@@ -205,7 +207,7 @@ function routing(input: UserIntentInput, previous: UserIntent | undefined, text:
   const current = /(?:这个|当前|本|这条)(?:会话|窗口|对话)|这条继续|(?:this|current) session/i.test(text);
   const prefer = /优先|首选|最好|\bprefer(?:ably)?\b/i.test(text);
   const named = /(?:只(?:在|用|让|请|给)|交给|让|请|指定|session|only|use)\s*(?![两一三四五六七八九十\d]+(?:位|名|个))/i.test(text);
-  const [primary, backup] = text.split(/(?:忙(?:时|则|的话)?|busy)/i, 2);
+  const [primary = "", backup] = text.split(/(?:忙(?:时|则|的话)?|busy)/i, 2);
   const direct = namedSession(primary, sessions);
   const original = previous?.pinnedSessionId;
   const continued = original && only(sessions.filter(s => s.sessionId === original &&
