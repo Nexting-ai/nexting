@@ -3,10 +3,6 @@
   "release": "public-source",
   "files": [
     {
-      "target": ".github/CODEOWNERS",
-      "sha256": "09a5a5481d03c283b16cba2149548f291255cbcd86c231b68aa216d9af993f56"
-    },
-    {
       "target": ".github/dependabot.yml",
       "sha256": "c2e6734192f237846974722feb32d3638e42b3e472a0d061083338c35253b7ed"
     },
