@@ -49,9 +49,12 @@
 
 **Open source** · [MIT](../../LICENSE)
 
+**[Télécharger le ZIP précompilé](https://github.com/Nexting-ai/nexting/releases/download/skill-v0.1.0/nexting-skill.zip)** · [tar.gz](https://github.com/Nexting-ai/nexting/releases/download/skill-v0.1.0/nexting-skill.tar.gz) · [SHA-256](https://github.com/Nexting-ai/nexting/releases/download/skill-v0.1.0/nexting-skill.sha256)
+
+Décompressez l’archive et exécutez cette commande dans le dossier `nexting`.
+
 ```sh
-git clone --depth 1 https://github.com/Nexting-ai/nexting.git
-sh nexting/skills/nexting/install.sh
+sh install.sh
 ```
 
 <a href="../../packages/harness/"><img src="../../.github/assets/source/scheduler.svg" alt="Planificateur" /></a> <a href="../../apps/web/"><img src="../../.github/assets/source/web.svg" alt="Web" /></a> <a href="../../apps/ios/"><img src="../../.github/assets/source/ios.svg" alt="iOS" /></a> <a href="../../apps/android/"><img src="../../.github/assets/source/android.svg" alt="Android (expérimental)" /></a>
@@ -63,11 +66,26 @@ sh nexting/skills/nexting/install.sh
 <details>
 <summary>Prérequis et détails de l’installation</summary>
 
-macOS / Linux · Git · Node.js `^22.13.0 || >=24.0.0`
+macOS / Linux · Node.js `^22.13.0 || >=24.0.0`
 
 Installez au moins deux agents compatibles et connectez-vous à chacun. Dans cet exemple, vous pouvez demander à Claude Code de confier la relecture à Codex.
 
 Nexting fonctionne en local avec vos connexions CLI existantes. Aucun compte Nexting requis.
+
+**Vérifier l’installation**
+
+```sh
+node ~/.nexting/mcp/nexting-mcp.mjs doctor
+```
+
+Pour désinstaller le paquet précompilé, exécutez `sh install.sh --uninstall` dans le dossier extrait.
+
+**Installer à partir des sources (Git + npm)**
+
+```sh
+git clone --depth 1 https://github.com/Nexting-ai/nexting.git
+sh nexting/skills/nexting/install.sh
+```
 
 Le script compile le serveur MCP local à partir des sources, l’enregistre auprès de Claude Code et de Codex s’ils sont installés, puis installe le skill Nexting. Pour les autres clients et le dépannage, consultez le [guide de configuration](../../docs/getting-started/quickstart-scheduler.md).
 
