@@ -1004,7 +1004,7 @@
     },
     {
       "target": "apps/web/test/browser.test.ts",
-      "sha256": "2e5f14e18b6d7485cf9fcbe420ac31e75b743f5c718e939dbfecef42510c989a"
+      "sha256": "bba44934a79eb63d7922005ff3494c1afd2ce064cd54e6bfa2cd5c379d5afe9e"
     },
     {
       "target": "apps/web/test/cc-transcript.test.ts",
