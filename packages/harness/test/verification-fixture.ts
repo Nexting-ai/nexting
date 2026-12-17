@@ -1,10 +1,10 @@
 import {
-  InMemoryDispatchOperationStore, InMemoryTaskBudgetLedger,
-  executeBridgeDispatchWithBudget, serializeCanonicalAcceptancePlanDigestInput,
+  InMemoryDispatchOperationStore, InMemoryTaskBudgetLedger, computeExpected1xAnd8xFromRaw,
+  createStatefulOriginSink, executeBridgeDispatchWithBudget, serializeCanonicalAcceptancePlanDigestInput,
   sha256Utf8Hex, type AcceptanceStepSpec, type DispatchDecisionPacketV2, type ExecutionPlanV2,
   type HostAuthContext, type PortableReservationAttribution, type PortableTokenReceipt, type TrustedPlanRecordV2,
+  type VendorUsageReadingV2, type VerificationRuntimeV2,
 } from "../src/index.js";
-import { computeExpected1xAnd8xFromRaw } from "../src/portable/verification-08.js";
 
 export const host: HostAuthContext = { userId: "owner", accountScope: null, projectKey: "sample",
   defaultComputerId: "desk", authorizedComputerIds: ["desk"], authorizedEngines: ["cc", "codex"],
@@ -49,6 +49,7 @@ export function fixture(id = "task", goal = "Read the report", queue = false, op
     candidates: [], costEstimate: { budget1xTokens: 1000, billing8xTokens: null },
     sourceEvidenceContract: { historyRequired: false }, handoffMode: "delta_only", reason: "selected",
   };
+  const readings: VendorUsageReadingV2[] = [];
   function bill(kind: "planner_call" | "independent_review" | "bridge_dispatch" | "brief_summary", key: string, at: number) {
     const bridge = kind === "bridge_dispatch", review = kind === "independent_review", planner = kind === "planner_call";
     const a: PortableReservationAttribution = { engine: bridge || (review && options.sameEngineReviewSession) ? "codex" : "cc", participantId: key,
@@ -64,11 +65,13 @@ export function fixture(id = "task", goal = "Read the report", queue = false, op
     }
     const event = budget.listEvents(id).find(e => e.type === "budget.send_admitted" && e.invocationId === invocationId);
     if (event?.type !== "budget.send_admitted") throw Error("missing_admission");
-    const { expected1x } = computeExpected1xAnd8xFromRaw(a.engine, raw);
+    const { expected1x, expected8x } = computeExpected1xAnd8xFromRaw(a.engine, raw);
     const receipt: PortableTokenReceipt = { ...a, taskId: id, operationId: key, invocationId,
       reservationId: event.reservationId, dispatchAdmittedSeq: event.seq, budgetGeneration: 1, callKind: kind,
       receiptId: key, at: at + 2, nativeUsageRef: "usage-" + key, rawUsage: raw, tokens: expected1x };
     if (budget.settleBudget(receipt).settledAs !== "active") throw Error("unsettled");
+    readings.push({ ...a, operationId: key, readingId: key, nativeUsageRef: receipt.nativeUsageRef, status: "ok",
+      rawUsage: raw, vendorBudget1xTokens: expected1x, vendorBilling8xTokens: expected8x, measuredAt: at + 3 });
     return receipt;
   }
   const plan: ExecutionPlanV2 = { ...common, planKind: "executable", acceptancePlanDigest: trusted.acceptancePlanDigest,
@@ -77,12 +80,12 @@ export function fixture(id = "task", goal = "Read the report", queue = false, op
     requiresIndependentReview: true, steps: [packet.stepContract], reworkCount: 0,
     stopConditions: { maxRedo: 1, maxBudgetTokens: common.planBudgetCeilingTokens, stopOnScopeViolation: true },
     plannerReceipts: [bill("planner_call", "planner:cc", 21)] };
-  return { plan, packet, trusted, store, budget, bill };
+  return { plan, packet, trusted, store, budget, bill, readings };
 }
 
 export async function scenario(id?: string, goal?: string, options: Options = {}) {
   const f = fixture(id, goal, false, options);
-  const { packet, budget, store, bill } = f;
+  const { packet, budget, store, bill, readings, trusted, plan } = f;
   const delivery = await executeBridgeDispatchWithBudget({ operationStore: store, budget, decision: packet,
     now: 25, intent: { allowQueueMatchedBusy: false }, hostAuth: host,
     handoff: { mode: "delta_only", evidence: { evidenceStatus: "not_applicable_open_new_no_prior_history" } },
@@ -92,5 +95,21 @@ export async function scenario(id?: string, goal?: string, options: Options = {}
   });
   if (delivery.status !== "confirmed") throw Error(JSON.stringify(delivery));
   bill("bridge_dispatch", "worker", 25);
-  return f;
+  const review = bill("independent_review", "reviewer", 28);
+  const binding = { operationId: packet.operationId, stepId: "step", dispatchId: packet.dispatchId, matterRevision: 1 };
+  const reviewer = { reviewOperationId: "reviewer", reviewStepId: "review", reviewReceiptId: "reviewer",
+    reviewerParticipantId: "reviewer", reviewerEngine: options.sameEngineReviewSession ? "codex" as const : "cc" as const };
+  const text = "answer for " + packet.taskId, sha = sha256Utf8Hex(text);
+  const sink = createStatefulOriginSink({ plans: [trusted], now: () => 32 });
+  const runtime: VerificationRuntimeV2 = { originSessionKey: "origin", reportSink: sink, budgetEvents: budget.listEvents(packet.taskId),
+    vendorUsageReadings: readings, deliveries: [delivery], executions: [{ ...binding, participantId: "worker", engine: "codex",
+      computerId: "desk", sessionId: "native", nativeTurnId: "turn", dispatchedAt: 25, nativeExecutedAt: 26,
+      terminalStatus: "success", outputContentSha256: sha, replyText: text, artifactRefs: [], changedFiles: [],
+      ledgerReceiptIds: ["worker"], interventions: [] }],
+    independentChecks: [{ ...binding, ...reviewer, checkerKind: "independent_reviewer_agent", checkId: "check",
+      reviewerNativeTurnId: "review-turn", reviewedExecutionTurnId: "turn", executionReceiptId: "worker",
+      checkedArtifactSha256s: [sha], coveredCriteria: plan.workOrder.done.concat("has answer"), passed: true, findings: [] }],
+    reviewExecutions: [{ ...reviewer, reviewedAt: 29, sessionId: review.nativeSessionId!, nativeTurnId: "review-turn",
+      reviewedArtifactSha256s: [sha] }] };
+  return { ...f, runtime, sink };
 }
