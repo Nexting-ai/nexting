@@ -97,7 +97,7 @@ describe("nexting MCP server", () => {
     const names = (await client.listTools()).tools.map(tool => tool.name).sort();
     expect(names).toEqual([
       "nexting_answer", "nexting_cancel", "nexting_dispatch", "nexting_follow_up", "nexting_give",
-      "nexting_go", "nexting_pledge", "nexting_rate", "nexting_status", "nexting_wait",
+      "nexting_go", "nexting_pledge", "nexting_rate", "nexting_retry", "nexting_status", "nexting_wait",
     ]);
   });
 
@@ -266,12 +266,85 @@ describe("nexting MCP server", () => {
     const result = await client.callTool({ name: "nexting_dispatch", arguments: { task: "hand this on" } }) as { content: Array<{ text: string }>; isError?: boolean };
     expect(result.isError).toBe(true);
     expect(result.content[0]!.text).toContain("cannot hand it on");
+    const retryResult = await client.callTool({ name: "nexting_retry", arguments: { work_id: "w1" } }) as { content: Array<{ text: string }>; isError?: boolean };
+    expect(retryResult.isError).toBe(true);
+    expect(retryResult.content[0]!.text).toContain("only the lead agent retries work");
 
     // Without the mark, a scheduler that is one of this process's ancestors counts too.
     fs.writeFileSync(path.join(root, "endpoint.json"), JSON.stringify({ version: 1, pid: process.ppid, socket: "/nowhere", token: "0".repeat(64), owner: "local", startedAt: 0 }));
     expect(new SchedulerConnection({ endpointFile: path.join(root, "endpoint.json"), hostProgram: null, env: {} }).insideDispatchedStep()).toBe(true);
     fs.writeFileSync(path.join(root, "endpoint.json"), JSON.stringify({ version: 1, pid: 999_999_999, socket: "/nowhere", token: "0".repeat(64), owner: "local", startedAt: 0 }));
     expect(new SchedulerConnection({ endpointFile: path.join(root, "endpoint.json"), hostProgram: null, env: {} }).insideDispatchedStep()).toBe(false);
+  });
+
+  it("retries a failed step through nexting_retry without re-dispatching from scratch", async () => {
+    const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "nexting-mcp-retry-"));
+    cleanups.push(() => fs.rmSync(root, { recursive: true, force: true }));
+    const folder = path.join(root, "project");
+    fs.mkdirSync(folder);
+    const endpointFile = path.join(root, "home", "scheduler-endpoint.json");
+    let shouldFail = true;
+    const flakyOnceRunner = (): StepRunner => options => {
+      const usage = { input: 50, cacheRead: 0, cacheWrite: 0, output: 30 };
+      const done = (async () => {
+        if (options.prompt.startsWith("你是规划员。")) {
+          return {
+            kind: "done" as const, usage, costUsd: null,
+            text: JSON.stringify({
+              title: "Write retry file",
+              order: { goal: "write notes.txt", deliverable: "notes.txt", done: ["notes.txt exists"], scope: ["notes.txt"], askWhen: [] },
+              steps: [{ act: "write notes.txt", kind: "code", size: "S", brief: "write notes.txt", inputs: [], acceptance: "notes.txt exists" }],
+            }),
+          };
+        }
+        if (options.prompt.includes("动手之前先立一个承诺")) {
+          return { kind: "done" as const, usage, costUsd: null, text: JSON.stringify({ make: "notes.txt written", minutes: 10, touch: ["notes.txt"], given: [] }) };
+        }
+        if (options.prompt.startsWith("你是检查员")) {
+          return { kind: "done" as const, usage, costUsd: null, text: "结论：通过\n交回：notes.txt checked." };
+        }
+        if (shouldFail) return { kind: "error" as const, text: "transient failure" };
+        fs.writeFileSync(path.join(options.cwd, "notes.txt"), "retried ok\n");
+        return { kind: "done" as const, usage, costUsd: null, text: "交回：notes.txt written on retry." };
+      })();
+      return { done, stop() {} };
+    };
+    const runtime = createSchedulerRuntime(path.join(root, "state"), {
+      runnerFactory: flakyOnceRunner, quotaSources: quotaSources(), allowedRoots: [folder],
+    });
+    const door = serveSchedulerLocal(runtime, {
+      endpointFile, owner: "local",
+      agents: () => [{ id: "cc", name: "Claude Code", installed: true }, { id: "codex", name: "Codex", installed: true }],
+    });
+    await door.listening;
+    cleanups.push(async () => { await door.close(); await runtime.stop(); });
+    const connection = new SchedulerConnection({ endpointFile, hostProgram: null });
+    const server = createNextingMcpServer({ connection });
+    const client = new Client({ name: "claude-code", version: "test" });
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+    await Promise.all([server.connect(serverSide), client.connect(clientSide)]);
+    cleanups.push(async () => { await client.close(); await server.close(); connection.close(); });
+    const call = async (name: string, args: Record<string, unknown> = {}) => {
+      const result = await client.callTool({ name, arguments: args }) as { content: Array<{ text: string }>; isError?: boolean };
+      return { value: JSON.parse(result.content[0]!.text) as Record<string, any>, isError: result.isError === true };
+    };
+
+    const dispatched = await call("nexting_dispatch", { task: "Write retry file", folder, owner: "codex" });
+    const workId = dispatched.value.work_id as string;
+    let failed = dispatched;
+    for (let i = 0; i < 5 && failed.value.status !== "failed"; i++) failed = await call("nexting_wait", { work_id: workId, seconds: 20 });
+    expect(failed.value.status).toBe("failed");
+
+    shouldFail = false;
+    const retried = await call("nexting_retry", { work_id: workId });
+    expect(retried.isError).toBe(false);
+    let finished = await call("nexting_wait", { work_id: workId, seconds: 20 });
+    for (let i = 0; i < 5 && finished.value.status !== "done"; i++) finished = await call("nexting_wait", { work_id: workId, seconds: 20 });
+    expect(finished.value.status).toBe("done");
+    expect(fs.readFileSync(path.join(folder, "notes.txt"), "utf8")).toBe("retried ok\n");
+
+    // Retrying already-done work returns an error cleanly.
+    expect((await call("nexting_retry", { work_id: workId })).isError).toBe(true);
   });
 
   it("recognises the calling agent from its client name", () => {

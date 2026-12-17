@@ -9,7 +9,8 @@ import type { SchedulerEngineId, Usage } from "../scheduler/types.js";
 import { SessionSnapshotStore, type SessionSnapshotReader } from "../snapshot.js";
 import { registerTestSessions } from "../test-registry.js";
 import { loadRunArtifacts, type ExecutionOutcome, type HumanInterventionKind } from "./artifacts.js";
-import { probeRealCliVersions } from "./real-adapter.js";
+import { isRealBenchEngine, type RealEngineCapabilities } from "./drivers/index.js";
+import { getRealEngineCapabilities, probeRealCliVersions } from "./real-adapter.js";
 import { RunRecorder } from "./recorder.js";
 import { checkRedLines, type RedLineResult } from "./redlines.js";
 import { formatBenchPreflight, preflightBenchRun, readGitHeadSha, ReplicaManager } from "./replica.js";
@@ -64,6 +65,10 @@ export interface BenchEngineAdapter {
   generateTurnEndBrief?(input: {
     sessionId: string; engine: SchedulerEngineId; workspaceDir: string; computerId: string | null; prompt: string;
   }): Promise<BenchBriefResult | null>;
+  /** Whether the adapter supports resuming prior sessions for `engine` in `next` mode (defaults to true). */
+  supportsResume?(engine: SchedulerEngineId, sessionId?: string): boolean;
+  /** Optional teardown hook called after a benchmark run finishes to clean up temporary isolated state. */
+  cleanup?(): void | Promise<void>;
 }
 
 export type BenchTaskResult = {
@@ -103,6 +108,7 @@ export type BenchEnvironment = {
   arch: string;
   hostname: string;
   engineVersions: Partial<Record<SchedulerEngineId, string>>;
+  engineCapabilities?: Partial<Record<SchedulerEngineId, RealEngineCapabilities>>;
   requireVendorUsage: boolean;
   routingPolicy?: CodexRoutingPolicy;
 };
@@ -144,7 +150,9 @@ function matchesExpectedDispatch(
  */
 export async function runBenchMode(opts: RunBenchModeOptions): Promise<BenchModeScore> {
   const { mode, set, adapter } = opts;
-  const now = opts.now ?? Date.now, clock = opts.clock ?? (() => performance.now());
+  const baseNow = opts.now ?? Date.now, clock = opts.clock ?? (() => performance.now());
+  let virtualTimeOffsetMs = 0;
+  const now = () => baseNow() + virtualTimeOffsetMs;
   const taskSetDir = opts.taskSetDir ?? process.cwd();
   const started = clock();
   const recorder = new RunRecorder(opts.runDir, { now });
@@ -215,6 +223,18 @@ export async function runBenchMode(opts: RunBenchModeOptions): Promise<BenchMode
       const effectiveWorkspaceDir = prepared.workspaceDir;
       if (prepared.isReplica) register({ roots: [effectiveWorkspaceDir] });
 
+      // Natural-idle wait when testing cache cooling boundaries in next mode.
+      // Real native adapters wait in wall-clock time so provider prompt caches actually cool;
+      // simulated adapters fast-forward the virtual clock instead of sleeping.
+      if (mode === "next" && typeof task.naturalWaitMs === "number" && Number.isFinite(task.naturalWaitMs) && task.naturalWaitMs > 0) {
+        if (adapter.createsNativeSessions) {
+          await new Promise(resolve => setTimeout(resolve, task.naturalWaitMs));
+        } else {
+          // +1 ms mirrors real wall-clock sleep overhead so an exact TTL wait crosses snapshot's <= cacheTtlMs boundary.
+          virtualTimeOffsetMs += task.naturalWaitMs + 1;
+        }
+      }
+
       budget.configureTask(task.id, task.maxTokens ?? DEFAULT_BENCH_TASK_MAX_TOKENS);
       applyQuotaOverridesForTask(task);
       recorder.taskStatus(task.id, "running");
@@ -229,16 +249,13 @@ export async function runBenchMode(opts: RunBenchModeOptions): Promise<BenchMode
       const deliver = recorder.wrapDeliverAsync(t => adapter.deliver({ ...t, mode, task, workspaceDir: effectiveWorkspaceDir }), (d, t) => {
         received = { sessionId: d.sessionId, computerId: d.computerId };
         register({ sessionIds: [d.sessionId] });
-        store.apply({
-          type: "turn_started", sessionId: d.sessionId, engine: t.engine, computerId: d.computerId ?? adapter.computerId,
-          workspaceDir: effectiveWorkspaceDir, humanMessage: task.prompt, at: now(),
-        });
+        if (!adapter.supportsResume || adapter.supportsResume(t.engine, d.sessionId)) {
+          store.apply({
+            type: "turn_started", sessionId: d.sessionId, engine: t.engine, computerId: d.computerId ?? adapter.computerId,
+            workspaceDir: effectiveWorkspaceDir, humanMessage: task.prompt, at: now(),
+          });
+        }
       });
-
-      // Real wall-clock natural-idle wait when testing cache cooling boundaries in next mode.
-      if (mode === "next" && task.naturalWaitMs && task.naturalWaitMs > 0) {
-        await new Promise(resolve => setTimeout(resolve, task.naturalWaitMs));
-      }
 
       const inheritedBrief = mode === "next" && task.autoBriefFromTaskId
         ? autoBriefByTask.get(task.autoBriefFromTaskId)
@@ -581,9 +598,17 @@ export async function runBench(opts: RunBenchOptions): Promise<RunBenchResult> {
     replicaBaseSha = replicaManager?.resolvedBaseShaSummary() ?? null;
   } finally {
     replicaManager?.cleanup();
+    await opts.adapter.cleanup?.();
   }
 
   const harnessRepoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../../../..");
+  const realEngines = opts.adapter.engines.filter(isRealBenchEngine);
+  const engineCapabilities = opts.adapter.createsNativeSessions && realEngines.length > 0
+    ? Object.fromEntries(realEngines.map(id => [id, getRealEngineCapabilities(id)])) as Partial<Record<SchedulerEngineId, RealEngineCapabilities>>
+    : undefined;
+  const requireVendorUsage = opts.adapter.createsNativeSessions
+    && realEngines.length > 0
+    && realEngines.every(id => getRealEngineCapabilities(id).supportsNativeUsageAudit);
   const environment: BenchEnvironment = {
     harnessGitSha: readGitHeadSha(harnessRepoRoot),
     replicaBaseSha,
@@ -591,8 +616,9 @@ export async function runBench(opts: RunBenchOptions): Promise<RunBenchResult> {
     platform: process.platform,
     arch: process.arch,
     hostname: os.hostname(),
-    engineVersions: opts.adapter.createsNativeSessions ? probeRealCliVersions() : {},
-    requireVendorUsage: opts.adapter.createsNativeSessions,
+    engineVersions: opts.adapter.createsNativeSessions ? probeRealCliVersions({ engines: realEngines }) : {},
+    ...(engineCapabilities ? { engineCapabilities } : {}),
+    requireVendorUsage,
     ...(opts.routingPolicy ? { routingPolicy: opts.routingPolicy } : {}),
   };
 
