@@ -1023,6 +1023,57 @@ describe("OS-native command sandbox — bridge runner & scheduler runtime integr
     expect(cleanupSpy).toHaveBeenCalledTimes(1);
   });
 
+  it.each(["protected", "write-only", "unavailable", "downgraded", "read-only"])(
+    "native Pi only gets scoped shell access with active read/write confinement (%s)",
+    async mode => {
+      const cwd = makeTempDir("nac-pi-scoped-");
+      const cap: OsSandboxCapability = {
+        available: true, backend: "linux-bwrap", platform: "linux", enforcesFilesystemWrite: true,
+        enforcesNetworkBlock: true, enforcesProcessTreeCleanup: true, enforcesGitMetaProtection: true,
+        enforcesReadDeny: mode !== "write-only", detail: "mock",
+      };
+      const cleanup = vi.fn();
+      const calls: string[][] = [];
+      const runner = createPortableStepRunner({
+        platform: "linux", allowedRoots: [cwd], resolveCliImpl: okCli, probeEgressImpl: directEgress,
+        osSandbox: cap,
+        wrapOsSandboxImpl: (cmd, args) => ({
+          command: "/usr/bin/bwrap", args: ["--", cmd, ...args], cleanup,
+          capability: { ...cap, available: mode !== "unavailable", enforcesReadDeny: cap.enforcesReadDeny && mode !== "downgraded" },
+        }),
+        spawnImpl: ((bin: string, args: string[]) => {
+          calls.push([bin, ...args]);
+          const child = makeFakeChild();
+          setImmediate(() => {
+            child.stdout.write(JSON.stringify({ type: "turn_end", message: {
+              role: "assistant", stopReason: "stop", content: [{ type: "text", text: "ok" }],
+            } }) + "\n");
+            child.stdout.write(JSON.stringify({ type: "agent_end", messages: [] }) + "\n");
+            child.exitCode = 0;
+            child.emit("exit", 0, null);
+            child.emit("close", 0, null);
+          });
+          return child;
+        }) as never,
+      });
+      const result = await runner({ engine: "pi", model: "test", cwd, prompt: "run tests", scope: ["src/**"],
+        readOnly: mode === "read-only" }, () => {}).done;
+      if (mode === "downgraded") {
+        expect(result).toEqual({ kind: "down", text: "pi_sandbox_capability_changed" });
+        expect(calls).toHaveLength(0);
+      } else {
+        expect(result.kind).toBe("done");
+        expect(calls).toHaveLength(1);
+        const argv = calls[0]!;
+        expect(argv).toContain("--tools");
+        expect(argv[argv.indexOf("--tools") + 1]).toBe(mode === "read-only" ? "read,grep,find,ls" :
+          mode === "protected" ? "read,grep,find,ls,edit,write,bash" : "read,grep,find,ls,edit,write");
+        if (mode === "protected") expect(argv[0]).toBe("/usr/bin/bwrap");
+      }
+      expect(cleanup).toHaveBeenCalledTimes(mode === "read-only" ? 0 : 1);
+    },
+  );
+
   it("wraps scoped Linux Claude Code with outer OS sandbox so Bash works without macOS inner sandbox, and cleans up on exit", async () => {
     const cwd = makeTempDir("nac-cc-linux-sb-");
     const cap: OsSandboxCapability = {

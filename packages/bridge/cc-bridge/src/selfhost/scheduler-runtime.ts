@@ -183,7 +183,7 @@ export function createSchedulerRuntime(runtimeDir: string, options: SchedulerRun
   function buildSnapshot(): SchedulerSnapshot {
     const core = kernel.snapshot();
     const current = kernel.currentBillingRoutes();
-    const works = core.works.map(({ billing, billingPause, reviewPlanFirst, ...view }) => {
+    const works = core.works.map(({ billing, billingPause, reviewPlanFirst, lockedOwner, ...view }) => {
       const work = kernel.works.get(view.id)!;
       const recovery = kernel.billingRecovery(work, current);
       const focused = new Set([view.planner?.engine, view.owner]);

@@ -6,6 +6,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterEach, describe, expect, it } from "vitest";
 import type { QuotaSource, StepRunner } from "../../bridge/cc-bridge/src/scheduler/index.js";
 import type { StepRunnerDeps } from "../../bridge/cc-bridge/src/scheduler-runners/index.js";
+import { SchedulerSnapshotSchema } from "../../bridge/cc-bridge/src/selfhost/scheduler-protocol.js";
 import { serveSchedulerLocal } from "../../bridge/cc-bridge/src/selfhost/scheduler-local.js";
 import { createSchedulerRuntime } from "../../bridge/cc-bridge/src/selfhost/scheduler-runtime.js";
 import { SchedulerConnection } from "../src/connection.js";
@@ -350,6 +351,103 @@ describe("nexting MCP server", () => {
   it("recognises the calling agent from its client name", () => {
     expect(agentFromClientName("claude-code")).toBe("cc");
     expect(agentFromClientName("codex-mcp-client")).toBe("codex");
+    expect(agentFromClientName("pi")).toBe("pi");
+    expect(agentFromClientName("pi-coding-agent")).toBe("pi");
+    expect(agentFromClientName("copilot")).toBeUndefined();
     expect(agentFromClientName("some-editor")).toBeUndefined();
+  });
+
+  it("supports Pi owner with explicit model and cross-model review_model, and fails fast for unavailable locked owner", async () => {
+    const observedRuns: Array<{ engine: string; model?: string; readOnly?: boolean }> = [];
+    const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "nexting-mcp-pi-"));
+    cleanups.push(() => fs.rmSync(root, { recursive: true, force: true }));
+    const folder = path.join(root, "project");
+    fs.mkdirSync(folder);
+    const endpointFile = path.join(root, "home", "scheduler-endpoint.json");
+    let door: ReturnType<typeof serveSchedulerLocal> | undefined;
+    const runtime = createSchedulerRuntime(path.join(root, "state"), {
+      runnerFactory: (): StepRunner => options => {
+        observedRuns.push({ engine: options.engine, model: options.model, readOnly: Boolean(options.readOnly) });
+        const usage = { input: 40, cacheRead: 0, cacheWrite: 0, output: 20 };
+        if (options.prompt.startsWith("你是规划员。")) {
+          return {
+            done: Promise.resolve({
+              kind: "done" as const, usage, costUsd: null,
+              text: JSON.stringify({
+                title: "Pi cross-model task",
+                order: { goal: "write notes.txt", deliverable: "notes.txt", done: ["notes.txt exists"], scope: ["notes.txt"], askWhen: [] },
+                steps: [{ act: "write notes.txt", kind: "code", size: "S", brief: "write notes.txt", inputs: [], acceptance: "notes.txt exists" }],
+              }),
+            }),
+            stop() {},
+          };
+        }
+        if (options.prompt.includes("动手之前先立一个承诺")) {
+          return { done: Promise.resolve({ kind: "done" as const, usage, costUsd: null, text: JSON.stringify({ make: "notes.txt written", minutes: 5, touch: ["notes.txt"], given: [] }) }), stop() {} };
+        }
+        if (options.prompt.startsWith("你是检查员")) {
+          return { done: Promise.resolve({ kind: "done" as const, usage, costUsd: null, text: "结论：通过\n交回：cross-model check ok." }), stop() {} };
+        }
+        fs.writeFileSync(path.join(options.cwd, "notes.txt"), "written by pi\n");
+        return { done: Promise.resolve({ kind: "done" as const, usage, costUsd: null, text: "交回：notes.txt written." }), stop() {} };
+      },
+      quotaSources: quotaSources(),
+      allowedRoots: [folder],
+    }, { canAskForTools: () => door?.hasClients() ?? false });
+    door = serveSchedulerLocal(runtime, {
+      endpointFile, owner: "local",
+      agents: () => [{ id: "pi", name: "Pi", installed: true }, { id: "cc", name: "Claude Code", installed: true }],
+    });
+    await door.listening;
+    cleanups.push(async () => { await door!.close(); await runtime.stop(); });
+
+    const connection = new SchedulerConnection({ endpointFile, hostProgram: null });
+    const server = createNextingMcpServer({ connection });
+    const client = new Client({ name: "pi-coding-agent", version: "test" });
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+    await Promise.all([server.connect(serverSide), client.connect(clientSide)]);
+    cleanups.push(async () => { await client.close(); await server.close(); connection.close(); });
+
+    const call = async (name: string, args: Record<string, unknown> = {}) => {
+      const result = await client.callTool({ name, arguments: args }) as { content: Array<{ text: string }>; isError?: boolean };
+      return { value: JSON.parse(result.content[0]!.text) as Record<string, any>, isError: result.isError === true };
+    };
+
+    // Strict locked owner fail-fast for an agent without read-only planning support (hermes).
+    const failed = await call("nexting_dispatch", { task: "Do something", folder, owner: "hermes" });
+    expect(failed.isError).toBe(false);
+    expect(failed.value.status).toBe("failed");
+    expect(failed.value.error).toContain("Hermes");
+    expect(observedRuns).toHaveLength(0);
+
+    // Full Pi dispatch with distinct model + review_model.
+    const dispatched = await call("nexting_dispatch", {
+      task: "Write notes.txt",
+      folder,
+      owner: "pi",
+      model: "xai/grok-4.6",
+      review_model: "google-ai-ultra/gemini-4-hydrogen",
+    });
+    expect(dispatched.isError).toBe(false);
+    expect(dispatched.value.model).toBe("xai/grok-4.6");
+    expect(dispatched.value.review_model).toBe("google-ai-ultra/gemini-4-hydrogen");
+
+    let finished = await call("nexting_wait", { work_id: dispatched.value.work_id, seconds: 20 });
+    for (let i = 0; i < 5 && finished.value.status !== "done"; i++) {
+      finished = await call("nexting_wait", { work_id: dispatched.value.work_id, seconds: 20 });
+    }
+    expect(finished.value.status).toBe("done");
+    expect(finished.value.steps.map((s: any) => [s.kind, s.by, s.model])).toEqual([
+      ["code", "pi", "xai/grok-4.6"],
+      ["review", "pi", "google-ai-ultra/gemini-4-hydrogen"],
+    ]);
+    expect(observedRuns).toEqual([
+      { engine: "pi", model: "xai/grok-4.6", readOnly: true },
+      { engine: "pi", model: "xai/grok-4.6", readOnly: true },
+      { engine: "pi", model: "xai/grok-4.6", readOnly: false },
+      { engine: "pi", model: "google-ai-ultra/gemini-4-hydrogen", readOnly: true },
+    ]);
+    // Ensure SchedulerSnapshot strictly conforms to protocol schema with model/reviewModel fields.
+    expect(() => SchedulerSnapshotSchema.parse(runtime.buildSnapshot())).not.toThrow();
   });
 });
