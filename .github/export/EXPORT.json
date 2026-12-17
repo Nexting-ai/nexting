@@ -1316,11 +1316,11 @@
     },
     {
       "target": "packages/bridge/cc-bridge/package-lock.json",
-      "sha256": "f087862fb86f3da72c77894ce3e8aa95b7975121ffe623c9ad2f5eb64de27069"
+      "sha256": "d3ba9ecacdef42398713c5ee1c88df08a94f8ae313a1e73ba3d0fdb1a9031f61"
     },
     {
       "target": "packages/bridge/cc-bridge/package.json",
-      "sha256": "7be8ae375e94cebb0c7210b90e9d04999493566780a141cb4618db2bb960d948"
+      "sha256": "f98d2d04ae8ee3ec3f75a04eec850856f51fde22b6477e921f5e42367cceacae"
     },
     {
       "target": "packages/bridge/cc-bridge/README.md",
@@ -1596,7 +1596,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/control-plane-transport.ts",
-      "sha256": "e166700649ee6a9ef6708dfdc474a30d86d02c94500ff8a5f885657b4713877f"
+      "sha256": "4a9ccc0248ef1669d4886d4ed5f66bae204ecde46f854011a33aeea84f257323"
     },
     {
       "target": "packages/bridge/cc-bridge/src/control-route-selection.ts",
@@ -2212,7 +2212,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/engine/grok/usage.ts",
-      "sha256": "bebca2fa587e7ed5121a43a4cea5692554a86fb5ae7c3b5c05e173ccf2c93343"
+      "sha256": "935ed4ec03fd1802df070db7e3e0e3780552c4077b095aa7887418e49111ab74"
     },
     {
       "target": "packages/bridge/cc-bridge/src/engine/managed-history-store.ts",
@@ -2356,7 +2356,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/model-info.ts",
-      "sha256": "05c431951bb64c29bd97e406ac73fb14703b967650bcc794de2a19cc91f8635c"
+      "sha256": "d3c854b0b1060d0b58dabf11f4820203d29538ded8299e791d1cdcdbdb5e6ba7"
     },
     {
       "target": "packages/bridge/cc-bridge/src/mouse-seq-guard.ts",
@@ -2448,11 +2448,11 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/scheduler-runners/acp-runner.ts",
-      "sha256": "2201d0e71bdaf3a80a17e184ce96c41cbe039289e2d3e8e848fc32f9335e546c"
+      "sha256": "1329d437b8c16a66284051da78e37a7da04512b82d0a12b9240bf3dd29299c28"
     },
     {
       "target": "packages/bridge/cc-bridge/src/scheduler-runners/cli-runner.ts",
-      "sha256": "b992013766b6c7aa0c9f77126ef2aca531523c64ae83ecfddf8dd9fc35ed56c1"
+      "sha256": "17ced38f2158b7890dc70bd5ccd425ca04cbcf5e3680adb23d418e43ca206f18"
     },
     {
       "target": "packages/bridge/cc-bridge/src/scheduler-runners/dispatch-quota.ts",
@@ -2464,7 +2464,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/scheduler-runners/index.ts",
-      "sha256": "c6e57e28219eca3e5cecfc46c09bc901c2363fcd7aa2672842ffe9ce617489c6"
+      "sha256": "1539030fb2b09cafce76b10177c12c78b51e577fb5009ba4e1bb9f50113fdd42"
     },
     {
       "target": "packages/bridge/cc-bridge/src/scheduler-runners/kimi-usage.ts",
@@ -2479,6 +2479,30 @@
       "sha256": "0a5acda450bad8d51e82d228a3c74161c328e4b0099f3db59cb02c28f3298dcd"
     },
     {
+      "target": "packages/bridge/cc-bridge/src/scheduler-runners/os-sandbox/index.ts",
+      "sha256": "5e2cccdaf116b53958f54fda4e3780ee2314b86e8ccc1a8b00a38d08f0f8a504"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/src/scheduler-runners/os-sandbox/linux.ts",
+      "sha256": "98ce1c24a27f82e1b7b479db683921631fcba1b240e76c8b4402f6822045b8b9"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/src/scheduler-runners/os-sandbox/macos.ts",
+      "sha256": "8554d7bd643f30c7018715fea9828fca229abf471f039235896677ffa49ba24e"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/src/scheduler-runners/os-sandbox/smoke.ts",
+      "sha256": "bb0ed4687b35ffc5dbca4b7968c501af86d00d9dc5b4f4ebd76907454f5681ab"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/src/scheduler-runners/os-sandbox/types.ts",
+      "sha256": "25e0c17643b3031776287dbaad7e63db31fc1b02faf565262d5e10d0ffc81845"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/src/scheduler-runners/os-sandbox/windows.ts",
+      "sha256": "cf20be1e6fbf0a7c75cf504fd5f14d3c76bccf9706d3cebd0dce2c3de517a549"
+    },
+    {
       "target": "packages/bridge/cc-bridge/src/scheduler-runners/pi-usage.ts",
       "sha256": "2400a8fe2a849ce0659a0e76aaf625a1e10a243cd190d527f1393a29a4323757"
     },
@@ -2488,7 +2512,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/scheduler-runners/quota-readers.ts",
-      "sha256": "ec1de4959aaafd89969605c6bc7028182a3a419219b933835beea857614ccfd6"
+      "sha256": "2ca8a3caffb3d845676c1c2cdc6aa830b736580c3c1ee9a57683dd1a05ce877d"
     },
     {
       "target": "packages/bridge/cc-bridge/src/scheduler-runners/tool-approval.ts",
@@ -2496,7 +2520,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/scheduler-runners/types.ts",
-      "sha256": "2885f6bf5f4a6a36565ac8548745a177ef5ac8e7ea61415d769805723018db2e"
+      "sha256": "0cc3a431e789497aec562c73823c3b0687e1b1f3930686255d66e2044eef4165"
     },
     {
       "target": "packages/bridge/cc-bridge/src/scheduler/index.ts",
@@ -2584,7 +2608,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/selfhost/scheduler-runtime.ts",
-      "sha256": "d518f81469ddedeaa58c864e2aae33debe642d65cf462f8a2b19dd6ba8b91d97"
+      "sha256": "fc42763763498ac351e6006c4812a68d479576d5fcc14a7257af8197fef70d45"
     },
     {
       "target": "packages/bridge/cc-bridge/src/selfhost/scheduler-tool-approvals.ts",
@@ -2620,7 +2644,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/session-network-transport.ts",
-      "sha256": "d3d2a12b63ef337ca684d6c1d119d60e374f2168e732cfdace9895edfb7bea20"
+      "sha256": "ed1fb3556293bceadac92984f411f1f681081315649d4addc1fe220981359446"
     },
     {
       "target": "packages/bridge/cc-bridge/src/session-runner.ts",
@@ -2672,7 +2696,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/transcript-watcher.ts",
-      "sha256": "276241cf7013f52d7c033c68403c5c1d2d42881bd7823d744f870447048243e5"
+      "sha256": "86aa7f6f1f54a7e56c8a15f5a154bb6731a79f4e3f4200abfbed4a43fdd00c20"
     },
     {
       "target": "packages/bridge/cc-bridge/src/transcript-window-core.ts",
@@ -2696,7 +2720,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/usage-fetch.ts",
-      "sha256": "9006d92bfbd1c2a95ece10937d40c3e4845db038fe4d03eaa3683a11adef5706"
+      "sha256": "8bc7beafb5cd3f592cb9970b7e34fd09639864c494e9028f3b3546de42379518"
     },
     {
       "target": "packages/bridge/cc-bridge/src/vt-render.ts",
@@ -2801,6 +2825,10 @@
     {
       "target": "packages/bridge/cc-bridge/test/scheduler-runners/opencode-usage.test.ts",
       "sha256": "d47037707cb7a9205f001f83658e3267f42eb35466bd3114c89768db0806c715"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/test/scheduler-runners/os-sandbox.test.ts",
+      "sha256": "32bc65fc287e776969b6f780ccb12ba81ef730845f8dc9030183776baa7b7702"
     },
     {
       "target": "packages/bridge/cc-bridge/test/scheduler-runners/pi-usage.test.ts",
@@ -2980,7 +3008,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/test/undici-dispatcher-compat.test.ts",
-      "sha256": "600536dde04a9979ad085641986caf1ca214f95c704e9f1e8363ffb553ae2a7e"
+      "sha256": "5e38b65ec1aa7cf8beeaf099d4162c5cd2899ca872781727e53d086b055f9910"
     },
     {
       "target": "packages/bridge/cc-bridge/tsconfig.json",
@@ -2992,11 +3020,11 @@
     },
     {
       "target": "packages/bridge/desktop-bridge/package-lock.json",
-      "sha256": "545cb85f146db6b56645ef70aaf5f568e5273da258025c30d2dc97e291f4a5dc"
+      "sha256": "421fcf58cac93777b61b477a517c43dfe9e35170d03ec8d7a27d4d53eb011139"
     },
     {
       "target": "packages/bridge/desktop-bridge/package.json",
-      "sha256": "c42a84477a6ac4ce2a99cdced6c1bd7a6f5b8d9b069e2026532f47bb55b114f1"
+      "sha256": "cb644c28d1c1163478bed5eae38f216a730ff667480790dfd3d427ea8234d88b"
     },
     {
       "target": "packages/bridge/desktop-bridge/src/platform/user-lock.ts",
@@ -3104,11 +3132,11 @@
     },
     {
       "target": "packages/harness/package-lock.json",
-      "sha256": "d2c6509fb2a3eb2bac63a135ec9f85ad1b5910e2e4f1ff5886b4956e8d1870ad"
+      "sha256": "bfa65e9d8ee91b9986e22b493a9d3bb4d0dfd98ba6d5782487aa52ce33e0a49d"
     },
     {
       "target": "packages/harness/package.json",
-      "sha256": "4d33846dc18ae5a3d3541457ce5c5a54f676a78751f721c497f9f480ccfc2482"
+      "sha256": "2ed48bd231b9733b2a9129549709f819f58d7bcc4da7f3397aca1d360525d373"
     },
     {
       "target": "packages/harness/README.md",
@@ -3872,11 +3900,11 @@
     },
     {
       "target": "packages/mcp/package-lock.json",
-      "sha256": "918b727dc5c9639eea0be7215b8e706f6f54f92c5900618240d3e94f8cd1fa96"
+      "sha256": "2b0980b496af518ffc79ffa57951086dc45c7ee494f397e39d2707058c6238e5"
     },
     {
       "target": "packages/mcp/package.json",
-      "sha256": "326fe63085e4b3268d873ccac1a1adf9e87b1ff287f374b9721fab36ff7f2094"
+      "sha256": "3984bbc531c36c9b4eee9719c0a7d3663a3c88ae3e90a291a36e27b022f62f83"
     },
     {
       "target": "packages/mcp/package.mjs",

@@ -121,7 +121,7 @@ const mapKimiWindows = (body: unknown): QuotaWindow[] =>
 
 export function createLocalQuotaSources(deps: QuotaReadersDeps = {}): Record<SchedulerEngineId, QuotaSource> {
   const home = deps.home ?? os.homedir(), cwd = path.resolve(deps.cwd ?? process.cwd()), env = deps.env ?? process.env, now = deps.now ?? Date.now;
-  const fetchFn = deps.fetchImpl ?? undiciFetch, makeDispatcher = deps.createProxyDispatcher ?? ((uri: string) => new ProxyAgent(uri));
+  const fetchFn = deps.fetchImpl ?? undiciFetch, makeDispatcher = deps.createProxyDispatcher ?? ((uri: string) => new ProxyAgent({ uri: uri, proxyTunnel: true }));
   const probeEgress = deps.probeEgressImpl ?? probeEngineEgress;
 
   const finalize = (

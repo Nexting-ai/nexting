@@ -179,7 +179,7 @@ export function createTranscriptFileWatcher(opts: {
         } else {
           // This is one exact native transcript path, never a glob. Keep
           // filename metacharacters out of chokidar's pattern compiler.
-          const real = chokidar.watch(opts.file, { ignoreInitial: true, disableGlobbing: true });
+          const real = chokidar.watch(opts.file, { ignoreInitial: true });
           watcher = real;
           const wait = whenWatcherArmed(real, backstopMs);
           armed = wait.armed;

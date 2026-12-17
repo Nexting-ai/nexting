@@ -116,6 +116,7 @@ async function defaultGrokCreditsGetJson(
   const proxy = grokUsageProxyUrl();
   const dispatcher = proxy
     ? new ProxyAgent({
+      proxyTunnel: true,
         uri: proxy,
         connections: 1,
         pipelining: 0,

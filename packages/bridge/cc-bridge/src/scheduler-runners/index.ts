@@ -5,8 +5,9 @@ import { runNativeCliStep } from "./cli-runner.js";
 import type { AcpStepEngineId, NativeStreamEngineId, SchedulerEngineId, StepRunEvent, StepRunOptions, StepRunner, StepRunnerDeps } from "./types.js";
 
 export * from "./types.js";
+export * from "./os-sandbox/index.js";
 export type { ToolApproval } from "./tool-approval.js";
-export { CLI_FOR_ENGINE, CODEX_CONFIG_READ_TIMEOUT_MS, EGRESS_FOR_ENGINE, isEngineSessionState, awaitWindowsTaskkill, canonicalizePath, checkTargetInScope, classifyStepFailure, convertExplicitFileUri, extractToolTargetPaths, extractWinShareOrDeviceRoot, finiteCost, finiteInt, humanTool, normalizeFileUriOrPath, prepareEngineLaunch, relativeIfSameOrUnder, runNativeCliStep, terminateChildTree, toEpochMs, validateStepWorkdir, waitForProcessGroupExit, walkPhysicalPath, type CheckTargetDeps } from "./cli-runner.js";
+export { CLI_FOR_ENGINE, CODEX_CONFIG_READ_TIMEOUT_MS, EGRESS_FOR_ENGINE, OS_SANDBOX_WRAPPED_ENGINES, SENSITIVE_CRED_CMD_RE, isEngineSessionState, awaitWindowsTaskkill, canonicalizePath, ccSandboxSupported, checkTargetInScope, classifyStepFailure, convertExplicitFileUri, engineHasBuiltinSandbox, extractToolTargetPaths, extractWinShareOrDeviceRoot, finiteCost, finiteInt, humanTool, normalizeFileUriOrPath, piAllowedTools, prepareEngineLaunch, prepareOsSandboxedSpawn, relativeIfSameOrUnder, resolveEngineStateWritableDirs, resolveSandboxedCommandEngines, resolveStepOsSandbox, runNativeCliStep, terminateChildTree, toEpochMs, validateStepWorkdir, waitForProcessGroupExit, walkPhysicalPath, type CheckTargetDeps, type EngineStateWritablePlan, type OsSandboxedSpawnPlan } from "./cli-runner.js";
 export { accumulateAcpToolCall, defaultAcpPermissionPolicy, runAcpStep, type AcpToolCallHistoryEntry } from "./acp-runner.js";
 export { createLocalQuotaSources, detectByokSignal, type QuotaReadersDeps } from "./quota-readers.js";
 

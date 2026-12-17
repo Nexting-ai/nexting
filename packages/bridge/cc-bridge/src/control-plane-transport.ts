@@ -127,7 +127,7 @@ export function createBoundedNetworkFetch(options: {
         let dispatcher: Dispatcher;
         try {
           dispatcher = options.proxyUrl
-            ? new ProxyAgent({ uri: options.proxyUrl, connections: 1, pipelining: 0 })
+            ? new ProxyAgent({ uri: options.proxyUrl, proxyTunnel: true, connections: 1, pipelining: 0 })
             : new Agent({ connections: 1, pipelining: 0, maxCachedSessions: 0 });
         } catch (error) { dialLease.release(); socketLease.release(); throw error; }
         let dialReleased = false;
