@@ -939,6 +939,10 @@
       "sha256": "39baaf2e0b3156da80ed2545ff771b11a1ba552bca75943c793a6d8eb0afb11d"
     },
     {
+      "target": "apps/web/src/evolution-panel.ts",
+      "sha256": "f0da6d139904aa2d389d09fd0fa8b6d90d967db206a01dcf0570c3a1aa0888ac"
+    },
+    {
       "target": "apps/web/src/grok-controls.ts",
       "sha256": "10ecf008222c3a97874e34566c6764fbe80f8e9277112cc75ddb0265abc70f87"
     },
@@ -968,7 +972,7 @@
     },
     {
       "target": "apps/web/src/scheduler-panel.ts",
-      "sha256": "8a8ac1e59dc88f2d7f2d90bb137085a869bae524cc6f928486a33a95c3d92cc6"
+      "sha256": "43139d63d3f22fd31e3b4ab2fa4b947377d7bd51c133a227532284e063dd8d7a"
     },
     {
       "target": "apps/web/src/sequence-recovery.ts",
@@ -1049,6 +1053,10 @@
     {
       "target": "apps/web/test/dispatch.browser.test.ts",
       "sha256": "0db9af57fc311b3e73d37ed2f8a6060f00bde36e2086874a8a8b81ad9fb5a5e2"
+    },
+    {
+      "target": "apps/web/test/evolution-panel.test.ts",
+      "sha256": "2105fa26069672d69049a2a51a0a1b0d5f3121f0a4d455e59e30bc7b0b49bdca"
     },
     {
       "target": "apps/web/test/grok-controls.test.ts",
@@ -3156,7 +3164,7 @@
     },
     {
       "target": "packages/harness/src/cli.ts",
-      "sha256": "b3dff3e1ca88cdb7b9dce892e1ae1c480296412053dad701acd659312ef3eeb2"
+      "sha256": "14be3136b0629674fd64d1f34645c8d723982d10298e34b931d74d39009fcf52"
     },
     {
       "target": "packages/harness/src/codex-shadow.ts",
@@ -3168,7 +3176,7 @@
     },
     {
       "target": "packages/harness/src/evolution-cli.ts",
-      "sha256": "9152547670abb46676c32363b1330de0a830ccb0636f21f62904ad5ae30e4d87"
+      "sha256": "25b1678429a2a8065a04893e61c0f134046168786797494cf12b9a58ea53d3f4"
     },
     {
       "target": "packages/harness/src/evolution-store.ts",
@@ -3176,7 +3184,7 @@
     },
     {
       "target": "packages/harness/src/index.ts",
-      "sha256": "d47ef10187e4231d135abd9f2ced41e1118c3fee43df0c642c473a28a8c1bcf5"
+      "sha256": "8da8524300c7b89800506440b8222f021e651f08e24f77428929b3a81096df72"
     },
     {
       "target": "packages/harness/src/lifecycle/claude-code.ts",
@@ -3227,6 +3235,10 @@
       "sha256": "102d520f7ba258d70e7d9539a72bf3399fce37b41e5890d3f6d038c536ebfab1"
     },
     {
+      "target": "packages/harness/src/portable/blind-eval.ts",
+      "sha256": "8aeed1361ec940be783c6d4db619d024f35dc0ed80e0b13237345574e4f18760"
+    },
+    {
       "target": "packages/harness/src/portable/case-redactor.ts",
       "sha256": "6554f6de919987096e77e06f3465e4762505684ec904d2f5cdcdc139a5e8ff2f"
     },
@@ -3252,7 +3264,7 @@
     },
     {
       "target": "packages/harness/src/portable/index.ts",
-      "sha256": "c8e5184b16e6f5401151bd05a59bdebc24bd3790e549b4882a5d3100c9c10a44"
+      "sha256": "5a8f093851e9be2250cc0f3b461d94a5c5a7933d8ac9a378ee07c337d085fa1d"
     },
     {
       "target": "packages/harness/src/portable/local-preference.ts",
@@ -3393,6 +3405,10 @@
     {
       "target": "packages/harness/test/evolution/attr-benchmark.test.ts",
       "sha256": "6cfa6f5c6d296012db0ccf2ff449914cbcfe14852dc8620ba95d037efa3db2b3"
+    },
+    {
+      "target": "packages/harness/test/evolution/blind-eval.test.ts",
+      "sha256": "2ed1d71f82a2bea55e0b31dc5b3cfcb0d20409868eb83047dcd53ce9fe839699"
     },
     {
       "target": "packages/harness/test/evolution/ev-suite.test.ts",
@@ -3692,7 +3708,7 @@
     },
     {
       "target": "packages/harness/test/portable-boundary.test.ts",
-      "sha256": "b404ec9542f550bd7089fc57b1fbcc334f25758ab03a7cebac6699f7c7b3baa8"
+      "sha256": "481383d74075c39054b9156031cbd500416bcbcc3e3919a33d5d4eb5e6e50862"
     },
     {
       "target": "packages/harness/test/run-usage.test.ts",

@@ -30,7 +30,7 @@ export async function runHarnessCli(
   if (argv[0] === "redlines") return runRedLinesCommand(argv.slice(1), writeOut, writeErr);
   if (argv[0] === "bench") return runBenchCommand(argv.slice(1), env, writeOut, writeErr);
   if (argv[0] === "snapshot") return runSnapshotCommand(argv.slice(1), env, writeOut, writeErr);
-  if (["consent", "feedback", "preferences", "shadow", "redact-case", "clear-learning"].includes(argv[0]!)) {
+  if (["consent", "feedback", "preferences", "shadow", "blind-eval", "redact-case", "clear-learning"].includes(argv[0]!)) {
     return runEvolutionCommand(argv[0]!, argv.slice(1), env, writeOut, writeErr);
   }
   if (argv[0] !== "run") { writeErr(`Unknown command: ${argv[0]}\n${USAGE_TEXT}`); return 2; }

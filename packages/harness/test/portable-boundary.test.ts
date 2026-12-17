@@ -12,6 +12,7 @@ test("portable files import only their siblings and use nothing of the host", ()
   expect(files.sort()).toEqual([
     "agent-facts.ts",
     "attribution.ts",
+    "blind-eval.ts",
     "case-redactor.ts",
     "consent.ts",
     "decisions.ts",

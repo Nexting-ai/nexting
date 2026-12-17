@@ -14,3 +14,4 @@ export * from "./stats-envelope.js";
 export * from "./case-redactor.js";
 export * from "./local-preference.js";
 export * from "./shadow-eval.js";
+export * from "./blind-eval.js";

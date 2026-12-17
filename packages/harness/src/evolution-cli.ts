@@ -20,6 +20,11 @@ import {
 } from "./portable/consent.js";
 import { extractDesensitizedFeatures } from "./portable/local-preference.js";
 import { summarizeShadowPairedMetrics, type ShadowObservation } from "./portable/shadow-eval.js";
+import {
+  evaluateBlindHoldout,
+  formatBlindEvalReportMarkdown,
+  type BlindHoldoutDataset,
+} from "./portable/blind-eval.js";
 import type { DecisionAuditBundle } from "./portable/attribution.js";
 
 export const EVOLUTION_CLI_HELP = [
@@ -27,6 +32,7 @@ export const EVOLUTION_CLI_HELP = [
   "  nexting-harness feedback record --bundle <file.json> --account <id> --device <id> --project <id> [--correction-id <id>] [--preferred-text <text>] [--rejected-text <text>] [--task-text <text>] [--store-dir <dir>] [--json]",
   "  nexting-harness preferences list|revoke|rollback --account <id> --device <id> --project <id> [--correction-id <id>] [--reason <text>] [--store-dir <dir>] [--json]",
   "  nexting-harness shadow status|evaluate --account <id> --device <id> --project <id> [--observations <file.json>] [--candidate-version <ver>] [--store-dir <dir>] [--json]",
+  "  nexting-harness blind-eval --dataset <file.json> [--min-clusters <n>] [--iterations <n>] [--format <markdown|json>] [--json]",
   "  nexting-harness redact-case --input <file.json> --account <id> --device <id> --project <id> [--action <not_clicked|preview_cancelled|confirm_once>] [--store-dir <dir>] [--json]",
   "  nexting-harness clear-learning --account <id> [--request-id <id>] [--store-dir <dir>] [--json]",
 ].join("\n");
@@ -202,6 +208,25 @@ export function runEvolutionCommand(
       }
       writeErr(`Unknown shadow subcommand: ${sub}`);
       return 2;
+    }
+
+    if (cmd === "blind-eval") {
+      const datasetFile = strFlag(flags, "dataset");
+      if (!datasetFile) { writeErr("Error: --dataset <file.json> is required"); return 2; }
+      const raw = JSON.parse(fs.readFileSync(path.resolve(datasetFile), "utf8")) as BlindHoldoutDataset;
+      const minClustersStr = strFlag(flags, "min-clusters");
+      const iterStr = strFlag(flags, "iterations");
+      const minClusters = minClustersStr ? Number(minClustersStr) : undefined;
+      const bootstrapIterations = iterStr ? Number(iterStr) : undefined;
+      const report = evaluateBlindHoldout(raw, {
+        guardrails: {
+          ...(minClusters !== undefined && Number.isFinite(minClusters) ? { minClusters } : {}),
+          ...(bootstrapIterations !== undefined && Number.isFinite(bootstrapIterations) ? { bootstrapIterations } : {}),
+        },
+      });
+      const fmt = strFlag(flags, "format", asJson ? "json" : "markdown");
+      writeOut(fmt === "json" || asJson ? JSON.stringify(report, null, 2) : formatBlindEvalReportMarkdown(report));
+      return report.verdict === "dataset_invalid" || report.verdict === "redline_blocked" || report.verdict === "regressed" ? 1 : 0;
     }
 
     if (cmd === "redact-case") {
