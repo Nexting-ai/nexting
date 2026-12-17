@@ -8,7 +8,7 @@ import type { Dispatcher } from "undici";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { CliEngine } from "../../src/cli-paths.js";
 import type { EgressEngine, EngineEgress } from "../../src/engine-egress.js";
-import { accumulateAcpToolCall, awaitWindowsTaskkill, canonicalizePath, checkTargetInScope, createLocalQuotaSources, createPortableStepRunner, defaultAcpPermissionPolicy, extractToolTargetPaths, normalizeFileUriOrPath, prepareEngineLaunch, relativeIfSameOrUnder, validateStepWorkdir, waitForProcessGroupExit, type AcpToolCallHistoryEntry, type StepRunEvent } from "../../src/scheduler-runners/index.js";
+import { accumulateAcpToolCall, awaitWindowsTaskkill, canonicalizePath, checkTargetInScope, classifyStepFailure, createLocalQuotaSources, createPortableStepRunner, defaultAcpPermissionPolicy, extractToolTargetPaths, normalizeFileUriOrPath, prepareEngineLaunch, relativeIfSameOrUnder, validateStepWorkdir, waitForProcessGroupExit, type AcpToolCallHistoryEntry, type StepRunEvent } from "../../src/scheduler-runners/index.js";
 import { ByokStore } from "../../src/scheduler/index.js";
 import { readKimiJournalUsage } from "../../src/scheduler-runners/kimi-usage.js";
 import type { DispatchQuotaContext, QuotaModel } from "../../src/scheduler-runners/types.js";
@@ -2340,5 +2340,28 @@ describe("managed BYOK launch and quota paths", () => {
     store.remove("deepseek/one");
     expect(await sources.dsh()).toMatchObject({ error: "byok_key_missing" });
     expect(calls).toHaveLength(3);
+  });
+
+  test("classifyStepFailure classifies Node/undici socket drops as flaky while keeping auth/down failures as down", () => {
+    for (const transient of [
+      "terminated: other side closed (UND_ERR_SOCKET)",
+      "TypeError: terminated: other side closed",
+      "UND_ERR_CONNECT_TIMEOUT: Connect Timeout Error",
+      "UND_ERR_HEADERS_TIMEOUT",
+      "UND_ERR_BODY_TIMEOUT",
+    ]) {
+      expect(classifyStepFailure(transient).kind).toBe("flaky");
+    }
+    for (const hardDown of [
+      "HTTP 401 Unauthorized",
+      "not logged in, please login required",
+      "invalid_api_key",
+      "401 Unauthorized: other side closed",
+      "invalid_api_key: terminated: other side closed (UND_ERR_SOCKET)",
+      "not logged in: fetch failed",
+    ]) {
+      expect(classifyStepFailure(hardDown).kind).toBe("down");
+    }
+    expect(classifyStepFailure("429 rate limit exceeded").kind).toBe("limit");
   });
 });

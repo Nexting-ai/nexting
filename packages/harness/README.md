@@ -47,6 +47,38 @@ All five checks print `0` and exit `0`. For real-engine benchmark results and lo
 - **Native Usage Reconciliation & Quota States (`parseClaudeTranscriptUsage`, `parseCodexRolloutUsage`, `reconcileTaskUsage`, `observeStepEvent`)**: Reads the usage Claude Code writes in its transcript JSONL (one count per `message.id`) and Codex writes in rollout `token_count` events (increments of cumulative totals), compares a task's ledger receipts against them per native session with a 5% tolerance, and updates quota only from events that arrive with model replies (no polling). Quota states are `fresh`, `stale` (last valid value kept with its time and reason), `unknown`, or `unsupported` for engines whose vendor exposes no quota data; a halted task carries a user-facing stop sentence (`budgetStopMessage`).
 - **Operator-Supplied Model Runner & CLI (`OperatorModelClient`, `runOperatorTask`, `nexting-harness`)**: Executes multi-turn file tools (`list_dir`, `read_file`, `write_file`) confined inside the canonical workspace directory with step-by-step non-symlink ancestor checks and `O_NOFOLLOW` regular-file verification. Shell execution (`run_command`) is disabled by default (`allowShell: false`); when opted in (`--allow-shell`), macOS enforces a `/usr/bin/sandbox-exec` Seatbelt profile restricting file writes to the canonical workspace directory (plus `/dev/null` and `/dev/tty`), while non-macOS hosts without a custom `sandboxCommand` wrapper refuse `run_command` (`shell_sandbox_unavailable`) unless `--allow-unsandboxed-shell` (`allowUnsandboxedShell: true`) is explicitly set.
 
+## Read-only session availability
+
+A host can use `createPerceptionObserver(scope)` to compare authorized sessions before deciding which ones to review. The observer runs in memory. It opens no files or sockets, starts no timers, makes no model calls and never queues or sends work. The existing scheduler remains independent.
+
+| Engine | Maximum eligibility for review |
+| --- | --- |
+| Claude Code, Codex | Automatic with a complete view, or explicitly selected with independent idle evidence |
+| Cursor, Grok Build | Explicit target only, still requires independent idle evidence |
+| OpenCode, Kimi Code, Hermes, OpenClaw, DeepSeek Harness, Pi, Antigravity | Observation only |
+
+Capture the account, project, authorization revision and the exact device, engine login and connection epoch with each sample. The host owns authorization, the original evidence timestamps in milliseconds, the expiry times, operation support and a one-to-one map of native IDs to opaque session references. For a bounded local report, pass the authorized absolute workspace and the map to `localPerceptionFrame`. Neither a directory entry nor a foreground window proves availability.
+
+```ts
+import { createPerceptionObserver, diffPerception, localPerceptionFrame } from "@nexting/agent-harness";
+
+const observer = createPerceptionObserver(scope);
+const frame = localPerceptionFrame(scope, host, report, now);
+if (frame) observer.apply(frame, now);
+const initial = observer.read({ now });
+const first = diffPerception(undefined, initial);
+const later = observer.read({ now: nextTime, pinned: target });
+const changes = diffPerception(initial, later);
+```
+
+- Use `replaceScope` immediately when grants, logins or connections change. Drop the observer on logout. Treat a reset as a replacement of the entire previous view.
+- Sequence frames per binding. Start with a snapshot. A complete online snapshot supersedes omitted rows. A delta removes only explicit IDs. A missing revision invalidates the view, even for a pinned target, until a complete, unexpired online snapshot arrives. Check the return value of `apply` explicitly. It distinguishes `accepted`, `rejected` (wrong scope or invalid time), `duplicate`, `outdated` and `gap`. Read after a gap to withdraw stale candidates.
+- Read again at decision time. The clock never moves backwards. A heartbeat cannot refresh an old turn. After a connection expires, a retained idle sample from before expiry no longer qualifies. A session can be idle and still be excluded. Use the candidate set for eligibility. Only semantic changes appear in the diff. Use the snapshot for current timestamps and expiry.
+- An unresolved account, unknown operation support or an expired session excludes the target. Known zero quota blocks review. During a sequence gap, a valid quota reading can tighten a limit but cannot grant or extend positive quota. Overlapping zero readings during a gap block until both expire or a newer usable positive reading arrives after resync. A requested minimum requires a current, usable quota for the same login.
+- Pass the verified original work ID, target and receipt status as `attempt` after a handoff. This suppresses all candidates for that query and returns the next check. The observer cannot prove delivery or authorize retries.
+
+Run the synthetic pairs with `npm --prefix packages/harness test -- test/perception-pairs.test.ts`. In `packages/harness`, run `node --import tsx test/bench/perception-profile.ts 30` for three short paired idle samples and local latency measurements. These measure in-process work only.
+
 ## Standalone Build & Test
 
 ```sh

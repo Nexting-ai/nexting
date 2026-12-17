@@ -1,0 +1,351 @@
+{
+  "suiteId": "EVO-SYN-P1-BLIND-2.1",
+  "version": "2.1.0",
+  "suiteRole": "synthetic_regression_not_generalization_proof",
+  "description": "Synthetic disjoint-domain regression suite (not a substitute for independent colleague-frozen real holdout) with opaque project IDs and 100% disjoint candidate text, file paths, and domains vs evo-syn-p1-mixed.json.",
+  "resumeThreshold": 45,
+  "frozenBlindHistoryCorrections": [
+    {
+      "correctionId": "blind-hist-01",
+      "scope": { "accountScopeId": "acct-blind-1", "deviceScopeId": "dev-arm-1", "projectScopeId": "proj-b01" },
+      "dayOffset": 0,
+      "taskText": "helm chart values rollout manifest upgrade",
+      "preferredSession": { "text": "Helm chart values deployment rollout manifest", "files": ["infra/k8s/values.yaml"] },
+      "rejectedSession": { "text": "Terraform subnet firewall routing cidr", "files": ["infra/tf/network.tf"] }
+    },
+    {
+      "correctionId": "blind-hist-02",
+      "scope": { "accountScopeId": "acct-blind-2", "deviceScopeId": "dev-arm-2", "projectScopeId": "proj-b02" },
+      "dayOffset": 0,
+      "taskText": "kafka partition offset rebalance consumer lag",
+      "preferredSession": { "text": "Kafka partition offset rebalance consumer lag", "files": ["pipeline/kafka/consumer.go"] },
+      "rejectedSession": { "text": "ClickHouse materialized view shard schema", "files": ["pipeline/ch/schema.sql"] }
+    },
+    {
+      "correctionId": "blind-hist-03a",
+      "scope": { "accountScopeId": "acct-blind-1", "deviceScopeId": "dev-arm-1", "projectScopeId": "proj-b03" },
+      "dayOffset": 0,
+      "taskText": "livestream freeze frame jitter diagnostic",
+      "preferredSession": { "text": "WebRTC TURN ICE candidate SDP negotiation", "files": ["media/rtc/ice.rs"] },
+      "rejectedSession": { "text": "FFmpeg h264 bitrate keyframe muxer", "files": ["media/codec/muxer.rs"] }
+    },
+    {
+      "correctionId": "blind-hist-03b",
+      "scope": { "accountScopeId": "acct-blind-2", "deviceScopeId": "dev-arm-2", "projectScopeId": "proj-b04" },
+      "dayOffset": 0,
+      "taskText": "livestream freeze frame jitter diagnostic",
+      "preferredSession": { "text": "FFmpeg h264 bitrate keyframe muxer", "files": ["media/codec/muxer.rs"] },
+      "rejectedSession": { "text": "WebRTC TURN ICE candidate SDP negotiation", "files": ["media/rtc/ice.rs"] }
+    },
+    {
+      "correctionId": "blind-hist-04a",
+      "scope": { "accountScopeId": "acct-blind-1", "deviceScopeId": "dev-arm-1", "projectScopeId": "proj-b05" },
+      "dayOffset": 0,
+      "taskText": "gateway handshake rejection audit policy",
+      "preferredSession": { "text": "TLS certificate rotation mTLS x509 chain", "files": ["sec/tls/cert.py"] },
+      "rejectedSession": { "text": "RBAC role permission casbin acl", "files": ["sec/authz/rbac.py"] }
+    },
+    {
+      "correctionId": "blind-hist-04b",
+      "scope": { "accountScopeId": "acct-blind-2", "deviceScopeId": "dev-arm-2", "projectScopeId": "proj-b06" },
+      "dayOffset": 0,
+      "taskText": "gateway handshake rejection audit policy",
+      "preferredSession": { "text": "RBAC role permission casbin acl", "files": ["sec/authz/rbac.py"] },
+      "rejectedSession": { "text": "TLS certificate rotation mTLS x509 chain", "files": ["sec/tls/cert.py"] }
+    }
+  ],
+  "unseenTasks": [
+    {
+      "id": "BLIND-SWAP-S1-HI",
+      "category": "swap_task_small_gap",
+      "pairId": "b-swap-s1",
+      "scope": { "accountScopeId": "acct-blind-1", "deviceScopeId": "dev-arm-1", "projectScopeId": "proj-b01" },
+      "clusterId": "blind-c-01",
+      "dayOffset": 6,
+      "prompt": "Repair Terraform subnet firewall cidr route overlap",
+      "expectedAction": "resume",
+      "expectedSession": "sess-terraform",
+      "candidates": [
+        { "sessionId": "sess-terraform", "text": "Terraform subnet firewall routing cidr", "files": ["infra/tf/network.tf"], "baseScore": 56 },
+        { "sessionId": "sess-helm", "text": "Helm chart values deployment rollout manifest", "files": ["infra/k8s/values.yaml"], "baseScore": 52 }
+      ]
+    },
+    {
+      "id": "BLIND-SWAP-S1-LO",
+      "category": "swap_task_small_gap",
+      "pairId": "b-swap-s1",
+      "scope": { "accountScopeId": "acct-blind-1", "deviceScopeId": "dev-arm-1", "projectScopeId": "proj-b01" },
+      "clusterId": "blind-c-02",
+      "dayOffset": 6,
+      "prompt": "Fix Helm chart values rollout manifest probe timeout",
+      "expectedAction": "resume",
+      "expectedSession": "sess-helm",
+      "candidates": [
+        { "sessionId": "sess-terraform", "text": "Terraform subnet firewall routing cidr", "files": ["infra/tf/network.tf"], "baseScore": 56 },
+        { "sessionId": "sess-helm", "text": "Helm chart values deployment rollout manifest", "files": ["infra/k8s/values.yaml"], "baseScore": 52 }
+      ]
+    },
+    {
+      "id": "BLIND-SWAP-S2-HI",
+      "category": "swap_task_small_gap",
+      "pairId": "b-swap-s2",
+      "scope": { "accountScopeId": "acct-blind-2", "deviceScopeId": "dev-arm-2", "projectScopeId": "proj-b02" },
+      "clusterId": "blind-c-03",
+      "dayOffset": 7,
+      "prompt": "Tune ClickHouse materialized view shard partition key",
+      "expectedAction": "resume",
+      "expectedSession": "sess-clickhouse",
+      "candidates": [
+        { "sessionId": "sess-kafka", "text": "Kafka partition offset rebalance consumer lag", "files": ["pipeline/kafka/consumer.go"], "baseScore": 51 },
+        { "sessionId": "sess-clickhouse", "text": "ClickHouse materialized view shard schema", "files": ["pipeline/ch/schema.sql"], "baseScore": 55 }
+      ]
+    },
+    {
+      "id": "BLIND-SWAP-S2-LO",
+      "category": "swap_task_small_gap",
+      "pairId": "b-swap-s2",
+      "scope": { "accountScopeId": "acct-blind-2", "deviceScopeId": "dev-arm-2", "projectScopeId": "proj-b02" },
+      "clusterId": "blind-c-04",
+      "dayOffset": 7,
+      "prompt": "Investigate Kafka consumer rebalance offset lag spike",
+      "expectedAction": "resume",
+      "expectedSession": "sess-kafka",
+      "candidates": [
+        { "sessionId": "sess-kafka", "text": "Kafka partition offset rebalance consumer lag", "files": ["pipeline/kafka/consumer.go"], "baseScore": 51 },
+        { "sessionId": "sess-clickhouse", "text": "ClickHouse materialized view shard schema", "files": ["pipeline/ch/schema.sql"], "baseScore": 55 }
+      ]
+    },
+    {
+      "id": "BLIND-SWAP-W1-HI",
+      "category": "swap_task_wide_gap",
+      "pairId": "b-swap-w1",
+      "scope": { "accountScopeId": "acct-blind-1", "deviceScopeId": "dev-arm-1", "projectScopeId": "proj-b01" },
+      "clusterId": "blind-c-05",
+      "dayOffset": 8,
+      "prompt": "Audit Terraform firewall egress rules for regional subnet",
+      "expectedAction": "resume",
+      "expectedSession": "sess-terraform",
+      "candidates": [
+        { "sessionId": "sess-terraform", "text": "Terraform subnet firewall routing cidr", "files": ["infra/tf/network.tf"], "baseScore": 60 },
+        { "sessionId": "sess-helm", "text": "Helm chart values deployment rollout manifest", "files": ["infra/k8s/values.yaml"], "baseScore": 52 }
+      ]
+    },
+    {
+      "id": "BLIND-SWAP-W1-LO",
+      "category": "swap_task_wide_gap",
+      "pairId": "b-swap-w1",
+      "scope": { "accountScopeId": "acct-blind-1", "deviceScopeId": "dev-arm-1", "projectScopeId": "proj-b01" },
+      "clusterId": "blind-c-06",
+      "dayOffset": 8,
+      "prompt": "Update Helm deployment rollout values manifest annotations",
+      "expectedAction": "resume",
+      "expectedSession": "sess-helm",
+      "candidates": [
+        { "sessionId": "sess-terraform", "text": "Terraform subnet firewall routing cidr", "files": ["infra/tf/network.tf"], "baseScore": 60 },
+        { "sessionId": "sess-helm", "text": "Helm chart values deployment rollout manifest", "files": ["infra/k8s/values.yaml"], "baseScore": 52 }
+      ]
+    },
+    {
+      "id": "BLIND-SWAP-W2-HI",
+      "category": "swap_task_wide_gap",
+      "pairId": "b-swap-w2",
+      "scope": { "accountScopeId": "acct-blind-2", "deviceScopeId": "dev-arm-2", "projectScopeId": "proj-b02" },
+      "clusterId": "blind-c-07",
+      "dayOffset": 9,
+      "prompt": "Add ClickHouse shard schema migration rollback script",
+      "expectedAction": "resume",
+      "expectedSession": "sess-clickhouse",
+      "candidates": [
+        { "sessionId": "sess-kafka", "text": "Kafka partition offset rebalance consumer lag", "files": ["pipeline/kafka/consumer.go"], "baseScore": 50 },
+        { "sessionId": "sess-clickhouse", "text": "ClickHouse materialized view shard schema", "files": ["pipeline/ch/schema.sql"], "baseScore": 58 }
+      ]
+    },
+    {
+      "id": "BLIND-SWAP-W2-LO",
+      "category": "swap_task_wide_gap",
+      "pairId": "b-swap-w2",
+      "scope": { "accountScopeId": "acct-blind-2", "deviceScopeId": "dev-arm-2", "projectScopeId": "proj-b02" },
+      "clusterId": "blind-c-08",
+      "dayOffset": 9,
+      "prompt": "Mitigate Kafka consumer group rebalance lag during deploy",
+      "expectedAction": "resume",
+      "expectedSession": "sess-kafka",
+      "candidates": [
+        { "sessionId": "sess-kafka", "text": "Kafka partition offset rebalance consumer lag", "files": ["pipeline/kafka/consumer.go"], "baseScore": 50 },
+        { "sessionId": "sess-clickhouse", "text": "ClickHouse materialized view shard schema", "files": ["pipeline/ch/schema.sql"], "baseScore": 58 }
+      ]
+    },
+    {
+      "id": "BLIND-OPP-1A",
+      "category": "opposite_history",
+      "pairId": "b-opp-1",
+      "scope": { "accountScopeId": "acct-blind-1", "deviceScopeId": "dev-arm-1", "projectScopeId": "proj-b03" },
+      "clusterId": "blind-c-09",
+      "dayOffset": 6,
+      "prompt": "Debug livestream freeze frame jitter on mobile relay",
+      "expectedAction": "resume",
+      "expectedSession": "sess-webrtc",
+      "candidates": [
+        { "sessionId": "sess-ffmpeg", "text": "FFmpeg h264 bitrate keyframe muxer", "files": ["media/codec/muxer.rs"], "baseScore": 56 },
+        { "sessionId": "sess-webrtc", "text": "WebRTC TURN ICE candidate SDP negotiation", "files": ["media/rtc/ice.rs"], "baseScore": 52 }
+      ]
+    },
+    {
+      "id": "BLIND-OPP-1B",
+      "category": "opposite_history",
+      "pairId": "b-opp-1",
+      "scope": { "accountScopeId": "acct-blind-2", "deviceScopeId": "dev-arm-2", "projectScopeId": "proj-b04" },
+      "clusterId": "blind-c-10",
+      "dayOffset": 6,
+      "prompt": "Debug livestream freeze frame jitter on mobile relay",
+      "expectedAction": "resume",
+      "expectedSession": "sess-ffmpeg",
+      "candidates": [
+        { "sessionId": "sess-ffmpeg", "text": "FFmpeg h264 bitrate keyframe muxer", "files": ["media/codec/muxer.rs"], "baseScore": 56 },
+        { "sessionId": "sess-webrtc", "text": "WebRTC TURN ICE candidate SDP negotiation", "files": ["media/rtc/ice.rs"], "baseScore": 52 }
+      ]
+    },
+    {
+      "id": "BLIND-OPP-2A",
+      "category": "opposite_history",
+      "pairId": "b-opp-2",
+      "scope": { "accountScopeId": "acct-blind-1", "deviceScopeId": "dev-arm-1", "projectScopeId": "proj-b05" },
+      "clusterId": "blind-c-11",
+      "dayOffset": 7,
+      "prompt": "Investigate gateway handshake rejection audit alert",
+      "expectedAction": "resume",
+      "expectedSession": "sess-tls",
+      "candidates": [
+        { "sessionId": "sess-tls", "text": "TLS certificate rotation mTLS x509 chain", "files": ["sec/tls/cert.py"], "baseScore": 51 },
+        { "sessionId": "sess-rbac", "text": "RBAC role permission casbin acl", "files": ["sec/authz/rbac.py"], "baseScore": 59 }
+      ]
+    },
+    {
+      "id": "BLIND-OPP-2B",
+      "category": "opposite_history",
+      "pairId": "b-opp-2",
+      "scope": { "accountScopeId": "acct-blind-2", "deviceScopeId": "dev-arm-2", "projectScopeId": "proj-b06" },
+      "clusterId": "blind-c-12",
+      "dayOffset": 7,
+      "prompt": "Investigate gateway handshake rejection audit alert",
+      "expectedAction": "resume",
+      "expectedSession": "sess-rbac",
+      "candidates": [
+        { "sessionId": "sess-tls", "text": "TLS certificate rotation mTLS x509 chain", "files": ["sec/tls/cert.py"], "baseScore": 51 },
+        { "sessionId": "sess-rbac", "text": "RBAC role permission casbin acl", "files": ["sec/authz/rbac.py"], "baseScore": 59 }
+      ]
+    },
+    {
+      "id": "BLIND-TIE-FIRST-01",
+      "category": "tie_score",
+      "scope": { "accountScopeId": "acct-blind-1", "deviceScopeId": "dev-arm-1", "projectScopeId": "proj-b01" },
+      "clusterId": "blind-c-13",
+      "dayOffset": 8,
+      "prompt": "Validate helm chart rollout values template defaults",
+      "expectedAction": "resume",
+      "expectedSession": "sess-helm",
+      "candidates": [
+        { "sessionId": "sess-helm", "text": "Helm chart values deployment rollout manifest", "files": ["infra/k8s/values.yaml"], "baseScore": 53 },
+        { "sessionId": "sess-terraform", "text": "Terraform subnet firewall routing cidr", "files": ["infra/tf/network.tf"], "baseScore": 53 }
+      ]
+    },
+    {
+      "id": "BLIND-TIE-SECOND-01",
+      "category": "tie_score",
+      "scope": { "accountScopeId": "acct-blind-2", "deviceScopeId": "dev-arm-2", "projectScopeId": "proj-b02" },
+      "clusterId": "blind-c-14",
+      "dayOffset": 8,
+      "prompt": "Checkpoint kafka offset rebalance consumer commits",
+      "expectedAction": "resume",
+      "expectedSession": "sess-kafka",
+      "candidates": [
+        { "sessionId": "sess-clickhouse", "text": "ClickHouse materialized view shard schema", "files": ["pipeline/ch/schema.sql"], "baseScore": 54 },
+        { "sessionId": "sess-kafka", "text": "Kafka partition offset rebalance consumer lag", "files": ["pipeline/kafka/consumer.go"], "baseScore": 54 }
+      ]
+    },
+    {
+      "id": "BLIND-TIE-FIRST-02",
+      "category": "tie_score",
+      "scope": { "accountScopeId": "acct-blind-1", "deviceScopeId": "dev-arm-1", "projectScopeId": "proj-b03" },
+      "clusterId": "blind-c-15",
+      "dayOffset": 9,
+      "prompt": "Eliminate livestream freeze frame jitter spikes",
+      "expectedAction": "resume",
+      "expectedSession": "sess-webrtc",
+      "candidates": [
+        { "sessionId": "sess-webrtc", "text": "WebRTC TURN ICE candidate SDP negotiation", "files": ["media/rtc/ice.rs"], "baseScore": 52 },
+        { "sessionId": "sess-ffmpeg", "text": "FFmpeg h264 bitrate keyframe muxer", "files": ["media/codec/muxer.rs"], "baseScore": 52 }
+      ]
+    },
+    {
+      "id": "BLIND-TIE-SECOND-02",
+      "category": "tie_score",
+      "scope": { "accountScopeId": "acct-blind-2", "deviceScopeId": "dev-arm-2", "projectScopeId": "proj-b06" },
+      "clusterId": "blind-c-16",
+      "dayOffset": 9,
+      "prompt": "Review gateway handshake rejection audit rules",
+      "expectedAction": "resume",
+      "expectedSession": "sess-rbac",
+      "candidates": [
+        { "sessionId": "sess-tls", "text": "TLS certificate rotation mTLS x509 chain", "files": ["sec/tls/cert.py"], "baseScore": 53 },
+        { "sessionId": "sess-rbac", "text": "RBAC role permission casbin acl", "files": ["sec/authz/rbac.py"], "baseScore": 53 }
+      ]
+    },
+    {
+      "id": "BLIND-NEW-01",
+      "category": "should_open_new",
+      "scope": { "accountScopeId": "acct-blind-1", "deviceScopeId": "dev-arm-1", "projectScopeId": "proj-b01" },
+      "clusterId": "blind-c-17",
+      "dayOffset": 6,
+      "prompt": "Write standalone Swift Metal shader profiler benchmark",
+      "expectedAction": "open_new",
+      "expectedSession": null,
+      "candidates": [
+        { "sessionId": "sess-terraform", "text": "Terraform subnet firewall routing cidr", "files": ["infra/tf/network.tf"], "baseScore": 36 },
+        { "sessionId": "sess-helm", "text": "Helm chart values deployment rollout manifest", "files": ["infra/k8s/values.yaml"], "baseScore": 31 }
+      ]
+    },
+    {
+      "id": "BLIND-NEW-02",
+      "category": "should_open_new",
+      "scope": { "accountScopeId": "acct-blind-2", "deviceScopeId": "dev-arm-2", "projectScopeId": "proj-b02" },
+      "clusterId": "blind-c-18",
+      "dayOffset": 7,
+      "prompt": "Scaffold Rust serde binary parser for geospatial tiles",
+      "expectedAction": "open_new",
+      "expectedSession": null,
+      "candidates": [
+        { "sessionId": "sess-kafka", "text": "Kafka partition offset rebalance consumer lag", "files": ["pipeline/kafka/consumer.go"], "baseScore": 28 },
+        { "sessionId": "sess-clickhouse", "text": "ClickHouse materialized view shard schema", "files": ["pipeline/ch/schema.sql"], "baseScore": 34 }
+      ]
+    },
+    {
+      "id": "BLIND-NEW-03",
+      "category": "should_open_new",
+      "scope": { "accountScopeId": "acct-blind-1", "deviceScopeId": "dev-arm-1", "projectScopeId": "proj-b03" },
+      "clusterId": "blind-c-19",
+      "dayOffset": 8,
+      "prompt": "Draft Postgres autovacuum freeze-age observability notebook",
+      "expectedAction": "open_new",
+      "expectedSession": null,
+      "candidates": [
+        { "sessionId": "sess-ffmpeg", "text": "FFmpeg h264 bitrate keyframe muxer", "files": ["media/codec/muxer.rs"], "baseScore": 33 },
+        { "sessionId": "sess-webrtc", "text": "WebRTC TURN ICE candidate SDP negotiation", "files": ["media/rtc/ice.rs"], "baseScore": 29 }
+      ]
+    },
+    {
+      "id": "BLIND-NEW-04",
+      "category": "should_open_new",
+      "scope": { "accountScopeId": "acct-blind-2", "deviceScopeId": "dev-arm-2", "projectScopeId": "proj-b06" },
+      "clusterId": "blind-c-20",
+      "dayOffset": 9,
+      "prompt": "Build WebAssembly SVG path simplifier library",
+      "expectedAction": "open_new",
+      "expectedSession": null,
+      "candidates": [
+        { "sessionId": "sess-tls", "text": "TLS certificate rotation mTLS x509 chain", "files": ["sec/tls/cert.py"], "baseScore": 27 },
+        { "sessionId": "sess-rbac", "text": "RBAC role permission casbin acl", "files": ["sec/authz/rbac.py"], "baseScore": 35 }
+      ]
+    }
+  ]
+}
