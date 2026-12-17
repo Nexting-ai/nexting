@@ -52,7 +52,7 @@
     },
     {
       "target": ".github/workflows/ci.yml",
-      "sha256": "17dafc566053bd47758bf6db1b68ef224a710f0bdb6a08a384869d6655d742f6"
+      "sha256": "1eef30e7d9336c8f7d182ea26bb81ea71a2e50c0823a1f7fb9dbc62f1449c166"
     },
     {
       "target": ".github/workflows/labeler.yml",
@@ -2984,7 +2984,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/test/selfhost-planning-v2.test.ts",
-      "sha256": "174044660bc9c7f8d8de041e3d75084941a4959820f7a576a9206d90269554fe"
+      "sha256": "83a44bfea9992436071efcb250db088f2ab172cb674bc0dd0739196e1f7783a8"
     },
     {
       "target": "packages/bridge/cc-bridge/test/selfhost-profile.test.ts",
@@ -4112,7 +4112,7 @@
     },
     {
       "target": "packages/mcp/test/server.test.ts",
-      "sha256": "9bf1680e6da01fd47c62655eeaaa0633bf6d27ea3fe28f577ef36ee3a6ecf83e"
+      "sha256": "e34a7aa44b099cb3545890beb8c8c9aecab0806068a5e56aadcf7916a3a0c69e"
     },
     {
       "target": "packages/mcp/test/views.test.ts",
