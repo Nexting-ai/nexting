@@ -219,13 +219,16 @@ describe("isolated replicas, external verifiers, and false-completion prevention
     expect(markers).toEqual([false, false]);
     expect(fs.existsSync(path.join(deps, "marker"))).toBe(false);
     // The entry point still exists, so offline preflight alone cannot detect this failure.
-    fs.rmSync(path.join(deps, "@vitest", "utils"), { recursive: true });
+    // Vitest 5 bundles its utilities. Remove the module imported by the
+    // launcher itself, keeping the executable available for preflight.
+    fs.unlinkSync(path.join(deps, "vitest", "dist", "cli.js"));
+    expect(fs.existsSync(path.join(deps, "vitest", "vitest.mjs"))).toBe(true);
     const broken = path.join(root, "broken");
     const errors: string[] = [];
     const code = await runHarnessCli(["bench", "run", "--tasks", taskSetFile, "--out", broken,
       "--engine", "simulated", "--approve"], {}, () => {}, message => errors.push(message));
     expect(code).toBe(1);
-    expect(errors.join()).toContain("@vitest/utils");
+    expect(errors.join().replaceAll("\\", "/")).toContain("vitest/dist/cli.js");
     expect(fs.existsSync(path.join(broken, "score.json"))).toBe(false);
     const events = loadRunArtifacts(path.join(broken, "fresh")).taskEvents;
     expect(events).toContainEqual(expect.objectContaining({ type: "execution.receipt", outcome: "success" }));
