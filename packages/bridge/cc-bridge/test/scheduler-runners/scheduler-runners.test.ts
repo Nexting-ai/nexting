@@ -8,7 +8,7 @@ import type { Dispatcher } from "undici";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { CliEngine } from "../../src/cli-paths.js";
 import type { EgressEngine, EngineEgress } from "../../src/engine-egress.js";
-import { accumulateAcpToolCall, awaitWindowsTaskkill, canonicalizePath, checkTargetInScope, createLocalQuotaSources, createPortableStepRunner, defaultAcpPermissionPolicy, extractToolTargetPaths, normalizeFileUriOrPath, prepareEngineLaunch, relativeIfSameOrUnder, validateStepWorkdir, waitForProcessGroupExit, type AcpToolCallHistoryEntry, type StepRunEvent } from "../../src/scheduler-runners/index.js";
+import { accumulateAcpToolCall, awaitWindowsTaskkill, canonicalizePath, checkTargetInScope, classifyStepFailure, createLocalQuotaSources, createPortableStepRunner, defaultAcpPermissionPolicy, extractToolTargetPaths, normalizeFileUriOrPath, prepareEngineLaunch, relativeIfSameOrUnder, validateStepWorkdir, waitForProcessGroupExit, type AcpToolCallHistoryEntry, type StepRunEvent } from "../../src/scheduler-runners/index.js";
 import { createSchedulerRuntime, type OriginReportSinkPort } from "../../src/selfhost/scheduler-runtime.js";
 import { ByokStore } from "../../src/scheduler/index.js";
 import { readKimiJournalUsage } from "../../src/scheduler-runners/kimi-usage.js";
@@ -2428,6 +2428,156 @@ describe("managed BYOK launch and quota paths", () => {
     store.remove("deepseek/one");
     expect(await sources.dsh()).toMatchObject({ error: "byok_key_missing" });
     expect(calls).toHaveLength(3);
+  });
+
+  test("classifyStepFailure classifies Node/undici socket drops as flaky while keeping auth/down failures as down", () => {
+    for (const transient of [
+      "terminated: other side closed (UND_ERR_SOCKET)",
+      "TypeError: terminated: other side closed",
+      "UND_ERR_CONNECT_TIMEOUT: Connect Timeout Error",
+      "UND_ERR_HEADERS_TIMEOUT",
+      "UND_ERR_BODY_TIMEOUT",
+    ]) {
+      expect(classifyStepFailure(transient).kind).toBe("flaky");
+    }
+    for (const hardDown of [
+      "HTTP 401 Unauthorized",
+      "not logged in, please login required",
+      "invalid_api_key",
+      "401 Unauthorized: other side closed",
+      "invalid_api_key: terminated: other side closed (UND_ERR_SOCKET)",
+      "not logged in: fetch failed",
+    ]) {
+      expect(classifyStepFailure(hardDown).kind).toBe("down");
+    }
+    expect(classifyStepFailure("429 rate limit exceeded").kind).toBe("limit");
+  });
+});
+
+describe("portable step runner — native Pi CLI stream execution", () => {
+  test("runs Pi natively with CLI-enforced read-only tools, model flag, multi-turn usage summing, and quota observation", async () => {
+    const resolved: CliEngine[] = [];
+    const observedModels: QuotaModel[] = [];
+    const spawnedCalls: Array<{ bin: string; args: string[] }> = [];
+    const runner = createPortableStepRunner({
+      resolveCliImpl: (engine) => {
+        resolved.push(engine);
+        if (engine === "pi-acp") throw new Error("cli_not_found");
+        return okCli(engine);
+      },
+      probeEgressImpl: directEgress,
+      observeQuotaModels: models => observedModels.push(...models),
+      spawnImpl: ((bin: string, args: string[]) => {
+        spawnedCalls.push({ bin, args });
+        const child = makeFakeChild();
+        queueMicrotask(() => {
+          sendJsonLines(
+            child,
+            { type: "session", id: "pi-native-1" },
+            { type: "tool_execution_start", toolName: "read", args: { path: "src/app.ts" } },
+            {
+              type: "turn_end",
+              message: {
+                role: "assistant", provider: "google-ai-ultra", model: "gemini-4-hydrogen", stopReason: "toolUse",
+                content: [{ type: "thinking", thinking: "checking" }, { type: "text", text: "Reading app.ts..." }],
+                usage: { input: 100, output: 40, cacheRead: 20, cacheWrite: 5, cost: { total: 0.002, totalFromProvider: false } },
+              },
+            },
+            {
+              type: "turn_end",
+              message: {
+                role: "assistant", provider: "google-ai-ultra", model: "gemini-4-hydrogen", stopReason: "stop",
+                content: [{ type: "text", text: "结论：通过\n交回：未发现问题" }],
+                usage: { input: 200, output: 60, cacheRead: 80, cacheWrite: 0, cost: { total: 0.003, totalFromProvider: false } },
+              },
+            },
+            { type: "agent_end", messages: [] },
+          );
+        });
+        return child;
+      }) as never,
+    });
+
+    const events: StepRunEvent[] = [];
+    const result = await runner(
+      { engine: "pi", cwd: "/work", prompt: "review src/app.ts", readOnly: true, model: "google-ai-ultra/gemini-4-hydrogen" },
+      event => events.push(event),
+    ).done;
+
+    expect(resolved).toEqual(["pi"]);
+    expect(spawnedCalls).toHaveLength(1);
+    expect(spawnedCalls[0]!.bin).toBe("/opt/fake/pi");
+    expect(spawnedCalls[0]!.args).toEqual([
+      "--mode", "json", "--no-session", "--no-extensions", "--no-mcp", "--no-skills", "--no-context-files",
+      "--tools", "read,grep,find,ls",
+      "--model", "google-ai-ultra/gemini-4-hydrogen",
+      "-p", "review src/app.ts",
+    ]);
+    expect(events).toContainEqual({ kind: "tool", text: "在看 app.ts" });
+    expect(observedModels).toEqual([{ provider: "google-ai-ultra", model: "gemini-4-hydrogen" }]);
+    expect(result).toEqual({
+      kind: "done",
+      text: "结论：通过\n交回：未发现问题",
+      nativeSessionId: "pi-native-1",
+      usage: { input: 300, cacheRead: 100, cacheWrite: 5, output: 100 },
+      costUsd: 0.005,
+    });
+  });
+
+  test("enforces Pi write tool scoping, blocks out-of-scope edits, and classifies turn errors", async () => {
+    const capturedArgs: string[][] = [];
+    let scenario: "scoped" | "unrestricted" | "violation" | "rate_limit" = "scoped";
+    const runner = createPortableStepRunner({
+      resolveCliImpl: (engine) => {
+        if (engine === "pi-acp") throw new Error("cli_not_found");
+        return okCli(engine);
+      },
+      probeEgressImpl: directEgress,
+      spawnImpl: ((_bin: string, args: string[]) => {
+        capturedArgs.push(args);
+        const child = makeFakeChild();
+        queueMicrotask(() => {
+          if (scenario === "violation") {
+            child.stdout!.write(JSON.stringify({ type: "tool_execution_start", toolName: "write", args: { path: "README.md" } }) + "\n");
+            return;
+          }
+          if (scenario === "rate_limit") {
+            sendJsonLines(
+              child,
+              { type: "turn_end", message: { role: "assistant", stopReason: "error", errorMessage: "429 rate limit exceeded", content: [] } },
+              { type: "agent_end", messages: [] },
+            );
+            return;
+          }
+          sendJsonLines(
+            child,
+            { type: "turn_end", message: { role: "assistant", provider: "xai", model: "grok-4.6", stopReason: "stop", content: [{ type: "text", text: "ok" }], usage: { input: 10, output: 5, cacheRead: 0, cacheWrite: 0 } } },
+            { type: "agent_end", messages: [] },
+          );
+        });
+        return child;
+      }) as never,
+    });
+
+    const scoped = await runner({ engine: "pi", cwd: "/work", prompt: "edit src", scope: ["src/**"], model: "xai/grok-4.6" }, () => {}).done;
+    expect(scoped.kind).toBe("done");
+    expect(capturedArgs[0]).toContain("read,grep,find,ls,edit,write");
+
+    scenario = "unrestricted";
+    const unrestricted = await runner({ engine: "pi", cwd: "/work", prompt: "run tests", scope: ["**"], model: "xai/grok-4.6" }, () => {}).done;
+    expect(unrestricted.kind).toBe("done");
+    expect(capturedArgs[1]).toContain("read,grep,find,ls,edit,write,bash");
+
+    scenario = "violation";
+    const violation = await runner({ engine: "pi", cwd: "/work", prompt: "edit", scope: ["src/**"], model: "xai/grok-4.6" }, () => {}).done;
+    expect(violation).toEqual({ kind: "error", text: "scope_violation:README.md" });
+
+    scenario = "rate_limit";
+    const limited = await runner({ engine: "pi", cwd: "/work", prompt: "retry", model: "xai/grok-4.6" }, () => {}).done;
+    expect(limited.kind).toBe("limit");
+
+    // "Not signed in" (for example Grok Build CLI) classifies as down rather than generic error.
+    expect(classifyStepFailure("Not signed in. To authenticate without a browser, run: grok login --device-code").kind).toBe("down");
   });
 });
 

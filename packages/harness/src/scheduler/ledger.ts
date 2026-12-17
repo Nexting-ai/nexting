@@ -75,7 +75,7 @@ function validStepList(steps: unknown): boolean {
     ids.add(s.id);
     if (typeof s.i !== "number" || !Number.isInteger(s.i) || s.i !== idx) return false;
     if (!isStr(s.act) || !isStr(s.brief) || !isStr(s.acceptance)) return false;
-    if (!optStr(s.out) || !optStr(s.detail) || !optStr(s.error) || !optStr(s.live) || !optStr(s.why) || !optStr(s.proposedWhy) || !optStr(s.dep) || !optStr(s.holdId)) return false;
+    if (!optStr(s.out) || !optStr(s.detail) || !optStr(s.error) || !optStr(s.live) || !optStr(s.why) || !optStr(s.proposedWhy) || !optStr(s.dep) || !optStr(s.holdId) || !optStr(s.model)) return false;
     if (!str(s.kind) || !VALID_STEP_KINDS.has(s.kind)) return false;
     if (!str(s.size) || !VALID_STEP_SIZES.has(s.size)) return false;
     if (!str(s.status) || !VALID_STEP_STATUSES.has(s.status)) return false;
@@ -130,6 +130,9 @@ function validateAndRepairKnownShape(rec: Record<string, unknown>): { ok: boolea
         ok: str(rec.id) && isStr(rec.text) && str(rec.workdir) &&
           optStr(rec.cwd) &&
           (rec.prefer === undefined || isEngine(rec.prefer) || (Array.isArray(rec.prefer) && rec.prefer.every(isEngine))) &&
+          (rec.lockedOwner === undefined || isEngine(rec.lockedOwner)) &&
+          optStr(rec.model) &&
+          optStr(rec.reviewModel) &&
           (rec.budget === undefined || fin(rec.budget)) &&
           (rec.replaces === undefined || isStr(rec.replaces)) &&
           (rec.decidedBy === undefined || isStr(rec.decidedBy)),
@@ -167,6 +170,7 @@ function validateAndRepairKnownShape(rec: Record<string, unknown>): { ok: boolea
     case "step.started":
       return {
         ok: str(rec.workId) && str(rec.stepId) && isEngine(rec.engine) &&
+          optStr(rec.model) &&
           (rec.hold === undefined || (obj(rec.hold) && str(rec.hold.id) && isEngine(rec.hold.engine) && (rec.hold.size === "S" || rec.hold.size === "M" || rec.hold.size === "L"))),
         repaired: false,
       };

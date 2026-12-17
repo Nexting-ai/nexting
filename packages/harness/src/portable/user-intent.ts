@@ -17,12 +17,12 @@ export type IntentIdentity = IntentScope & {
   revision: number;
 };
 
-export type IntentEvidence = IntentScope & {
+export type UserIntentEvidence = IntentScope & {
   id: string;
   /** Host checked provenance, authorization, completeness and freshness. */
   status: "verified" | "expired" | "truncated" | "denied";
 };
-export type IntentSession = IntentEvidence & {
+export type IntentSession = UserIntentEvidence & {
   sessionId: string;
   computerId: string;
   engine: SchedulerEngineId;
@@ -30,7 +30,7 @@ export type IntentSession = IntentEvidence & {
   selected?: boolean;
   state: "idle" | "busy" | "offline" | "unknown";
 };
-export type IntentReference = IntentEvidence & {
+export type IntentReference = UserIntentEvidence & {
   kind: "item" | "template" | "draft";
   label: string;
   ordinal?: number;
@@ -112,7 +112,7 @@ const sameScope = (a: IntentScope, b: IntentScope) =>
   a.accountScope === b.accountScope && a.project === b.project && a.authorizationRevision === b.authorizationRevision;
 const sameMatter = (a: IntentIdentity, b: IntentIdentity) =>
   sameScope(a, b) && a.originSessionKey === b.originSessionKey && a.matterId === b.matterId;
-const verified = (entry: IntentEvidence, scope: IntentScope) =>
+const verified = (entry: UserIntentEvidence, scope: IntentScope) =>
   entry.status === "verified" && validText(entry.id) && sameScope(entry, scope);
 
 function matchesApproval(input: UserIntentInput) {

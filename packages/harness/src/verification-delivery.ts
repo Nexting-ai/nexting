@@ -10,6 +10,123 @@ import {
   type DeliveryReceiptV2 as HandoffReceipt, type VerifiedRawBridgeDeliveryAck,
   type PortableDispatchRejectionCause, type TrustedPlanRecordV2, type HostAuthContext,
 } from "./portable/contracts-v2.js";
+import { verifyPlanStructurePure } from "./portable/verification-08.js";
+import type { OriginReportSinkPort, SingleDeliveryReportV2, VerificationAndDeliveryInputV2 } from "./portable/verification-08.js";
+
+export { InMemoryDispatchOperationStore } from "./budget.js";
+type Barrier = Awaited<ReturnType<OriginReportSinkPort["verifyBarrierReady"]>>;
+type StoredMessage = { nativeMessageId: string; sentAt: number; reportId: string; reportDigest: string;
+  finalVerdict: SingleDeliveryReportV2["verdict"]; originSessionKey: string };
+export type OriginSinkState = { plans: TrustedPlanRecordV2[]; messages: StoredMessage[] };
+type SinkOptions = {
+  plans?: readonly TrustedPlanRecordV2[]; state?: OriginSinkState; now?: () => number;
+  barrier?: Barrier["status"] | Barrier; crashAfterWrite?: boolean; doubleWrite?: boolean;
+};
+
+export function createStatefulOriginSink(options: SinkOptions = {}) {
+  const plans = new Map<string, TrustedPlanRecordV2>();
+  const messages = new Map<string, StoredMessage[]>();
+  const key = (...parts: (string | number)[]) => JSON.stringify(parts);
+  let barrier = options.barrier ?? "all_terminal", crash = options.crashAfterWrite;
+  function registerTrustedFrozenPlan(p: TrustedPlanRecordV2) {
+    const frozen = snapshotPlainDataStrict(p), k = key(p.planId, p.matterId, p.matterRevision);
+    if (!frozen.issuedBy04Planner || plans.has(k)) throw new Error("invalid_or_duplicate_frozen_plan");
+    plans.set(k, frozen);
+  }
+  for (const p of options.state?.plans ?? options.plans ?? []) registerTrustedFrozenPlan(p);
+  for (const m of options.state?.messages ?? []) {
+    const k = key(m.originSessionKey, m.reportId);
+    messages.set(k, [...(messages.get(k) ?? []), snapshotPlainDataStrict(m)]);
+  }
+  const sink: OriginReportSinkPort = {
+    getTrustedFrozenPlan: (id, matter, rev) => plans.get(key(id, matter, rev)) ?? null,
+    async verifyBarrierReady() {
+      return typeof barrier === "string" ? { ready: barrier !== "pending", status: barrier } : snapshotPlainDataStrict(barrier);
+    },
+    async writeOriginReportOnce(report) {
+      const { originSessionKey, reportId, verdict } = report;
+      const k = key(originSessionKey, reportId);
+      const old = messages.get(k);
+      if (old) return { written: false, nativeMessageId: old[0].nativeMessageId, actualMessageCountForReportId: old.length };
+      const reportDigest = sha256Utf8Hex(JSON.stringify(report));
+      const batch = Array.from({ length: options.doubleWrite ? 2 : 1 }, (_, n) => ({
+        nativeMessageId: sha256Utf8Hex(key(k, n)), originSessionKey, reportId,
+        reportDigest, finalVerdict: verdict, sentAt: (options.now ?? Date.now)(),
+      }));
+      messages.set(k, snapshotPlainDataStrict(batch));
+      if (crash) { crash = false; throw new Error("interrupted_after_write"); }
+      return { written: true, nativeMessageId: batch[0].nativeMessageId, actualMessageCountForReportId: batch.length };
+    },
+    async listOriginMessagesByReport(origin, id) { return snapshotPlainDataStrict(messages.get(key(origin, id)) ?? []); },
+  };
+  return Object.assign(sink, { registerTrustedFrozenPlan,
+    setBarrier(value: NonNullable<SinkOptions["barrier"]>) { barrier = value; },
+    snapshot: (): OriginSinkState => snapshotPlainDataStrict({ plans: [...plans.values()], messages: [...messages.values()].flat() }),
+  });
+}
+
+type RoutedStep = Readonly<{
+  decision: HandoffDispatchDecisionPacketV2;
+  sourceEvidenceContract: VerifiedDispatchDecisionPacketV2["sourceEvidenceContract"];
+  approvalAttestation?: HostGrantAttestation;
+}>;
+
+/** Bind the original 04 assignments to the 05 estimates. Reviewers keep their
+ * own operations and are charged as independent reviews, not bridge sends. */
+export function convert04PlanFor08(source: PlanningPlan, hostAuth: HostAuthContext,
+  routes: readonly RoutedStep[], reviewBudget1xTokens: number) {
+  source = snapshotPlainDataStrict(source);
+  assertPlanIntegrity(source, hostAuth);
+  const { topology, planId, matterId, matterRevision, workOrder } = source;
+  if (topology !== "direct_single" && topology !== "single_with_review" &&
+      topology !== "serial_pipeline" && topology !== "parallel_dag") throw Error("not_executable");
+  const rule = source.plannerReceipts[0];
+  if (!rule || source.plannerReceipts.length !== 1 || !Number.isSafeInteger(rule.at) || rule.at < 0 ||
+      canonicalJsonStringify(rule) !== canonicalJsonStringify(plannerReceipt(rule.taskId, planId,
+        "deterministic_rule", rule.at, rule.budgetGeneration))) throw Error("invalid_deterministic_planning_receipt");
+  const plannerReceipts = [{ ...rule, callKind: "deterministic_rule" as const, invocationId: rule.receiptId }];
+  const active = source.steps.filter(s => s.requiredForAcceptance);
+  if (!routes.length || routes.length !== active.filter(s => s.role !== "reviewer").length)
+    throw Error("missing_dispatch_decision");
+  const packets: VerifiedDispatchDecisionPacketV2[] = [];
+  const steps = active.map(s => {
+    const base = { ...s, accountScope: hostAuth.accountScope, allowQueueMatchedBusy: false,
+      expectedBudgetGeneration: rule.budgetGeneration, approvalAttestation: null };
+    if (s.role === "reviewer") return { ...base, budget1xTokens: reviewBudget1xTokens };
+    const route = routes.find(r => r.decision.operationId === s.operationId);
+    if (!route) throw Error("missing_dispatch_decision");
+    const { decision: d, sourceEvidenceContract } = route;
+    if (d.taskId !== rule.taskId || d.decisionKind !== "dispatch_now" || !d.selectedTarget || d.refusal ||
+        d.authorizationRevision !== hostAuth.currentAuthorizationRevision ||
+        canonicalJsonStringify(d.stepContract) !== canonicalJsonStringify(s)) throw Error("frozen_step_mismatch");
+    const stepContract = { ...base, approvalAttestation: route.approvalAttestation ?? null,
+      budget1xTokens: d.costEstimate.budget1xTokens };
+    const { pinLevel } = d.requestedTarget;
+    const lockConstraints = { pinEngine: pinLevel === "engine" || pinLevel === "session",
+      pinSession: pinLevel === "session", pinComputer: pinLevel === "session" || pinLevel === "computer" };
+    const { refusal: _refusal, dequeue: _localReservation, ...dispatch } = d;
+    packets.push({ ...dispatch, stepContract, sourceEvidenceContract, expectedBudgetGeneration: rule.budgetGeneration,
+      allowQueueMatchedBusy: false, requestedTarget: { ...d.requestedTarget, lockConstraints } });
+    return stepContract;
+  });
+  const acceptanceSteps = steps.map(s => ({ ...source.acceptanceSteps[s.index]!, budget1xTokens: s.budget1xTokens }));
+  const stepExecutionConstraints = steps.map(stepExecutionConstraint);
+  const common = { planId, matterId, matterRevision, planKind: "executable" as const,
+    sourcePlanDigest: source.acceptancePlanDigest, acceptanceSteps, expectedExecutionParticipants: source.expectedParticipants,
+    expectedUsageParticipants: [rule.participantId, ...source.expectedParticipants], plannerEngineUsed: "deterministic_rule" as const,
+    plannerBudget1xTokens: null, planBudgetCeilingTokens: source.stopConditions.maxBudgetTokens };
+  const fields = { ...common, planTopology: topology, planRequiresIndependentReview: source.requiresIndependentReview,
+    requirements: { goal: workOrder.goal, acceptanceCriteria: [...new Set([...workOrder.done, ...steps.flatMap(s => s.acceptanceCriteria)])],
+      hardConstraints: [...new Set(steps.flatMap(s => s.hardConstraints))],
+      forbiddenActions: [...new Set(steps.flatMap(s => s.forbiddenActions))] }, stepExecutionConstraints };
+  const digest = serializeCanonicalAcceptancePlanDigestInput(fields);
+  if (!digest.ok) throw Error(digest.reason);
+  const acceptancePlanDigest = sha256Utf8Hex(digest.canonicalJson);
+  const trusted: TrustedPlanRecordV2 = { ...fields, issuedBy04Planner: true, frozenAt: rule.at, acceptancePlanDigest };
+  const plan: VerifiedExecutionPlanV2 = { ...source, ...common, topology, steps, plannerReceipts, acceptancePlanDigest };
+  verifyPlanStructurePure(plan);
+  return snapshotPlainDataStrict({ plan, trusted, packets });
+}
 
 export type BridgeExecution = DispatchExecutionInputV2 & { now?: number; prepared?: PreparedDeliveryPayload };
 
@@ -180,4 +297,57 @@ export async function executeBridgeDispatchWithBudget(input: BridgeExecution): P
   if (committed.committed) return receipt;
   return committed.recordedLateFactAfterCancel || receipt.lateDeliveredAfterCancel
     ? { ...uncertain, lateDeliveredAfterCancel: true } : uncertain;
+}
+
+type Execution = Extract<VerificationAndDeliveryInputV2, { executionKind: "planned_execution" }>["executions"][number];
+export class SimulatedTerminalBundleAdapter {
+  complete(delivery: DeliveryReceiptV2, execution: Execution, fault?: "disconnect" | "cancel" | "reconnect") {
+    if (delivery.operationId !== execution.operationId || delivery.dispatchId !== execution.dispatchId ||
+      delivery.nativeDelivered?.nativeTurnId !== execution.nativeTurnId) throw new Error("terminal_identity_mismatch");
+    return snapshotPlainDataStrict({ execution: fault === "cancel" ? { ...execution, terminalStatus: "cancelled" as const } : execution,
+      delivery: fault === "disconnect" ? { ...delivery, status: "delivery_uncertain" as const, nativeDelivered: null,
+        cause: "delivery_failed" as const } : fault === "reconnect" ? { ...delivery,
+          verifiedAt: Math.max(delivery.verifiedAt, (execution.nativeExecutedAt ?? delivery.verifiedAt) + 1) } : delivery });
+  }
+}
+
+export class ConsentAwareNullFeedbackSink {
+  readonly outboundCount = 0;
+  #accepted = 0;
+  get acceptedCount() { return this.#accepted; }
+  accept(_signal: SingleDeliveryReportV2["outcomeSignalFor09"], consent: HostAuthContext["learningConsentMode"]) {
+    if (consent === "off") return false;
+    this.#accepted++;
+    return true;
+  }
+}
+
+/** Forward only the native identity confirmed by the handoff executor. Admission
+ * sequence numbers and reservation IDs are local to their respective ledgers. */
+export function verifiedHandoffAck(payload: PreparedDeliveryPayload,
+  receipt: HandoffReceipt): VerifiedRawBridgeDeliveryAck {
+  const { operationId, dispatchId, target, stepContract: step } = payload;
+  const n = receipt.nativeDelivered, selected = receipt.selectedTarget;
+  const acceptance = receipt.handoffAcceptance;
+  const identity = { operationId, dispatchId, outcomeKind: "transport_ack" as const };
+  if (receipt.status !== "confirmed" || receipt.identityMismatchAlert.mismatched || receipt.lateDeliveredAfterCancel ||
+      receipt.queueTicket !== null || receipt.queueOwner !== "none" || !receipt.reservationId?.trim() ||
+      !Number.isSafeInteger(receipt.dispatchAdmittedSeq) || (receipt.dispatchAdmittedSeq ?? 0) <= 0 ||
+      receipt.operationId !== operationId || receipt.dispatchId !== dispatchId || receipt.userRequestId !== payload.userRequestId ||
+      receipt.stepId !== step.stepId || receipt.matterRevision !== step.matterRevision ||
+      selected.action !== target.action || selected.sessionId !== target.sessionId || selected.engine !== target.engine ||
+      selected.computerId !== target.computerId || selected.accountScope !== target.accountScope ||
+      n?.accountScopePresent !== true || n.accountScope !== target.accountScope || n.engine !== target.engine ||
+      n.computerId !== target.computerId || !n.sessionId?.trim() || !n.nativeTurnId?.trim() || !n.deliveryId?.trim() ||
+      (target.action !== "open_new" && target.sessionId !== n.sessionId) ||
+      payload.handoffPacket.mode !== receipt.handoffTelemetry.mode ||
+      receipt.sentContentDigest !== handoffContentDigest(payload) ||
+      (payload.handoffPacket.mode === "portable_packet" ? receipt.handoffId !== payload.handoffPacket.handoffId ||
+        receipt.twoPhaseHandoffStatus !== "accepted" || acceptance?.acceptedWorkspaceDir !== step.workspaceDir :
+        receipt.twoPhaseHandoffStatus !== "not_applicable" || receipt.handoffAcceptance)) {
+    return { ...identity, transportStatus: "uncertain" };
+  }
+  return { ...identity, transportStatus: "acked", nativeAccountScopePresent: true, nativeAccountScope: n.accountScope,
+    nativeEngine: n.engine, nativeComputerId: n.computerId, nativeSessionId: n.sessionId, nativeTurnId: n.nativeTurnId,
+    deliveryId: n.deliveryId, ...(acceptance?.acceptedWorkspaceDir && { handoffAcceptance: { ...acceptance, acceptedWorkspaceDir: acceptance.acceptedWorkspaceDir } }) };
 }

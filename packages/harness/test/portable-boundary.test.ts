@@ -25,9 +25,29 @@ function scan(file: string, text: string, visit: (node: Record<string, any>) => 
 test("portable files import only their siblings and use nothing of the host", () => {
   const files = fs.readdirSync(dir).filter((f) => f.endsWith(".ts"));
   expect(files.sort()).toEqual([
-    "agent-facts.ts", "contracts-v2.ts", "decisions.ts", "engines.ts", "estimate.ts", "events.ts",
-    "handoff.ts", "index.ts", "session-cost.ts", "task-card.ts",
-    "user-intent-handoff.ts", "user-intent-language.ts", "user-intent.ts", "verification-08.ts",
+    "agent-facts.ts",
+    "agent-perception.ts",
+    "attribution.ts",
+    "blind-eval.ts",
+    "case-redactor.ts",
+    "consent.ts",
+    "contracts-v2.ts",
+    "decisions.ts",
+    "engines.ts",
+    "estimate.ts",
+    "events.ts",
+    "handoff.ts",
+    "index.ts",
+    "local-preference.ts",
+    "session-cost.ts",
+    "shadow-eval.ts",
+    "stats-envelope.ts",
+    "supervision.ts",
+    "task-card.ts",
+    "user-intent-handoff.ts",
+    "user-intent-language.ts",
+    "user-intent.ts",
+    "verification-08.ts",
   ]);
   for (const file of files) {
     const text = fs.readFileSync(path.join(dir, file), "utf8");

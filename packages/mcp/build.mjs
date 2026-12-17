@@ -33,6 +33,25 @@ writeFileSync("dist/nexting-scheduler-host.mjs", [
   "schedulerHostMain().catch(error => { process.stderr.write(`${error instanceof Error ? error.message : String(error)}\\n`); process.exitCode = 1; });",
   "",
 ].join("\n"));
+writeFileSync("dist/nexting-pi-mcp.mjs", [
+  "// Ephemeral Pi extension: load Nexting MCP for a single Pi session without editing ~/.pi/agent/mcp.json.",
+  "// Usage: pi -e ~/.nexting/mcp/nexting-pi-mcp.mjs --skill ~/.agents/skills/nexting/SKILL.md",
+  'import path from "node:path";',
+  'import { fileURLToPath } from "node:url";',
+  "",
+  'const serverPath = path.join(path.dirname(fileURLToPath(import.meta.url)), "nexting-mcp.mjs");',
+  "",
+  "export default function (pi) {",
+  '  if (typeof pi?.registerMcpServer !== "function") return;',
+  '  pi.registerMcpServer("nexting", {',
+  '    command: "node",',
+  "    args: [serverPath],",
+  '    exposure: "direct",',
+  '    description: "Nexting local coding-agent scheduler (ephemeral session registration)",',
+  "  });",
+  "}",
+  "",
+].join("\n"));
 chmodSync("dist/nexting-mcp.mjs", 0o755);
 chmodSync("dist/nexting-scheduler-host.mjs", 0o755);
 

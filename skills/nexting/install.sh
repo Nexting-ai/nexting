@@ -24,7 +24,7 @@ if [ -d "$bundle" ] || [ -f "$here/manifest.json" ]; then
     try {
       const files = JSON.parse(fs.readFileSync("manifest.json", "utf8"));
       const names = ["install.sh", "SKILL.md", "mcp/nexting-mcp.mjs",
-        "mcp/nexting-scheduler-host.mjs", "mcp/nexting-scheduler-core.mjs",
+        "mcp/nexting-scheduler-host.mjs", "mcp/nexting-scheduler-core.mjs", "mcp/nexting-pi-mcp.mjs",
         ...fs.readdirSync("scenes").filter(name => name.endsWith(".md")).map(name => "scenes/" + name)];
       if (names.length !== Object.keys(files).length || !fs.lstatSync("mcp").isDirectory() ||
           !fs.lstatSync("scenes").isDirectory()) throw Error();
