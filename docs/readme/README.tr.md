@@ -49,9 +49,12 @@
 
 **Açık kaynak** · [MIT](../../LICENSE)
 
+**[Hazır ZIP paketini indir](https://github.com/Nexting-ai/nexting/releases/download/skill-v0.1.0/nexting-skill.zip)** · [tar.gz](https://github.com/Nexting-ai/nexting/releases/download/skill-v0.1.0/nexting-skill.tar.gz) · [SHA-256](https://github.com/Nexting-ai/nexting/releases/download/skill-v0.1.0/nexting-skill.sha256)
+
+Arşivi açıp `nexting` klasöründe şu komutu çalıştırın.
+
 ```sh
-git clone --depth 1 https://github.com/Nexting-ai/nexting.git
-sh nexting/skills/nexting/install.sh
+sh install.sh
 ```
 
 <a href="../../packages/harness/"><img src="../../.github/assets/source/scheduler.svg" alt="Zamanlayıcı" /></a> <a href="../../apps/web/"><img src="../../.github/assets/source/web.svg" alt="Web" /></a> <a href="../../apps/ios/"><img src="../../.github/assets/source/ios.svg" alt="iOS" /></a> <a href="../../apps/android/"><img src="../../.github/assets/source/android.svg" alt="Android (deneysel)" /></a>
@@ -63,11 +66,26 @@ sh nexting/skills/nexting/install.sh
 <details>
 <summary>Gereksinimler ve kurulum ayrıntıları</summary>
 
-macOS / Linux · Git · Node.js `^22.13.0 || >=24.0.0`
+macOS / Linux · Node.js `^22.13.0 || >=24.0.0`
 
 Desteklenen en az iki ajanı kurun ve her birinde oturum açın. Yukarıdaki örnekte Claude Code’dan incelemeyi Codex’e devretmesini isteyebilirsiniz.
 
 Nexting, mevcut CLI oturumlarınızı kullanarak bilgisayarınızda çalışır. Nexting hesabı gerekmez.
+
+**Kurulumu doğrulayın**
+
+```sh
+node ~/.nexting/mcp/nexting-mcp.mjs doctor
+```
+
+Hazır paketi kaldırmak için arşivi açtığınız klasörde `sh install.sh --uninstall` komutunu çalıştırın.
+
+**Kaynak koddan kurulum (Git + npm)**
+
+```sh
+git clone --depth 1 https://github.com/Nexting-ai/nexting.git
+sh nexting/skills/nexting/install.sh
+```
 
 Kurulum betiği yerel MCP sunucusunu kaynak koddan derler, kurulu olan Claude Code ve Codex’e kaydeder ve Nexting becerisini yükler. Diğer istemciler ve sorun giderme için [kurulum kılavuzuna](../../docs/getting-started/quickstart-scheduler.md) bakın.
 
