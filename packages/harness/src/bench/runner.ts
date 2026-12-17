@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { RoutingBudgetController as TaskBudgetController } from "../routing-budget.js";
+import { TaskBudgetController } from "../budget.js";
 import { computeCodexBillingTokens, type CodexShadowAdvice, type CodexShadowSummary } from "../codex-shadow.js";
 import { DispatchDecisionEngine, type CodexRoutingPolicy, type DeliveryOutcome, type DeliveryTarget, type DispatchAction } from "../dispatch.js";
 import { tokens as weightedTokens } from "../scheduler/kernel.js";
@@ -461,21 +461,36 @@ export async function runBenchMode(opts: RunBenchModeOptions): Promise<BenchMode
         const briefPrompt =
           "Do NOT modify any files or run any tools. Summarize in <=150 tokens as concise bullet points ALL exact requirements, naming rules, constraints, and edge-case agreements established in this session so a fresh agent can implement them without re-reading the conversation.";
         const op = dispatchId + ":turn_end_brief";
-        if (budget.canDispatch(task.id, TURN_END_BRIEF_ESTIMATE).allowed) {
-          const result = await adapter.generateTurnEndBrief({ mode, task,
-            sessionId: got.sessionId, engine: ranOn, workspaceDir: effectiveWorkspaceDir,
-            computerId: exec.computerId ?? got.computerId, prompt: briefPrompt,
-          });
-          if (result && result.executed !== false) {
-            const usage = result.usage;
-            const tokens = usage ? result.netTokens ?? weightedTokens(usage) : null;
-            if (usage) budget.recordReceipt({ receiptId: op, taskId: task.id, category: "scheduler",
-              usage, engine: ranOn, nativeSessionId: got.sessionId });
-            if (result?.rawUsage) recorder.addRawUsage(task.id, result.rawUsage);
-            if (result?.vendorTokens !== undefined) recorder.addVendorUsage(task.id, result.vendorTokens);
-            briefGenerationTokens = tokens ?? undefined;
-            if (usage) briefGenerationBillingTokens = computeCodexBillingTokens(usage);
-            if (result?.briefText?.trim()) autoBriefByTask.set(briefKey(task.id), { briefText: result.briefText, tokens: tokens ?? 0 });
+        const hold = budget.reserveBudget(task.id, op, TURN_END_BRIEF_ESTIMATE);
+        if (hold.allowed) {
+          const gate = budget.admitBridgeSend(task.id, op, op, hold.reservationId, hold.budgetGeneration);
+          let started = false;
+          let result: BenchBriefResult | null = null;
+          try {
+            started = gate.admitted && budget.confirmBridgeSend(task.id, op, hold.reservationId, gate.dispatchAdmittedSeq) &&
+              budget.finalizeBridgeSend(task.id, op, hold.reservationId, gate.dispatchAdmittedSeq);
+            if (started) result = await adapter.generateTurnEndBrief({ mode, task,
+              sessionId: got.sessionId, engine: ranOn, workspaceDir: effectiveWorkspaceDir,
+              computerId: exec.computerId ?? got.computerId, prompt: briefPrompt,
+            });
+          } finally {
+            if (!started || !gate.admitted || result?.executed === false) {
+              budget.releaseReservation(task.id, op, hold.reservationId, "refused");
+            } else {
+              const usage = result?.usage;
+              const tokens = usage ? result?.netTokens ?? weightedTokens(usage) : null;
+              budget.settleBudget({
+                receiptId: op, operationId: op, taskId: task.id, stepId: task.id, participantId: ranOn,
+                reservationId: hold.reservationId, dispatchAdmittedSeq: gate.dispatchAdmittedSeq, budgetGeneration: gate.budgetGeneration,
+                category: "scheduler", phaseTag: "handoff", engine: ranOn, nativeSessionId: got.sessionId,
+                nativeUsageRef: null, rawUsage: null, tokens, ...(tokens === null || result?.usageIncomplete ? { usageIncomplete: true } : {}), at: now(),
+              });
+              if (result?.rawUsage) recorder.addRawUsage(task.id, result.rawUsage);
+              if (result?.vendorTokens !== undefined) recorder.addVendorUsage(task.id, result.vendorTokens);
+              briefGenerationTokens = tokens ?? undefined;
+              if (usage) briefGenerationBillingTokens = computeCodexBillingTokens(usage);
+              if (result?.briefText?.trim()) autoBriefByTask.set(briefKey(task.id), { briefText: result.briefText, tokens: tokens ?? 0 });
+            }
           }
         }
       }

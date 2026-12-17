@@ -186,6 +186,8 @@ describe("injected faults fail the matching red line", () => {
     expect(counts(results())).toEqual([0, 0, 0, 0, 0]);
     const budget = new TaskBudgetController({ ledger: new Ledger(path.join(runDir, "budget.jsonl")) });
     budget.recordReceipt({ receiptId: "late", taskId: "demo-readme", tokens: 10 });
+    expect(budget.taskView("demo-readme").totalTokens).toBe(3000);
+    new Ledger(path.join(runDir, "budget.jsonl")).append("budget.receipt", { receiptId: "late", taskId: "demo-readme", tokens: 10 });
     expect(counts(results())).toEqual([0, 0, 0, 1, 0]);
   });
 

@@ -5,11 +5,54 @@
 
 import type { TranslatedFrame } from "../stream-translate.js";
 
+/** Local proof carried only by an adapter that matched its outstanding RPC. */
+export const nativeWriteCorrelation = Symbol("nativeWriteCorrelation");
+
 /** Stdin writer the adapter uses during handshake / encoding. */
 export type AdapterIO = {
+  validateCreateCwd?: () => boolean;
   /** Write one already-newline-terminated line to the child's stdin. */
   write: (line: string) => void;
+  /** Buffered transports must bypass handshake buffering for queued turns. */
+  writeQueued?: (line: string) => QueuedWriteOutcome;
 };
+
+export type QueuedWriteOutcome = "sent" | "failed_unsent" | "uncertain";
+
+type StdioWriter = Pick<AdapterIO, "write"> & Partial<Pick<import("node:stream").Writable,
+  "destroyed" | "writableEnded" | "writableFinished" | "writable" | "closed" | "errored">>;
+
+export function canWriteStdio(writer: StdioWriter) {
+  return !writer.destroyed && !writer.writableEnded && !writer.writableFinished &&
+    !writer.closed && !writer.errored && writer.writable !== false;
+}
+
+/** Node returns false for both backpressure and a closed stream. Check
+ * liveness before handoff and never retry a write that raced shutdown. */
+export function writeQueuedStdio(writer: StdioWriter, line: string): QueuedWriteOutcome {
+  if (!canWriteStdio(writer)) return "failed_unsent";
+  try {
+    writer.write(line);
+    return canWriteStdio(writer) ? "sent" : "uncertain";
+  } catch (error) {
+    const evidence = error as { written?: boolean; uncertain?: boolean; outcome?: string } | null;
+    return !canWriteStdio(writer) || evidence?.written || evidence?.uncertain || evidence?.outcome === "uncertain"
+      ? "uncertain" : "failed_unsent";
+  }
+}
+
+export function queuedWriteOutcome(writer: AdapterIO, line: string): QueuedWriteOutcome {
+  if (!writer.writeQueued) return writeQueuedStdio(writer, line);
+  try { return writer.writeQueued(line); }
+  catch { return "uncertain"; }
+}
+
+export function writeQueuedLine(line: string, writer: AdapterIO,
+  settle?: (line: string, outcome: QueuedWriteOutcome) => void): boolean {
+  const outcome = queuedWriteOutcome(writer, line);
+  settle?.(line, outcome);
+  return outcome === "sent";
+}
 
 export type EngineReadyState = {
   sessionId: string;
@@ -45,12 +88,17 @@ export type EngineAdapter = {
   noteColdStart?(): void;
   /** Release observers owned by this runtime, without changing its login. */
   dispose?(): void;
+  /** Read-only probe before a non-replayable admission is consumed. */
+  canWriteNow?(content: string, preparedRequestId?: string): boolean;
+  /** Guarded creates await thread adoption without buffering the user turn. */
+  waitForCreatedThread?(): Promise<boolean>;
+  discardUnwrittenTurn?(requestId?: string): void;
   /** Encode a user turn → one stdin line. `requestId` (the phone send's wire
    * id, when present) lets the adapter emit a `send_receipt` event once the
    * engine ACKs/queues/fails the turn — the delivery proof that must drive the
    * phone's "已发送" state. Claude ignores it (the PTY path has its own ack
    * semantics). */
-  encodeUserTurn(content: string, requestId?: string): string;
+  encodeUserTurn(content: string, requestId?: string, immediateOnly?: boolean, correlation?: symbol): string;
   /** Optional: resolve remote media referenced by `content` (download trusted
    * image URLs into an in-memory data-URL cache) BEFORE encodeUserTurn is
    * called. Codex implements this (its app-server rejects remote image URLs);
@@ -109,6 +157,8 @@ export type EngineAdapter = {
   deleteQueuedTurn?(itemId: string): boolean;
   closeQueue?(): boolean;
   steerQueuedTurn?(itemId: string): string;
+  /** Settle only the exact queued wire returned by steerQueuedTurn. */
+  queuedTurnWriteResult?(line: string, outcome: QueuedWriteOutcome): void;
   steerLiveTurn?(content: string, requestId?: string): string;
   /** Replay only the current runtime-owned goal value; no reads or writes. */
   replayGoal?(): TranslatedFrame[];

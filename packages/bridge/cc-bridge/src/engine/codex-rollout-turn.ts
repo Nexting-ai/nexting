@@ -7,6 +7,7 @@ export type RolloutTurn = {
   status: "running" | "completed" | "interrupted" | "failed";
   turnId?: string;
   startedAt?: string;
+  observedAt?: number;
 };
 
 /** Boundary rows are small; tool outputs (images, logs) can be megabytes.
@@ -16,6 +17,10 @@ const BOUNDARY_MARKERS = ['"task_started"', '"task_complete"', '"turn_aborted"']
 
 /** Parse one complete JSONL row; undefined when it is not a turn boundary. */
 export function rolloutTurnBoundary(line: string): RolloutTurn | undefined {
+  return parseBoundary(line)?.turn;
+}
+
+function parseBoundary(line: string): { turn: RolloutTurn; timestamp: number } | undefined {
   if (line.length > MAX_BOUNDARY_LINE_BYTES) return undefined;
   if (!BOUNDARY_MARKERS.some((marker) => line.includes(marker))) return undefined;
   try {
@@ -24,11 +29,16 @@ export function rolloutTurnBoundary(line: string): RolloutTurn | undefined {
     const type = value?.payload?.type;
     const turnId = typeof value.payload?.turn_id === "string" ? value.payload.turn_id : undefined;
     const at = typeof value.timestamp === "string" ? value.timestamp : undefined;
-    if (type === "task_started") {
-      return { status: "running", ...(turnId ? { turnId } : {}), ...(at ? { startedAt: at } : {}) };
-    }
-    if (type === "task_complete") return { status: value.payload.error ? "failed" : "completed", ...(turnId ? { turnId } : {}) };
-    if (type === "turn_aborted") return { status: "interrupted", ...(turnId ? { turnId } : {}) };
+    const timestamp = typeof value.timestamp === "number" ? value.timestamp : at ? Date.parse(at) : NaN;
+    let status: RolloutTurn["status"];
+    if (type === "task_started") status = "running";
+    else if (type === "task_complete") status = value.payload.error ? "failed" : "completed";
+    else if (type === "turn_aborted") status = "interrupted";
+    else return undefined;
+    const turn: RolloutTurn = { status };
+    if (turnId) turn.turnId = turnId;
+    if (status === "running" && at) turn.startedAt = at;
+    return { turn, timestamp };
   } catch {
     // Not a complete row.
   }
@@ -60,9 +70,11 @@ const defaultDeps: RolloutTurnReaderDeps = {
  * reuse their result; read failures stay unknown. */
 export function createRolloutTurnReader(
   deps: RolloutTurnReaderDeps = defaultDeps,
-  { chunkBytes = 512 * 1024, maxScanBytes = 64 * 1024 * 1024 } = {},
+  { chunkBytes = 512 * 1024, maxScanBytes = 64 * 1024 * 1024, now }: {
+    chunkBytes?: number; maxScanBytes?: number; now?: () => number;
+  } = {},
 ): (file: string) => Promise<RolloutTurn | undefined> {
-  const cache = new Map<string, { fingerprint: string; turn: RolloutTurn | undefined }>();
+  const cache = new Map<string, { fingerprint: string; boundary?: string; turn: RolloutTurn | undefined }>();
   return async (file) => {
     try {
       const stat = await deps.stat(file);
@@ -73,6 +85,7 @@ export function createRolloutTurnReader(
       let end = stat.size;
       let carry: Buffer = Buffer.alloc(0); // start of a row whose beginning is still unread
       let turn: RolloutTurn | undefined;
+      let boundary: string | undefined;
       while (end > 0 && stat.size - end < maxScanBytes && !turn) {
         const start = Math.max(0, end - chunkBytes);
         const chunk = await deps.read(file, start, end - start);
@@ -85,13 +98,24 @@ export function createRolloutTurnReader(
         while (lineEnd > 0 && !turn) {
           const lineStart = complete.lastIndexOf(0x0a, lineEnd - 1) + 1;
           if (lineEnd - lineStart <= MAX_BOUNDARY_LINE_BYTES) {
-            turn = rolloutTurnBoundary(complete.subarray(lineStart, lineEnd).toString("utf8").trim());
+            const line = complete.subarray(lineStart, lineEnd).toString("utf8").trim();
+            const parsed = parseBoundary(line);
+            turn = parsed?.turn;
+            if (parsed && now) {
+              // The byte offset distinguishes identical consecutive boundaries. A later
+              // metadata append changes the fingerprint but not this boundary.
+              const offset = start + buffer.length - complete.length + lineStart;
+              const { timestamp, turn } = parsed;
+              boundary = JSON.stringify([offset, turn.status, turn.turnId, timestamp]);
+              turn.observedAt = cached?.boundary === boundary ? cached.turn?.observedAt :
+                Math.min(now(), Number.isFinite(timestamp) ? timestamp : Math.floor(stat.mtimeMs));
+            }
           }
           lineEnd = lineStart - 1;
         }
         end = start;
       }
-      cache.set(file, { fingerprint, turn });
+      cache.set(file, { fingerprint, boundary, turn });
       if (cache.size > 256) cache.delete(cache.keys().next().value!);
       return turn;
     } catch {

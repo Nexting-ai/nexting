@@ -1,4 +1,4 @@
-import { createRealBenchAdapter as createNativeAdapter, type DirectoryAccess } from "./native-bench-adapter.js";
+import { createRealBenchAdapter as createNativeAdapter, probeRealEngineReadiness as probeNativeReadiness, type DirectoryAccess } from "./native-bench-adapter.js";
 export { BenchAdapterCleanupError, prepareIsolatedCodexHome, verifyDispatchMarkerInFiles, type DirectoryAccess } from "./native-bench-adapter.js";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -175,11 +175,15 @@ export function probeRealCliVersions(options: ProbeRealCliOptions = {}): Partial
 
 export function probeRealEngineReadiness(
   engine: RealBenchEngineId,
-  options: ProbeRealCliOptions = {},
+  options: RealBenchAdapterOptions = {},
 ): boolean {
   const env = options.env ?? process.env;
   const driver = getRealEngineDriver(engine);
   const bin = resolveEngineBin(engine, options, env);
+  if (engine === "cc" || engine === "codex") {
+    return probeNativeReadiness(engine, { ...options, engines: [engine],
+      ...(engine === "cc" ? { claudeBin: bin } : { codexBin: bin }) });
+  }
   return driver.probeReadiness(bin, env);
 }
 

@@ -1,3 +1,5 @@
+import { createAdmissionConsumer } from "./admission-consumer.js";
+import { SessionSnapshotService, updateSidebarObservation } from "./session-snapshot/index.js";
 import { approvedPeers, bootstrapAllowed } from "./selfhost/phone-approvals.js";
 import { bridgeStateDir, selfHostedComputerName, selfHostedProfileEnabled, assertSelfHostedAccountScope, profileControlFetch } from "./bridge-profile.js";
 import { SelfHostedSequenceRecovery } from "./selfhost/sequence-recovery.js";
@@ -396,6 +398,7 @@ import {
   readFirstLine,
   listDir,
   findSessionFile,
+  indexClaudeSessionFiles,
   projectsDir,
 } from "./scanner.js";
 import { createTranscriptProjector, parseTranscript } from "./transcript.js";
@@ -472,7 +475,7 @@ import {
   rememberManagedThread,
   writeManagedThreadLedger,
 } from "./codex-managed-thread-ledger.js";
-import { createAttachManager } from "./attach-manager.js";
+import { createAttachManager, type AttachManagerDeps } from "./attach-manager.js";
 import { processParentLookup, reconcilePtySessions } from "./pty-session-identity.js";
 import { ptyInputBlocker } from "./pty-send-guard.js";
 import {
@@ -516,6 +519,7 @@ import { splitQuestionReplyAppend, withoutQuestionReplies } from "./codex-user-m
 import {
   parseCodexTranscript,
   findCodexSessionFile,
+  indexCodexSessionFiles,
   readCodexTranscript,
   readCodexTranscriptWindow,
   countCodexTranscriptEntries,
@@ -1048,6 +1052,12 @@ export function overlayCodexSidebarActivity(
     const activity = activityFor(session.sessionId);
     return activity ? { ...session, status: activity } : session;
   });
+}
+
+// Equal timestamps cannot establish ordering. Prefer the state that blocks dispatch.
+function runtimePriority(row: SessionInfo) {
+  if (row.activeFlags?.some(flag => flag === "waitingOnApproval" || flag === "waitingOnUserInput")) return 2;
+  return row.status === "running" ? 1 : 0;
 }
 
 /** Overlay the live Desktop state that `thread/list` cannot provide from a
@@ -3166,7 +3176,12 @@ export function makeBridgeHandler(deps: HandlerDeps) {
 
 // ---- live WS client (verified by the end-to-end run) ----
 
+export { createAdmissionConsumer };
+
 export type BridgeOptions = {
+  consumeAdmission?: AttachManagerDeps["consumeAdmission"];
+  /** Host-owned live authorization, read again at the native write boundary. */
+  getTrustedAdmissionState?: AttachManagerDeps["getTrustedAdmissionState"];
   url: string; // ws(s)://host/cc-bridge/connect
   /** Home whose `.nexting` / `.codex` the bus relay and the legacy-token scrub
    *  use (default os.homedir()); tests inject a temp home. */
@@ -3386,6 +3401,10 @@ export type BridgeTransportState =
 class BridgePolicyAuthorizationError extends Error {}
 
 export type BridgeHandle = {
+  readonly sessionSnapshotService?: import("./scheduler/index.js").SessionSnapshotPortV2;
+  getDispatchSessionCosts?: SessionSnapshotService["getDispatchSessionCosts"];
+  triggerSnapshotLiveReconcile?: SessionSnapshotService["triggerSnapshotLiveReconcile"];
+  notifySnapshotProcessExited?: SessionSnapshotService["notifySnapshotProcessExited"];
   observation?: () => BridgeObservation;
   stop: () => Promise<void> | void;
   send: (frame: unknown) => void;
@@ -3801,6 +3820,45 @@ function startClaudeOrCodexBridge(opts: BridgeOptions): BridgeHandle {
   let activeAccountScopeGeneration: number | null = null;
   let peerGeneration = 0;
   let activeAccountScope: string | null = null;
+  let snapshots: SessionSnapshotService | undefined;
+  let lastSidebarAccountScope: string | undefined;
+  const codexSidebarChangedAtMs = new Map<string, number>();
+  const snapshotAccount = mediaAccountUid ? mediaAccountScope : createHash("sha256").update(opts.token).digest("hex");
+  const sessionSnapshotService = () => snapshots ??= new SessionSnapshotService({
+    dbPath: path.join(bridgeStateDir(opts.home), "snapshots.sqlite"),
+    computerId: networkAccountDeviceId ?? opts.bridgeId ?? "local",
+    accountScope: () => activeAccountScope ?? snapshotAccount,
+    engine: isCodex ? "codex" : "cc",
+    indexFiles: ids => isCodex ? indexCodexSessionFiles(ids, sessionsRoot) : indexClaudeSessionFiles(ids, sessionsRoot),
+  });
+  const triggerSnapshotLiveReconcile: SessionSnapshotService["triggerSnapshotLiveReconcile"] = async (rows, observedAt, runningIds, perSessionObservedAt, catalogIds, listedTimes) => {
+    if (fullyStopped) return;
+    const running = new Set(runningIds ?? attachMgr.runningIds());
+    let managedIds = running;
+    if (!isCodex) {
+      // Project only confirmed runner activity into the local store. Keep the wire catalog unchanged.
+      const workspaces = attachMgr.claudeTurnWorkspaces();
+      managedIds = new Set([...running, ...workspaces.keys()]);
+      const managed = new Map([...managedIds].map(id => [id.toLowerCase(), id]));
+      const projected = rows.map(row => {
+        const id = managed.get(row.sessionId.toLowerCase());
+        if (!id) return row;
+        managed.delete(row.sessionId.toLowerCase());
+        return { ...row, controllable: true, status: running.has(id) ? "running" as const : "idle" as const };
+      });
+      for (const sessionId of managed.values()) {
+        if (sessionId === "new" || sessionId.startsWith("new:")) continue;
+        projected.push({ sessionId, cwd: workspaces.get(sessionId) ?? "", projectPath: "", source: "claude_code",
+          controllable: true, status: running.has(sessionId) ? "running" : "idle", title: null, summary: null,
+          lastActiveAt: null, firstMessageAt: null, lastAgentMessageAt: null, recentMessages: [], totalMessages: 0 });
+      }
+      rows = projected;
+    }
+    if (rows.length || snapshots || managedIds.size) await sessionSnapshotService().triggerSnapshotLiveReconcile(rows, observedAt, managedIds, perSessionObservedAt, catalogIds, listedTimes);
+  };
+  const notifySnapshotProcessExited = async (id: string) => {
+    if (!fullyStopped) await sessionSnapshotService().notifySnapshotProcessExited(id);
+  };
   let cachedPeerDirectory: E2EPeerDirectory | null = null;
   let lastPeerDirectory: E2EPeerDirectory | null = null;
   let peerDirectoryReady = false;
@@ -3859,6 +3917,8 @@ function startClaudeOrCodexBridge(opts: BridgeOptions): BridgeHandle {
       activeAccountScope !== value ||
       activeAccountScopeGeneration !== socketGeneration
     ) {
+      if (lastSidebarAccountScope !== undefined && lastSidebarAccountScope !== value) codexSidebarChangedAtMs.clear();
+      lastSidebarAccountScope = value;
       activeAccountScope = value;
       activeAccountScopeGeneration = socketGeneration;
       resetPeerGenerationState();
@@ -5823,7 +5883,12 @@ function startClaudeOrCodexBridge(opts: BridgeOptions): BridgeHandle {
     });
   }
 
+  const onRunnerExit = (id: string) => {
+    void notifySnapshotProcessExited(id).catch(() => log("snapshot exit unavailable"));
+  };
   const attachMgr = createAttachManager({
+    getTrustedAdmissionState: opts.getTrustedAdmissionState,
+    consumeAdmission: opts.consumeAdmission ?? createAdmissionConsumer(bridgeStateDir(opts.home ?? os.homedir())),
     send: (frame) => {
       const event = frame as { type?: string; kind?: string };
       if (event.type === "cc_event" && event.kind === "tui_inject") return;
@@ -6031,7 +6096,17 @@ function startClaudeOrCodexBridge(opts: BridgeOptions): BridgeHandle {
     // Session data syncs through jsonl + SSE onto the phone paper.
     // Ordinary turn completion never opens the App. Only a newly created
     // task is registered once above, after its first turn has ended.
-    onManagedTurnComplete: undefined,
+    onManagedTurnStart: (id, cwd) => {
+      if (!fullyStopped) sessionSnapshotService().notifyManagedTurnStarted(id, cwd);
+    },
+    onManagedSessionRekey: (oldId, newId) => {
+      if (!fullyStopped) snapshots?.notifySessionRekey(oldId, newId);
+    },
+    onManagedTurnComplete: id => {
+      if (!fullyStopped) snapshots?.notifyManagedTurnCompleted(id);
+    },
+    onClaudeRunnerExit: onRunnerExit,
+    onCodexRunnerExit: onRunnerExit,
   });
 
   const managedTerms = new Map<string, ManagedTerm>();
@@ -6229,14 +6304,22 @@ function startClaudeOrCodexBridge(opts: BridgeOptions): BridgeHandle {
   };
   ensureCCSubagentLaneReady();
 
-  async function discoverForEngine(force = false): Promise<SessionInfo[]> {
-    if (opts.e2eDiscoverSessions) return opts.e2eDiscoverSessions();
+  async function discoverForEngine(force = false) {
+    const observation = (sessions: SessionInfo[], observedAt = Date.now()) => ({
+      sessions, observedAt, listedTimes: codexThreadSource?.observationsFor?.(sessions),
+      catalogOnly: codexThreadSource?.catalogOnlyFor?.(sessions),
+      rolloutObservedAt: codexThreadSource?.rolloutObservedAtFor?.(sessions) ?? codexThreadSource?.rolloutRunningFor?.(sessions),
+    });
     if (engine !== "codex") {
-      return discoverSessions(
-        sessionsRoot,
-        ccSubagentRegistry ? { subagentRegistry: ccSubagentRegistry } : {},
-      );
+      // Directory traversal may finish after the sampled runner has exited.
+      let processObservedAt = Date.now();
+      const sessions = opts.e2eDiscoverSessions ? await opts.e2eDiscoverSessions() : await discoverSessions(sessionsRoot, {
+        ...(ccSubagentRegistry && { subagentRegistry: ccSubagentRegistry }),
+        onProcessSample: at => { processObservedAt = at; },
+      });
+      return observation(sessions, processObservedAt);
     }
+    if (opts.e2eDiscoverSessions) return observation(await opts.e2eDiscoverSessions());
     if (
       shouldSkipCodexListRpc({
         force,
@@ -6245,9 +6328,7 @@ function startClaudeOrCodexBridge(opts: BridgeOptions): BridgeHandle {
       }) &&
       lastGoodCodexSessions
     ) {
-      return overlayCodexSidebarState(lastGoodCodexSessions, (sessionId) =>
-        codexDesktop?.sidebarStateFor?.(sessionId),
-      );
+      return observation(lastGoodCodexSessions, lastGoodCodexSessionsAtMs ?? 0);
     }
     const viaRpc = await codexThreadSource?.listSessions();
     const picked = pickCodexSessionList({
@@ -6272,23 +6353,14 @@ function startClaudeOrCodexBridge(opts: BridgeOptions): BridgeHandle {
       void codexDesktop?.syncSidebarFollows?.(
         codexSidebarFollowIds(picked.sessions),
       )?.catch(() => {});
-      return overlayCodexSidebarState(picked.sessions, (sessionId) =>
-        codexDesktop?.sidebarStateFor?.(sessionId),
+    } else if (picked.source === "empty") {
+      latestSessionListHealth = advanceCodexSessionListHealth(
+        latestSessionListHealth,
+        false,
+        Date.now(),
       );
     }
-    if (picked.source === "cache") {
-      return overlayCodexSidebarState(picked.sessions, (sessionId) =>
-        codexDesktop?.sidebarStateFor?.(sessionId),
-      );
-    }
-    latestSessionListHealth = advanceCodexSessionListHealth(
-      latestSessionListHealth,
-      false,
-      Date.now(),
-    );
-    return overlayCodexSidebarState(picked.sessions, (sessionId) =>
-      codexDesktop?.sidebarStateFor?.(sessionId),
-    );
+    return observation(picked.sessions, lastGoodCodexSessionsAtMs ?? 0);
   }
 
   // CC still watches jsonl for list mtime. Codex picker is not a live catalog:
@@ -6375,7 +6447,8 @@ function startClaudeOrCodexBridge(opts: BridgeOptions): BridgeHandle {
     // Capture the tracker generation first so stamp() can overlay that newer
     // acknowledged title instead of publishing the stale pre-rename scan.
     const observedTitleGeneration = titleRevisionTracker.captureGeneration();
-    const discovered = await discoverForEngine(force);
+    const observedAccount = activeAccountScope;
+    const { sessions: discovered, observedAt, listedTimes, catalogOnly, rolloutObservedAt } = await discoverForEngine(force);
     if (guard) assertPeerGeneration(guard);
     const laneStamped = isCodex
       ? discovered
@@ -6400,42 +6473,56 @@ function startClaudeOrCodexBridge(opts: BridgeOptions): BridgeHandle {
       );
     }
     const controllable = new Set(attachMgr.controllableIds());
-    const projectedSessions = !isCodex
-      ? decorateEngineTitles("claude", stamped).sessions
-      : managedLedgerOn
-        ? overlayManagedRunning(
-            overlayCodexSidebarState(
-              mergeManagedThreads(stamped, managedThreadLedger, (id, rec) => ({
-                ...managedThreadSessionInfo(id, rec),
-                controllable: controllable.has(id),
-              })),
-              (sessionId) => codexDesktop?.sidebarStateFor?.(sessionId),
-            ),
-            attachMgr.runningIds(),
-            (id) =>
-              managedThreadSessionInfo(
-                id,
-                managedThreadLedger[id] ?? {
-                  cwd: "",
-                  createdAt: new Date().toISOString(),
-                },
-                "running",
-              ),
-          )
-        : overlayManagedRunning(stamped, attachMgr.runningIds(), (id) => ({
-            sessionId: id,
-            projectPath: "",
-            cwd: "",
-            status: "running" as const,
-            source: "codex" as const,
-            title: null,
-            summary: null,
-            lastActiveAt: new Date().toISOString(),
-            firstMessageAt: null,
-            lastAgentMessageAt: null,
-            recentMessages: [],
-            totalMessages: 0,
-          }));
+    const runningIds = attachMgr.runningIds();
+    const catalog = isCodex && managedLedgerOn
+      ? mergeManagedThreads(stamped, managedThreadLedger, (id, rec) => ({
+          ...managedThreadSessionInfo(id, rec), controllable: controllable.has(id),
+        }))
+      : stamped;
+    const perSessionObservedAt = new Map<string, number>();
+    const sidebar = isCodex ? overlayCodexSidebarState(catalog, id => {
+      const state = codexDesktop?.sidebarStateFor?.(id);
+      const changedAt = codexSidebarChangedAtMs.get(id.toLowerCase());
+      if (state && changedAt !== undefined) perSessionObservedAt.set(id.toLowerCase(), changedAt);
+      return state;
+    }) : catalog;
+    const projectRunning = (rows: SessionInfo[]) => overlayManagedRunning<SessionInfo>(rows, runningIds, id => managedLedgerOn
+      ? managedThreadSessionInfo(id, managedThreadLedger[id] ?? { cwd: "", createdAt: new Date().toISOString() }, "running")
+      : { sessionId: id, projectPath: "", cwd: "", status: "running", source: "codex", title: null,
+          summary: null, lastActiveAt: new Date().toISOString(), firstMessageAt: null, lastAgentMessageAt: null,
+          recentMessages: [], totalMessages: 0 });
+    const projectedSessions = isCodex ? projectRunning(sidebar) : decorateEngineTitles("claude", stamped).sessions;
+    if (activeAccountScope === observedAccount) {
+      const runtimeCatalogIds = isCodex ? new Set(discovered.map(row => row.sessionId.toLowerCase())) : undefined;
+      // Suppress only the runtime signal. Keep the original catalog clocks for metadata.
+      const local = isCodex ? projectRunning(catalog.map((row, index) => {
+        const id = row.sessionId.toLowerCase();
+        const changedAt = perSessionObservedAt.get(id);
+        const diskAt = rolloutObservedAt?.get(id);
+        const desktop = sidebar[index];
+        const priority = runtimePriority(desktop);
+        const waiting = priority === 2;
+        const newerDesktop = (at: number) => changedAt !== undefined &&
+          (changedAt > at || (changedAt === at && priority > runtimePriority(row)));
+        // A notLoaded catalog refresh dates metadata only. Compare the two runtime sources directly.
+        if (diskAt !== undefined) {
+          runtimeCatalogIds?.delete(id);
+          if ((waiting && changedAt !== undefined) || newerDesktop(diskAt)) return desktop;
+          perSessionObservedAt.set(id, diskAt);
+          return row;
+        }
+        // Rollouts can confirm work, but only Desktop can clear its pending approvals.
+        if (changedAt !== undefined && catalogOnly?.has(id) && (waiting || runtimePriority(row) === 0)) {
+          runtimeCatalogIds?.delete(id);
+          return desktop;
+        }
+        const listedAt = runtimeCatalogIds?.has(id) ? listedTimes?.get(id) ?? observedAt : 0;
+        if (newerDesktop(listedAt)) return desktop;
+        perSessionObservedAt.delete(id);
+        return row;
+      })) : projectedSessions;
+      void triggerSnapshotLiveReconcile(local, observedAt, runningIds, perSessionObservedAt, runtimeCatalogIds, listedTimes).catch(() => log("snapshot reconcile unavailable"));
+    }
     projectedUnread = await readDesktopUnread?.();
     const sessions = isCodex
       ? stampCodexControlAvailability(
@@ -6806,6 +6893,7 @@ function startClaudeOrCodexBridge(opts: BridgeOptions): BridgeHandle {
   // trigger the same catalog scan on every subsequent update.
   const activityDiscoveredIds = new Set<string>();
   const stopCodexActivitySnapshot = codexDesktop?.onSidebarStateChange?.(({ conversationId, state }) => {
+    updateSidebarObservation(codexSidebarChangedAtMs, conversationId, state);
     const known = !!managedThreadLedger[conversationId] || lastGoodCodexSessions?.some(row => row.sessionId === conversationId);
     if (known) codexTitleSync?.observe(conversationId, state?.status === "idle");
     const discover = !known && !activityDiscoveredIds.has(conversationId);
@@ -7652,6 +7740,7 @@ function startClaudeOrCodexBridge(opts: BridgeOptions): BridgeHandle {
             );
           },
           onExit: ({ aliveMs, tail }) => {
+            void notifySnapshotProcessExited(sessionId).catch(() => log("snapshot exit unavailable"));
             forgetTermOwner?.();
             managedTerms.delete(termId);
             managedTermSessions.delete(termId);
@@ -8469,6 +8558,7 @@ function startClaudeOrCodexBridge(opts: BridgeOptions): BridgeHandle {
             turnProbe.noteTermBye(termId);
             promptDetector.noteTermBye(termId);
             deliveryConfirm?.noteTermBye(termId);
+            if (mirrorSessionId) void notifySnapshotProcessExited(mirrorSessionId).catch(() => log("snapshot exit unavailable"));
             mirrorSessionId = undefined;
             mirrorTabTitle.clear();
             safeSend({ type: "cc_term_bye", termId });
@@ -9212,13 +9302,20 @@ function startClaudeOrCodexBridge(opts: BridgeOptions): BridgeHandle {
     observation: observation.snapshot,
     send: safeSend,
     isBusy: bridgeBusy,
-    listSessions: () => discoverForEngine(),
+    listSessions: async () => {
+      const { sessions } = await discoverForEngine();
+      return isCodex && !opts.e2eDiscoverSessions ? overlayCodexSidebarState(sessions, id => codexDesktop?.sidebarStateFor?.(id)) : sessions;
+    },
+    get sessionSnapshotService() { return fullyStopped ? undefined : sessionSnapshotService(); },
+    triggerSnapshotLiveReconcile, notifySnapshotProcessExited,
+    getDispatchSessionCosts: (auth, prompt) => fullyStopped ? Promise.resolve([]) : sessionSnapshotService().getDispatchSessionCosts(auth, prompt),
     stop: () => {
       if (ws) connectionEvidence.cancel(ws);
       connectionEvidence.stop();
       observation.stop();
       if (fullyStopped) return;
       fullyStopped = true;
+      const snapshotStop = snapshots?.shutdown().catch(() => log("snapshot shutdown unavailable"));
       stopCompatibilityObserver?.();
       stopProcessHealth();
       stopped = true;
@@ -9282,7 +9379,8 @@ function startClaudeOrCodexBridge(opts: BridgeOptions): BridgeHandle {
       void busRelay?.close();
       const channel = localChannel;
       localChannel = null;
-      return channel?.close().catch((error: unknown) => log(`local channel close failed: ${(error as Error).message}`));
+      const channelStop = channel?.close().catch((error: unknown) => log(`local channel close failed: ${(error as Error).message}`));
+      return snapshotStop ? Promise.all([snapshotStop, channelStop]).then(() => {}) : channelStop;
     },
   };
 }

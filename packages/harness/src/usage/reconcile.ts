@@ -35,18 +35,20 @@ export type TaskReconciliation = {
   unmatched: { receiptCount: number; tokens: number };
 };
 
-type Receipt = { receiptId: string; tokens: number; category: TokenCategory; nativeSessionId: string | null };
+type Receipt = { receiptId: string; tokens: number | null; incomplete: boolean; category: TokenCategory; nativeSessionId: string | null };
 
 function taskReceipts(events: readonly LedgerEvent[], taskId: string): Receipt[] {
-  const seen = new Set<string>(), out: Receipt[] = [];
+  const seen = new Map<string, Receipt>();
   for (const e of events) {
-    if (e.type !== "budget.receipt" || e.taskId !== taskId || typeof e.receiptId !== "string" || seen.has(e.receiptId)) continue;
-    seen.add(e.receiptId);
-    const tokens = typeof e.tokens === "number" && Number.isFinite(e.tokens) && e.tokens >= 0 ? e.tokens : 0;
+    if (e.type !== "budget.receipt" || e.taskId !== taskId || typeof e.receiptId !== "string") continue;
+    const tokens = typeof e.tokens === "number" && Number.isFinite(e.tokens) && e.tokens >= 0 ? e.tokens : null;
+    const incomplete = tokens === null || e.usageIncomplete === true;
+    const prior = seen.get(e.receiptId);
+    if (prior) { prior.incomplete ||= incomplete; continue; }
     const category: TokenCategory = e.category === "scheduler" || e.category === "verification" ? e.category : "execution";
-    out.push({ receiptId: e.receiptId, tokens, category, nativeSessionId: typeof e.nativeSessionId === "string" ? e.nativeSessionId : null });
+    seen.set(e.receiptId, { receiptId: e.receiptId, tokens, incomplete, category, nativeSessionId: typeof e.nativeSessionId === "string" ? e.nativeSessionId : null });
   }
-  return out;
+  return [...seen.values()];
 }
 
 const ratio = (ledger: number, vendor: number): number => vendor > 0 ? Math.abs(ledger - vendor) / vendor : ledger === 0 ? 0 : 1;
@@ -70,16 +72,20 @@ export function reconcileTaskUsage(input: {
     if (!v.sessionId) throw new RangeError(`vendor usage for ${v.engine} has no session id`);
     matched.add(v.sessionId);
     const mine = receipts.filter(r => r.nativeSessionId === v.sessionId);
+    if (v.usageIncomplete || mine.some(r => r.incomplete)) {
+      unsupported.push(unsupportedUsage(v.engine, v.sessionId, "usage_incomplete"));
+      continue;
+    }
     const categories: Record<TokenCategory, number> = { execution: 0, scheduler: 0, verification: 0 };
-    for (const r of mine) categories[r.category] += r.tokens;
-    const ledgerTokens = mine.reduce((s, r) => s + r.tokens, 0), diffRatio = ratio(ledgerTokens, v.weightedTokens);
+    for (const r of mine) categories[r.category] += r.tokens!;
+    const ledgerTokens = mine.reduce((s, r) => s + r.tokens!, 0), diffRatio = ratio(ledgerTokens, v.weightedTokens);
     sessions.push({
       engine: v.engine, sessionId: v.sessionId, receiptCount: mine.length, ledgerTokens, vendorTokens: v.weightedTokens,
       diffTokens: ledgerTokens - v.weightedTokens, diffRatio, pass: diffRatio <= tolerance, categories,
     });
   }
   const loose = receipts.filter(r => r.nativeSessionId === null || !matched.has(r.nativeSessionId));
-  const unmatched = { receiptCount: loose.length, tokens: loose.reduce((s, r) => s + r.tokens, 0) };
+  const unmatched = { receiptCount: loose.length, tokens: loose.reduce((s, r) => s + (r.tokens ?? 0), 0) };
   const ledgerTokens = sessions.reduce((s, x) => s + x.ledgerTokens, 0), vendorTokens = sessions.reduce((s, x) => s + x.vendorTokens, 0);
   if (sessions.length === 0) {
     return { taskId: input.taskId, status: "unsupported", coverage: "none", tolerance, ledgerTokens: 0, vendorTokens: 0, diffTokens: 0, diffRatio: null, sessions, unsupported, unmatched };

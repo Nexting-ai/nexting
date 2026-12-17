@@ -698,6 +698,71 @@ function codexArchivedRootFor(root: string): string | null {
     : null;
 }
 
+/** Scan each rollout directory at most once and stop when every requested id is resolved. */
+async function walkRollouts(roots: string[], visit: (name: string, file: string) => Promise<boolean>,
+  maxDirectories = Infinity) {
+  let readError: Error | undefined;
+  const pending = [...roots].reverse();
+  while (pending.length) {
+    if (--maxDirectories < 0) return readError ?? new Error("rollout_scan_limit");
+    const dir = pending.pop()!;
+    try {
+      const entries = await fsp.readdir(dir, { withFileTypes: true });
+      for (const entry of entries) {
+        const file = path.join(dir, entry.name);
+        if (entry.isDirectory()) pending.push(file);
+        else if (entry.isFile() && entry.name.toLowerCase().endsWith(".jsonl") && await visit(entry.name, file)) return;
+      }
+    } catch (error) {
+      if (!isMissingPathError(error) && error instanceof Error) readError ??= error;
+    }
+  }
+  return readError;
+}
+
+export async function indexCodexSessionFiles(ids: ReadonlySet<string>, root = codexSessionsRoot()) {
+  const index = new Map<string, string | Error>();
+  if (!ids.size) return index;
+  const roots = [root, codexArchivedRootFor(root)].filter((value): value is string => !!value);
+  const safeRoots = await Promise.all(roots.map(dir => fsp.realpath(dir).catch(() => null)));
+  const missing = new Map<string, string[]>();
+  async function accept(id: string, file: string) {
+    try {
+      const canonical = await fsp.realpath(file);
+      if (!safeRoots.some(dir => dir && canonical.startsWith(dir + path.sep)) || !(await fsp.lstat(file)).isFile()) return false;
+      index.set(id, canonical);
+      rememberCodexSessionPath(id, canonical, root);
+      return true;
+    } catch (error) {
+      if (!isMissingPathError(error) && error instanceof Error) index.set(id, error);
+      return false;
+    }
+  }
+  for (const id of ids) {
+    const file = sessionPathCache.get(sessionPathCacheKey(id, root));
+    const suffix = "-" + id.toLowerCase() + ".jsonl";
+    if (file && path.basename(file).toLowerCase().endsWith(suffix) && await accept(id, file)) continue;
+    const group = missing.get(suffix) ?? [];
+    group.push(id);
+    missing.set(suffix, group);
+  }
+  if (!missing.size) return index;
+  const error = await walkRollouts(roots, async (name, file) => {
+    const lower = name.toLowerCase();
+    for (let i = lower.indexOf("-"); i >= 0; i = lower.indexOf("-", i + 1)) {
+      const suffix = lower.slice(i);
+      const group = missing.get(suffix);
+      if (!group) continue;
+      for (const id of group) await accept(id, file);
+      if (group.every(id => typeof index.get(id) === "string")) missing.delete(suffix);
+      break;
+    }
+    return !missing.size;
+  }, 4096);
+  if (error) for (const group of missing.values()) for (const id of group) if (!index.has(id)) index.set(id, error);
+  return index;
+}
+
 function isMissingPathError(error: unknown): boolean {
   const code = (error as NodeJS.ErrnoException | null)?.code;
   return code === "ENOENT" || code === "ENOTDIR";
@@ -722,30 +787,12 @@ export async function findCodexSessionFile(
   if (cached) return cached;
 
   const suffix = `-${sessionId}.jsonl`;
-  let readError: unknown = null;
-  async function walk(dir: string): Promise<string | null> {
-    let dirents;
-    try {
-      dirents = await fsp.readdir(dir, { withFileTypes: true });
-    } catch (error) {
-      // A missing root (never archived anything) or a date directory removed
-      // mid-walk is absence; permission/IO failures are remembered read errors.
-      if (!isMissingPathError(error)) readError ??= error;
-      return null;
-    }
-    for (const d of dirents) {
-      const full = path.join(dir, d.name);
-      if (d.isDirectory()) {
-        const hit = await walk(full);
-        if (hit) return hit;
-      } else if (d.isFile() && d.name.endsWith(suffix)) {
-        return full;
-      }
-    }
-    return null;
-  }
-  let found = await walk(root);
-  if (!found && archivedRoot) found = await walk(archivedRoot);
+  let found: string | null = null;
+  const readError = await walkRollouts(archivedRoot ? [root, archivedRoot] : [root], async (name, file) => {
+    if (!name.endsWith(suffix)) return false;
+    found = file;
+    return true;
+  });
   if (found) {
     rememberCodexSessionPath(sessionId, found, root);
     return found;

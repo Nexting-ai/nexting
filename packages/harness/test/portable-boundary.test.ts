@@ -85,9 +85,14 @@ test("portable sources compile in an empty directory without host declarations",
   }
 }, 30000);
 
-test("dispatch validates bridge admission and step approval", () => {
+test("runtime converts host requests and plans through named mappers", () => {
+  const bridge = "../../../bridge/cc-bridge/src/selfhost/";
   const boundaries = [
+    ["../scheduler/kernel.ts", "planFromHost", "proposalFromPlan", "attachApprovalGrantAndResume"],
+    ["../scheduler/planner.ts", "planDeterministicExecutionV2"],
     ["../dispatch.ts", "verifyBridgeAdmissionPrecondition", "validateStepApprovalGrant7Checks"],
+    [bridge + "planning-host.ts", "localBudget", "sha256Hex"],
+    [bridge + "scheduler-runtime.ts", "createPlanningHost", "computePortableUsage1x8x", "verifyBridgeAdmissionPrecondition"],
   ];
   for (const [file, ...required] of boundaries) {
     const calls = new Set<string>();

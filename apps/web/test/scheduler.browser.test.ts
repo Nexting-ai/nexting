@@ -17,7 +17,7 @@ import { SCHEDULER_ENGINES } from '../../../packages/bridge/cc-bridge/src/selfho
 import { createAgentControlService } from '../../../packages/relay/src/server.js';
 import { initializeState } from '../../../packages/relay/src/state.js';
 
-test('paired Web shows quotas and resumes the exact paused work over the encrypted scheduler channel', { timeout: 45_000 }, async t => {
+test('paired Web shows quotas and resumes the exact paused work over the encrypted scheduler channel', { timeout: 120_000 }, async t => {
   const root = await mkdtemp(path.join(tmpdir(), 'nac-web-scheduler-'));
   const project = path.join(root, 'project');
   const profile = path.join(root, 'profile');
@@ -126,7 +126,8 @@ test('paired Web shows quotas and resumes the exact paused work over the encrypt
   const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH
     || (existsSync(bundled) ? bundled : '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome');
   browser = await chromium.launch({ headless: true, executablePath });
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await context.newPage();
   const browserErrors: string[] = [];
   const frames: string[] = [];
   page.on('websocket', socket => {
@@ -204,5 +205,245 @@ test('paired Web shows quotas and resumes the exact paused work over the encrypt
   for (const marker of [firstKey, nextKey]) {
     assert.equal(observed.includes(marker) || observed.includes(Buffer.from(marker).toString('base64')), false);
   }
+  await bridge.stop();
+  bridge = startSchedulerBridge(connection, profile, keys, {
+    schedulerRuntimeDir: path.join(root, 'budget-session'), planningMode: 'v2', quotaSources: {}, debounceMs: 5,
+    stepRunner: run => {
+      run.beforeSend!();
+      return { stop() {}, done: Promise.resolve({ kind: 'done' as const, text: '42', nativeSessionId: 'session',
+        nativeTurnId: run.dispatchId, usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 }, costUsd: null }) };
+    },
+  });
+  bridge.kernel.setMode('auto');
+  const originSessionKey = await page.evaluate(() => sessionStorage.getItem('scheduler-origin')!);
+  const limited = await bridge.kernel.create('6*7', undefined, [], { budget: 100, originSessionKey });
+  await page.reload();
+  await page.getByRole('button', { name: 'Increase and resume' }).click();
+  await page.locator('#dispatch-rows p').filter({ hasText: /^42$/ }).first().waitFor();
+  assert.equal(limited.status, 'done');
+  assert.equal(limited.report?.text, '42');
+  assert.equal(limited.report?.originSessionKey, originSessionKey);
+  assert.equal(limited.budget, 10100);
+  const received = await page.evaluate(() => new Promise<unknown[]>((resolve, reject) => {
+    const request = indexedDB.open('scheduler-conversations');
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const read = request.result.transaction('messages').objectStore('messages').getAll();
+      read.onsuccess = () => { request.result.close(); resolve(read.result); };
+    };
+  }));
+  assert.deepEqual(received, [limited.report]);
+  const denied = await bridge.kernel.create('6*7', undefined, [], { budget: 100, originSessionKey });
+  await page.locator('#scheduler-work-rows').getByRole('button', { name: 'Cancel task' }).click();
+  for (let i = 0; i < 200 && denied.status !== 'cancelled'; i++) await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(denied.status, 'cancelled');
+  const tail = await bridge.kernel.create('6*7', undefined, [], { budget: 100, originSessionKey });
+  for (let i = 0; i < 101; i++) await bridge.kernel.create('6*7', undefined, [], { budget: 100, originSessionKey });
+  const picker = page.getByLabel('Task ID', { exact: true });
+  await page.locator('nav[aria-label="Task pages"] p').filter({ hasText: /of 104$/ }).waitFor();
+  await picker.selectOption(tail.id);
+  await page.getByRole('button', { name: 'Inspect task' }).click();
+  await page.getByRole('button', { name: 'Back to tasks' }).waitFor();
+  await page.getByRole('button', { name: 'Increase and resume' }).click();
+  for (let i = 0; i < 250 && tail.status !== 'done'; i++) await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(tail.status, 'done');
+  assert.equal(tail.budget, 10100);
+  assert.equal(tail.report?.text, '42');
+  await page.getByRole('button', { name: 'Back to tasks' }).click();
+  const unread = await bridge.kernel.create('写入 notes.txt 内容为 ' + '正文'.repeat(5000), undefined, [], { originSessionKey });
+  const approval = page.locator('#dispatch-rows .dispatch-approval').filter({ hasText: 'Expand the file scope' });
+  await approval.getByRole('button', { name: 'Read next page' }).waitFor();
+  assert.equal(await approval.getByRole('button', { name: 'Approve step' }).isDisabled(), true);
+  await approval.getByRole('button', { name: 'Deny and cancel task' }).click();
+  for (let i = 0; i < 200 && unread.status !== 'cancelled'; i++) await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(unread.status, 'cancelled');
+  await page.close();
+  await bridge.stop();
+  bridge = startSchedulerBridge(connection, profile, keys, {
+    schedulerRuntimeDir: path.join(root, 'create-retry'), planningMode: 'v2', quotaSources: {}, debounceMs: 5,
+    stepRunner: run => {
+      run.beforeSend!();
+      let stop!: () => void;
+      const done = new Promise<{ kind: 'error'; text: string }>(resolve => {
+        stop = () => resolve({ kind: 'error', text: 'cancelled' });
+      });
+      return { stop, done };
+    },
+  });
+  const retryKernel = bridge.kernel;
+  retryKernel.setMode('auto');
+  const retryPage = await context.newPage();
+  let dropped = false;
+  let interruptFollowUp = false;
+  let interrupted = false;
+  const draft = '先确认再修改 a.ts';
+  await retryPage.routeWebSocket('**/*', socket => {
+    const remote = socket.connectToServer();
+    socket.onMessage(data => {
+      if (interruptFollowUp) {
+        interruptFollowUp = false;
+        interrupted = true;
+        void socket.close({ code: 1011, reason: 'follow-up interrupted' });
+        void remote.close();
+        return;
+      }
+      remote.send(data);
+    });
+    remote.onMessage(data => {
+      if (!dropped && [...retryKernel.works.values()].some(work => work.text === draft)) {
+        dropped = true;
+        void socket.close({ code: 1011, reason: 'lost receipt' });
+        void remote.close();
+        return;
+      }
+      socket.send(data);
+    });
+  });
+  await retryPage.goto(origin + '/#pair=' + Buffer.from(JSON.stringify(pairing)).toString('base64url'));
+  const createText = retryPage.locator('#dispatch-text');
+  const createButton = retryPage.locator('#dispatch-send:enabled');
+  await createButton.waitFor();
+  await createText.fill(draft);
+  await createButton.click();
+  const waiting = retryPage.locator('.dispatch-card[data-status="waiting_you"]');
+  await waiting.getByRole('button', { name: 'Follow up' }).waitFor();
+  assert.equal(dropped, true);
+  assert.equal(await createText.inputValue(), draft);
+  const originalRequest = await retryPage.evaluate(() => Object.keys(sessionStorage)
+    .find(key => key.startsWith('scheduler-pending-create:')));
+  assert.ok(originalRequest);
+  const beforeReload = await retryPage.evaluate(key => sessionStorage.getItem(key), originalRequest);
+  await retryPage.reload();
+  await createButton.waitFor();
+  assert.equal(await retryPage.evaluate(key => sessionStorage.getItem(key), originalRequest), beforeReload);
+  assert.equal(await createText.inputValue(), draft);
+  await retryPage.locator('#scheduler-status').filter({ hasText: 'Unconfirmed task' }).waitFor();
+  await createButton.click();
+  await retryPage.waitForFunction(() => (document.querySelector('#dispatch-text') as HTMLTextAreaElement).value === '');
+  assert.equal(retryKernel.works.size, 1);
+  assert.equal(await retryPage.evaluate(key => sessionStorage.getItem(key), originalRequest), null);
+  const created = [...retryKernel.works.values()][0]!;
+  const matter = created.executionPlan!.matterId;
+  await waiting.getByRole('button', { name: 'Follow up' }).click();
+  await waiting.getByLabel('Follow-up').fill('现在只修改 b.ts');
+  interruptFollowUp = true;
+  await waiting.getByRole('button', { name: 'Send', exact: true }).click();
+  await retryPage.locator('.dispatch-reply button:enabled').waitFor();
+  assert.equal(interrupted, true);
+  assert.equal(created.executionPlan!.matterRevision, 1);
+  assert.equal(await waiting.getByLabel('Follow-up').inputValue(), '现在只修改 b.ts');
+  await waiting.getByRole('button', { name: 'Send', exact: true }).click();
+  await waiting.getByText('Current scope · b.ts', { exact: true }).waitFor();
+  assert.equal(created.executionPlan!.matterId, matter);
+  assert.equal(created.executionPlan!.matterRevision, 2);
+  assert.deepEqual(created.executionPlan!.steps.filter(step => step.requiredForAcceptance).map(step => step.touchScope), [['b.ts']]);
+  await waiting.getByRole('button', { name: 'Follow up' }).click();
+  await waiting.getByLabel('Follow-up').fill('只修改 stale.ts');
+  const followInput = waiting.getByLabel('Follow-up');
+  await followInput.focus();
+  const oldInput = await followInput.elementHandle();
+  assert.ok(oldInput);
+  retryKernel.setMode('confirm');
+  await retryPage.waitForFunction(input => !input.isConnected, oldInput);
+  assert.equal(await followInput.inputValue(), '只修改 stale.ts');
+  assert.equal(await followInput.evaluate(input => input === document.activeElement), true);
+  assert.equal(retryKernel.followUp(created.id, '这次只修改 c.ts'), true);
+  await waiting.getByText('Current scope · c.ts', { exact: true }).waitFor();
+  await waiting.getByText(/Task revised/).waitFor();
+  assert.equal(await followInput.inputValue(), '只修改 stale.ts');
+  assert.equal(await waiting.getByRole('button', { name: 'Send', exact: true }).isDisabled(), true);
+  await followInput.press('Enter');
+  assert.equal(created.executionPlan!.matterRevision, 3);
+  assert.deepEqual(created.executionPlan!.steps.filter(step => step.requiredForAcceptance).map(step => step.touchScope), [['c.ts']]);
+  await followInput.fill('本轮只改 d.ts');
+  await waiting.getByRole('button', { name: 'Send', exact: true }).click();
+  await waiting.getByText('Current scope · d.ts', { exact: true }).waitFor();
+  assert.equal(created.executionPlan!.matterRevision, 4);
+  await waiting.getByRole('button', { name: 'Deny and cancel task' }).click();
+  retryKernel.setMode('auto');
+  await createText.fill('计算 7+8');
+  await createButton.click();
+  const running = retryPage.locator('.dispatch-card[data-status="running"]');
+  await running.getByRole('button', { name: 'Follow up' }).waitFor();
+  assert.equal(retryKernel.works.size, 2);
+  await retryPage.close();
+  await bridge.stop();
+  const reportText = '长'.repeat(410000) + 'end';
+  assert.ok(Buffer.byteLength(reportText) > 1200000);
+  bridge = startSchedulerBridge(connection, profile, keys, {
+    schedulerRuntimeDir: path.join(root, 'long-reports'), planningMode: 'v2', quotaSources: {}, debounceMs: 5,
+    verifyDelivery: (_, text) => text === reportText,
+    stepRunner: run => {
+      run.beforeSend!();
+      return { stop() {}, done: Promise.resolve({ kind: 'done' as const, text: reportText, nativeSessionId: 'long',
+        nativeTurnId: run.dispatchId, usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 }, costUsd: null }) };
+    },
+  });
+  bridge.kernel.setMode('auto');
+  const long = await bridge.kernel.create('整理长报告', undefined, [], { originSessionKey });
+  for (let i = 0; i < 500 && long.error !== 'report_pending'; i++) await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(long.error, 'report_pending');
+  const reopened = await context.newPage();
+  let cancelOnChunk: (() => void) | undefined;
+  await reopened.routeWebSocket('**/*', socket => {
+    const remote = socket.connectToServer();
+    remote.onMessage(data => {
+      if (cancelOnChunk && Buffer.byteLength(data) > 200000) {
+        const cancel = cancelOnChunk;
+        cancelOnChunk = undefined;
+        socket.send(data);
+        cancel();
+        return;
+      }
+      socket.send(data);
+    });
+  });
+  reopened.on('pageerror', error => browserErrors.push(error.message));
+  await reopened.goto(origin + '/#pair=' + Buffer.from(JSON.stringify(pairing)).toString('base64url'));
+  await reopened.locator('#refresh-quotas:enabled').waitFor();
+  assert.notEqual(await reopened.evaluate(() => sessionStorage.getItem('scheduler-origin')), originSessionKey);
+  await reopened.getByRole('button', { name: 'Check report delivery' }).click();
+  for (let i = 0; i < 500 && long.status !== 'done'; i++) await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(long.status, 'done');
+  assert.equal(long.report?.text, reportText);
+  assert.equal(await bridge.kernel.recheckReport(long.id), true);
+  const messages = () => reopened.evaluate(() => new Promise<Array<{ reportId: string; text: string }>>((resolve, reject) => {
+    const open = indexedDB.open('scheduler-conversations');
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const read = open.result.transaction('messages').objectStore('messages').getAll();
+      read.onsuccess = () => { open.result.close(); resolve(read.result); };
+    };
+  }));
+  assert.deepEqual((await messages()).filter(m => m.reportId === long.report?.reportId), [long.report]);
+
+  // Populate the directory with short historical fixtures, leaving the actual delivery as the oldest row.
+  for (let i = 1; i < 100; i++) {
+    const id = 'history-' + i;
+    bridge.kernel.works.set(id, { ...limited, id, createdAt: long.createdAt + i, executionPlan: undefined, report: undefined });
+  }
+  await reopened.reload();
+  await reopened.locator('nav[aria-label="Task pages"] p').filter({ hasText: /of 100$/ }).waitFor();
+  await reopened.getByLabel('Task ID', { exact: true }).selectOption(long.id);
+  await reopened.getByRole('button', { name: 'Inspect task' }).click();
+  await reopened.getByRole('button', { name: 'Back to tasks' }).waitFor();
+  await reopened.getByRole('button', { name: 'Follow up', exact: true }).waitFor();
+  await reopened.getByRole('button', { name: 'Receive report' }).click();
+  await reopened.getByRole('button', { name: 'Read next page' }).waitFor();
+  const writing = bridge.kernel;
+  const beforeCancel = (await messages()).length;
+  const cancelled = await writing.create('整理另一份长报告', undefined, [], { originSessionKey });
+  cancelOnChunk = () => writing.cancel(cancelled.id);
+  for (let i = 0; i < 500 && cancelled.status !== 'cancelled'; i++) await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(cancelled.status, 'cancelled');
+  assert.equal(cancelled.report, undefined);
+  assert.equal((await messages()).length, beforeCancel);
+
+  const beforeForeign = (await messages()).length;
+  const foreign = await bridge.kernel.create('整理长报告', undefined, [], { originSessionKey: 'unowned-session' });
+  for (let i = 0; i < 500 && foreign.error !== 'report_pending'; i++) await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(foreign.error, 'report_pending');
+  assert.equal((await messages()).length, beforeForeign);
+  assert.equal((await messages()).length, beforeCancel);
   assert.deepEqual(browserErrors, []);
 });

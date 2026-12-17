@@ -128,7 +128,7 @@ jobs:
         run: |
           npm --prefix packages/harness ci
           npm --prefix packages/harness run build
-          npm --prefix packages/harness test
+          npm --prefix packages/harness test -- --no-file-parallelism
 
   build-and-test:
     name: Packages, boundary, and integration
@@ -169,7 +169,7 @@ jobs:
         run: npm run test:boundary
 
       - name: Run harness tests
-        run: npm --prefix packages/harness test
+        run: npm --prefix packages/harness test -- --no-file-parallelism
 
       - name: Run packages/bridge/cc-bridge tests
         run: npm --prefix packages/bridge/cc-bridge test
