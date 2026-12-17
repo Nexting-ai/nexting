@@ -52,7 +52,7 @@
     },
     {
       "target": ".github/workflows/ci.yml",
-      "sha256": "17dafc566053bd47758bf6db1b68ef224a710f0bdb6a08a384869d6655d742f6"
+      "sha256": "1eef30e7d9336c8f7d182ea26bb81ea71a2e50c0823a1f7fb9dbc62f1449c166"
     },
     {
       "target": ".github/workflows/labeler.yml",
