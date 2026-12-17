@@ -49,9 +49,12 @@
 
 **오픈 소스** · [MIT](../../LICENSE)
 
+**[빌드된 ZIP 다운로드](https://github.com/Nexting-ai/nexting/releases/download/skill-v0.1.0/nexting-skill.zip)** · [tar.gz](https://github.com/Nexting-ai/nexting/releases/download/skill-v0.1.0/nexting-skill.tar.gz) · [SHA-256](https://github.com/Nexting-ai/nexting/releases/download/skill-v0.1.0/nexting-skill.sha256)
+
+압축을 푼 뒤 `nexting` 폴더에서 다음 명령을 실행하세요.
+
 ```sh
-git clone --depth 1 https://github.com/Nexting-ai/nexting.git
-sh nexting/skills/nexting/install.sh
+sh install.sh
 ```
 
 <a href="../../packages/harness/"><img src="../../.github/assets/source/scheduler.svg" alt="스케줄러" /></a> <a href="../../apps/web/"><img src="../../.github/assets/source/web.svg" alt="Web" /></a> <a href="../../apps/ios/"><img src="../../.github/assets/source/ios.svg" alt="iOS" /></a> <a href="../../apps/android/"><img src="../../.github/assets/source/android.svg" alt="Android (실험 버전)" /></a>
@@ -63,11 +66,26 @@ sh nexting/skills/nexting/install.sh
 <details>
 <summary>시스템 요구 사항 및 설치 세부 정보</summary>
 
-macOS / Linux · Git · Node.js `^22.13.0 || >=24.0.0`
+macOS / Linux · Node.js `^22.13.0 || >=24.0.0`
 
 지원되는 에이전트를 두 개 이상 설치하고 각각 로그인하세요. 위 예시에서는 Claude Code 같은 에이전트에서 Codex에 검토를 요청합니다.
 
 Nexting은 기존 CLI 로그인 정보를 사용해 로컬에서 실행됩니다. Nexting 계정은 필요하지 않습니다.
+
+**설치 확인**
+
+```sh
+node ~/.nexting/mcp/nexting-mcp.mjs doctor
+```
+
+빌드된 패키지를 제거하려면 압축을 푼 폴더에서 `sh install.sh --uninstall`을 실행하세요.
+
+**소스에서 설치 (Git + npm)**
+
+```sh
+git clone --depth 1 https://github.com/Nexting-ai/nexting.git
+sh nexting/skills/nexting/install.sh
+```
 
 설치 스크립트는 소스에서 로컬 MCP 서버를 빌드하고, 이미 설치된 Claude Code와 Codex에 서버를 등록한 뒤 Nexting 스킬을 설치합니다. 다른 클라이언트 설정과 문제 해결 방법은 [설치 가이드](../../docs/getting-started/quickstart-scheduler.md)를 참고하세요.
 
