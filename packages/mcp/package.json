@@ -20,14 +20,14 @@
     "package": "node package.mjs"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "1.32.2",
+    "@modelcontextprotocol/sdk": "1.32.3",
     "zod": "^4.1.12"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
     "esbuild": "0.28.2",
-    "typescript": "^7.0.2",
-    "vite": "8.4.2",
+    "typescript": "^7.1.2",
+    "vite": "8.4.4",
     "vitest": "^5.1.2"
   }
 }
