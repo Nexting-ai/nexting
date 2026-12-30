@@ -8,7 +8,7 @@
     },
     {
       "target": ".github/CODEOWNERS",
-      "sha256": "52d9740954a1c9fd34bc02b48cf583d8167f584451eb9f2196221b28b80d6721"
+      "sha256": "74af5ffa39039b78121a5f8ca32842632e6912edc02cd71dc88fd7be96132295"
     },
     {
       "target": ".github/dependabot.yml",

@@ -1,25 +1,3 @@
-# Every path has two individual reviewers so the author can get an independent review.
-# Default fallback reviewers (last match wins)
-*                    @Nexting-ai/maintainers @CN-Scars @GuDong2003
-
-# Governance, CI, and export gate
-/.github/            @Nexting-ai/maintainers @CN-Scars @GuDong2003
-
-# Core runtime, MCP, bridges, relay, and connect layers
-/packages/mcp/       @Nexting-ai/maintainers @CN-Scars @Everydaaaaaaaaaaaaaaay
-/packages/harness/   @Nexting-ai/maintainers @CN-Scars @Everydaaaaaaaaaaaaaaay
-/packages/bridge/    @Nexting-ai/maintainers @CN-Scars @Everydaaaaaaaaaaaaaaay
-/packages/relay/     @Nexting-ai/maintainers @CN-Scars @Everydaaaaaaaaaaaaaaay
-/packages/push/      @Nexting-ai/maintainers @CN-Scars @Everydaaaaaaaaaaaaaaay
-/packages/connect/   @Nexting-ai/maintainers @CN-Scars @Everydaaaaaaaaaaaaaaay
-/deploy/             @Nexting-ai/maintainers @CN-Scars @Everydaaaaaaaaaaaaaaay
-/spec/               @Nexting-ai/maintainers @CN-Scars @Everydaaaaaaaaaaaaaaay
-
-# Client apps
-/apps/web/           @Nexting-ai/maintainers @Everydaaaaaaaaaaaaaaay @CN-Scars
-/apps/ios/           @Nexting-ai/maintainers @GuDong2003 @CN-Scars
-/apps/android/       @Nexting-ai/maintainers @GuDong2003 @CN-Scars
-
-# Device SDK, hardware, and documentation
-/devices/            @Nexting-ai/maintainers @CN-Scars @GuDong2003
-/docs/               @Nexting-ai/maintainers @CN-Scars @Everydaaaaaaaaaaaaaaay
+# One independent approval covers the entire change, including the export receipt.
+# The three individual owners can review any path without joining the organization.
+* @Nexting-ai/maintainers @CN-Scars @Everydaaaaaaaaaaaaaaay @GuDong2003
