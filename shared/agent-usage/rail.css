@@ -1,0 +1,115 @@
+/* Shared by the Electron computer paper and the web/cloud paper.
+   Set data-ui-material="glass" on the document theme root to opt into the retained glass treatment. */
+:root {
+  --agent-pill-surface: #ffffff;
+  --agent-pill-border: #e2e5e9;
+  --agent-pill-shadow: none;
+  --agent-pill-filter: none;
+  --agent-priority-size: 34px;
+  --agent-priority-outline: rgba(58, 76, 96, 0.78);
+  --agent-priority-fill: rgba(58, 76, 96, 0.075);
+  --agent-priority-hover-fill: rgba(58, 76, 96, 0.12);
+  --agent-priority-pressed-fill: rgba(58, 76, 96, 0.17);
+  --agent-usage-size: 28px;
+  --agent-button-size: 40px;
+  --agent-button-gap: 5px;
+  --agent-unavailable-opacity: 0.65;
+  --agent-hover-fill: rgb(35 45 60 / 0.055);
+  --agent-pressed-fill: rgb(35 45 60 / 0.12);
+}
+[data-ui-material="glass"] {
+  --agent-pill-surface: linear-gradient(180deg, rgb(250 251 252 / 0.96), rgb(240 242 245 / 0.94));
+  --agent-pill-border: rgb(255 255 255 / 0.92);
+  --agent-pill-shadow: 0 5px 16px rgb(20 28 40 / 0.07), 0 1px 3px rgb(20 28 40 / 0.05), inset 0 0 0 0.5px rgb(0 0 0 / 0.035);
+  --agent-pill-filter: blur(18px) saturate(1.2);
+}
+:root[data-theme="dark"],
+:root[data-effective-theme="dark"],
+:root[data-nexting-host-theme="dark"] {
+  --agent-pill-surface: #26292e;
+  --agent-pill-border: #393d45;
+  --agent-priority-outline: rgb(186 206 226 / 0.82);
+  --agent-priority-fill: rgb(186 206 226 / 0.11);
+  --agent-priority-hover-fill: rgb(186 206 226 / 0.17);
+  --agent-priority-pressed-fill: rgb(186 206 226 / 0.23);
+  --agent-hover-fill: rgb(220 230 242 / 0.09);
+  --agent-pressed-fill: rgb(220 230 242 / 0.16);
+}
+:root[data-ui-material="glass"]:is([data-theme="dark"], [data-effective-theme="dark"], [data-nexting-host-theme="dark"]) {
+  --agent-pill-surface: linear-gradient(180deg, rgb(42 46 54 / 0.86), rgb(30 33 40 / 0.82));
+  --agent-pill-border: rgb(255 255 255 / 0.14);
+  --agent-pill-shadow: 0 8px 24px rgb(0 0 0 / 0.32), 0 1px 3px rgb(0 0 0 / 0.24), inset 0 0 0 0.5px rgb(255 255 255 / 0.08);
+  --agent-pill-filter: blur(18px) saturate(1.35);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"]:not([data-effective-theme="light"]) {
+    --agent-pill-surface: #26292e;
+    --agent-pill-border: #393d45;
+    --agent-priority-outline: rgb(186 206 226 / 0.82);
+    --agent-priority-fill: rgb(186 206 226 / 0.11);
+    --agent-priority-hover-fill: rgb(186 206 226 / 0.17);
+    --agent-priority-pressed-fill: rgb(186 206 226 / 0.23);
+    --agent-hover-fill: rgb(220 230 242 / 0.09);
+    --agent-pressed-fill: rgb(220 230 242 / 0.16);
+  }
+}
+.agent-priority-outline {
+  position: absolute;
+  left: 50%; top: 50%;
+  transform: translate(-50%, -50%);
+  box-sizing: border-box;
+  width: var(--agent-priority-size); height: var(--agent-priority-size);
+  border-radius: 7px;
+  border: 0;
+  background: var(--agent-priority-fill);
+  pointer-events: none;
+}
+.agent-priority-outline::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  border: 1.75px solid var(--agent-priority-outline);
+  border-radius: 5.5px;
+  pointer-events: none;
+  -webkit-mask:
+    linear-gradient(#000 0 0) left top / 7.5px 7.5px no-repeat,
+    linear-gradient(#000 0 0) right top / 7.5px 7.5px no-repeat,
+    linear-gradient(#000 0 0) right bottom / 7.5px 7.5px no-repeat,
+    linear-gradient(#000 0 0) left bottom / 7.5px 7.5px no-repeat;
+  mask:
+    linear-gradient(#000 0 0) left top / 7.5px 7.5px no-repeat,
+    linear-gradient(#000 0 0) right top / 7.5px 7.5px no-repeat,
+    linear-gradient(#000 0 0) right bottom / 7.5px 7.5px no-repeat,
+    linear-gradient(#000 0 0) left bottom / 7.5px 7.5px no-repeat;
+}
+/* Compact visual feedback stays centered inside the full 40px click target. */
+:is(.agent-tile, .agent-island-agent)::before {
+  content: "";
+  position: absolute;
+  left: 50%; top: 50%;
+  transform: translate(-50%, -50%);
+  width: var(--agent-usage-size); height: var(--agent-usage-size);
+  border-radius: 50%;
+  background: transparent;
+  pointer-events: none;
+}
+:is(.agent-tile, .agent-island-agent):hover:not(:disabled):not([aria-pressed="true"])::before { background: var(--agent-hover-fill); }
+:is(.agent-tile, .agent-island-agent):active:not(:disabled):not([aria-pressed="true"])::before { background: var(--agent-pressed-fill); }
+:is(.agent-tile, .agent-island-agent)[aria-pressed="true"]:hover:not(:disabled) > .agent-priority-outline { background: var(--agent-priority-hover-fill); }
+:is(.agent-tile, .agent-island-agent)[aria-pressed="true"]:active:not(:disabled) > .agent-priority-outline { background: var(--agent-priority-pressed-fill); }
+.agent-quota-ring {
+  /* The native menu quota resources also use this palette; chat renders only the remaining arc. */
+  --quota-remaining: #2ec76b;
+  --quota-used: #b5dccc;
+  position: absolute; inset: auto;
+  left: 50%; top: 50%;
+  width: var(--agent-usage-size); height: var(--agent-usage-size);
+  transform: translate(-50%, -50%) rotate(-90deg);
+  fill: none;
+  pointer-events: none;
+}
+.agent-quota-ring[data-tone="warning"] { --quota-remaining: #eb9e2e; --quota-used: #e7cfaa; }
+.agent-quota-ring[data-tone="critical"] { --quota-remaining: #db3838; --quota-used: #e7baba; }
+.agent-quota-ring circle { stroke-linecap: round; }
+.agent-quota-ring__remaining { stroke: var(--quota-remaining); stroke-width: 3.5; }

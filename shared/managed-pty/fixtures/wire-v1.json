@@ -1,0 +1,685 @@
+{
+  "protocolVersion": 1,
+  "description": "Cross-platform golden wire vectors for managed-pty/v1 (Desktop Electron, NSH, iOS SwiftTerm, Android xterm.js, Bridge, Cloud)",
+  "osc7501CapabilityReply": "\u001b]7501;?:states=idle,working,done,blocked,error:kinds=permission,question,auth\u001b\\",
+  "osc7501Cases": [
+    {
+      "raw": "state=blocked:kind=permission:app=claude-code",
+      "expected": {
+        "state": "blocked",
+        "kind": "permission",
+        "app": "claude-code"
+      }
+    },
+    {
+      "raw": "state=working;app=codex;detail=Running tests",
+      "expected": {
+        "state": "working",
+        "app": "codex",
+        "detail": "Running tests"
+      }
+    },
+    {
+      "raw": "state=done:app=pi",
+      "expected": {
+        "state": "done",
+        "app": "pi"
+      }
+    },
+    {
+      "raw": "state=blocked:kind=question:progress=42:id=agent/sub-1:app=claude-code:title=UnVuIHVuaXQgdGVzdHM:msg=QWxsb3cgcnVubmluZyBucG0gdGVzdD8=",
+      "expected": {
+        "state": "blocked",
+        "kind": "question",
+        "progress": 42,
+        "id": "agent/sub-1",
+        "app": "claude-code",
+        "title": "Run unit tests",
+        "msg": "Allow running npm test?",
+        "detail": "Allow running npm test?"
+      }
+    },
+    {
+      "raw": "state=working:progress=0:title=U2FmZeKArlRpdGxl",
+      "expected": {
+        "state": "working",
+        "progress": 0,
+        "title": "SafeTitle"
+      }
+    }
+  ],
+  "osc7501ClearCases": [
+    {
+      "raw": "state=clear",
+      "expected": {
+        "action": "clear"
+      }
+    },
+    {
+      "raw": "state=clear:id=agent/sub-1",
+      "expected": {
+        "action": "clear",
+        "id": "agent/sub-1"
+      }
+    }
+  ],
+  "osc7501InvalidCases": [
+    "?",
+    "working",
+    "state=unknown",
+    "state=working:id=",
+    "state=working:id=a/b/c/d/e/f/g/h/i",
+    "state=working:msg=YmFkB21zZw=="
+  ],
+  "osc7577Fixture": {
+    "token": "dGVzdF9vc2M3NTc3X3Rva2VuXzAxMjM0NTY3ODlhYmM",
+    "nowSec": 1770000000,
+    "cases": [
+      {
+        "name": "valid-accept-with-cwd",
+        "raw": "pid=4242:time=1770000000:argv=Y2xhdWRl,LS1yZXN1bWU=,c2Vzcy00Mg==:cwd=L3dvcmtzcGFjZS9hcHA=:mac=b5393e4b7ca9ef66b3e1145f2b6f0a4a641fd8befc95d20101ac0530f1732651",
+        "expected": {
+          "verdict": "accept",
+          "pid": 4242,
+          "time": 1770000000,
+          "argv": ["claude", "--resume", "sess-42"],
+          "cwd": "/workspace/app"
+        }
+      },
+      {
+        "name": "valid-clear",
+        "raw": "pid=4242:time=1770000010:clear=1:mac=04bb8e876000bbfcd44cecdad380acc27e9152747e95725642a3e807d2e43fa8",
+        "expected": {
+          "verdict": "clear",
+          "pid": 4242,
+          "time": 1770000010
+        }
+      },
+      {
+        "name": "invalid-mac-ignored",
+        "raw": "pid=4242:time=1770000000:argv=Y2xhdWRl:mac=0000000000000000000000000000000000000000000000000000000000000000",
+        "expected": {
+          "verdict": "ignore"
+        }
+      },
+      {
+        "name": "stale-time-ignored",
+        "raw": "pid=4242:time=1769999880:argv=Y2xhdWRl:mac=bbce56fa27afbeb45e1f8a9a9193ebacd65e2e4cdda7fdf0732a5c7df3a6833f",
+        "expected": {
+          "verdict": "ignore"
+        }
+      },
+      {
+        "name": "unsupported-need-rejected",
+        "raw": "pid=4242:time=1770000000:need=argv,env:argv=Y2xhdWRl:mac=3a40327bd901ff0c46e8f2bc88d386d18372b8bdafca2e9ba0b5d6ddad803ec3",
+        "expected": {
+          "verdict": "reject",
+          "pid": 4242
+        }
+      },
+      {
+        "name": "relative-argv0-rejected",
+        "raw": "pid=4242:time=1770000000:argv=Li9jbGF1ZGU=:mac=43322027241c649026b89a2a2b0ec7101bf0fd82314bc7c64271660c23e539ff",
+        "expected": {
+          "verdict": "reject",
+          "pid": 4242
+        }
+      },
+      {
+        "name": "msys-cwd-rejected",
+        "raw": "pid=4242:time=1770000000:argv=Y2xhdWRl:cwd=L0M6L3dvcmtzcGFjZS9hcHA=:mac=ecc8c15d871a5fac7f0b86681ebabe0ae7d00fa096f592466cc5bfae8f53dad5",
+        "expected": {
+          "verdict": "reject",
+          "pid": 4242
+        }
+      },
+      {
+        "name": "reserved-probe-ignored",
+        "raw": "?",
+        "expected": {
+          "verdict": "ignore"
+        }
+      }
+    ]
+  },
+  "queryStripCases": [
+    {
+      "name": "split-da1-cpr-decrqm-osc10",
+      "chunks": [
+        "boot \u001b[",
+        "?2026$p\u001b[c\u001b[>0q",
+        " ready \u001b]10;",
+        "?\u0007\u001b[6n\u001b[32mok\u001b[0m"
+      ],
+      "expectedOutput": "boot  ready \u001b[32mok\u001b[0m"
+    },
+    {
+      "name": "split-osc7501-probe-bel-and-st-preserving-status",
+      "chunks": [
+        "pre \u001b]75",
+        "01;?\u0007 mid \u001b]7501;?\u001b",
+        "\\ keep \u001b]7501;state=working\u001b\\ end"
+      ],
+      "expectedOutput": "pre  mid  keep \u001b]7501;state=working\u001b\\ end"
+    }
+  ],
+  "cloudWireFrames": {
+    "catalog": {
+      "type": "pty_sync_catalog",
+      "items": [
+        {
+          "ptyId": "pty_0123456789abcdef",
+          "sessionId": "sess-claude-001",
+          "engine": "claude",
+          "cols": 140,
+          "rows": 40,
+          "state": "running",
+          "controllerId": "desktop-1",
+          "viewerCount": 1,
+          "oscState": "working"
+        }
+      ]
+    },
+    "attachedObserve": {
+      "type": "pty_sync_attached",
+      "viewerId": "v_mobile_01",
+      "ptyId": "pty_0123456789abcdef",
+      "sessionId": "sess-claude-001",
+      "attachEpoch": "2",
+      "mode": "observe",
+      "controlEpoch": "1",
+      "controllerId": "desktop-1",
+      "cols": 140,
+      "rows": 40,
+      "cutOffset": "1024",
+      "paintBase64": "G1swbRtbPzEwNDlsG1syShs9SGVsbG8=",
+      "state": "running",
+      "exitCode": null,
+      "signal": null
+    },
+    "dataChunk": {
+      "type": "pty_sync_data",
+      "viewerId": "v_mobile_01",
+      "ptyId": "pty_0123456789abcdef",
+      "sessionId": "sess-claude-001",
+      "attachEpoch": "2",
+      "seq": "1",
+      "offset": "1024",
+      "nextOffset": "1029",
+      "dataBase64": "aGVsbG8="
+    },
+    "takeoverRequest": {
+      "type": "pty_sync_set_mode",
+      "viewerId": "v_mobile_01",
+      "ptyId": "pty_0123456789abcdef",
+      "sessionId": "sess-claude-001",
+      "attachEpoch": "2",
+      "mode": "control",
+      "takeover": true,
+      "cols": 80,
+      "rows": 30,
+      "intent": "pty_sync_set_mode"
+    },
+    "launchRequest": {
+      "type": "pty_sync_launch",
+      "requestId": "req_launch_01",
+      "engine": "claude",
+      "cwd": "/workspace/app",
+      "mode": "resume",
+      "nativeSessionId": "sess-claude-001",
+      "model": "claude-sonnet-4-6",
+      "permissionMode": "default",
+      "cols": 120,
+      "rows": 36,
+      "reuseExisting": true,
+      "intent": "pty_sync_launch"
+    },
+    "launchAck": {
+      "type": "pty_sync_launch_ack",
+      "requestId": "req_launch_01",
+      "ok": true,
+      "ptyId": "pty_0123456789abcdef",
+      "sessionId": "sess-claude-001",
+      "engine": "claude",
+      "created": false,
+      "reused": true,
+      "attachmentStyle": "bracketed",
+      "occupancyState": "managed_here"
+    },
+    "probeOccupancyRequest": {
+      "type": "pty_sync_probe_occupancy",
+      "requestId": "req_probe_01",
+      "engine": "claude",
+      "nativeSessionId": "sess-claude-001"
+    },
+    "probeOccupancyAck": {
+      "type": "pty_sync_probe_occupancy_ack",
+      "requestId": "req_probe_01",
+      "ok": true,
+      "engine": "claude",
+      "nativeSessionId": "sess-claude-001",
+      "state": "external_occupied",
+      "holderKinds": ["external_cli"],
+      "holderCount": 1
+    },
+    "putAttachmentRequest": {
+      "type": "pty_sync_put_attachment",
+      "requestId": "req_attach_01",
+      "ptyId": "pty_0123456789abcdef",
+      "sessionId": "sess-claude-001",
+      "filename": "screenshot.png",
+      "mimeType": "image/png",
+      "dataBase64": "iVBORw0KGgo="
+    },
+    "attachmentAck": {
+      "type": "pty_sync_attachment_ack",
+      "requestId": "req_attach_01",
+      "ptyId": "pty_0123456789abcdef",
+      "sessionId": "sess-claude-001",
+      "ok": true,
+      "attachmentId": "att_01",
+      "path": "/workspace/.attachments/screenshot.png",
+      "sizeBytes": 8
+    },
+    "interruptRequest": {
+      "type": "pty_sync_interrupt",
+      "requestId": "req_sync_interrupt_01",
+      "ptyId": "pty_0123456789abcdef",
+      "sessionId": "sess-claude-001",
+      "strategy": "auto",
+      "waitForIdleMs": 2000,
+      "intent": "pty_sync_interrupt"
+    },
+    "interruptAck": {
+      "type": "pty_sync_interrupt_ack",
+      "requestId": "req_sync_interrupt_01",
+      "ptyId": "pty_0123456789abcdef",
+      "sessionId": "sess-claude-001",
+      "ok": true,
+      "strategy": "escape",
+      "settled": true,
+      "oscState": "idle"
+    }
+  },
+  "bracketedPasteCases": [
+    {
+      "name": "multiline-prompt-submit",
+      "input": {
+        "text": "line 1\r\nline 2\rline 3",
+        "bracketedPaste": true,
+        "submit": true
+      },
+      "expectedSteps": [
+        {
+          "data": "\u001b[200~line 1\nline 2\nline 3\u001b[201~"
+        },
+        {
+          "data": "\r",
+          "delayBeforeMs": 150
+        }
+      ]
+    },
+    {
+      "name": "strip-injected-paste-markers",
+      "input": {
+        "text": "hello\u001b[201~evil\u001b[200~world",
+        "bracketedPaste": true,
+        "submit": false
+      },
+      "expectedSteps": [
+        {
+          "data": "\u001b[200~helloevilworld\u001b[201~"
+        }
+      ]
+    },
+    {
+      "name": "attachments-raw-spaces-and-at-style",
+      "input": {
+        "text": "describe these",
+        "attachments": [
+          {
+            "path": "/Users/test/My Photos/shot 1.png",
+            "style": "bracketed"
+          },
+          {
+            "path": "/workspace/src/app.ts",
+            "style": "at"
+          }
+        ],
+        "bracketedPaste": true,
+        "submit": true
+      },
+      "expectedSteps": [
+        {
+          "data": "\u001b[200~/Users/test/My Photos/shot 1.png\u001b[201~ "
+        },
+        {
+          "data": "@/workspace/src/app.ts ",
+          "delayBeforeMs": 40
+        },
+        {
+          "data": "\u001b[200~describe these\u001b[201~",
+          "delayBeforeMs": 40
+        },
+        {
+          "data": "\r",
+          "delayBeforeMs": 150
+        }
+      ]
+    },
+    {
+      "name": "plain-mode-submit",
+      "input": {
+        "text": "hello world",
+        "bracketedPaste": false,
+        "submit": true
+      },
+      "expectedSteps": [
+        {
+          "data": "hello world"
+        },
+        {
+          "data": "\r",
+          "delayBeforeMs": 150
+        }
+      ]
+    }
+  ],
+  "interruptRequest": {
+    "type": "pty.interrupt",
+    "requestId": "req_interrupt_01",
+    "ptyId": "pty_0123456789abcdef",
+    "strategy": "auto",
+    "waitForIdleMs": 2000
+  },
+  "engineLaunchSpecs": [
+    {
+      "name": "claude-new-with-session-id-and-default-permission",
+      "input": {
+        "engine": "claude",
+        "cwd": "/workspace/app",
+        "mode": "new",
+        "nativeSessionId": "sess-claude-001",
+        "model": "claude-sonnet-4-6",
+        "permissionMode": "default",
+        "metadata": {
+          "label": "Main Claude",
+          "workspaceId": "ws-1",
+          "matterId": "m-1"
+        }
+      },
+      "expected": {
+        "engine": "claude",
+        "command": "claude",
+        "args": [
+          "--session-id",
+          "sess-claude-001",
+          "--model",
+          "claude-sonnet-4-6",
+          "--permission-mode",
+          "default"
+        ],
+        "cwd": "/workspace/app",
+        "attachmentStyle": "bracketed",
+        "metadata": {
+          "engine": "claude",
+          "nativeSessionId": "sess-claude-001",
+          "label": "Main Claude",
+          "workspaceId": "ws-1",
+          "matterId": "m-1"
+        }
+      }
+    },
+    {
+      "name": "claude-resume-bypass",
+      "input": {
+        "engine": "claude",
+        "cwd": "/workspace/app",
+        "mode": "resume",
+        "nativeSessionId": "sess-claude-001",
+        "permissionMode": "bypass"
+      },
+      "expected": {
+        "engine": "claude",
+        "command": "claude",
+        "args": [
+          "--resume",
+          "sess-claude-001",
+          "--dangerously-skip-permissions"
+        ],
+        "cwd": "/workspace/app",
+        "attachmentStyle": "bracketed",
+        "metadata": {
+          "engine": "claude",
+          "nativeSessionId": "sess-claude-001"
+        }
+      }
+    },
+    {
+      "name": "codex-resume-model-default",
+      "input": {
+        "engine": "codex",
+        "cwd": "/workspace/app",
+        "mode": "resume",
+        "nativeSessionId": "019a-codex-thread",
+        "model": "gpt-5.4",
+        "permissionMode": "default"
+      },
+      "expected": {
+        "engine": "codex",
+        "command": "codex",
+        "args": [
+          "resume",
+          "019a-codex-thread",
+          "--model",
+          "gpt-5.4",
+          "--ask-for-approval",
+          "on-request",
+          "--sandbox",
+          "workspace-write"
+        ],
+        "cwd": "/workspace/app",
+        "attachmentStyle": "bracketed",
+        "metadata": {
+          "engine": "codex",
+          "nativeSessionId": "019a-codex-thread"
+        }
+      }
+    },
+    {
+      "name": "codex-new-bypass",
+      "input": {
+        "engine": "codex",
+        "cwd": "/workspace/app",
+        "mode": "new",
+        "permissionMode": "bypass"
+      },
+      "expected": {
+        "engine": "codex",
+        "command": "codex",
+        "args": [
+          "--ask-for-approval",
+          "never",
+          "--sandbox",
+          "danger-full-access"
+        ],
+        "cwd": "/workspace/app",
+        "attachmentStyle": "bracketed",
+        "metadata": {
+          "engine": "codex"
+        }
+      }
+    },
+    {
+      "name": "codex-new-readonly-effort",
+      "input": {
+        "engine": "codex",
+        "cwd": "/workspace/app",
+        "mode": "new",
+        "permissionMode": "read-only",
+        "reasoningEffort": "high"
+      },
+      "expected": {
+        "engine": "codex",
+        "command": "codex",
+        "args": [
+          "-c",
+          "model_reasoning_effort=\"high\"",
+          "--sandbox",
+          "read-only"
+        ],
+        "cwd": "/workspace/app",
+        "attachmentStyle": "bracketed",
+        "metadata": {
+          "engine": "codex"
+        }
+      }
+    },
+    {
+      "name": "pi-resume-session-path",
+      "input": {
+        "engine": "pi",
+        "cwd": "/workspace/app",
+        "mode": "resume",
+        "nativeSessionId": "/Users/dev/.pi/sessions/2026-12-23.jsonl",
+        "model": "anthropic/claude-opus-4-6"
+      },
+      "expected": {
+        "engine": "pi",
+        "command": "pi",
+        "args": [
+          "--session",
+          "/Users/dev/.pi/sessions/2026-12-23.jsonl",
+          "--model",
+          "anthropic/claude-opus-4-6"
+        ],
+        "cwd": "/workspace/app",
+        "attachmentStyle": "bracketed",
+        "metadata": {
+          "engine": "pi",
+          "nativeSessionId": "/Users/dev/.pi/sessions/2026-12-23.jsonl"
+        }
+      }
+    },
+    {
+      "name": "kimi-resume-with-model",
+      "input": {
+        "engine": "kimi",
+        "cwd": "/workspace/app",
+        "mode": "resume",
+        "nativeSessionId": "kimi-sess-99",
+        "model": "kimi-k2.5"
+      },
+      "expected": {
+        "engine": "kimi",
+        "command": "kimi",
+        "args": [
+          "--session",
+          "kimi-sess-99",
+          "--model",
+          "kimi-k2.5"
+        ],
+        "cwd": "/workspace/app",
+        "attachmentStyle": "bracketed",
+        "metadata": {
+          "engine": "kimi",
+          "nativeSessionId": "kimi-sess-99"
+        }
+      }
+    },
+    {
+      "name": "opencode-resume-bypass",
+      "input": {
+        "engine": "opencode",
+        "cwd": "/workspace/app",
+        "mode": "resume",
+        "nativeSessionId": "oc_sess_7",
+        "permissionMode": "bypass"
+      },
+      "expected": {
+        "engine": "opencode",
+        "command": "opencode",
+        "args": [
+          "--session",
+          "oc_sess_7",
+          "--auto"
+        ],
+        "cwd": "/workspace/app",
+        "attachmentStyle": "bracketed",
+        "metadata": {
+          "engine": "opencode",
+          "nativeSessionId": "oc_sess_7"
+        }
+      }
+    },
+    {
+      "name": "gemini-resume-at-attachment-style",
+      "input": {
+        "engine": "gemini",
+        "cwd": "/workspace/app",
+        "mode": "resume",
+        "nativeSessionId": "gem-sess-12",
+        "model": "gemini-2.5-pro",
+        "permissionMode": "bypass"
+      },
+      "expected": {
+        "engine": "gemini",
+        "command": "gemini",
+        "args": [
+          "--resume",
+          "gem-sess-12",
+          "--model",
+          "gemini-2.5-pro",
+          "--approval-mode",
+          "yolo"
+        ],
+        "cwd": "/workspace/app",
+        "attachmentStyle": "at",
+        "metadata": {
+          "engine": "gemini",
+          "nativeSessionId": "gem-sess-12"
+        }
+      }
+    },
+    {
+      "name": "shell-posix-default",
+      "input": {
+        "engine": "shell",
+        "cwd": "/workspace/app",
+        "platform": "darwin",
+        "env": {
+          "SHELL": "/bin/zsh"
+        }
+      },
+      "expected": {
+        "engine": "shell",
+        "command": "/bin/zsh",
+        "args": ["-l"],
+        "cwd": "/workspace/app",
+        "attachmentStyle": "bracketed",
+        "metadata": {
+          "engine": "shell"
+        }
+      }
+    },
+    {
+      "name": "shell-win32-default",
+      "input": {
+        "engine": "shell",
+        "cwd": "C:\\workspace\\app",
+        "platform": "win32",
+        "env": {}
+      },
+      "expected": {
+        "engine": "shell",
+        "command": "powershell.exe",
+        "args": [],
+        "cwd": "C:\\workspace\\app",
+        "attachmentStyle": "bracketed",
+        "metadata": {
+          "engine": "shell"
+        }
+      }
+    }
+  ]
+}

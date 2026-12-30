@@ -1,0 +1,15 @@
+{
+  "source": "approved remote-terminal-snapshot P0 suites",
+  "originalSha256": {
+    "test.cjs": "84c041461da264d70a224218fd931184dbc8d034905cacbc3f783ca25c0fbba0",
+    "boundaries.cjs": "f6390cf313a79742044b3c908780fbaa698d0ca2f33b3702f5fb0920388f9983",
+    "palette-links.cjs": "48ccc7395716c61d5a500d2a8a3fe69bb8c58fad942c12f920b44bd4cc5e0ed2",
+    "limits.cjs": "a00ce7b4de1ccc84914efc12f38b2eaefa855d7883761d3a99ee037680cdde5f"
+  },
+  "changes": "Package-local module imports and output destination only. Assertions and vectors unchanged.",
+  "policyTests": {
+    "policy.test.ts": "33c05a2962b1e2dd1113c707e661820c1fb128796ecf714316d11b373b79f1b1",
+    "policy.check.test.ts": "34c934a899485c113b62f3ec99ed1e49c0660201f9ddf624f27b997710cac6a0"
+  },
+  "policyTestChanges": "Package-local imports and explicit indexed fixture presence assertions for strict TypeScript."
+}

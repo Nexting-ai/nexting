@@ -1,0 +1,212 @@
+/* Both renderers paint the same waiting surface at the eventual composer's position. */
+@property --life-flow-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes paper-flow { to { --life-flow-angle: 360deg; } }
+/* Breathe the glyph glow without overriding the opacity transition at reveal. */
+@keyframes paper-breathe { 50% { text-shadow: 0 0 3px currentColor; } }
+.paper-flow-border { position: relative; isolation: isolate; }
+.paper-flow-border::before, .paper-flow-border::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  pointer-events: none;
+  background: conic-gradient(from var(--life-flow-angle), transparent 5%, rgb(235 122 56 / .67), transparent 40%, light-dark(#bccdda, #a5bbce) 69%, transparent 94%);
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  opacity: 0;
+  transition: opacity 400ms ease-out;
+}
+.paper-flow-border::before { filter: blur(7px); }
+[data-paper-loading="true"] .paper-flow-border::after,
+[data-paper-loading="true"] .paper-flow-border::before { animation: paper-flow 6s linear infinite; }
+[data-paper-loading="true"] .paper-flow-border::after { opacity: .86; }
+[data-paper-loading="true"] .paper-flow-border::before { opacity: .22; }
+.paper-focus-text,
+.paper-composer .paper-focus-text,
+.cloud-paper-composer .paper-focus-text {
+  --paper-focus-reveal: 440ms cubic-bezier(.22, 1, .36, 1);
+  transition: filter var(--paper-focus-reveal), opacity var(--paper-focus-reveal), transform var(--paper-focus-reveal);
+}
+.paper-focus-text[data-pending="true"],
+.paper-composer .paper-focus-text[data-pending="true"],
+.cloud-paper-composer .paper-focus-text[data-pending="true"] {
+  filter: blur(3.5px);
+  opacity: .56;
+  transform: translateY(1.5px);
+  transition: none;
+  animation: paper-breathe 2.8s ease-in-out infinite;
+}
+.paper-focus-text[data-pending="true"]:is(textarea, input) { caret-color: transparent; }
+/* A transcript can mount with its first real rows already present. */
+@media (prefers-reduced-motion: no-preference) {
+  @starting-style {
+    :is(.paper-transcript, .cloud-paper-messages, .paper-welcome).paper-focus-text:not([data-pending="true"]) {
+      filter: blur(3.5px);
+      opacity: .56;
+      transform: translateY(1.5px);
+    }
+  }
+}
+.paper-loading-stage {
+  box-shadow: inset 0 0 14px light-dark(rgb(235 122 56 / .03), rgb(165 187 206 / .04));
+  pointer-events: none;
+}
+.paper-loading-indicator {
+  position: absolute;
+  inset: var(--paper-loading-top, 0px) 0 var(--composer-height, 112px);
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 260ms cubic-bezier(.22, 1, .36, 1);
+  --paper-ribbon-track-filter: saturate(.36) brightness(1.05) contrast(.95);
+  --paper-ribbon-ridge-opacity: .44;
+}
+.paper-loading-indicator[data-entered="true"] { opacity: 1; }
+.paper-loading-indicator[data-sealing="true"] .paper-ribbon {
+  animation: paper-ribbon-exit 380ms cubic-bezier(.22, 1, .36, 1) 240ms both;
+}
+@keyframes paper-ribbon-exit {
+  to { opacity: 0; transform: scale(.95) translateY(-5px); filter: blur(3px); }
+}
+:is(html[data-theme="dark"], html[data-nexting-host-theme="dark"], .dark) .paper-loading-indicator {
+  --paper-ribbon-track-filter: saturate(.50) brightness(.75) contrast(1.02);
+  --paper-ribbon-ridge-opacity: .56;
+}
+@media (prefers-color-scheme: dark) {
+  html[data-theme="system"] .paper-loading-indicator,
+  html:not([data-nexting-host-theme]) .mac-embed-canvas .paper-loading-indicator {
+    --paper-ribbon-track-filter: saturate(.50) brightness(.75) contrast(1.02);
+    --paper-ribbon-ridge-opacity: .56;
+  }
+}
+.paper-ribbon {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.paper-ribbon-stage {
+  position: relative;
+  width: 60px;
+  height: 60px;
+  display: grid;
+  place-items: center;
+  transition: transform 220ms cubic-bezier(.22, 1, .36, 1);
+}
+.paper-loading-indicator[data-sealing="true"] .paper-ribbon-stage { transform: scale(1.045); }
+.paper-ribbon-aura {
+  position: absolute;
+  inset: 4px;
+}
+.paper-ribbon-aura > div {
+  height: 100%;
+  border-radius: 50%;
+  background: radial-gradient(circle, light-dark(rgb(235 122 56 / .10), rgb(242 128 56 / .16)), transparent 68%);
+  filter: blur(12px);
+  animation: paper-ribbon-breathe 3s ease-in-out infinite;
+}
+@keyframes paper-ribbon-breathe {
+  0%, 100% { transform: scale(.92); opacity: .6; }
+  38% { transform: scale(1.06); opacity: 1; }
+  78% { transform: scale(.94); opacity: .65; }
+}
+.paper-ribbon-logo { position: relative; overflow: visible; }
+.paper-ribbon-track {
+  filter: var(--paper-ribbon-track-filter);
+  opacity: .44;
+  transition: filter 420ms cubic-bezier(.22, 1, .36, 1);
+}
+.paper-loading-indicator[data-sealing="true"] .paper-ribbon-track {
+  opacity: 1 !important;
+  filter: saturate(1.06) brightness(1.03);
+}
+.paper-ribbon-logo mask path {
+  fill: none;
+  stroke: #fff;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* Zero-pop traveling wake: anchored within [0, 4] at start and [94, 100] at end so the wide round cap never snaps off. */
+.paper-ribbon-wake-path {
+  stroke-width: 136;
+  stroke-dasharray: 42 160;
+  animation: paper-ribbon-wake 3s linear infinite;
+}
+@keyframes paper-ribbon-wake {
+  0% { stroke-dashoffset: 38; opacity: 0; animation-timing-function: cubic-bezier(.32, .02, .25, 1); }
+  14% { stroke-dashoffset: 10; opacity: .96; animation-timing-function: linear; }
+  52% { stroke-dashoffset: -62; opacity: .96; animation-timing-function: cubic-bezier(.22, .61, .36, 1); }
+  76%, 100% { stroke-dashoffset: -94; opacity: 0; }
+}
+.paper-ribbon-sheen { mix-blend-mode: screen; }
+.paper-ribbon-ridge {
+  fill: none;
+  stroke-width: 34;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 20 182;
+  animation: paper-ribbon-ridge 3s linear infinite;
+}
+@keyframes paper-ribbon-ridge {
+  0% { stroke-dashoffset: 18; opacity: 0; animation-timing-function: cubic-bezier(.32, .02, .25, 1); }
+  14% { stroke-dashoffset: -6; opacity: var(--paper-ribbon-ridge-opacity); animation-timing-function: linear; }
+  48% { stroke-dashoffset: -68; opacity: var(--paper-ribbon-ridge-opacity); animation-timing-function: cubic-bezier(.22, .61, .36, 1); }
+  70%, 100% { stroke-dashoffset: -96; opacity: 0; }
+}
+.paper-ribbon-seal-gleam {
+  opacity: 0;
+  transform: translateX(-540px);
+}
+.paper-loading-indicator[data-sealing="true"] .paper-ribbon-wake,
+.paper-loading-indicator[data-sealing="true"] .paper-ribbon-ridge {
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+.paper-loading-indicator[data-sealing="true"] .paper-ribbon-seal-gleam {
+  animation: paper-ribbon-gleam 500ms cubic-bezier(.22, 1, .36, 1) 40ms both;
+}
+@keyframes paper-ribbon-gleam {
+  0% { transform: translateX(-540px); opacity: 0; }
+  25% { opacity: .85; }
+  100% { transform: translateX(540px); opacity: 0; }
+}
+.paper-ribbon-caption {
+  display: grid;
+  color: var(--color-text-dim, var(--nexting-text-secondary, light-dark(#646c77, #a8aeb8)));
+  font-size: 12px;
+  font-weight: 450;
+  line-height: 17px;
+  letter-spacing: .02em;
+  text-align: center;
+}
+.paper-ribbon-caption > span { grid-area: 1 / 1; animation: paper-ribbon-caption-in 180ms ease both; }
+.paper-ribbon-caption > .paper-ribbon-caption-out { animation: paper-ribbon-caption-out 180ms ease both; }
+@keyframes paper-ribbon-caption-in { from { opacity: 0; } }
+@keyframes paper-ribbon-caption-out { to { opacity: 0; } }
+/* The desktop's collapsed task overview and empty dispatch row occupy these
+   slots above the reading column and composer respectively. */
+.cloud-host, html[data-nexting-host-theme] {
+  --computer-task-overview-space: 52.5px;
+  --computer-dispatch-space: 46px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .paper-flow-border::before, .paper-flow-border::after,
+  .paper-focus-text, .paper-composer .paper-focus-text, .cloud-paper-composer .paper-focus-text,
+  .paper-loading-indicator,
+  .paper-loading-indicator :is(.paper-ribbon, .paper-ribbon-stage, .paper-ribbon-aura > div, .paper-ribbon-track, .paper-ribbon-wake, .paper-ribbon-wake-path, .paper-ribbon-ridge, .paper-ribbon-seal-gleam, .paper-ribbon-caption > span) {
+    animation: none !important;
+    transition: none;
+  }
+  .paper-focus-text[data-pending="true"],
+  .paper-composer .paper-focus-text[data-pending="true"],
+  .cloud-paper-composer .paper-focus-text[data-pending="true"] { transform: none; }
+  .paper-loading-indicator[data-sealing="true"], .paper-ribbon-wake, .paper-ribbon-sheen, .paper-ribbon-caption-out { display: none; }
+  .paper-ribbon-track { filter: none; opacity: .88 !important; }
+}

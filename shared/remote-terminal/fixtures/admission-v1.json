@@ -1,0 +1,16 @@
+{
+  "synthetic": true,
+  "channel": "terminal-control-v1",
+  "maxFrameBytes": 8192,
+  "header": {
+    "v": 1,
+    "type": "terminalAdmission",
+    "requestId": "r1",
+    "transportId": "t1",
+    "hostId": "h1",
+    "ticket": "synthetic-ticket-not-valid"
+  },
+  "payloadHex": "",
+  "frameHex": "0000007e0000007a7b2276223a312c2274797065223a227465726d696e616c41646d697373696f6e222c22726571756573744964223a227231222c227472616e73706f72744964223a227431222c22686f73744964223a226831222c227469636b6574223a2273796e7468657469632d7469636b65742d6e6f742d76616c6964227d",
+  "jsExpectedError": "invalid_header"
+}

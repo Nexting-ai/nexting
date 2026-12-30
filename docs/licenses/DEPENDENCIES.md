@@ -4,6 +4,10 @@ Resolved versions and declared licenses audited from the checked-in manifests an
 
 The OpenClaw plugin under `plugin/` also uses `ws` (MIT, `^8.23.2`, locked at `8.23.2`) and `qrcode-terminal` (Apache-2.0). Its host is supplied separately by the user. Development and compatibility checks use OpenClaw 2026.12.10 (MIT), esbuild ^0.28.2 (MIT) and tsx 4.23.15 (MIT). The test host uses npm 12.2.3 (Artistic-2.0) for its patched bundled HTTP client. Remove the version-specific override when the host ships the fix.
 
+## Terminal and protocol modules
+
+The local hosts in `packages/terminal-host` and `packages/managed-pty-host` use node-pty 1.1.0 (MIT) and the respective local shared package. Both `shared/managed-pty` and `shared/remote-terminal` use @xterm/headless 6.0.0 (MIT). Remote terminal also uses @xterm/xterm 6.0.0 (MIT). Preserve the [xterm notice](../../shared/remote-terminal/NOTICE) and installed dependency notices when bundling. The build uses TypeScript, tsx, @types/node and, for the browser and terminal host, esbuild. Linux native helpers link against system PAM and libsystemd. The [Swift package](../../packages/remote-protocol/Package.swift) has no external package dependencies.
+
 ## Package Summary
 
 | Package | Path | Direct runtime dependencies | Direct optional runtime dependencies | Direct devDependencies |

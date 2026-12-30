@@ -1,0 +1,23 @@
+{
+  "five_hour": "5h",
+  "seven_day": "Week",
+  "billing": "Bill",
+  "usage": "Usage",
+  "resetMinutes": "{minutes}m",
+  "resetHours": "{hours}h",
+  "resetHoursMinutes": "{hours}h {minutes}m",
+  "resetDays": "{days}d",
+  "resetDaysHours": "{days}d {hours}h",
+  "resetPhrase": "Resets in {duration}",
+  "stale": "Not updated yet",
+  "lastKnown": "Last known usage",
+  "justUpdated": "Updated just now",
+  "asOf": "As of {time}",
+  "dataAsOf": "Data as of {time}",
+  "waitingFact": "{name} {window} is waiting for the next window",
+  "unavailableFact": "{name} {window}: no usage yet",
+  "remainingFact": "{name} {window} {percent}% left",
+  "detailsSeparator": ", ",
+  "waiting": "Waiting for the next window",
+  "unavailable": "No usage yet"
+}

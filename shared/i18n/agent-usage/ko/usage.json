@@ -1,0 +1,23 @@
+{
+  "five_hour": "5시간",
+  "seven_day": "주간",
+  "billing": "청구",
+  "usage": "사용량",
+  "resetMinutes": "{minutes}분",
+  "resetHours": "{hours}시간",
+  "resetHoursMinutes": "{hours}시간 {minutes}분",
+  "resetDays": "{days}일",
+  "resetDaysHours": "{days}일 {hours}시간",
+  "resetPhrase": "{duration} 후 초기화",
+  "stale": "아직 업데이트되지 않음",
+  "lastKnown": "마지막으로 확인한 사용량",
+  "justUpdated": "방금 업데이트됨",
+  "asOf": "{time} 기준",
+  "dataAsOf": "{time} 기준 데이터",
+  "waitingFact": "{name} {window} · 다음 집계 기간 대기 중",
+  "unavailableFact": "{name} {window} · 아직 사용량 없음",
+  "remainingFact": "{name} {window} · {percent}% 남음",
+  "detailsSeparator": ", ",
+  "waiting": "다음 집계 기간 대기 중",
+  "unavailable": "아직 사용량 없음"
+}

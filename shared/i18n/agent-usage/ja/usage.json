@@ -1,0 +1,23 @@
+{
+  "five_hour": "5時間",
+  "seven_day": "週",
+  "billing": "請求",
+  "usage": "使用量",
+  "resetMinutes": "{minutes}分",
+  "resetHours": "{hours}時間",
+  "resetHoursMinutes": "{hours}時間{minutes}分",
+  "resetDays": "{days}日",
+  "resetDaysHours": "{days}日{hours}時間",
+  "resetPhrase": "{duration}後にリセット",
+  "stale": "未更新",
+  "lastKnown": "前回確認時の使用量",
+  "justUpdated": "たった今更新",
+  "asOf": "{time}時点",
+  "dataAsOf": "{time}時点のデータ",
+  "waitingFact": "{name}（{window}）は次の集計期間を待っています",
+  "unavailableFact": "{name}（{window}）の使用量はまだ取得されていません",
+  "remainingFact": "{name}（{window}）は残り{percent}%",
+  "detailsSeparator": "、",
+  "waiting": "次の集計期間を待っています",
+  "unavailable": "使用量はまだ取得されていません"
+}

@@ -136,7 +136,7 @@ test('SOURCE-MAP.zh.md covers every exported top-level directory, resolves all l
       .filter(name => !name.startsWith('.')),
   );
 
-  assert.deepEqual([...trackedTopDirs].sort(), ['apps', 'bench', 'deploy', 'docs', 'packages', 'skills', 'spec', 'tests']);
+  assert.deepEqual([...trackedTopDirs].sort(), ['apps', 'bench', 'deploy', 'docs', 'packages', 'scripts', 'shared', 'skills', 'spec', 'tests']);
   for (const dir of trackedTopDirs) {
     assert.ok(coveredTopDirs.has(dir), `Top-level directory "${dir}" is not linked in SOURCE-MAP.zh.md`);
   }
@@ -149,7 +149,8 @@ test('SOURCE-MAP.zh.md covers every exported top-level directory, resolves all l
     'packages/mcp/src/server.ts', 'skills/nexting/SKILL.md', 'skills/nexting/install.sh', 'spec/pledge.md', 'spec/local-door.md',
     'apps/ios/Lite', 'apps/ios/CCDisplay', 'apps/ios/CodexDisplay', 'apps/ios/CursorDisplay', 'apps/ios/GrokDisplay', 'apps/ios/AcpDisplay',
     'apps/web/native', '.github/export/export-gate.mjs', '.github/export/regen-export.py', RECEIPT_PATH,
-    'tests/test', 'tests/integration',
+    'tests/test', 'tests/integration', 'scripts/self-build.mjs', 'shared/managed-pty',
+    'shared/remote-terminal', 'packages/remote-protocol', 'packages/terminal-host', 'packages/managed-pty-host',
   ]) {
     assert.ok(resolvedRelPaths.has(requiredSubpath), `Expected submodule link "${requiredSubpath}" in SOURCE-MAP.zh.md`);
   }

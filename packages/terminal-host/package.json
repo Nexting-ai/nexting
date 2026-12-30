@@ -1,0 +1,33 @@
+{
+  "name": "@nexting/terminal-host",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test test/*.test.ts",
+    "build": "node scripts/build.mjs",
+    "build:native": "node scripts/build-native.mjs",
+    "test:mac": "tsx --test test/macos.integration.ts",
+    "test:linux": "NEXTING_TERMINAL_TEST_LINUX_NATIVE=1 tsx --test test/linux.integration.ts test/desktop-startup.test.ts",
+    "test:linux:logind": "tsx --test test/linux-logind.integration.ts",
+    "test:linux:password": "python3 test/linux-password.integration.py",
+    "prepare:pty": "node scripts/prepare-pty.mjs"
+  },
+  "dependencies": {
+    "@nexting/remote-terminal": "file:../../shared/remote-terminal",
+    "node-pty": "1.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.0.0",
+    "esbuild": "0.25.5",
+    "tsx": "4.20.3",
+    "typescript": "5.8.3"
+  }
+}

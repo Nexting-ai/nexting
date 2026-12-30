@@ -1,0 +1,39 @@
+{
+  "name": "nexting-managed-pty-host",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "nexting-pty": "dist/cli.js",
+    "nexting-agent": "dist/agent-cli/bin.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./skill-installer": {
+      "types": "./dist/skill-installer.d.ts",
+      "default": "./dist/skill-installer.js"
+    },
+    "./skill-installer.js": {
+      "types": "./dist/skill-installer.d.ts",
+      "default": "./dist/skill-installer.js"
+    }
+  },
+  "scripts": {
+    "prepare:pty": "node scripts/prepare-pty.mjs",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.json && node scripts/mark-cli-executable.mjs",
+    "test": "tsx --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@nexting/managed-pty": "file:../../shared/managed-pty",
+    "node-pty": "1.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "tsx": "^4.20.3",
+    "typescript": "^5.8.3"
+  }
+}

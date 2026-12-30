@@ -1,0 +1,12 @@
+/* Test-only gallery chrome; never imported by a production entry. */
+body { margin: 0; min-width: 0; background: #fff; }
+.type-preview { box-sizing: border-box; min-height: 100vh; padding: 32px; background: #fff; color: #262626; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+.type-preview > header, .type-preview > nav, .type-preview > article { max-width: 680px; margin-inline: auto; }
+.type-preview > header { display: flex; justify-content: space-between; gap: 16px; font-size: 13px; padding-bottom: 20px; border-bottom: 1px solid #ddd; }
+.type-preview > header span { color: #777; }
+.type-preview > nav { display: flex; gap: 8px; align-items: center; margin-block: 16px 32px; font-size: 12px; }
+.type-preview button { border: 1px solid #ddd; padding: 6px 10px; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
+.type-preview > article { padding: 0; height: auto; background: transparent; color: inherit; }
+.type-preview.dark { color: #ececec; background: #212121; --nexting-divider: #ffffff30; --nexting-surface-hover: #303030; --color-border: #ffffff30; --color-surface: #303030; }
+.type-preview .mac-cloud-paper { --color-text: inherit; }
+@media (max-width: 600px) { .type-preview { padding: 24px; } }
