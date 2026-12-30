@@ -506,7 +506,7 @@ test("live daemon round-trips for post, read, wait, status, scopes, spawn/stop, 
   }
 });
 
-test("live stdio MCP server: initialize, tools/list (8 tools), and tools/call (nexting_post -> nexting_read -> nexting_wait)", async () => {
+test("live stdio MCP server: initialize, tools/list (11 tools), and tools/call (nexting_post -> nexting_read -> nexting_wait)", async () => {
   const dir = makeIsolatedDir("live-mcp");
   const daemon = new ManagedPtyDaemon({
     dir,
@@ -572,7 +572,7 @@ test("live stdio MCP server: initialize, tools/list (8 tools), and tools/call (n
     // Notification produces no response
     stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`);
 
-    // 2. tools/list returns all 9 thin agent tools with standard MCP annotations
+    // 2. tools/list returns all 11 thin agent tools with standard MCP annotations
     stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" })}\n`);
     const listResp = await waitForResponse(2);
     const tools = (
@@ -589,7 +589,7 @@ test("live stdio MCP server: initialize, tools/list (8 tools), and tools/call (n
         }>;
       }
     ).tools;
-    assert.equal(tools.length, 9);
+    assert.equal(tools.length, 11);
     assert.deepEqual(
       tools.map((t) => t.name),
       MCP_TOOLS.map((t) => t.name),
@@ -615,7 +615,7 @@ test("live stdio MCP server: initialize, tools/list (8 tools), and tools/call (n
         openWorldHint: false,
       });
     }
-    for (const additiveTool of ["nexting_post", "nexting_spawn"]) {
+    for (const additiveTool of ["nexting_post", "nexting_spawn", "nexting_wake", "nexting_send"]) {
       assert.deepEqual(byName.get(additiveTool), {
         title: byName.get(additiveTool)?.title,
         readOnlyHint: false,
@@ -761,7 +761,7 @@ test("live stdio MCP server: initialize, tools/list (8 tools), and tools/call (n
       const bodyStr = outBuf.split("\r\n\r\n")[1]!;
       const bodyObj = JSON.parse(bodyStr) as { id: number; result: { tools: unknown[] } };
       assert.equal(bodyObj.id, 99);
-      assert.equal(bodyObj.result.tools.length, 9);
+      assert.equal(bodyObj.result.tools.length, 11);
     }
   } finally {
     await daemon.stop();

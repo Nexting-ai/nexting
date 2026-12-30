@@ -355,15 +355,29 @@ test("unified runtime primitives: member scopedToken + isolated share worktree h
           assert.equal(wokenHelper.woke, true);
           assert.equal(wokenHelper.events[0]!.seq, 1);
 
-          // Parent backend STILL cannot post directly to peer frontend under hub_and_spoke
+          // Sub-agent db-helper CANNOT post to unrelated top-level sibling frontend under hub_and_spoke
+          await assert.rejects(
+            () =>
+              helperClient.boardPost({
+                scopeId: scopeAlpha,
+                author: { handle: "db-helper" },
+                to: ["frontend"],
+                kind: "msg",
+                summary: "Sub-agent peer bypass attempt",
+              }),
+            (err: unknown) =>
+              err instanceof ManagedPtyError && err.code === "board_routing_policy_denied",
+          );
+
+          // Top-level member STILL cannot broadcast to "all" under hub_and_spoke
           await assert.rejects(
             () =>
               backendClient.boardPost({
                 scopeId: scopeAlpha,
                 author: { handle: "backend" },
-                to: ["frontend"],
+                to: ["all"],
                 kind: "msg",
-                summary: "Peer bypass attempt",
+                summary: "Unauthorized broadcast attempt",
               }),
             (err: unknown) =>
               err instanceof ManagedPtyError && err.code === "board_routing_policy_denied",
@@ -405,6 +419,16 @@ test("unified runtime primitives: member scopedToken + isolated share worktree h
           assert.equal(wokenBackend.woke, true);
           assert.equal(wokenBackend.events[0]!.seq, 2);
           assert.equal(wokenBackend.events[0]!.author.handle, "db-helper");
+
+          // Under workspace visibility, non-read_only top-level sibling backend CAN post to same-workspaceRoot sibling frontend
+          const siblingRes = await backendClient.boardPost({
+            scopeId: scopeAlpha,
+            author: { handle: "backend" },
+            to: ["frontend"],
+            kind: "msg",
+            summary: "workspace visibility top-level sibling sync",
+          });
+          assert.equal(siblingRes.event.seq, 3);
         } finally {
           helperClient.close();
         }

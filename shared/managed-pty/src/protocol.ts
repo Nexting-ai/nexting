@@ -23,6 +23,7 @@ export const MANAGED_PTY_CAPABILITIES = [
   "agent_board_distributed",
   "session_tracking",
   "session_title_discovery",
+  "session_sibling_wake",
 ] as const;
 
 export type ManagedPtyCapability = (typeof MANAGED_PTY_CAPABILITIES)[number];

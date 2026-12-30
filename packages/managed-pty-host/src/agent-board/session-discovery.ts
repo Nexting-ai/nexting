@@ -391,8 +391,8 @@ function canActorSeeCandidate(
 
 /**
  * Joins live running PTYs + persisted `members.json` + `session-directory.json` into:
- * 1. `sessions`: logically coalesced, workspace visibility permission-filtered, `sidebarOrder`-sorted views
- * 2. `visibleMembers`: workspace visibility filtered & metadata-enriched `BoardMemberRecord[]`
+ * 1. `sessions`: logically coalesced, permission-filtered, `sidebarOrder`-sorted views
+ * 2. `visibleMembers`: filtered by workspace & metadata-enriched `BoardMemberRecord[]`
  */
 export function buildSessionDiscoveryView(
   input: BuildSessionDiscoveryInput,
@@ -885,6 +885,8 @@ export function buildSessionDiscoveryView(
       const engine = normalizeEngine(entry.engine) ?? groupEngine;
       const nativeSessionId = entry.nativeSessionId ?? groupNativeSessionId;
       const ptyId = entry.ptyId ?? latestMember?.member.binding.ptyId;
+      const accessProfile =
+        latestMember?.ownership?.accessProfile ?? latestMember?.member.accessProfile;
       const lastActivityAt = Math.max(
         entry.lastActivityAt ?? 0,
         latestMember ? memberActivityTs(latestMember.member) : 0,
@@ -904,6 +906,7 @@ export function buildSessionDiscoveryView(
         ...(ptyId ? { ptyId } : {}),
         ...(nativeSessionId ? { nativeSessionId } : {}),
         ...(ownerHandle ? { ownerHandle } : {}),
+        ...(accessProfile ? { accessProfile } : {}),
         ...(lastActivityAt > 0 ? { lastActivityAt } : {}),
       };
       if (
@@ -935,7 +938,7 @@ export function buildSessionDiscoveryView(
 }
 
 /**
- * Fail-closed title resolver operating strictly over the caller's workspace visibility visible sessions:
+ * Fail-closed title resolver operating strictly over the caller's visible sessions:
  * - 1 exact case-insensitive match -> `resolved`
  * - >1 exact matches -> `ambiguous` (`multiple_matches`)
  * - 0 exact matches, >=1 prefix/substring matches -> `ambiguous` (`fuzzy_only`), NEVER auto-selected
@@ -1001,7 +1004,7 @@ export function resolveSessionByTitle(
 }
 
 /**
- * Resolves a session by exact handle or ptyId strictly within the caller's workspace visibility visible sessions.
+ * Resolves a session by exact handle or ptyId strictly within the caller's visible sessions.
  */
 export function findSessionByTarget(
   visibleSessions: readonly BoardSessionView[],
@@ -1021,4 +1024,61 @@ export function findSessionByTarget(
     }
   }
   return null;
+}
+
+/**
+ * Checks whether a non-subagent target session is archived in `sessionDirectory`
+ * using the same trust-domain and join keys as `buildSessionDiscoveryView`.
+ * Returns `true` iff >= 1 compatible directory entries match and ALL matching entries
+ * have `archived === true`.
+ */
+export function isSessionArchivedInDirectory(
+  sessionDirectory: readonly SessionDirectoryEntry[],
+  target: {
+    readonly handle?: string | null;
+    readonly ptyId?: string;
+    readonly conversationId?: string;
+    readonly engine?: string;
+    readonly nativeSessionId?: string;
+    readonly workspaceRoot?: string;
+    readonly isSubagent?: boolean;
+  },
+  platform: NodeJS.Platform = process.platform,
+): boolean {
+  if (sessionDirectory.length === 0 || target.isSubagent) return false;
+  const targetWs = normalizeCanonicalWorkspaceRoot(target.workspaceRoot, platform);
+  const handleKey = target.handle?.trim() || undefined;
+  const ptyIdKey = target.ptyId?.trim() || undefined;
+  const convKey = target.conversationId?.trim() || undefined;
+  const engineKey = normalizeEngine(target.engine);
+  const nativeKey = target.nativeSessionId?.trim().toLowerCase() || undefined;
+
+  let matchedAny = false;
+  for (const entry of sessionDirectory) {
+    if (entry.sessionKind === "subagent") continue;
+    const entryWs = normalizeCanonicalWorkspaceRoot(entry.workspaceRoot, platform);
+    if (targetWs !== undefined && entryWs !== undefined && entryWs !== targetWs) continue;
+
+    const entryHandle = entry.handle?.trim() || undefined;
+    const entryPtyId = entry.ptyId?.trim() || undefined;
+    const entryConv = entry.conversationId?.trim() || undefined;
+    const entryEngine = normalizeEngine(entry.engine);
+    const entryNative = entry.nativeSessionId?.trim().toLowerCase() || undefined;
+
+    const matches =
+      (handleKey !== undefined && entryHandle === handleKey) ||
+      (ptyIdKey !== undefined && entryPtyId === ptyIdKey) ||
+      (convKey !== undefined && entryConv === convKey) ||
+      (engineKey !== undefined &&
+        nativeKey !== undefined &&
+        entryEngine === engineKey &&
+        entryNative === nativeKey);
+
+    if (!matches) continue;
+    matchedAny = true;
+    if (entry.archived !== true) {
+      return false;
+    }
+  }
+  return matchedAny;
 }

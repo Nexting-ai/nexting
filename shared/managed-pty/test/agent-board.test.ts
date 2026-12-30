@@ -29,6 +29,8 @@ import {
   validateBoardStatusInput,
   validateBoardSyncSessionDirectoryInput,
   validateBoardWaitInput,
+  validateBoardWakeSessionInput,
+  BOARD_WAKE_SESSION_BLOCKED_REASONS,
   type BoardMemberCursors,
 } from "../src/index.js";
 import * as clientEntry from "../src/client.js";
@@ -629,4 +631,90 @@ test("session_title_discovery protocol validators enforce metadata sanitization,
   assert.equal(spec.metadata.workspaceName, "nexting-e2e-ws");
   assert.equal(spec.metadata.workspaceRoot, "/tmp/ws");
   assert.equal(spec.metadata.sidebarOrder, 0);
+});
+
+test("session_sibling_wake capability and validateBoardWakeSessionInput enforce bounds and exports", () => {
+  assert.ok(MANAGED_PTY_CAPABILITIES.includes("session_sibling_wake"));
+  assert.equal(typeof clientEntry.validateBoardWakeSessionInput, "function");
+  assert.deepEqual([...BOARD_WAKE_SESSION_BLOCKED_REASONS], [
+    "external_occupied",
+    "dual_conflict",
+    "occupancy_probe_failed",
+    "not_resumable",
+    "unsupported_engine",
+    "human_intervened",
+  ]);
+
+  const okTitle = validateBoardWakeSessionInput({
+    scopeId: "ws:bench-1",
+    title: "  3\t ",
+    engine: "pi",
+    prompt: "  Run tests\nwith details  ",
+    kind: "brief",
+    refs: ["#1", " #2 "],
+    idempotencyKey: "wake-1",
+    reuseIfRunning: true,
+  });
+  assert.equal(okTitle.title, "3");
+  assert.equal(okTitle.engine, "pi");
+  assert.equal(okTitle.prompt, "Run tests\nwith details");
+  assert.equal(okTitle.kind, "brief");
+  assert.deepEqual(okTitle.refs, ["#1", "#2"]);
+  assert.equal(okTitle.idempotencyKey, "wake-1");
+  assert.equal(okTitle.reuseIfRunning, true);
+
+  const okTarget = validateBoardWakeSessionInput({
+    scopeId: "ws:bench-1",
+    target: "pi-123",
+  });
+  assert.equal(okTarget.target, "pi-123");
+  assert.equal(okTarget.prompt, undefined);
+
+  // Reject missing title and target
+  assert.throws(
+    () => validateBoardWakeSessionInput({ scopeId: "ws:bench-1" }),
+    (err: unknown) => err instanceof ManagedPtyError && err.code === "invalid_board_wake_session",
+  );
+  // Reject empty prompt or oversized prompt (> 64 KiB) or NUL in prompt
+  assert.throws(
+    () => validateBoardWakeSessionInput({ scopeId: "ws:bench-1", title: "3", prompt: "   " }),
+    (err: unknown) => err instanceof ManagedPtyError && err.code === "invalid_board_wake_session",
+  );
+  assert.throws(
+    () =>
+      validateBoardWakeSessionInput({
+        scopeId: "ws:bench-1",
+        title: "3",
+        prompt: "a".repeat(AGENT_BOARD_LIMITS.maxWakePromptBytes + 1),
+      }),
+    (err: unknown) => err instanceof ManagedPtyError && err.code === "invalid_board_wake_session",
+  );
+  assert.throws(
+    () =>
+      validateBoardWakeSessionInput({
+        scopeId: "ws:bench-1",
+        title: "3",
+        prompt: "hello\0world",
+      }),
+    (err: unknown) => err instanceof ManagedPtyError && err.code === "invalid_board_wake_session",
+  );
+  // Reject invalid kind or reuseIfRunning
+  assert.throws(
+    () =>
+      validateBoardWakeSessionInput({
+        scopeId: "ws:bench-1",
+        title: "3",
+        kind: "system_fact",
+      }),
+    (err: unknown) => err instanceof ManagedPtyError && err.code === "invalid_board_wake_session",
+  );
+  assert.throws(
+    () =>
+      validateBoardWakeSessionInput({
+        scopeId: "ws:bench-1",
+        title: "3",
+        reuseIfRunning: "yes",
+      }),
+    (err: unknown) => err instanceof ManagedPtyError && err.code === "invalid_board_wake_session",
+  );
 });

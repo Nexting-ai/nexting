@@ -8,6 +8,7 @@ import type {
   BoardSessionView,
   BoardStatusResult,
   BoardWaitResult,
+  BoardWakeSessionResult,
 } from "@nexting/managed-pty";
 import type {
   SkillActionResult,
@@ -113,6 +114,31 @@ export function formatReadSessionResult(res: BoardReadSessionResult): string {
   }
   for (const line of res.lines) {
     lines.push(line);
+  }
+  return `${lines.join("\n")}\n`;
+}
+
+export function formatWakeSessionResult(res: BoardWakeSessionResult): string {
+  if (res.status === "not_found" || res.status === "ambiguous") {
+    return formatResolveResult(res);
+  }
+  if (res.status === "blocked") {
+    const lines = [`Blocked (${res.reason}):`, formatSessionViewLine(res.target)];
+    if (res.note) {
+      lines.push(`  note: ${res.note}`);
+    }
+    return `${lines.join("\n")}\n`;
+  }
+  const verb = res.status === "woken" ? "Woken" : "Already running";
+  const seqPart = res.seq !== undefined ? ` seq=#${res.seq}` : "";
+  const pendingPart =
+    res.pendingWakeSeq !== undefined ? ` pending=#${res.pendingWakeSeq}` : "";
+  const lines = [
+    `${verb}: pty=${res.ptyId} handle=${res.handle} delivered=${res.delivered}${seqPart}${pendingPart}`,
+    formatSessionViewLine(res.target),
+  ];
+  if (res.note) {
+    lines.push(`  note: ${res.note}`);
   }
   return `${lines.join("\n")}\n`;
 }

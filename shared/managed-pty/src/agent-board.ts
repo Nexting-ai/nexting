@@ -55,6 +55,20 @@ export const BOARD_READ_SESSION_SOURCES = [
 ] as const;
 export type BoardReadSessionSource = (typeof BOARD_READ_SESSION_SOURCES)[number];
 
+export const BOARD_WAKE_SESSION_BLOCKED_REASONS = [
+  "external_occupied",
+  "dual_conflict",
+  "occupancy_probe_failed",
+  "not_resumable",
+  "unsupported_engine",
+  "human_intervened",
+] as const;
+export type BoardWakeSessionBlockedReason =
+  (typeof BOARD_WAKE_SESSION_BLOCKED_REASONS)[number];
+
+export const BOARD_WAKE_PROMPT_KINDS = ["brief", "msg"] as const;
+export type BoardWakePromptKind = (typeof BOARD_WAKE_PROMPT_KINDS)[number];
+
 export const BOARD_ACCESS_PROFILES = [
   "read_only",
   "workspace_write",
@@ -271,6 +285,43 @@ export type BoardReadSessionResult =
       candidates: BoardSessionView[];
     }
   | { status: "not_found" };
+
+export interface BoardWakeSessionInput {
+  scopeId: string;
+  accountKey?: string;
+  title?: string;
+  target?: string;
+  engine?: string;
+  prompt?: string;
+  kind?: BoardWakePromptKind;
+  refs?: string[];
+  idempotencyKey?: string;
+  reuseIfRunning?: boolean;
+}
+
+export type BoardWakeSessionResult =
+  | {
+      status: "woken" | "already_running";
+      target: BoardSessionView;
+      ptyId: string;
+      handle: string;
+      delivered: boolean;
+      seq?: number;
+      pendingWakeSeq?: number;
+      note?: string;
+    }
+  | {
+      status: "ambiguous";
+      reason: "multiple_matches" | "fuzzy_only";
+      candidates: BoardSessionView[];
+    }
+  | { status: "not_found" }
+  | {
+      status: "blocked";
+      reason: BoardWakeSessionBlockedReason;
+      target: BoardSessionView;
+      note?: string;
+    };
 
 export interface BoardEventAuthor {
   memberId?: string;
@@ -660,6 +711,11 @@ export interface BoardReadSessionRequest extends BoardReadSessionInput {
   requestId: string;
 }
 
+export interface BoardWakeSessionRequest extends BoardWakeSessionInput {
+  type: "board.wake_session";
+  requestId: string;
+}
+
 export type BoardClientMessage =
   | BoardRegisterMemberRequest
   | BoardPostRequest
@@ -670,6 +726,7 @@ export type BoardClientMessage =
   | BoardSyncSessionDirectoryRequest
   | BoardResolveRequest
   | BoardReadSessionRequest
+  | BoardWakeSessionRequest
   | BoardLeaderStatusRequest
   | BoardLeaderHandoverRequest
   | BoardLeaderStepDownRequest
@@ -706,6 +763,7 @@ export const AGENT_BOARD_LIMITS = Object.freeze({
   maxSessionReadLines: 200,
   defaultSessionReadBytes: 16 * 1024,
   maxSessionReadBytes: 16 * 1024,
+  maxWakePromptBytes: 64 * 1024,
 });
 
 export const BOARD_COORDINATOR_HANDLES: ReadonlySet<string> = new Set([
@@ -738,6 +796,7 @@ const ACCESS_PROFILE_SET: ReadonlySet<string> = new Set(BOARD_ACCESS_PROFILES);
 const NODE_ROLE_SET: ReadonlySet<string> = new Set(BOARD_NODE_ROLES);
 const SESSION_KIND_SET: ReadonlySet<string> = new Set(BOARD_SESSION_KINDS);
 const RESOLVE_STATE_FILTER_SET: ReadonlySet<string> = new Set(BOARD_RESOLVE_STATE_FILTERS);
+const WAKE_PROMPT_KIND_SET: ReadonlySet<string> = new Set(BOARD_WAKE_PROMPT_KINDS);
 
 // Strict identifiers: disallow path separators, traversal (".."), whitespace, and control chars.
 const SCOPE_ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$/;
@@ -758,7 +817,7 @@ function utf8ByteLength(text: string): number {
  */
 export function sanitizeBoardDisplayText(
   raw: unknown,
-  maxLength = AGENT_BOARD_LIMITS.maxTitleLength,
+  maxLength: number = AGENT_BOARD_LIMITS.maxTitleLength,
 ): string | undefined {
   if (typeof raw !== "string") return undefined;
   const cleaned = raw
@@ -1722,6 +1781,142 @@ export function validateBoardReadSessionInput(input: unknown): ValidatedBoardRea
     state,
     lines,
     maxBytes,
+  };
+}
+
+export function validateBoardWakeSessionInput(input: unknown): BoardWakeSessionInput {
+  if (!isPlainObject(input)) {
+    throw new ManagedPtyError(
+      "invalid_board_wake_session",
+      "board.wake_session payload must be an object",
+    );
+  }
+  const scopeId = validateBoardScopeId(input.scopeId);
+  const accountKey = validateBoardAccountKey(input.accountKey);
+
+  let title: string | undefined;
+  if (input.title !== undefined) {
+    if (typeof input.title !== "string") {
+      throw new ManagedPtyError("invalid_board_wake_session", "title must be a string");
+    }
+    title = sanitizeBoardDisplayText(input.title, AGENT_BOARD_LIMITS.maxTitleLength);
+    if (!title) {
+      throw new ManagedPtyError("invalid_board_wake_session", "title must not be empty");
+    }
+  }
+
+  const target = validateOptionalShortString(
+    input.target,
+    "target",
+    AGENT_BOARD_LIMITS.maxIdentifierLength,
+    "invalid_board_wake_session",
+  );
+
+  if (!title && !target) {
+    throw new ManagedPtyError(
+      "invalid_board_wake_session",
+      "board.wake_session requires title or target",
+    );
+  }
+
+  const engine = validateOptionalShortString(
+    input.engine,
+    "engine",
+    AGENT_BOARD_LIMITS.maxEngineNameLength,
+    "invalid_board_wake_session",
+  );
+
+  let prompt: string | undefined;
+  if (input.prompt !== undefined) {
+    if (typeof input.prompt !== "string") {
+      throw new ManagedPtyError("invalid_board_wake_session", "prompt must be a string");
+    }
+    if (input.prompt.includes("\0")) {
+      throw new ManagedPtyError("invalid_board_wake_session", "prompt must not contain NUL bytes");
+    }
+    if (utf8ByteLength(input.prompt) > AGENT_BOARD_LIMITS.maxWakePromptBytes) {
+      throw new ManagedPtyError(
+        "invalid_board_wake_session",
+        `prompt exceeds maximum ${AGENT_BOARD_LIMITS.maxWakePromptBytes} bytes`,
+      );
+    }
+    const trimmedPrompt = input.prompt.trim();
+    if (!trimmedPrompt || !sanitizeBoardDisplayText(trimmedPrompt)) {
+      throw new ManagedPtyError("invalid_board_wake_session", "prompt must not be empty");
+    }
+    prompt = trimmedPrompt;
+  }
+
+  let kind: BoardWakePromptKind | undefined;
+  if (input.kind !== undefined) {
+    if (typeof input.kind !== "string" || !WAKE_PROMPT_KIND_SET.has(input.kind)) {
+      throw new ManagedPtyError(
+        "invalid_board_wake_session",
+        `Invalid kind: ${String(input.kind)} (expected brief or msg)`,
+      );
+    }
+    kind = input.kind as BoardWakePromptKind;
+  }
+
+  let refs: string[] | undefined;
+  if (input.refs !== undefined) {
+    if (!Array.isArray(input.refs)) {
+      throw new ManagedPtyError("invalid_board_wake_session", "refs must be an array of strings");
+    }
+    if (input.refs.length > AGENT_BOARD_LIMITS.maxRefs) {
+      throw new ManagedPtyError(
+        "invalid_board_wake_session",
+        `refs exceeds maximum ${AGENT_BOARD_LIMITS.maxRefs} entries`,
+      );
+    }
+    refs = [];
+    for (const rawRef of input.refs) {
+      if (typeof rawRef !== "string") {
+        throw new ManagedPtyError("invalid_board_wake_session", "each ref must be a string");
+      }
+      const trimmedRef = rawRef.trim();
+      if (!trimmedRef || trimmedRef.length > AGENT_BOARD_LIMITS.maxRefLength) {
+        throw new ManagedPtyError(
+          "invalid_board_wake_session",
+          `ref must be 1..${AGENT_BOARD_LIMITS.maxRefLength} characters`,
+        );
+      }
+      if (ANY_CONTROL_CHAR_RE.test(trimmedRef)) {
+        throw new ManagedPtyError(
+          "invalid_board_wake_session",
+          "ref must not contain control characters",
+        );
+      }
+      refs.push(trimmedRef);
+    }
+  }
+
+  const idempotencyKey = validateOptionalShortString(
+    input.idempotencyKey,
+    "idempotencyKey",
+    AGENT_BOARD_LIMITS.maxIdempotencyKeyLength,
+    "invalid_board_wake_session",
+  );
+
+  let reuseIfRunning: boolean | undefined;
+  if (input.reuseIfRunning !== undefined) {
+    if (typeof input.reuseIfRunning !== "boolean") {
+      throw new ManagedPtyError("invalid_board_wake_session", "reuseIfRunning must be a boolean");
+    }
+    reuseIfRunning = input.reuseIfRunning;
+  }
+
+  return {
+    scopeId,
+    ...(accountKey ? { accountKey } : {}),
+    ...(title ? { title } : {}),
+    ...(target ? { target } : {}),
+    ...(engine ? { engine } : {}),
+    ...(prompt !== undefined ? { prompt } : {}),
+    ...(kind ? { kind } : {}),
+    ...(refs ? { refs } : {}),
+    ...(idempotencyKey ? { idempotencyKey } : {}),
+    ...(reuseIfRunning !== undefined ? { reuseIfRunning } : {}),
   };
 }
 

@@ -6,11 +6,13 @@ import {
   actionRead,
   actionReadSession,
   actionResolve,
+  actionSend,
   actionSpawn,
   actionStatus,
   actionStop,
   actionTree,
   actionWait,
+  actionWake,
 } from "./actions.js";
 import type { AgentEnvConfig } from "./env.js";
 
@@ -282,6 +284,109 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
     },
   },
   {
+    name: "nexting_wake",
+    description:
+      "Safely wake a paused sibling or descendant session by sidebar title or target handle/ptyId (runs fail-closed occupancy check, reuses logical handle with a freshly minted token, and optionally sends an initial prompt).",
+    annotations: {
+      title: "Wake Paused Session",
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+    },
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        title: {
+          type: "string",
+          description: "Sidebar display title of the target session to wake.",
+        },
+        target: {
+          type: "string",
+          description: "Member handle or ptyId of the target session to wake.",
+        },
+        engine: {
+          type: "string",
+          description: "Optional engine filter (e.g. codex, claude, pi).",
+        },
+        prompt: {
+          type: "string",
+          description: "Optional initial instruction to post & deliver after waking.",
+        },
+        kind: {
+          type: "string",
+          enum: ["brief", "msg"],
+          description: "Optional board event kind when prompt is provided (default: msg).",
+        },
+        refs: {
+          type: "array",
+          items: { type: "string" },
+          description: "Optional prior board event refs such as ['#1', '#4'].",
+        },
+        idempotencyKey: {
+          type: "string",
+          description: "Optional deduplication key for retried wake/send requests.",
+        },
+        reuseIfRunning: {
+          type: "boolean",
+          description: "When true (default), reuses the session if it is already running.",
+        },
+        scope: { type: "string" },
+      },
+    },
+  },
+  {
+    name: "nexting_send",
+    description:
+      "Send an instruction to an active or paused sibling/descendant session by sidebar title or target handle/ptyId (reuses running session or safely wakes paused session after occupancy check; respects human_intervened).",
+    annotations: {
+      title: "Send Instruction to Session",
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+    },
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["prompt"],
+      properties: {
+        title: {
+          type: "string",
+          description: "Sidebar display title of the target session.",
+        },
+        target: {
+          type: "string",
+          description: "Member handle or ptyId of the target session.",
+        },
+        engine: {
+          type: "string",
+          description: "Optional engine filter (e.g. codex, claude, pi).",
+        },
+        prompt: {
+          type: "string",
+          description: "Instruction to post to the board and deliver to the target session.",
+        },
+        kind: {
+          type: "string",
+          enum: ["brief", "msg"],
+          description: "Optional board event kind (default: msg).",
+        },
+        refs: {
+          type: "array",
+          items: { type: "string" },
+          description: "Optional prior board event refs such as ['#1', '#4'].",
+        },
+        idempotencyKey: {
+          type: "string",
+          description: "Optional deduplication key for retried sends.",
+        },
+        scope: { type: "string" },
+      },
+    },
+  },
+  {
     name: "nexting_tree",
     description: "Inspect the Managed PTY ownership tree (owners, helpers, access profiles, states).",
     annotations: {
@@ -525,6 +630,47 @@ async function dispatchMcpTool(
       return actionStatus(envConfig, {
         scope: asOptionalString(args, "scope"),
         includeHistory: asOptionalBoolean(args, "includeHistory"),
+      });
+    }
+
+    case "nexting_wake": {
+      const title = asOptionalString(args, "title");
+      const target = asOptionalString(args, "target");
+      if (!title && !target) {
+        throw new ManagedPtyError("missing_args", "title or target is required");
+      }
+      return actionWake(envConfig, {
+        title,
+        target,
+        engine: asOptionalString(args, "engine"),
+        prompt: asOptionalString(args, "prompt"),
+        kind: asOptionalString(args, "kind") as "brief" | "msg" | undefined,
+        refs: asOptionalStringArray(args, "refs"),
+        idempotencyKey: asOptionalString(args, "idempotencyKey"),
+        reuseIfRunning: asOptionalBoolean(args, "reuseIfRunning"),
+        scope: asOptionalString(args, "scope"),
+      });
+    }
+
+    case "nexting_send": {
+      const title = asOptionalString(args, "title");
+      const target = asOptionalString(args, "target");
+      const prompt = asOptionalString(args, "prompt");
+      if (!title && !target) {
+        throw new ManagedPtyError("missing_args", "title or target is required");
+      }
+      if (!prompt) {
+        throw new ManagedPtyError("missing_args", "prompt is required");
+      }
+      return actionSend(envConfig, {
+        title,
+        target,
+        engine: asOptionalString(args, "engine"),
+        prompt,
+        kind: asOptionalString(args, "kind") as "brief" | "msg" | undefined,
+        refs: asOptionalStringArray(args, "refs"),
+        idempotencyKey: asOptionalString(args, "idempotencyKey"),
+        scope: asOptionalString(args, "scope"),
       });
     }
 

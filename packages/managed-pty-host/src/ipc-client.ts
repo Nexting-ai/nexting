@@ -38,6 +38,8 @@ import {
   type BoardSyncSessionDirectoryResult,
   type BoardWaitInput,
   type BoardWaitResult,
+  type BoardWakeSessionInput,
+  type BoardWakeSessionResult,
   type CleanupWorkspaceResult,
   type ClientKind,
   type ClientMessage,
@@ -889,6 +891,19 @@ export class ManagedPtyClient {
     });
     if (reply.type !== "ok") throw new ManagedPtyError("unexpected_reply");
     return reply.data as BoardReadSessionResult;
+  }
+
+  async boardWakeSession(input: BoardWakeSessionInput): Promise<BoardWakeSessionResult> {
+    const reply = await this.request(
+      {
+        type: "board.wake_session",
+        requestId: randomUUID(),
+        ...input,
+      },
+      Math.max(this.requestTimeoutMs, 25_000),
+    );
+    if (reply.type !== "ok") throw new ManagedPtyError("unexpected_reply");
+    return reply.data as BoardWakeSessionResult;
   }
 
   async boardListScopes(input?: BoardListScopesInput): Promise<BoardListScopesResult> {

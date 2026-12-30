@@ -50,3 +50,18 @@ reads through its client, CLI and MCP. A duplicate or approximate title needs
 disambiguation. History and live views still respect the caller's workspace
 and ownership. Do not treat a missing transcript as permission to read a
 different session.
+
+### Resolve a session before collaborating
+
+Use `resolveNamedSessionTarget` with a scoped client, the current account and
+device, and the caller's current engine grants. Supply an exact title or a
+user request with a single quoted title. Set the workspace root and member
+list when the caller is bound to a workspace. A live lookup is authoritative.
+Pass a null client only when the host is known to be offline. Only an exact
+workspace alias can then identify a historical member. A failed RPC is never
+a reason to retry with broader permissions.
+
+The helper returns a reference and performs no action. Ask for clarification
+on ambiguous titles and stop on unavailable or unauthorized results. The
+host checks ownership again on wake or send. See the
+[collaboration skill](skills/nexting-agent-collab/SKILL.md) for CLI examples.

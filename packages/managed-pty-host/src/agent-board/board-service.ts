@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import {
   AGENT_BOARD_LIMITS,
+  canGrantAccessProfile,
   isBoardCoordinatorHandle,
   isBoardHubTargetHandle,
   ManagedPtyError,
@@ -42,6 +43,10 @@ import {
   packBoardEventsWithinBudget,
   type LoadedBoardScope,
 } from "./board-store.js";
+import {
+  isSessionArchivedInDirectory,
+  normalizeCanonicalWorkspaceRoot,
+} from "./session-discovery.js";
 
 export interface BoardDeliveryContext {
   accountKey?: string;
@@ -1415,6 +1420,53 @@ export class AgentBoardService {
     return false;
   }
 
+  private isTopLevelSameWorkspaceSibling(
+    scope: LoadedBoardScope,
+    authorHandle: string,
+    targetHandle: string,
+  ): boolean {
+    if (targetHandle === "all" || targetHandle === authorHandle) return false;
+    const authorMember = scope.members.get(authorHandle);
+    const targetMember = scope.members.get(targetHandle);
+    if (!authorMember || !targetMember) return false;
+    if (targetMember.state === "killed") return false;
+    // Only non-read_only top_level_user members may route directly to top_level_user siblings.
+    if (
+      authorMember.ownerHandle ||
+      authorMember.sessionKind === "subagent" ||
+      authorMember.accessProfile === "read_only"
+    ) {
+      return false;
+    }
+    if (targetMember.ownerHandle || targetMember.sessionKind === "subagent") {
+      return false;
+    }
+    const authorProfile = authorMember.accessProfile ?? "workspace_write";
+    const targetProfile = targetMember.accessProfile ?? "workspace_write";
+    if (!canGrantAccessProfile(authorProfile, targetProfile)) {
+      return false;
+    }
+    const authorWs = normalizeCanonicalWorkspaceRoot(authorMember.workspaceRoot);
+    const targetWs = normalizeCanonicalWorkspaceRoot(targetMember.workspaceRoot);
+    if (!authorWs || !targetWs || authorWs !== targetWs) {
+      return false;
+    }
+    if (
+      isSessionArchivedInDirectory(scope.sessionDirectory, {
+        handle: targetMember.handle,
+        ptyId: targetMember.binding.ptyId,
+        conversationId: targetMember.conversationId,
+        engine: targetMember.binding.engine,
+        nativeSessionId: targetMember.binding.nativeSessionId,
+        workspaceRoot: targetWs,
+        isSubagent: false,
+      })
+    ) {
+      return false;
+    }
+    return true;
+  }
+
   private assertRoutingPolicy(
     scope: LoadedBoardScope,
     authorHandle: string,
@@ -1433,7 +1485,8 @@ export class AgentBoardService {
         isBoardHubTargetHandle(target) ||
         (electedLeaderHandle !== undefined && target === electedLeaderHandle) ||
         (ownerHandle !== undefined && target === ownerHandle) ||
-        this.isOwnedDescendantHandle(scope, target, authorHandle);
+        this.isOwnedDescendantHandle(scope, target, authorHandle) ||
+        this.isTopLevelSameWorkspaceSibling(scope, authorHandle, target);
       if (!allowed) {
         throw new ManagedPtyError(
           "board_routing_policy_denied",

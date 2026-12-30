@@ -36,6 +36,7 @@ const VALUE_FLAGS = new Set<string>([
   "signal",
   "target",
   "title",
+  "prompt",
   "state",
   "lines",
   "max-bytes",

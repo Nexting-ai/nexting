@@ -41,3 +41,4 @@ export * from "./ownership-auth.js";
 export * from "./daemon.js";
 export * from "./ipc-client.js";
 export * from "./session-directory-client.js";
+export * from "./session-title-resolver.js";

@@ -23,6 +23,8 @@ import {
   type BoardStatusResult,
   type BoardWaitInput,
   type BoardWaitResult,
+  type BoardWakeSessionInput,
+  type BoardWakeSessionResult,
   type LaunchPermissionMode,
   type LaunchSessionMode,
   type LaunchSessionResult,
@@ -460,6 +462,14 @@ export class AgentRpcClient {
     return this.sendRequest<BoardReadSessionResult>(
       "board.read_session",
       input as unknown as Record<string, unknown>,
+    );
+  }
+
+  async boardWakeSession(input: BoardWakeSessionInput): Promise<BoardWakeSessionResult> {
+    return this.sendRequest<BoardWakeSessionResult>(
+      "board.wake_session",
+      input as unknown as Record<string, unknown>,
+      Math.max(this.requestTimeoutMs, 25_000),
     );
   }
 
