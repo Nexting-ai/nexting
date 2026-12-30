@@ -1,24 +1,25 @@
+# Every path has two individual reviewers so the author can get an independent review.
 # Default fallback reviewers (last match wins)
-*                    @Nexting-ai/maintainers
+*                    @Nexting-ai/maintainers @CN-Scars @GuDong2003
 
 # Governance, CI, and export gate
-/.github/            @Nexting-ai/maintainers
+/.github/            @Nexting-ai/maintainers @CN-Scars @GuDong2003
 
 # Core runtime, MCP, bridges, relay, and connect layers
-/packages/mcp/       @Nexting-ai/maintainers @CN-Scars
-/packages/harness/   @Nexting-ai/maintainers @CN-Scars
-/packages/bridge/    @Nexting-ai/maintainers @CN-Scars
-/packages/relay/     @Nexting-ai/maintainers @CN-Scars
-/packages/push/      @Nexting-ai/maintainers @CN-Scars
-/packages/connect/   @Nexting-ai/maintainers @CN-Scars
-/deploy/             @Nexting-ai/maintainers @CN-Scars
-/spec/               @Nexting-ai/maintainers @CN-Scars
+/packages/mcp/       @Nexting-ai/maintainers @CN-Scars @Everydaaaaaaaaaaaaaaay
+/packages/harness/   @Nexting-ai/maintainers @CN-Scars @Everydaaaaaaaaaaaaaaay
+/packages/bridge/    @Nexting-ai/maintainers @CN-Scars @Everydaaaaaaaaaaaaaaay
+/packages/relay/     @Nexting-ai/maintainers @CN-Scars @Everydaaaaaaaaaaaaaaay
+/packages/push/      @Nexting-ai/maintainers @CN-Scars @Everydaaaaaaaaaaaaaaay
+/packages/connect/   @Nexting-ai/maintainers @CN-Scars @Everydaaaaaaaaaaaaaaay
+/deploy/             @Nexting-ai/maintainers @CN-Scars @Everydaaaaaaaaaaaaaaay
+/spec/               @Nexting-ai/maintainers @CN-Scars @Everydaaaaaaaaaaaaaaay
 
 # Client apps
-/apps/web/           @Nexting-ai/maintainers @Everydaaaaaaaaaaaaaaay
-/apps/ios/           @Nexting-ai/maintainers @GuDong2003
-/apps/android/       @Nexting-ai/maintainers @GuDong2003
+/apps/web/           @Nexting-ai/maintainers @Everydaaaaaaaaaaaaaaay @CN-Scars
+/apps/ios/           @Nexting-ai/maintainers @GuDong2003 @CN-Scars
+/apps/android/       @Nexting-ai/maintainers @GuDong2003 @CN-Scars
 
 # Device SDK, hardware, and documentation
-/devices/            @Nexting-ai/maintainers
-/docs/               @Nexting-ai/maintainers @CN-Scars
+/devices/            @Nexting-ai/maintainers @CN-Scars @GuDong2003
+/docs/               @Nexting-ai/maintainers @CN-Scars @Everydaaaaaaaaaaaaaaay

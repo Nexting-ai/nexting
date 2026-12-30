@@ -1,6 +1,6 @@
 # Release & Export Hygiene (Maintainer SOP)
 
-This document is for repository maintainers managing `.github/export/EXPORT.json`, running the automated boundary gate, and exporting clean snapshots from private development branches. End users do not need anything on this page.
+This document is for repository maintainers managing `.github/export/EXPORT.json`, running the automated boundary gate, and reviewing material for its first public release. End users do not need anything on this page.
 
 ## 1. Automated Export Gate (`.github/export/export-gate.mjs`)
 
@@ -15,7 +15,7 @@ The zero-dependency hygiene gate runs automatically at the start of `npm test` (
 `EXPORT.json` lists every in-scope file path and its SHA-256 digest. It proves exact exported bytes; it does not replace human code review. After adding, removing, or modifying tracked files:
 
 ```sh
-git add -A
+git add -- <reviewed-paths>
 python3 .github/export/regen-export.py                     # updates .github/export/EXPORT.json (release: public-source)
 python3 .github/export/regen-export.py --check --gate      # verifies parity + runs export-gate
 npm run export:gate                                 # standalone gate check
@@ -33,7 +33,9 @@ The `release` field defaults to `public-source`; boundary tests reject any value
 
 ## 3. Pre-Publication Checklist
 
-Before publishing a clean PR from the upstream open-source line to the public repository:
+Develop directly on a branch of the public project or a fork. Keep an isolated checkout with no private remote. Never push private history. The working-tree receipt includes non-ignored untracked files. Inspect the complete candidate first. Review devices, DIY hardware, plugins, repository assets and device workflows separately because the common receipt excludes them.
+
+Before the first public push of a change, check the entire proposed range locally, including deleted files and author metadata. A check after the push cannot retract an exposure.
 
 1. Rotate and revoke any historical credentials externally and verify invalidation.
 2. Confirm `python3 .github/export/regen-export.py --check --gate` and `npm test` pass with zero warnings or skipped boundary checks.

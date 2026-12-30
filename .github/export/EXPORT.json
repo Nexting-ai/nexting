@@ -3,8 +3,12 @@
   "release": "public-source",
   "files": [
     {
+      "target": ".claude/rules/software-development.md",
+      "sha256": "9242009f2920f77f20c936381624346753be1fd38e0283d40feecd80b3f561c5"
+    },
+    {
       "target": ".github/CODEOWNERS",
-      "sha256": "09a5a5481d03c283b16cba2149548f291255cbcd86c231b68aa216d9af993f56"
+      "sha256": "52d9740954a1c9fd34bc02b48cf583d8167f584451eb9f2196221b28b80d6721"
     },
     {
       "target": ".github/dependabot.yml",
@@ -65,6 +69,10 @@
     {
       "target": ".gitignore",
       "sha256": "af73fd4f85702d67271dd4345a689a58f36b4a207094546746953d72af73fcb5"
+    },
+    {
+      "target": "AGENTS.md",
+      "sha256": "9242009f2920f77f20c936381624346753be1fd38e0283d40feecd80b3f561c5"
     },
     {
       "target": "apps/android/build.gradle.kts",
@@ -1148,7 +1156,7 @@
     },
     {
       "target": "CONTRIBUTING.md",
-      "sha256": "98be5e6cb2a145ced5d908ab7c6d7a9ffead9b9a7f3b7c9ecdbb23f5470d3a8b"
+      "sha256": "43e38c25a566ca387b7298613f54ba1a487eabb4a675d01a64fc7ac7d80ce2dd"
     },
     {
       "target": "deploy/Caddyfile",
@@ -1216,7 +1224,7 @@
     },
     {
       "target": "docs/concepts/open-vs-closed.md",
-      "sha256": "0b8c78dc5fc130fb6932b850362926301d45c450bc165d34ffefd308be01ee1b"
+      "sha256": "eaa8d578be0a601a6762170e5616e288b792503658a831f07231d28eae50a8ae"
     },
     {
       "target": "docs/getting-started/connect-phone.md",
@@ -1236,7 +1244,7 @@
     },
     {
       "target": "docs/maintainers/release-and-export.md",
-      "sha256": "87dc4b80c15c0364e4a2ce6eefd988bfb9299b2dba74c5d12ce777bd32fee966"
+      "sha256": "d5abe3e91e979b57e7fede1a4426094f2dcd5e3808b9da7b3b7ca5991e129b6e"
     },
     {
       "target": "docs/README.md",
@@ -1304,7 +1312,7 @@
     },
     {
       "target": "docs/zh/open-vs-closed.md",
-      "sha256": "de70fd584faa01ac0b47d01adbabe1026b1ade266961620cb63ed856dbde6777"
+      "sha256": "2f010f5b2c8647b7b118a3c15c270dad807355e1a14a6e444c7880dfdb247594"
     },
     {
       "target": "docs/zh/quickstart-scheduler.md",
@@ -4417,6 +4425,10 @@
     {
       "target": "tests/test/computer-launcher.test.mjs",
       "sha256": "93f518adeea6490b072f250d83fc2fb35371eb633af964be29c02aa040cf34ec"
+    },
+    {
+      "target": "tests/test/development-guidance.test.mjs",
+      "sha256": "2d446a38110f14cb43b61e8deab201e1e53ae854a0bf8ee6d7c5472bdfc924e8"
     },
     {
       "target": "tests/test/export-gate.test.mjs",
