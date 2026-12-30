@@ -1016,7 +1016,7 @@
     },
     {
       "target": "apps/web/test/browser.test.ts",
-      "sha256": "bba44934a79eb63d7922005ff3494c1afd2ce064cd54e6bfa2cd5c379d5afe9e"
+      "sha256": "cabf427650e89bc0859657ecd8013a0ff34b8f1f9a122745a0f8d632ff4d160f"
     },
     {
       "target": "apps/web/test/cc-transcript.test.ts",

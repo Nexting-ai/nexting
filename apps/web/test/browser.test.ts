@@ -204,7 +204,8 @@ function executablePath(): string {
 /** Real loopback HTTP/WebSocket service and production native crypto, with only
  * synthetic identities and in-memory session keys. Never starts an Agent CLI,
  * reads an engine home, connects an official account or accesses Keychain. */
-async function fixture(t: TestContext, engine: Engine = 'codex', holdCreation = false, holdSequence = false) {
+async function fixture(t: TestContext, engine: Engine = 'codex', holdCreation = false, holdSequence = false,
+  initialBridge: 'online' | 'offline' = 'online') {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'agent-browser-test-'));
   let browser: Browser | undefined;
   let socket: WebSocket | undefined;
@@ -361,7 +362,7 @@ async function fixture(t: TestContext, engine: Engine = 'codex', holdCreation = 
       ...(engine === 'grok' ? { protectedTransport: 'selfhost-grok-v2', controlSessionId: '__grok_control__' } : {}),
     }));
   };
-  await connectBridge();
+  if (initialBridge === 'online') await connectBridge();
   browser = await chromium.launch({ headless: true, executablePath: executablePath() });
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
@@ -421,9 +422,11 @@ async function fixture(t: TestContext, engine: Engine = 'codex', holdCreation = 
 }
 
 test('real browser: pairing before the selected bridge starts explains the next step and recovers on the same page', { timeout: 90_000 }, async t => {
-  const f = await fixture(t, 'cursor');
+  // Pair before the first connection. Starting and closing a bridge here
+  // races with its initial key publication and leaves a send on a closed socket.
+  const f = await fixture(t, 'cursor', false, false, 'offline');
   const { page } = f;
-  await f.disconnectBridge();
+  assert.equal(f.wires.length, 0, 'No snapshot before the first connection');
   page.setDefaultTimeout(10_000);
   await page.goto(f.origin);
   await page.keyboard.press('Tab');
