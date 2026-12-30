@@ -35,6 +35,10 @@ const VALUE_FLAGS = new Set<string>([
   "account",
   "signal",
   "target",
+  "title",
+  "state",
+  "lines",
+  "max-bytes",
   "root",
   "home",
 ]);
@@ -44,6 +48,7 @@ const BOOLEAN_FLAGS = new Set<string>([
   "help",
   "can-spawn-helpers",
   "include-artifacts",
+  "include-history",
   "cleanup-workspace",
   "force",
   "dry-run",

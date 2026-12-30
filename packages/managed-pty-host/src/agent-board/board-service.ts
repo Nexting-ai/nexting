@@ -9,6 +9,7 @@ import {
   validateBoardReadInput,
   validateBoardRegisterMemberInput,
   validateBoardStatusInput,
+  validateBoardSyncSessionDirectoryInput,
   validateBoardWaitInput,
   type AgentOscState,
   type BoardEvent,
@@ -30,6 +31,8 @@ import {
   type BoardRegisterMemberResult,
   type BoardStatusInput,
   type BoardStatusResult,
+  type BoardSyncSessionDirectoryInput,
+  type BoardSyncSessionDirectoryResult,
   type BoardWaitInput,
   type BoardWaitResult,
 } from "@nexting/managed-pty";
@@ -918,6 +921,44 @@ export class AgentBoardService {
     const result = this.store.getStatus(validated.accountKey, validated.scopeId);
     result.scope.headSeq = this.visibleHead({ ...result.scope, accountKey: validated.accountKey });
     return result;
+  }
+
+  async syncSessionDirectory(
+    input: BoardSyncSessionDirectoryInput,
+  ): Promise<BoardSyncSessionDirectoryResult> {
+    const validated = validateBoardSyncSessionDirectoryInput(input);
+    return this.store.withScopeLock(validated.accountKey, validated.scopeId, () =>
+      this.store.syncSessionDirectory(validated),
+    );
+  }
+
+  reconcileGhostManagedPtyMembers(
+    accountKey: string | undefined,
+    scopeId: string,
+    isPtyRunning: (ptyId: string) => boolean,
+  ): number {
+    return this.store.reconcileGhostManagedPtyMembers(accountKey, scopeId, isPtyRunning);
+  }
+
+  reconcileGhostManagedPtyMembersAllAccounts(
+    isPtyRunning: (ptyId: string) => boolean,
+  ): number {
+    return this.store.reconcileGhostManagedPtyMembersAllAccounts(isPtyRunning);
+  }
+
+  /** Returns recent board events authored by or targeting `handle` up to visible commit head. */
+  getRecentEventsForMember(
+    scopeId: string,
+    handle: string,
+    accountKey?: string,
+  ): BoardEvent[] {
+    const scope = this.store.loadScopeSync(accountKey, scopeId);
+    const headSeq = this.visibleHead(scope);
+    return scope.events.filter(
+      (ev) =>
+        ev.seq <= headSeq &&
+        (ev.author.handle === handle || ev.to.includes(handle)),
+    );
   }
 
   listScopes(input?: BoardListScopesInput): BoardListScopesResult {

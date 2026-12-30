@@ -4,6 +4,8 @@ import {
   actionCleanup,
   actionPost,
   actionRead,
+  actionReadSession,
+  actionResolve,
   actionScopes,
   actionSkill,
   actionSpawn,
@@ -26,6 +28,8 @@ import {
   formatCleanupResult,
   formatPostResult,
   formatReadResult,
+  formatReadSessionResult,
+  formatResolveResult,
   formatScopesResult,
   formatSkillResult,
   formatSpawnResult,
@@ -66,10 +70,13 @@ export function formatAgentCliUsage(): string {
     "        [--body <text> | --body-file <path>] [--refs <#1,#2>] [--idempotency-key <key>]",
     "        [--scope <scopeId>] [--handle <name>] [--json]",
     "  read  [--since <seq>] [--seqs <1,2,3>] [--include-artifacts] [--limit <n>]",
-    "        [--scope <scopeId>] [--json]",
+    "        [--title <title> | --target <handle|ptyId>] [--engine <eng>] [--state active|paused|all]",
+    "        [--lines <n>] [--max-bytes <n>] [--scope <scopeId>] [--json]",
+    "  resolve --title <title> [--engine <eng>] [--state active|paused|all]",
+    "        [--include-history] [--scope <scopeId>] [--json]",
     "  wait  --since <seq> [--mentions-only true|false] [--timeout <ms>]",
     "        [--scope <scopeId>] [--handle <name>] [--json]",
-    "  status [--scope <scopeId>] [--json]",
+    "  status [--include-history] [--scope <scopeId>] [--json]",
     "  tree   [--workspace-id <id>] [--json]",
     "  scopes [--account <key>] [--json]                                  (root only)",
     "  stop   <ptyId-or-handle> [--cleanup-workspace] [--force] [--signal <sig>] [--scope <scopeId>] [--json]",
@@ -194,9 +201,33 @@ export async function runAgentCli(
       }
 
       case "read": {
+        const title = getStringFlag(parsed.flags, "title");
+        const target = getStringFlag(parsed.flags, "target");
         const rawSince = getStringFlag(parsed.flags, "since");
         const rawSeqs = getStringFlag(parsed.flags, "seqs");
         const rawLimit = getStringFlag(parsed.flags, "limit");
+        if (title !== undefined || target !== undefined) {
+          if (rawSince !== undefined || rawSeqs !== undefined) {
+            throw new ManagedPtyError(
+              "invalid_args",
+              "--title/--target cannot be combined with board event flags --since/--seqs",
+            );
+          }
+          const rawLines = getStringFlag(parsed.flags, "lines");
+          const rawMaxBytes = getStringFlag(parsed.flags, "max-bytes");
+          const res = await actionReadSession(envConfig, {
+            title,
+            target,
+            engine: getStringFlag(parsed.flags, "engine"),
+            state: getStringFlag(parsed.flags, "state") as "active" | "paused" | "all" | undefined,
+            lines: rawLines !== undefined ? parsePositiveInt(rawLines, "--lines") : undefined,
+            maxBytes:
+              rawMaxBytes !== undefined ? parsePositiveInt(rawMaxBytes, "--max-bytes") : undefined,
+            scope: getStringFlag(parsed.flags, "scope"),
+          });
+          emit(res, () => formatReadSessionResult(res));
+          return 0;
+        }
         const res = await actionRead(envConfig, {
           since: rawSince !== undefined ? parseNonNegativeInt(rawSince, "--since") : undefined,
           seqs: rawSeqs !== undefined ? parseSeqList(rawSeqs) : undefined,
@@ -205,6 +236,22 @@ export async function runAgentCli(
           scope: getStringFlag(parsed.flags, "scope"),
         });
         emit(res, () => formatReadResult(res));
+        return 0;
+      }
+
+      case "resolve": {
+        const title = getStringFlag(parsed.flags, "title");
+        if (!title) {
+          throw new ManagedPtyError("missing_args", "--title <title> is required for resolve");
+        }
+        const res = await actionResolve(envConfig, {
+          title,
+          engine: getStringFlag(parsed.flags, "engine"),
+          state: getStringFlag(parsed.flags, "state") as "active" | "paused" | "all" | undefined,
+          includeHistory: getBoolFlag(parsed.flags, "include-history"),
+          scope: getStringFlag(parsed.flags, "scope"),
+        });
+        emit(res, () => formatResolveResult(res));
         return 0;
       }
 
@@ -232,6 +279,7 @@ export async function runAgentCli(
       case "status": {
         const res = await actionStatus(envConfig, {
           scope: getStringFlag(parsed.flags, "scope"),
+          includeHistory: getBoolFlag(parsed.flags, "include-history"),
         });
         emit(res, () => formatStatusResult(res));
         return 0;

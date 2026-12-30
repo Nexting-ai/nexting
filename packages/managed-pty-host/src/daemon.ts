@@ -16,19 +16,28 @@ import {
   MANAGED_PTY_PROTOCOL_VERSION,
   ManagedPtyError,
   resolveAgentLaunchSpec,
+  sanitizeBoardDisplayText,
   validateBoardHandle,
   validateBoardLeaderHandoverInput,
   validateBoardLeaderStatusInput,
   validateBoardLeaderStepDownInput,
   validateBoardPeerRpcRequest,
+  validateBoardReadSessionInput,
+  validateBoardResolveInput,
   validateBoardScopeId,
+  validateBoardStatusInput,
+  validateBoardSyncSessionDirectoryInput,
   validateTerminalTheme,
   validateWorkspaceIsolationId,
   validateWorkspaceIsolationRequest,
   type AgentOscState,
   type BoardPostRequest,
   type BoardPrincipalContext,
+  type BoardReadSessionResult,
   type BoardRegisterMemberRequest,
+  type BoardResolveResult,
+  type BoardSessionKind,
+  type BoardStatusResult,
   type BoardWaitRequest,
   type CleanupWorkspaceResult,
   type ClientKind,
@@ -50,9 +59,20 @@ import {
 import { ManagedPtyManager, type PtySpawner } from "@nexting/managed-pty/host";
 import {
   AgentBoardService,
+  applyBoundedTail,
+  buildSessionDiscoveryView,
+  derivePtyWorkspaceRoot,
   DistributedBoardCoordinator,
+  findSessionByTarget,
+  isPathWithinWorkspaceRoot,
+  normalizeCanonicalWorkspaceRoot,
+  readNativeTranscriptTail,
+  resolveSessionByTitle,
+  stripAnsiEscapeSequences,
   type BoardLeadershipCoordinator,
   type DistributedBoardCoordinatorOptions,
+  type NativeTranscriptReaderDirs,
+  type SessionDiscoveryActor,
 } from "./agent-board/index.js";
 import { macTerminalAppearance } from "./mac-terminal-appearance.js";
 import { AttachmentStore } from "./attachment-store.js";
@@ -86,6 +106,15 @@ import {
 import { WorkspaceProvisioner } from "./workspace-provisioner.js";
 
 const MEMBER_ALLOWED_BOARD_EVENT_KINDS = new Set<string>(["brief", "msg", "done", "blocked"]);
+const MEMBER_FORBIDDEN_METADATA_PATCH_KEYS = [
+  "engine",
+  "nativeSessionId",
+  "nativeSessionVerified",
+  "conversationId",
+  "workspaceRoot",
+  "workspaceName",
+  "sidebarOrder",
+] as const;
 const CODEX_NO_DAEMON_FLAG_RE = /(?:^|\s)--no-daemon(?:\s|$)/;
 const CODEX_NO_DAEMON_PROBE_TIMEOUT_MS = 1500;
 const defaultCodexNoDaemonCache = new Map<string, boolean>();
@@ -247,6 +276,7 @@ export interface ManagedPtyDaemonOptions {
   resumeJournalMaxAgeMs?: number;
   foregroundGuardDeps?: ForegroundStatusGuardDeps;
   occupancyDeps?: SessionOccupancyDeps;
+  transcriptReaderDirs?: NativeTranscriptReaderDirs;
   reconcileSessions?: (manager: ManagedPtyManager) => void | Promise<void>;
   coalesceMs?: number;
   resizeDebounceMs?: number;
@@ -358,6 +388,9 @@ export class ManagedPtyDaemon {
   private readonly attachmentSweepIntervalMs: number;
   private readonly workspaceGcIntervalMs: number;
   private readonly occupancyDeps?: SessionOccupancyDeps;
+  private readonly transcriptReaderDirs?: NativeTranscriptReaderDirs;
+  private readonly suppressAutoBoardMetaProjection = new Set<string>();
+  private readonly pendingBoardMetaProjections = new Set<Promise<void>>();
   private readonly reconcileSessions: (manager: ManagedPtyManager) => void | Promise<void>;
   private readonly supportsCodexNoDaemonProbe: (command: string) => boolean;
   private readonly codexNoDaemonCache = new Map<string, boolean>();
@@ -387,6 +420,7 @@ export class ManagedPtyDaemon {
       options.foregroundSweepIntervalMs ?? (process.platform === "win32" ? 4000 : 1000);
     this.attachmentSweepIntervalMs = options.attachmentSweepIntervalMs ?? 5 * 60 * 1000;
     this.occupancyDeps = options.occupancyDeps;
+    this.transcriptReaderDirs = options.transcriptReaderDirs;
     this.reconcileSessions =
       options.reconcileSessions ??
       ((manager) =>
@@ -556,11 +590,24 @@ export class ManagedPtyDaemon {
           // Best-effort resume journal persistence
         }
       },
+      onMetadataUpdated: (summary) => {
+        if (this.suppressAutoBoardMetaProjection.has(summary.ptyId)) return;
+        const allowExiting = this.ptyBoardBindings.has(summary.ptyId);
+        const task = this.projectPtyMetadataUpdateToBoard(summary, { allowExiting }).finally(
+          () => {
+            this.pendingBoardMetaProjections.delete(task);
+          },
+        );
+        this.pendingBoardMetaProjections.add(task);
+      },
       onBeforePtyExited: async (ptyId) => {
         try {
           await reconcileExitedPtySession(this.manager, ptyId, {
             codexHomeDir: this.occupancyDeps?.codexHomeDir,
           });
+          if (this.pendingBoardMetaProjections.size > 0) {
+            await Promise.allSettled([...this.pendingBoardMetaProjections]);
+          }
         } catch {
           // Best-effort exit-footer session identity rescue before pty.exited
         }
@@ -674,26 +721,45 @@ export class ManagedPtyDaemon {
   ) {
     const ownership = summary.metadata.ownership;
     const workspaceIsolation = summary.metadata.workspaceIsolation;
+    const canonicalWorkspaceRoot = derivePtyWorkspaceRoot(summary);
+    const displayTitle = sanitizeBoardDisplayText(
+      summary.metadata.displayTitle ?? summary.metadata.label,
+    );
+    const workspaceName = sanitizeBoardDisplayText(summary.metadata.workspaceName);
+    const sessionKind: BoardSessionKind =
+      ownership?.ownerPtyId || ownership?.ownerHandle ? "subagent" : "top_level_user";
+    const effectiveNativeSessionId =
+      summary.metadata.nativeSessionId ?? summary.metadata.observedAgent?.nativeSessionId;
     return {
       scopeId: binding.scopeId,
       handle: binding.handle,
       ...(ownership?.ownerHandle ? { ownerHandle: ownership.ownerHandle } : {}),
       ...(ownership?.accessProfile ? { accessProfile: ownership.accessProfile } : {}),
+      ...(displayTitle ? { displayTitle } : {}),
+      ...(summary.metadata.conversationId
+        ? { conversationId: summary.metadata.conversationId }
+        : {}),
+      ...(workspaceName ? { workspaceName } : {}),
+      ...(canonicalWorkspaceRoot ? { workspaceRoot: canonicalWorkspaceRoot } : {}),
+      ...(typeof summary.metadata.sidebarOrder === "number" &&
+      Number.isSafeInteger(summary.metadata.sidebarOrder) &&
+      summary.metadata.sidebarOrder >= 0
+        ? { sidebarOrder: summary.metadata.sidebarOrder }
+        : {}),
+      sessionKind,
       binding: {
         transport: "managed_pty" as const,
         ...(summary.metadata.engine ? { engine: summary.metadata.engine } : {}),
         ptyId: summary.ptyId,
-        ...(summary.metadata.nativeSessionId
-          ? { nativeSessionId: summary.metadata.nativeSessionId }
-          : {}),
+        ...(effectiveNativeSessionId ? { nativeSessionId: effectiveNativeSessionId } : {}),
         ...(workspaceIsolation?.workspaceIsolationId
           ? { workspaceIsolationId: workspaceIsolation.workspaceIsolationId }
           : {}),
       },
       ...(state ? { state } : {}),
       scopeMeta: {
-        projectRoot: workspaceIsolation?.requestedCwd ?? summary.cwd,
-        ...(summary.metadata.label ? { title: summary.metadata.label } : {}),
+        projectRoot: canonicalWorkspaceRoot ?? workspaceIsolation?.requestedCwd ?? summary.cwd,
+        ...(workspaceName ? { title: workspaceName } : {}),
       },
     };
   }
@@ -711,9 +777,12 @@ export class ManagedPtyDaemon {
     }
   }
 
-  private async projectPtyMetadataUpdateToBoard(summary: PtySummary): Promise<void> {
+  private async projectPtyMetadataUpdateToBoard(
+    summary: PtySummary,
+    opts?: { allowExiting?: boolean },
+  ): Promise<void> {
     try {
-      if (summary.state !== "running") return;
+      if (summary.state !== "running" && opts?.allowExiting !== true) return;
       const binding = this.ensurePtyBoardBinding(summary);
       if (!binding) return;
       // Omit `state` so existing working/blocked/idle_alive state is never overwritten.
@@ -1102,6 +1171,18 @@ export class ManagedPtyDaemon {
     this.board.start();
     this._boardCoordinator?.start?.();
 
+    // Demote any persisted ghost `idle_alive`/`working`/`blocked` managed_pty members
+    // whose PTYs are no longer alive in this daemon instance.
+    if (!this._boardCoordinator?.clusterMode) {
+      try {
+        this.board.reconcileGhostManagedPtyMembersAllAccounts((ptyId) =>
+          this.isPtyRunning(ptyId),
+        );
+      } catch {
+        // Best-effort startup ghost reconciliation
+      }
+    }
+
     // Sweep orphaned attachment dirs left behind by any crashed previous daemon instance.
     try {
       this.attachments.sweep(new Set());
@@ -1167,6 +1248,11 @@ export class ManagedPtyDaemon {
     if (this.reconcileInFlight) return this.reconcileInFlight;
     const work = Promise.resolve()
       .then(() => this.reconcileSessions(this.manager))
+      .then(async () => {
+        if (this.pendingBoardMetaProjections.size > 0) {
+          await Promise.allSettled([...this.pendingBoardMetaProjections]);
+        }
+      })
       .catch(() => {
         // No positive ownership evidence. Leave the PTY unbound for a later scan.
       })
@@ -1597,6 +1683,9 @@ export class ManagedPtyDaemon {
         case "board.wait":
         case "board.status":
         case "board.list_scopes":
+        case "board.sync_session_directory":
+        case "board.resolve":
+        case "board.read_session":
         case "board.leader_status":
         case "board.leader_handover":
         case "board.leader_step_down":
@@ -1714,10 +1803,23 @@ export class ManagedPtyDaemon {
             metadataWorkspaceId: msg.metadata?.workspaceId,
             isLaunchSession: false,
           });
+          this.assertMemberSpawnCwdAllowed(conn.principal, msg.cwd);
           const requestedIsolation =
             msg.workspaceIsolation !== undefined
               ? validateWorkspaceIsolationRequest(msg.workspaceIsolation)
               : undefined;
+          let sanitizedSpawnMeta = msg.metadata;
+          if (conn.principal.role === "member" && sanitizedSpawnMeta) {
+            const {
+              workspaceRoot: _dropWsRoot,
+              conversationId: _dropConvId,
+              sidebarOrder: _dropOrder,
+              workspaceName: _dropWsName,
+              nativeSessionId: _dropNativeId,
+              ...restMeta
+            } = sanitizedSpawnMeta;
+            sanitizedSpawnMeta = restMeta;
+          }
           const summary = await this.spawnWithWorkspace(conn.principal, spawnPlan, requestedIsolation, {
             command: msg.command,
             args: msg.args,
@@ -1727,7 +1829,7 @@ export class ManagedPtyDaemon {
             rows: msg.rows,
             scrollback: msg.scrollback,
             theme: msg.theme !== undefined ? validateTerminalTheme(msg.theme) : this.defaultTheme,
-            metadata: msg.metadata,
+            metadata: sanitizedSpawnMeta,
           });
           await this.projectPtySpawnToBoard(summary);
           this.send(conn, { type: "ok", requestId: msg.requestId, data: summary });
@@ -1751,10 +1853,22 @@ export class ManagedPtyDaemon {
             isLaunchSession: true,
             deferActiveHandleCheck: reuseExisting && Boolean(msg.nativeSessionId),
           });
+          this.assertMemberSpawnCwdAllowed(conn.principal, msg.cwd);
+          let incomingLaunchMeta = msg.metadata;
+          if (conn.principal.role === "member" && incomingLaunchMeta) {
+            const {
+              workspaceRoot: _dropWsRoot,
+              conversationId: _dropConvId,
+              sidebarOrder: _dropOrder,
+              workspaceName: _dropWsName,
+              ...restLaunchMeta
+            } = incomingLaunchMeta;
+            incomingLaunchMeta = restLaunchMeta;
+          }
           const effectiveMetadata =
-            msg.metadata || conn.principal.role === "member"
+            incomingLaunchMeta || conn.principal.role === "member"
               ? {
-                  ...(msg.metadata ?? {}),
+                  ...(incomingLaunchMeta ?? {}),
                   ...(spawnPlan.effectiveWorkspaceId !== undefined
                     ? { workspaceId: spawnPlan.effectiveWorkspaceId }
                     : conn.principal.role === "member"
@@ -2340,6 +2454,16 @@ export class ManagedPtyDaemon {
 
         case "pty.update_metadata": {
           rejectClientObservation(msg.patch);
+          if (conn.principal.role === "member" && msg.patch && typeof msg.patch === "object") {
+            for (const forbiddenKey of MEMBER_FORBIDDEN_METADATA_PATCH_KEYS) {
+              if (Object.hasOwn(msg.patch, forbiddenKey)) {
+                throw new ManagedPtyError(
+                  "ownership_permission_denied",
+                  `Member cannot modify metadata.${forbiddenKey}`,
+                );
+              }
+            }
+          }
           if (
             conn.principal.role === "member" &&
             Object.hasOwn(msg.patch, "workspaceId") &&
@@ -2350,7 +2474,13 @@ export class ManagedPtyDaemon {
               "Member cannot reassign descendant workspaceId outside its workspace scope",
             );
           }
-          let summary = this.manager.updateMetadata(msg.ptyId, msg.patch);
+          this.suppressAutoBoardMetaProjection.add(msg.ptyId);
+          let summary: PtySummary;
+          try {
+            summary = this.manager.updateMetadata(msg.ptyId, msg.patch);
+          } finally {
+            this.suppressAutoBoardMetaProjection.delete(msg.ptyId);
+          }
           if (msg.patch && typeof summary.metadata.workspaceId === "string") {
             const updatedIso = this.workspaceProvisioner.setOwnerWorkspaceId(
               msg.ptyId,
@@ -2625,13 +2755,275 @@ export class ManagedPtyDaemon {
         }
 
         case "board.status": {
-          const accountKey = this.resolveBoardAccount(conn, msg.accountKey);
-          this.assertBoardScopeAccess(conn, msg.scopeId);
-          const result = this.board.status({
-            ...msg,
+          const validated = validateBoardStatusInput(msg);
+          const accountKey = this.resolveBoardAccount(conn, validated.accountKey);
+          this.assertBoardScopeAccess(conn, validated.scopeId);
+          const discovery = this.computeScopeDiscovery(
+            conn,
+            validated.scopeId,
+            accountKey,
+            validated.includeHistory === true,
+          );
+          let scopeSummary = discovery.status.scope;
+          if (conn.principal.role === "member" || conn.boardPrincipal?.role === "member") {
+            const actorWsRoot = discovery.actor.actorWorkspaceRoot;
+            const selfSession = discovery.sessions.find((s) => s.isSelf);
+            let memberScopeTitle = selfSession?.workspaceName;
+            if (!memberScopeTitle && discovery.actor.actorPtyId) {
+              try {
+                memberScopeTitle = sanitizeBoardDisplayText(
+                  this.manager.inspect(discovery.actor.actorPtyId).metadata.workspaceName,
+                );
+              } catch {
+                // Actor may have exited concurrently
+              }
+            }
+            if (!memberScopeTitle && actorWsRoot) {
+              memberScopeTitle = discovery.sessions.find(
+                (s) => s.workspaceRoot === actorWsRoot && Boolean(s.workspaceName),
+              )?.workspaceName;
+            }
+            const {
+              title: _dropScopeTitle,
+              projectRoot: _dropScopeProjectRoot,
+              ...baseScope
+            } = discovery.status.scope;
+            scopeSummary = {
+              ...baseScope,
+              ...(memberScopeTitle ? { title: memberScopeTitle } : {}),
+              ...(actorWsRoot ? { projectRoot: actorWsRoot } : {}),
+              activeMembers: discovery.visibleMembers.filter(
+                (m) =>
+                  m.state === "working" ||
+                  m.state === "idle_alive" ||
+                  m.state === "blocked",
+              ).length,
+              blockedCount: discovery.visibleMembers.filter((m) => m.state === "blocked")
+                .length,
+              stalledHandles: discovery.status.scope.stalledHandles.filter((h) =>
+                discovery.visibleHandles.has(h),
+              ),
+            };
+          }
+          const result: BoardStatusResult = {
+            scope: scopeSummary,
+            members: discovery.visibleMembers,
+            sessions: discovery.sessions,
+          };
+          this.send(conn, { type: "ok", requestId: msg.requestId, data: result });
+          return;
+        }
+
+        case "board.sync_session_directory": {
+          if (
+            conn.principal.role !== "root" ||
+            (conn.boardPrincipal?.role && conn.boardPrincipal.role !== "root")
+          ) {
+            throw new ManagedPtyError(
+              "board_access_denied",
+              "board.sync_session_directory requires root principal role",
+            );
+          }
+          const validated = validateBoardSyncSessionDirectoryInput(msg);
+          const accountKey = this.resolveBoardAccount(conn, validated.accountKey);
+          this.assertBoardScopeAccess(conn, validated.scopeId);
+          const result = await this.board.syncSessionDirectory({
+            ...validated,
             ...(accountKey !== undefined ? { accountKey } : {}),
           });
           this.send(conn, { type: "ok", requestId: msg.requestId, data: result });
+          return;
+        }
+
+        case "board.resolve": {
+          const validated = validateBoardResolveInput(msg);
+          const accountKey = this.resolveBoardAccount(conn, validated.accountKey);
+          this.assertBoardScopeAccess(conn, validated.scopeId);
+          const discovery = this.computeScopeDiscovery(
+            conn,
+            validated.scopeId,
+            accountKey,
+            validated.includeHistory === true,
+          );
+          const result: BoardResolveResult = resolveSessionByTitle(discovery.sessions, {
+            title: validated.title,
+            ...(validated.engine ? { engine: validated.engine } : {}),
+            ...(validated.state ? { state: validated.state } : {}),
+          });
+          this.send(conn, { type: "ok", requestId: msg.requestId, data: result });
+          return;
+        }
+
+        case "board.read_session": {
+          const validated = validateBoardReadSessionInput(msg);
+          const accountKey = this.resolveBoardAccount(conn, validated.accountKey);
+          this.assertBoardScopeAccess(conn, validated.scopeId);
+          const discovery = this.computeScopeDiscovery(conn, validated.scopeId, accountKey, false);
+
+          let targetSession;
+          if (validated.target) {
+            const matched = findSessionByTarget(discovery.sessions, validated.target, {
+              ...(validated.engine ? { engine: validated.engine } : {}),
+              state: validated.state,
+            });
+            if (!matched) {
+              const notFound: BoardReadSessionResult = { status: "not_found" };
+              this.send(conn, { type: "ok", requestId: msg.requestId, data: notFound });
+              return;
+            }
+            if (
+              validated.title &&
+              matched.displayTitle?.trim().toLowerCase() !== validated.title.trim().toLowerCase()
+            ) {
+              const notFound: BoardReadSessionResult = { status: "not_found" };
+              this.send(conn, { type: "ok", requestId: msg.requestId, data: notFound });
+              return;
+            }
+            targetSession = matched;
+          } else {
+            const resolved = resolveSessionByTitle(discovery.sessions, {
+              title: validated.title!,
+              ...(validated.engine ? { engine: validated.engine } : {}),
+              state: validated.state,
+            });
+            if (resolved.status !== "resolved") {
+              this.send(conn, { type: "ok", requestId: msg.requestId, data: resolved });
+              return;
+            }
+            targetSession = resolved.target;
+          }
+
+          // Source 1: Live running Managed PTY screen
+          if (
+            targetSession.ptyId &&
+            accountKey === undefined &&
+            this.isPtyRunning(targetSession.ptyId)
+          ) {
+            let liveSummary: PtySummary | undefined;
+            try {
+              liveSummary = this.manager.inspect(targetSession.ptyId);
+            } catch {
+              // PTY may have exited concurrently
+            }
+            // Account for trailing blank viewport rows below the cursor in xterm's active buffer
+            // so small `--lines` values (e.g. lines=3 on a 24-row terminal with 10 written rows)
+            // still capture the actual non-empty tail lines cleanly.
+            const viewportPad = liveSummary ? Math.max(0, liveSummary.rows) : 200;
+            const fetchLines = Math.min(
+              MANAGED_PTY_LIMITS.maxScrollback,
+              viewportPad + validated.lines + 1,
+            );
+            let rawLines: string[] | null = null;
+            try {
+              rawLines = await this.manager.readScreen(targetSession.ptyId, fetchLines);
+            } catch {
+              // If the live PTY exited concurrently before readScreen, fall through to Source 2.
+              rawLines = null;
+            }
+            this.ownershipAuth.assertPrincipalActive(conn.principal);
+            if (rawLines !== null) {
+              const cleanedLines = rawLines.map((line) => stripAnsiEscapeSequences(line));
+              const bounded = applyBoundedTail(cleanedLines, validated.lines, validated.maxBytes);
+              let oscStatus: OscProgramStatus | undefined;
+              try {
+                oscStatus = this.manager.inspect(targetSession.ptyId).metadata.oscStatus;
+              } catch {
+                // PTY may have exited concurrently
+              }
+              const result: BoardReadSessionResult = {
+                status: "ok",
+                target: targetSession,
+                source: "live_screen",
+                lines: bounded.lines,
+                ...(oscStatus ? { oscStatus } : {}),
+                truncated: bounded.truncated,
+              };
+              this.send(conn, { type: "ok", requestId: msg.requestId, data: result });
+              return;
+            }
+          }
+
+          // Source 2: Paused / historical session native JSONL transcript (Codex / Claude / Pi)
+          const isMemberCaller =
+            conn.principal.role === "member" || conn.boardPrincipal?.role === "member";
+          const allowedTranscriptRoot = isMemberCaller
+            ? discovery.actor.actorWorkspaceRoot
+            : undefined;
+          if (
+            targetSession.nativeSessionId &&
+            targetSession.engine &&
+            (!isMemberCaller || allowedTranscriptRoot !== undefined)
+          ) {
+            const effectiveDirs: NativeTranscriptReaderDirs = {
+              ...(this.occupancyDeps?.codexHomeDir
+                ? {
+                    codexSessionsDir: path.join(this.occupancyDeps.codexHomeDir, "sessions"),
+                    codexArchivedSessionsDir: path.join(
+                      this.occupancyDeps.codexHomeDir,
+                      "archived_sessions",
+                    ),
+                  }
+                : {}),
+              ...(this.transcriptReaderDirs ?? {}),
+            };
+            const transcript = readNativeTranscriptTail({
+              engine: targetSession.engine,
+              nativeSessionId: targetSession.nativeSessionId,
+              maxLines: validated.lines,
+              maxBytes: validated.maxBytes,
+              dirs: effectiveDirs,
+              ...(isMemberCaller ? { allowedWorkspaceRoot: allowedTranscriptRoot } : {}),
+            });
+            if (transcript.found && transcript.lines.length > 0) {
+              const result: BoardReadSessionResult = {
+                status: "ok",
+                target: targetSession,
+                source: "native_transcript",
+                lines: transcript.lines,
+                truncated: transcript.truncated,
+              };
+              this.send(conn, { type: "ok", requestId: msg.requestId, data: result });
+              return;
+            }
+          }
+
+          // Source 3: Fallback to recent board events authored by or targeting this handle
+          if (targetSession.handle) {
+            const memberEvents = this.board.getRecentEventsForMember(
+              validated.scopeId,
+              targetSession.handle,
+              accountKey,
+            );
+            if (memberEvents.length > 0) {
+              const eventLines = memberEvents.map((ev) => {
+                const toStr = ev.to.length > 0 ? ` -> ${ev.to.join(",")}` : "";
+                return stripAnsiEscapeSequences(
+                  `#${ev.seq} [${ev.kind}] ${ev.author.handle}${toStr}: ${ev.summary}`,
+                );
+              });
+              const bounded = applyBoundedTail(eventLines, validated.lines, validated.maxBytes);
+              const result: BoardReadSessionResult = {
+                status: "ok",
+                target: targetSession,
+                source: "board_history",
+                lines: bounded.lines,
+                truncated: bounded.truncated,
+              };
+              this.send(conn, { type: "ok", requestId: msg.requestId, data: result });
+              return;
+            }
+          }
+
+          // Source 4: Unavailable
+          const unavailable: BoardReadSessionResult = {
+            status: "ok",
+            target: targetSession,
+            source: "unavailable",
+            lines: [],
+            truncated: false,
+            note: "No live terminal screen, native transcript, or board history is available for this session",
+          };
+          this.send(conn, { type: "ok", requestId: msg.requestId, data: unavailable });
           return;
         }
 
@@ -2850,6 +3242,18 @@ export class ManagedPtyDaemon {
           "Bound board principal cannot register a different handle",
         );
       }
+      if (conn.boardPrincipal?.role === "member") {
+        const {
+          conversationId: _dropConvId,
+          displayTitle: _dropTitle,
+          workspaceName: _dropWsName,
+          workspaceRoot: _dropWsRoot,
+          sidebarOrder: _dropOrder,
+          sessionKind: _dropKind,
+          ...restLegacyMsg
+        } = msg;
+        return restLegacyMsg;
+      }
       return msg;
     }
 
@@ -2955,14 +3359,200 @@ export class ManagedPtyDaemon {
       scopeId: msg.scopeId,
       handle: requestedHandle,
     });
-    const { scopeMeta: _dropScopeMeta, ownerHandle: _dropOwnerHandle, ...cleanMsg } = msg;
+    const {
+      scopeMeta: _dropScopeMeta,
+      ownerHandle: _dropOwnerHandle,
+      workspaceRoot: _dropWorkspaceRoot,
+      sessionKind: _dropSessionKind,
+      conversationId: _dropConversationId,
+      displayTitle: _dropDisplayTitle,
+      workspaceName: _dropWorkspaceName,
+      sidebarOrder: _dropSidebarOrder,
+      ...cleanMsg
+    } = msg;
     return {
       ...cleanMsg,
       handle: requestedHandle,
       ...(lockedOwnerHandle ? { ownerHandle: lockedOwnerHandle } : {}),
       accessProfile: registration.accessProfile,
       binding: registration.binding,
+      ...(registration.displayTitle ? { displayTitle: registration.displayTitle } : {}),
+      ...(registration.conversationId ? { conversationId: registration.conversationId } : {}),
+      ...(registration.workspaceName ? { workspaceName: registration.workspaceName } : {}),
+      ...(registration.workspaceRoot ? { workspaceRoot: registration.workspaceRoot } : {}),
+      ...(registration.sidebarOrder !== undefined
+        ? { sidebarOrder: registration.sidebarOrder }
+        : {}),
+      sessionKind: registration.sessionKind,
     };
+  }
+
+  private assertMemberSpawnCwdAllowed(principal: AuthPrincipal, requestedCwd: unknown): void {
+    if (principal.role !== "member") return;
+    let actorSummary: PtySummary | undefined;
+    try {
+      actorSummary = this.manager.inspect(principal.actorPtyId);
+    } catch {
+      actorSummary = undefined;
+    }
+    const actorWorkspaceRoot = actorSummary ? derivePtyWorkspaceRoot(actorSummary) : undefined;
+    const actorIsolatedCwd = actorSummary?.metadata.workspaceIsolation?.resolvedCwd;
+    const withinWorkspaceRoot = Boolean(
+      typeof requestedCwd === "string" &&
+        actorWorkspaceRoot &&
+        isPathWithinWorkspaceRoot(requestedCwd, actorWorkspaceRoot),
+    );
+    const withinIsolatedCwd = Boolean(
+      typeof requestedCwd === "string" &&
+        actorIsolatedCwd &&
+        isPathWithinWorkspaceRoot(requestedCwd, actorIsolatedCwd),
+    );
+    if (!actorWorkspaceRoot || (!withinWorkspaceRoot && !withinIsolatedCwd)) {
+      throw new ManagedPtyError(
+        "ownership_cross_workspace_denied",
+        "Member cannot spawn a session outside its workspace root",
+      );
+    }
+  }
+
+  private resolveRootAncestorWorkspaceRoot(actorPtyId: string): string | undefined {
+    const visited = new Set<string>([actorPtyId]);
+    let current = this.ownershipAuth.getRecord(actorPtyId)?.ownerPtyId;
+    let rootPtyId: string | undefined;
+    while (current) {
+      if (visited.has(current)) break;
+      visited.add(current);
+      rootPtyId = current;
+      current = this.ownershipAuth.getRecord(current)?.ownerPtyId;
+    }
+    if (!rootPtyId) return undefined;
+    try {
+      return derivePtyWorkspaceRoot(this.manager.inspect(rootPtyId));
+    } catch {
+      return undefined;
+    }
+  }
+
+  private reconcileScopeGhostsIfLocal(accountKey: string | undefined, scopeId: string): void {
+    if (this._boardCoordinator?.clusterMode || accountKey !== undefined) return;
+    try {
+      this.board.reconcileGhostManagedPtyMembers(accountKey, scopeId, (ptyId) =>
+        this.isPtyRunning(ptyId),
+      );
+    } catch {
+      // Fail-safe
+    }
+  }
+
+  private buildSessionDiscoveryActor(
+    conn: ClientConnection,
+    scopeId: string,
+    accountKey: string | undefined,
+  ): SessionDiscoveryActor {
+    if (conn.principal.role === "root" && conn.boardPrincipal?.role !== "member") {
+      return { role: "root" };
+    }
+
+    const scope = this.board.store.loadScopeSync(accountKey, scopeId);
+    const makeDescendantHandleChecker = (actorHandle?: string) => (targetHandle: string): boolean => {
+      if (!actorHandle || targetHandle === actorHandle) return false;
+      const visited = new Set<string>([targetHandle]);
+      let cur = scope.members.get(targetHandle)?.ownerHandle;
+      while (cur) {
+        if (cur === actorHandle) return true;
+        if (visited.has(cur)) return false;
+        visited.add(cur);
+        cur = scope.members.get(cur)?.ownerHandle;
+      }
+      return false;
+    };
+
+    if (conn.principal.role === "member") {
+      const actorPtyId = conn.principal.actorPtyId;
+      const actorRecord = this.ownershipAuth.getRecord(actorPtyId);
+      const actorHandle = this.resolveVerifiedBoardHandle(conn);
+      let actorWorkspaceRoot: string | undefined;
+      try {
+        const actorSummary = this.manager.inspect(actorPtyId);
+        actorWorkspaceRoot = derivePtyWorkspaceRoot(actorSummary);
+      } catch {
+        // Actor is expected to be live after assertPrincipalActive
+      }
+      const actorMember = actorHandle ? scope.members.get(actorHandle) : undefined;
+      if (!actorWorkspaceRoot && actorMember?.workspaceRoot) {
+        actorWorkspaceRoot = normalizeCanonicalWorkspaceRoot(actorMember.workspaceRoot);
+      }
+      const actorOwnerPtyId = actorRecord?.ownerPtyId;
+      const actorOwnerHandle = actorRecord?.ownerHandle ?? actorMember?.ownerHandle;
+
+      // Defense in depth: a sub-agent's effective workspaceRoot must remain monotonically
+      // within its root ancestor PTY's workspaceRoot (fail closed if violated).
+      if (actorOwnerPtyId) {
+        const rootAncestorWs = this.resolveRootAncestorWorkspaceRoot(actorPtyId);
+        if (
+          rootAncestorWs &&
+          (!actorWorkspaceRoot || !isPathWithinWorkspaceRoot(actorWorkspaceRoot, rootAncestorWs))
+        ) {
+          actorWorkspaceRoot = undefined;
+        }
+      }
+
+      return {
+        role: "member",
+        actorPtyId,
+        ...(actorHandle ? { actorHandle } : {}),
+        ...(actorOwnerPtyId ? { actorOwnerPtyId } : {}),
+        ...(actorOwnerHandle ? { actorOwnerHandle } : {}),
+        ...(actorWorkspaceRoot ? { actorWorkspaceRoot } : {}),
+        actorAccessProfile: conn.principal.accessProfile,
+        isDescendantPty: (targetPtyId: string) =>
+          this.ownershipAuth.isDescendant(targetPtyId, actorPtyId),
+        isDescendantHandle: makeDescendantHandleChecker(actorHandle),
+      };
+    }
+
+    // Legacy root-token connection downgraded via hello.principal.role === "member"
+    const actorHandle = conn.boardPrincipal?.handle;
+    const actorMember = actorHandle ? scope.members.get(actorHandle) : undefined;
+    const actorWorkspaceRoot = normalizeCanonicalWorkspaceRoot(actorMember?.workspaceRoot);
+    return {
+      role: "member",
+      ...(actorHandle ? { actorHandle } : {}),
+      ...(actorMember?.ownerHandle ? { actorOwnerHandle: actorMember.ownerHandle } : {}),
+      ...(actorWorkspaceRoot ? { actorWorkspaceRoot } : {}),
+      isDescendantHandle: makeDescendantHandleChecker(actorHandle),
+    };
+  }
+
+  private computeScopeDiscovery(
+    conn: ClientConnection,
+    scopeId: string,
+    accountKey: string | undefined,
+    includeHistory: boolean,
+  ) {
+    this.reconcileScopeGhostsIfLocal(accountKey, scopeId);
+    const status = this.board.status({
+      scopeId,
+      ...(accountKey !== undefined ? { accountKey } : {}),
+      ...(includeHistory ? { includeHistory } : {}),
+    });
+    const directory = this.board.store.getSessionDirectory(accountKey, scopeId);
+    const livePtys =
+      accountKey === undefined
+        ? this.manager
+            .list({ includeExited: false })
+            .filter((s) => this.boardScopeForPty(s) === scopeId)
+        : [];
+    const actor = this.buildSessionDiscoveryActor(conn, scopeId, accountKey);
+    const discovery = buildSessionDiscoveryView({
+      members: status.members,
+      sessionDirectory: directory.entries,
+      livePtys,
+      ownershipByPtyId: (ptyId) => this.ownershipAuth.getRecord(ptyId),
+      actor,
+      includeHistory,
+    });
+    return { status, actor, ...discovery };
   }
 
   private enforceMemberBoardPost(

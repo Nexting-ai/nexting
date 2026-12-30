@@ -3,6 +3,9 @@ import type {
   BoardListScopesResult,
   BoardPostResult,
   BoardReadResult,
+  BoardReadSessionResult,
+  BoardResolveResult,
+  BoardSessionView,
   BoardStatusResult,
   BoardWaitResult,
 } from "@nexting/managed-pty";
@@ -70,21 +73,76 @@ export function formatWaitResult(res: BoardWaitResult): string {
   return `${lines.join("\n")}\n`;
 }
 
+function formatSessionViewLine(s: BoardSessionView): string {
+  const order = s.sidebarOrder !== undefined ? `#${s.sidebarOrder} ` : "";
+  const title = s.displayTitle ? `"${s.displayTitle}"` : "(untitled)";
+  const selfTag = s.isSelf ? " [self]" : "";
+  const handle = s.handle ?? "-";
+  const engine = s.engine ?? "-";
+  const ws = s.workspaceName ? ` ws=${s.workspaceName}` : "";
+  const pty = s.ptyId ? ` pty=${s.ptyId}` : "";
+  return `  ${order}${title}${selfTag}  handle=${handle}  engine=${engine}  state=${s.state}  resumable=${s.resumable}${ws}${pty}`;
+}
+
+export function formatResolveResult(res: BoardResolveResult): string {
+  if (res.status === "not_found") {
+    return "Not found\n";
+  }
+  if (res.status === "ambiguous") {
+    const lines = [`Ambiguous (${res.reason}): ${res.candidates.length} candidates`];
+    for (const c of res.candidates) {
+      lines.push(formatSessionViewLine(c));
+    }
+    return `${lines.join("\n")}\n`;
+  }
+  return `Resolved:\n${formatSessionViewLine(res.target)}\n`;
+}
+
+export function formatReadSessionResult(res: BoardReadSessionResult): string {
+  if (res.status === "not_found" || res.status === "ambiguous") {
+    return formatResolveResult(res);
+  }
+  const t = res.target;
+  const title = t.displayTitle ? `"${t.displayTitle}"` : (t.handle ?? t.ptyId ?? "session");
+  const osc = res.oscStatus ? ` osc=${res.oscStatus.state}` : "";
+  const trunc = res.truncated ? " truncated=true" : "";
+  const header = `session=${title} handle=${t.handle ?? "-"} engine=${t.engine ?? "-"} state=${t.state} source=${res.source} lines=${res.lines.length}${osc}${trunc}`;
+  const lines = [header];
+  if (res.note) {
+    lines.push(`  note: ${res.note}`);
+  }
+  for (const line of res.lines) {
+    lines.push(line);
+  }
+  return `${lines.join("\n")}\n`;
+}
+
 export function formatStatusResult(res: BoardStatusResult): string {
   const s = res.scope;
   const stalled = s.stalledHandles.length > 0 ? s.stalledHandles.join(",") : "none";
+  const scopeTitle = s.title ? ` title="${s.title}"` : "";
   const lines = [
-    `scope=${s.scopeId} policy=${s.routingPolicy} head=#${s.headSeq} active=${s.activeMembers} blocked=${s.blockedCount} stalled=${stalled}`,
+    `scope=${s.scopeId}${scopeTitle} policy=${s.routingPolicy} head=#${s.headSeq} active=${s.activeMembers} blocked=${s.blockedCount} stalled=${stalled}`,
   ];
-  if (res.members.length === 0) {
+  if (res.sessions && res.sessions.length > 0) {
+    lines.push("sessions:");
+    for (const session of res.sessions) {
+      lines.push(formatSessionViewLine(session));
+    }
+  } else if (res.members.length === 0) {
     lines.push("  (no members)");
   } else {
     for (const m of res.members) {
       const pty = m.binding.ptyId ?? "-";
       const access = m.accessProfile ?? "-";
+      const title = m.displayTitle ? ` title="${m.displayTitle}"` : "";
+      const order = m.sidebarOrder !== undefined ? ` order=${m.sidebarOrder}` : "";
+      const ws = m.workspaceName ? ` ws=${m.workspaceName}` : "";
+      const selfTag = m.isSelf ? " [self]" : "";
+      const resumable = m.resumable !== undefined ? ` resumable=${m.resumable}` : "";
       const pending = m.pendingWakeSeq !== undefined ? ` pending=#${m.pendingWakeSeq}` : "";
       lines.push(
-        `  ${m.handle}  state=${m.state}  access=${access}  pty=${pty}  cursors=d:${m.cursors.lastDeliveredSeq}/r:${m.cursors.lastReadSeq}/p:${m.cursors.lastPostSeq}${pending}`,
+        `  ${m.handle}${selfTag}${title}${order}${ws}  state=${m.state}${resumable}  access=${access}  pty=${pty}  cursors=d:${m.cursors.lastDeliveredSeq}/r:${m.cursors.lastReadSeq}/p:${m.cursors.lastPostSeq}${pending}`,
       );
     }
   }

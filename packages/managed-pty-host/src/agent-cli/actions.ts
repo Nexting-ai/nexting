@@ -10,6 +10,9 @@ import {
   type BoardListScopesResult,
   type BoardPostResult,
   type BoardReadResult,
+  type BoardReadSessionResult,
+  type BoardResolveResult,
+  type BoardResolveStateFilter,
   type BoardStatusResult,
   type BoardWaitResult,
   type ManagedAgentEngine,
@@ -102,6 +105,25 @@ export interface WaitActionInput {
 }
 
 export interface StatusActionInput {
+  scope?: string;
+  includeHistory?: boolean;
+}
+
+export interface ResolveActionInput {
+  title: string;
+  engine?: string;
+  state?: BoardResolveStateFilter;
+  includeHistory?: boolean;
+  scope?: string;
+}
+
+export interface ReadSessionActionInput {
+  title?: string;
+  target?: string;
+  engine?: string;
+  state?: BoardResolveStateFilter;
+  lines?: number;
+  maxBytes?: number;
   scope?: string;
 }
 
@@ -497,7 +519,56 @@ export async function actionStatus(
 ): Promise<BoardStatusResult> {
   const scopeId = resolveDefaultScope(envConfig, input.scope);
   return withAgentRpcClient(envConfig, async (client) =>
-    client.boardStatus({ scopeId }),
+    client.boardStatus({
+      scopeId,
+      ...(input.includeHistory !== undefined ? { includeHistory: input.includeHistory } : {}),
+    }),
+  );
+}
+
+export async function actionResolve(
+  envConfig: AgentEnvConfig,
+  input: ResolveActionInput,
+): Promise<BoardResolveResult> {
+  const title = input.title?.trim();
+  if (!title) {
+    throw new ManagedPtyError("missing_args", "--title <title> is required for resolve");
+  }
+  const scopeId = resolveDefaultScope(envConfig, input.scope);
+  return withAgentRpcClient(envConfig, async (client) =>
+    client.boardResolve({
+      scopeId,
+      title,
+      ...(input.engine ? { engine: input.engine } : {}),
+      ...(input.state ? { state: input.state } : {}),
+      ...(input.includeHistory !== undefined ? { includeHistory: input.includeHistory } : {}),
+    }),
+  );
+}
+
+export async function actionReadSession(
+  envConfig: AgentEnvConfig,
+  input: ReadSessionActionInput,
+): Promise<BoardReadSessionResult> {
+  const title = input.title?.trim();
+  const target = input.target?.trim();
+  if (!title && !target) {
+    throw new ManagedPtyError(
+      "missing_args",
+      "--title <title> or --target <handle|ptyId> is required for session read",
+    );
+  }
+  const scopeId = resolveDefaultScope(envConfig, input.scope);
+  return withAgentRpcClient(envConfig, async (client) =>
+    client.boardReadSession({
+      scopeId,
+      ...(title ? { title } : {}),
+      ...(target ? { target } : {}),
+      ...(input.engine ? { engine: input.engine } : {}),
+      ...(input.state ? { state: input.state } : {}),
+      ...(input.lines !== undefined ? { lines: input.lines } : {}),
+      ...(input.maxBytes !== undefined ? { maxBytes: input.maxBytes } : {}),
+    }),
   );
 }
 

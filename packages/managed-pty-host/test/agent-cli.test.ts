@@ -572,7 +572,7 @@ test("live stdio MCP server: initialize, tools/list (8 tools), and tools/call (n
     // Notification produces no response
     stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`);
 
-    // 2. tools/list returns all 8 thin agent tools with standard MCP annotations
+    // 2. tools/list returns all 9 thin agent tools with standard MCP annotations
     stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" })}\n`);
     const listResp = await waitForResponse(2);
     const tools = (
@@ -589,7 +589,7 @@ test("live stdio MCP server: initialize, tools/list (8 tools), and tools/call (n
         }>;
       }
     ).tools;
-    assert.equal(tools.length, 8);
+    assert.equal(tools.length, 9);
     assert.deepEqual(
       tools.map((t) => t.name),
       MCP_TOOLS.map((t) => t.name),
@@ -600,7 +600,13 @@ test("live stdio MCP server: initialize, tools/list (8 tools), and tools/call (n
       assert.equal(typeof tool.annotations.title, "string");
       assert.equal(tool.annotations.openWorldHint, false, `${tool.name} must be closed-world`);
     }
-    for (const roTool of ["nexting_read", "nexting_wait", "nexting_status", "nexting_tree"]) {
+    for (const roTool of [
+      "nexting_read",
+      "nexting_resolve",
+      "nexting_wait",
+      "nexting_status",
+      "nexting_tree",
+    ]) {
       assert.deepEqual(byName.get(roTool), {
         title: byName.get(roTool)?.title,
         readOnlyHint: true,
@@ -755,7 +761,7 @@ test("live stdio MCP server: initialize, tools/list (8 tools), and tools/call (n
       const bodyStr = outBuf.split("\r\n\r\n")[1]!;
       const bodyObj = JSON.parse(bodyStr) as { id: number; result: { tools: unknown[] } };
       assert.equal(bodyObj.id, 99);
-      assert.equal(bodyObj.result.tools.length, 8);
+      assert.equal(bodyObj.result.tools.length, 9);
     }
   } finally {
     await daemon.stop();

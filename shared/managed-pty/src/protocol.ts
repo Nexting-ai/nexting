@@ -22,6 +22,7 @@ export const MANAGED_PTY_CAPABILITIES = [
   "ownership_auth",
   "agent_board_distributed",
   "session_tracking",
+  "session_title_discovery",
 ] as const;
 
 export type ManagedPtyCapability = (typeof MANAGED_PTY_CAPABILITIES)[number];
@@ -224,6 +225,11 @@ export interface PtyMetadata {
   terminalAppearance?: "light" | "dark";
   engine?: string;
   label?: string;
+  displayTitle?: string;
+  conversationId?: string;
+  workspaceName?: string;
+  workspaceRoot?: string;
+  sidebarOrder?: number;
   workspaceId?: string;
   matterId?: string;
   nativeSessionId?: string;
@@ -354,7 +360,19 @@ export interface SpawnPtyRequest {
   rows?: number;
   scrollback?: number;
   workspaceIsolation?: WorkspaceIsolationRequest;
-  metadata?: Pick<PtyMetadata, "engine" | "label" | "workspaceId" | "matterId" | "nativeSessionId">;
+  metadata?: Pick<
+    PtyMetadata,
+    | "engine"
+    | "label"
+    | "displayTitle"
+    | "conversationId"
+    | "workspaceName"
+    | "workspaceRoot"
+    | "sidebarOrder"
+    | "workspaceId"
+    | "matterId"
+    | "nativeSessionId"
+  >;
   ownership?: PtyOwnershipInput;
 }
 
@@ -533,7 +551,17 @@ export interface LaunchSessionRequest {
   reuseExisting?: boolean;
   checkOccupancy?: boolean;
   workspaceIsolation?: WorkspaceIsolationRequest;
-  metadata?: Pick<PtyMetadata, "label" | "workspaceId" | "matterId">;
+  metadata?: Pick<
+    PtyMetadata,
+    | "label"
+    | "displayTitle"
+    | "conversationId"
+    | "workspaceName"
+    | "workspaceRoot"
+    | "sidebarOrder"
+    | "workspaceId"
+    | "matterId"
+  >;
   ownership?: PtyOwnershipInput;
 }
 
@@ -624,7 +652,17 @@ export interface UpdateMetadataRequest {
   patch: Partial<
     Pick<
       PtyMetadata,
-      "engine" | "label" | "workspaceId" | "matterId" | "nativeSessionId" | "nativeSessionVerified"
+      | "engine"
+      | "label"
+      | "displayTitle"
+      | "conversationId"
+      | "workspaceName"
+      | "workspaceRoot"
+      | "sidebarOrder"
+      | "workspaceId"
+      | "matterId"
+      | "nativeSessionId"
+      | "nativeSessionVerified"
     >
   >;
 }

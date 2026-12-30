@@ -449,7 +449,17 @@ export interface ResolveAgentLaunchSpecOptions {
   commandOverride?: string;
   platform?: NodeJS.Platform;
   env?: NodeJS.ProcessEnv;
-  metadata?: Pick<PtyMetadata, "label" | "workspaceId" | "matterId">;
+  metadata?: Pick<
+    PtyMetadata,
+    | "label"
+    | "displayTitle"
+    | "conversationId"
+    | "workspaceName"
+    | "workspaceRoot"
+    | "sidebarOrder"
+    | "workspaceId"
+    | "matterId"
+  >;
 }
 
 export interface AgentLaunchSpec {
@@ -458,7 +468,19 @@ export interface AgentLaunchSpec {
   args: string[];
   cwd: string;
   attachmentStyle: PromptAttachmentStyle;
-  metadata: Pick<PtyMetadata, "engine" | "nativeSessionId" | "label" | "workspaceId" | "matterId">;
+  metadata: Pick<
+    PtyMetadata,
+    | "engine"
+    | "nativeSessionId"
+    | "label"
+    | "displayTitle"
+    | "conversationId"
+    | "workspaceName"
+    | "workspaceRoot"
+    | "sidebarOrder"
+    | "workspaceId"
+    | "matterId"
+  >;
 }
 
 export function resolveAgentLaunchSpec(opts: ResolveAgentLaunchSpecOptions): AgentLaunchSpec {
@@ -647,6 +669,15 @@ export function resolveAgentLaunchSpec(opts: ResolveAgentLaunchSpecOptions): Age
       engine: opts.engine,
       ...(sessionId ? { nativeSessionId: sessionId } : {}),
       ...(opts.metadata?.label ? { label: opts.metadata.label } : {}),
+      ...(opts.metadata?.displayTitle ? { displayTitle: opts.metadata.displayTitle } : {}),
+      ...(opts.metadata?.conversationId ? { conversationId: opts.metadata.conversationId } : {}),
+      ...(opts.metadata?.workspaceName ? { workspaceName: opts.metadata.workspaceName } : {}),
+      ...(opts.metadata?.workspaceRoot ? { workspaceRoot: opts.metadata.workspaceRoot } : {}),
+      ...(typeof opts.metadata?.sidebarOrder === "number" &&
+      Number.isSafeInteger(opts.metadata.sidebarOrder) &&
+      opts.metadata.sidebarOrder >= 0
+        ? { sidebarOrder: opts.metadata.sidebarOrder }
+        : {}),
       ...(opts.metadata?.workspaceId ? { workspaceId: opts.metadata.workspaceId } : {}),
       ...(opts.metadata?.matterId ? { matterId: opts.metadata.matterId } : {}),
     },

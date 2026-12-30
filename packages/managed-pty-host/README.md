@@ -22,3 +22,31 @@ node dist/cli.js read <ptyId>
 node dist/cli.js stop <ptyId>
 node dist/cli.js shutdown
 ```
+
+## Publish and discover session titles
+
+A desktop integration can pass its visible rows in sidebar order. Create one
+publisher per signed-in account and device. Only a trusted root client can
+replace the directory. A title is display metadata, never proof of permission.
+
+```ts
+import { SessionDirectoryPublisher, sessionDirectoryScope } from "nexting-managed-pty-host";
+
+const scopeId = sessionDirectoryScope(accountId, deviceId);
+const directory = new SessionDirectoryPublisher(scopeId);
+directory.update(sidebarRows);
+const synced = await directory.flush(rootClient);
+```
+
+Call `update` on rename, reorder, archive or session identity change. Flush
+after an update and again on reconnect. A failed flush returns false. Keep
+the latest snapshot for retry. Clear and discard the publisher on logout.
+An empty list publishes a clear operation. Rows include the engine, a stable
+conversation, native session or terminal ID, title and absolute workspace
+root. Provisional terminal IDs are not resumable native session IDs.
+
+The host exposes filtered status, exact title resolution and bounded session
+reads through its client, CLI and MCP. A duplicate or approximate title needs
+disambiguation. History and live views still respect the caller's workspace
+and ownership. Do not treat a missing transcript as permission to read a
+different session.

@@ -4,6 +4,8 @@ import {
   actionCleanup,
   actionPost,
   actionRead,
+  actionReadSession,
+  actionResolve,
   actionSpawn,
   actionStatus,
   actionStop,
@@ -136,9 +138,10 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
   },
   {
     name: "nexting_read",
-    description: "Read events from the AOF+seq board by sequence cursor or explicit seq list.",
+    description:
+      "Read events from the AOF+seq board by sequence cursor/seqs, or read a bounded tail of a visible session's live screen / paused transcript by `title` or `target`.",
     annotations: {
-      title: "Read Board Events",
+      title: "Read Board Events or Session Tail",
       readOnlyHint: true,
       destructiveHint: false,
       idempotentHint: true,
@@ -152,6 +155,72 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
         seqs: { type: "array", items: { type: "integer", minimum: 1 } },
         includeArtifacts: { type: "boolean" },
         limit: { type: "integer", minimum: 1, maximum: 500 },
+        title: {
+          type: "string",
+          description: "Sidebar display title of a visible session to read read-only.",
+        },
+        target: {
+          type: "string",
+          description: "Member handle or ptyId of a visible session to read read-only.",
+        },
+        engine: {
+          type: "string",
+          description: "Optional engine filter (e.g. codex, claude, pi) when reading a session.",
+        },
+        state: {
+          type: "string",
+          enum: ["active", "paused", "all"],
+          description: "Optional session state filter when reading a session (default: all).",
+        },
+        lines: {
+          type: "integer",
+          minimum: 1,
+          maximum: 200,
+          description: "Max tail lines to return when reading a session (default: 80, max: 200).",
+        },
+        maxBytes: {
+          type: "integer",
+          minimum: 1,
+          maximum: 16384,
+          description: "Max UTF-8 byte budget when reading a session (default/max: 16384).",
+        },
+        scope: { type: "string" },
+      },
+    },
+  },
+  {
+    name: "nexting_resolve",
+    description:
+      "Deterministically resolve a visible workspace session by sidebar display title (fail-closed: returns ambiguous on multiple or fuzzy-only matches).",
+    annotations: {
+      title: "Resolve Session by Title",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["title"],
+      properties: {
+        title: {
+          type: "string",
+          description: "Human-readable sidebar display title to resolve.",
+        },
+        engine: {
+          type: "string",
+          description: "Optional engine filter (e.g. codex, claude, pi).",
+        },
+        state: {
+          type: "string",
+          enum: ["active", "paused", "all"],
+          description: "Optional state filter (default: all).",
+        },
+        includeHistory: {
+          type: "boolean",
+          description: "Include uncoalesced historical member records when true.",
+        },
         scope: { type: "string" },
       },
     },
@@ -194,7 +263,8 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
   },
   {
     name: "nexting_status",
-    description: "Inspect board scope status, roster, delivery/read/post cursors, and stalled flags.",
+    description:
+      "Inspect board scope status, coalesced visible sessions (with display titles & sidebar order), roster, cursors, and stalled flags.",
     annotations: {
       title: "Inspect Board Status",
       readOnlyHint: true,
@@ -207,6 +277,7 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
       additionalProperties: false,
       properties: {
         scope: { type: "string" },
+        includeHistory: { type: "boolean" },
       },
     },
   },
@@ -392,11 +463,46 @@ async function dispatchMcpTool(
     }
 
     case "nexting_read": {
+      const title = asOptionalString(args, "title");
+      const target = asOptionalString(args, "target");
+      const since = asOptionalInt(args, "since");
+      const seqs = asOptionalIntArray(args, "seqs");
+      if (title !== undefined || target !== undefined) {
+        if (since !== undefined || seqs !== undefined) {
+          throw new ManagedPtyError(
+            "invalid_args",
+            "title/target cannot be combined with since/seqs",
+          );
+        }
+        return actionReadSession(envConfig, {
+          title,
+          target,
+          engine: asOptionalString(args, "engine"),
+          state: asOptionalString(args, "state") as "active" | "paused" | "all" | undefined,
+          lines: asOptionalInt(args, "lines"),
+          maxBytes: asOptionalInt(args, "maxBytes"),
+          scope: asOptionalString(args, "scope"),
+        });
+      }
       return actionRead(envConfig, {
-        since: asOptionalInt(args, "since"),
-        seqs: asOptionalIntArray(args, "seqs"),
+        since,
+        seqs,
         includeArtifacts: asOptionalBoolean(args, "includeArtifacts"),
         limit: asOptionalInt(args, "limit"),
+        scope: asOptionalString(args, "scope"),
+      });
+    }
+
+    case "nexting_resolve": {
+      const title = asOptionalString(args, "title");
+      if (!title) {
+        throw new ManagedPtyError("missing_args", "title is required");
+      }
+      return actionResolve(envConfig, {
+        title,
+        engine: asOptionalString(args, "engine"),
+        state: asOptionalString(args, "state") as "active" | "paused" | "all" | undefined,
+        includeHistory: asOptionalBoolean(args, "includeHistory"),
         scope: asOptionalString(args, "scope"),
       });
     }
@@ -418,6 +524,7 @@ async function dispatchMcpTool(
     case "nexting_status": {
       return actionStatus(envConfig, {
         scope: asOptionalString(args, "scope"),
+        includeHistory: asOptionalBoolean(args, "includeHistory"),
       });
     }
 
