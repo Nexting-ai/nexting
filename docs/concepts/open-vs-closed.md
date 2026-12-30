@@ -1,6 +1,8 @@
 # Open Source vs. Commercial
 
-Nexting follows an **open-core, one-way dependency** model:
+Nexting develops software here first so anyone can inspect the code, build it independently and contribute improvements. The goal is shared source for the full desktop, mobile, Web, voice and remote-control experience. Operators provide hosted services, production hardware integrations and official distribution separately.
+
+**Current inventory.** The tables below describe what you can build today. Full desktop, mobile and remote-control implementations move here module by module after rights and privacy review, standalone builds and compatibility tests. A migration plan does not make those implementations available today. See [how to contribute](../../CONTRIBUTING.md).
 
 - **Open Source (this repository, MIT):** Everything a single developer needs to schedule multiple local agents, audit pledges and security boundaries, run reproducible benchmarks, and optionally pair their own phone or browser—with zero account and zero vendor lock-in.
 - **Commercial Nexting (separate private repositories):** Zero-setup official store apps, multi-computer cloud orchestration, remote desktop control, managed model billing, aggregated routing priors, and Nexting Ring voice hardware.
@@ -18,7 +20,7 @@ The commercial product consumes the open-source core **one-way** as a version-pi
 
 ## Module-by-module boundary
 
-### Open-source modules (MIT, delivered here)
+### Open-source modules available here
 
 | Module | Path | Purpose |
 | --- | --- | --- |
@@ -30,9 +32,9 @@ The commercial product consumes the open-source core **one-way** as a version-pi
 | Self-hosted relay & push | [packages/relay/](../../packages/relay/) · [packages/push/](../../packages/push/) · [deploy/](../../deploy/) | Single- and multi-computer ciphertext relay, self-hosted APNs gateway, one-command launcher, and Docker Compose templates |
 | Open-source clients | [apps/ios/](../../apps/ios/) · [apps/android/](../../apps/android/) · [apps/web/](../../apps/web/) | Self-signed iOS app with five engine chat displays, experimental Android client, browser client, and shared E2EE library |
 | Benchmarks & boundary tests | [bench/](../../bench/) · [tests/](../../tests/) · [.github/export/](../../.github/export/) | Reproducible benchmark suites, boundary/export hygiene gates, and end-to-end integration tests |
-| Ecosystem & hardware integrations | [devices/](../../devices/) · [hardware-opensource/](../../hardware-opensource/) · [plugin/](../../plugin/) | Open device SDK, DIY voice PIN hardware, and OpenClaw plugin |
+| Ecosystem & hardware integrations | [devices/](../../devices/) · [hardware-opensource/](../../hardware-opensource/) · [plugin/](../../plugin/) | Open device SDK, DIY voice PIN hardware, and OpenClaw plugin. See the [device license notices](../../devices/NOTICE) for SDK and documentation terms |
 
-### Proprietary modules (outside this repository)
+### Currently outside this repository
 
 1. **Accounts, authentication, subscriptions & billing:** Commercial user accounts, payment processing, anti-abuse, and credential storage.
 2. **Commercial cloud & multi-computer platform:** Multi-tenant cloud orchestration, managed hosted agents, and cloud session/media storage.

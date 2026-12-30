@@ -2,6 +2,12 @@
 
 Issues and pull requests are welcome in English or Chinese.
 
+## Where to work
+
+Start with the [shared instructions](AGENTS.md). Codex reads the root guide and Claude Code loads the matching unconditional rule in `.claude/rules/`. Update your checkout and open a new session after these rules change. The boundary suite checks both copies. Personal setup is optional.
+
+Develop general software in this public repository first. A bridge delivery fix, for example, should include synthetic text, attachment, reconnect and duplicate-delivery cases here. If a hosted integration is needed, define a compatible interface and a local implementation here. The operator separately adopts the reviewed commit. Keep the public PR self-contained. See the [current inventory](docs/concepts/open-vs-closed.md) ([中文](docs/zh/open-vs-closed.md)).
+
 ## Repository layout
 
 | Path | What it is | Checks |
@@ -21,6 +27,14 @@ npm test         # boundary gate, package unit tests, and integration tests
 ```
 
 No default test calls a live model or the network. Tests that drive real installed agent CLIs are off unless `HARNESS_REAL_CLI=1` is set.
+
+## Build your own copy
+
+Use a clean clone of `https://github.com/Nexting-ai/nexting.git` or a fork. Start from the latest merged `main` and record `git rev-parse HEAD`. Run the commands above once, then rebuild just the package you are changing, including its changed dependencies. For example, use `npm --prefix apps/web run build` and `npm --prefix apps/web test` for a Web-only change. Run the full affected suite before a PR.
+
+- [Local scheduler](docs/getting-started/quickstart-scheduler.md) and [self-built phone clients](docs/getting-started/connect-phone.md#build-the-phone-clients) work without waiting for an official release. Use your own identifiers and signing credentials. Check the chosen revision, app identity and device before installing. Keep official data separate.
+- Maintainers with workflow access can select **Actions → CI → Run workflow** for an explicitly requested package build and test, **CI Web** for browser tests, or **Bridge platforms** for a specific OS. Check the selected ref, actual job results and commit. Use existing required PR checks first. Do not rerun them just to get another build.
+- [Standard hosted runners for public repositories are free](https://docs.github.com/en/billing/concepts/product-billing/github-actions). Larger runners are billed. These checks do not deliver signed desktop or mobile installers. Never run untrusted code with release credentials, commercial service access or a privileged runner.
 
 ## Hygiene and export boundaries
 
