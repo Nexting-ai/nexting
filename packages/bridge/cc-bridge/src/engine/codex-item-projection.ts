@@ -18,9 +18,13 @@ const HIDDEN = new Set([
   "AgentMessage", "UserMessage", "turn_context", "token_count",
   "contextCompaction", "ContextCompaction", "fileChange", "FileChange",
   "subAgentActivity", "collabAgentToolCall", "plan", "enteredReviewMode", "exitedReviewMode",
-  // Encrypted traffic between agents. Desktop shows only its activity rows.
-  "agent_message",
 ]);
+/** Agents usually write to each other in records only Codex can read. The rows
+ * for their activity already show that work; a readable message stays. */
+function isEncryptedAgentMessage(item: Record<string, unknown>): boolean {
+  return item.type === "agent_message" && Array.isArray(item.content)
+    && item.content.some(block => (block as { type?: unknown } | null)?.type === "encrypted_content");
+}
 const TOOLS = new Set(["custom_tool_call", "function_call", "dynamicToolCall", "mcpToolCall", "McpToolCall", "commandExecution", "CommandExecution", "todoList", "webSearch"]);
 type ProjectionContext = { timestamp?: string | null; turnId?: string; itemIndex?: number; beforeMessageId?: string; afterMessageId?: string };
 type ShapeCount = { sourceType: string; disposition: "supported" | "fallback" | "hidden"; count: number; fields: string[] };
@@ -160,7 +164,7 @@ export function projectCodexItem(item: Record<string, unknown>, context: Project
   if (extension) { note(item, "supported"); return [extension]; }
   const viewed = codexImageViewEntry(item, context.timestamp);
   if (viewed) { note(item, "supported"); return [viewed]; }
-  if (!type || HIDDEN.has(type) || item.role === "system" || item.role === "developer") {
+  if (!type || HIDDEN.has(type) || isEncryptedAgentMessage(item) || item.role === "system" || item.role === "developer") {
     note(item, "hidden"); return [];
   }
   const fingerprint = createHash("sha256").update(JSON.stringify(item)).digest("hex");

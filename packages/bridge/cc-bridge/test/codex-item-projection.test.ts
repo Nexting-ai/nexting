@@ -35,14 +35,17 @@ describe("Codex item projection", () => {
     expect(JSON.parse(entry!.inputJson!).command).toBe(expected);
   });
 
-  it("keeps encrypted traffic between agents out of the transcript", () => {
-    expect(parseCodexTranscript([line({
-      type: "agent_message", author: "/root", recipient: "/root/child",
-      content: [
-        { type: "input_text", text: "Message Type: NEW_TASK" },
-        { type: "encrypted_content", encrypted_content: "synthetic" },
-      ],
-    })])).toEqual([]);
+  const between = (content: object[]) => line({ type: "agent_message", author: "/root/child", recipient: "/root", content });
+  const encrypted = between([
+    { type: "input_text", text: "Message Type: NEW_TASK" },
+    { type: "encrypted_content", encrypted_content: "synthetic" },
+  ]);
+
+  it("hides messages between agents only when they are encrypted", () => {
+    expect(parseCodexTranscript([encrypted])).toEqual([]);
+    const [report, ...rest] = parseCodexTranscript([between([{ type: "output_text", text: "Two tests fail." }])]);
+    expect(rest).toEqual([]);
+    expect(JSON.parse(report!.inputJson!)).toMatchObject({ text: "Two tests fail." });
   });
 
   it("rebuilds an index saved before these rows changed", async () => {
@@ -53,7 +56,7 @@ describe("Codex item projection", () => {
       const file = path.join(root, `rollout-2026-01-01T00-00-00-${sessionId}.jsonl`);
       fs.writeFileSync(file, [
         line({ type: "message", role: "user", content: [{ type: "input_text", text: "hello" }] }),
-        line({ type: "agent_message", author: "/root", recipient: "/root/child", content: [] }),
+        encrypted,
       ].join("\n") + "\n");
       // The previous version counted the hidden line as a row.
       const previous = codexProjectionIndexDir().replace("-command-argv-1", "");
