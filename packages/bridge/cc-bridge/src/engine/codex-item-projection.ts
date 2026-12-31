@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import type { TranscriptEntry } from "../types.js";
 import type { TranslatedFrame } from "../stream-translate.js";
+import { codexShellCommand } from "./codex-shell-command.js";
 import { codexGeneratedImageEntries, isCodexImageGenerationItem } from "./codex-generated-image.js";
 import { fileURLToPath } from "node:url";
 import { mediaFromImageBlock } from "../media-hydrator.js";
@@ -17,6 +18,8 @@ const HIDDEN = new Set([
   "AgentMessage", "UserMessage", "turn_context", "token_count",
   "contextCompaction", "ContextCompaction", "fileChange", "FileChange",
   "subAgentActivity", "collabAgentToolCall", "plan", "enteredReviewMode", "exitedReviewMode",
+  // Encrypted traffic between agents. Desktop shows only its activity rows.
+  "agent_message",
 ]);
 const TOOLS = new Set(["custom_tool_call", "function_call", "dynamicToolCall", "mcpToolCall", "McpToolCall", "commandExecution", "CommandExecution", "todoList", "webSearch"]);
 type ProjectionContext = { timestamp?: string | null; turnId?: string; itemIndex?: number; beforeMessageId?: string; afterMessageId?: string };
@@ -200,7 +203,7 @@ export function projectCodexItem(item: Record<string, unknown>, context: Project
       try { const parsed: unknown = JSON.parse(raw); if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) args = parsed as Record<string, unknown>; else args = { input: raw }; }
       catch { args = { input: raw }; }
     } else if (raw != null) args = { input: inputText(raw), truncated: true };
-    input = { ...args, ...(["commandExecution", "CommandExecution"].includes(type) ? { command: cap(string(item.command)) } : {}),
+    input = { ...args, ...(["commandExecution", "CommandExecution"].includes(type) ? { command: cap(codexShellCommand(item.command) ?? "") } : {}),
       ...(name === "mcp_tool" ? { server: string(item.server) || mcpNamespace, tool: string(item.tool) || string(item.name), arguments: args } : {}),
       __codex: source };
   }

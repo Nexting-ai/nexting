@@ -1596,7 +1596,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/codex-transcript.ts",
-      "sha256": "73b516285c06e6d35e12489cf300452b6d2d795e8e7923bae0cfd4b406a9f786"
+      "sha256": "8e3ca4b630d990d30a695b88b1c03b35b6315783e187a40b4f1e0bd0e0473bf5"
     },
     {
       "target": "packages/bridge/cc-bridge/src/codex-user-message.ts",
@@ -1944,7 +1944,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/engine/codex-item-projection.ts",
-      "sha256": "66b0d26b46366626b7f27f8c8d80e6cc0f107b190975d6c42ecec90d238c3a8d"
+      "sha256": "21653a7b60ed41c3279580f249c764d244d1048e87b260599862dff8fd75dc08"
     },
     {
       "target": "packages/bridge/cc-bridge/src/engine/codex-jsonl-reader.ts",
@@ -2049,6 +2049,10 @@
     {
       "target": "packages/bridge/cc-bridge/src/engine/codex-session-settings.ts",
       "sha256": "a81354d9cfcfcfd7609f76c98838cadecb65c42b7a8f2808b0dc1795c2458493"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/src/engine/codex-shell-command.ts",
+      "sha256": "00da053daafbe7a06e01d25b60004c7689c1a0315d433cbba1fe87056c160273"
     },
     {
       "target": "packages/bridge/cc-bridge/src/engine/codex-source-locale.ts",
@@ -2324,7 +2328,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/local-channel/allowlist.ts",
-      "sha256": "d1615c2f356d9f0ef7961a4e698c2e1510a15071083d3e793d575839b7e20fe5"
+      "sha256": "205348f0b3fb2ab20d736afa932cf0d367c68bb5b652d21e872b7699e478a629"
     },
     {
       "target": "packages/bridge/cc-bridge/src/local-channel/flag.ts",
@@ -2763,6 +2767,10 @@
       "sha256": "ec99d1820f7aed2bcc1f62eddbe256b34889cdc15e7c3a330e9718cbcff39c98"
     },
     {
+      "target": "packages/bridge/cc-bridge/test/codex-item-projection.test.ts",
+      "sha256": "ad7905863aeeba3d4eeec1b0b3c44de4c8a357374d4e243313e0402032329511"
+    },
+    {
       "target": "packages/bridge/cc-bridge/test/codex-sidebar-unread.test.ts",
       "sha256": "34d22a17d0346331b0af0e49b7a29cf5234597a64c0ee4adf3bfd569e86a12b4"
     },
@@ -2825,6 +2833,10 @@
     {
       "target": "packages/bridge/cc-bridge/test/helpers/task-owned-service-lock.ts",
       "sha256": "69b9ab6ca524a13853f5552d68fbb0a1b32a65c5238d952c3a54edd8df6553c6"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/test/local-channel-allowlist.test.ts",
+      "sha256": "25305319900c4174b987e920f27c0be261545f9afca32b770622e77e641d67ed"
     },
     {
       "target": "packages/bridge/cc-bridge/test/managed-term.test.ts",
