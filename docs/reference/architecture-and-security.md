@@ -50,13 +50,18 @@ When running without a VPS (`npm run computer -- --self-host --connect-origin ..
 
 ## 5. Native engine isolation & coexistence with official Nexting
 
+**Only a CLI session created by Nexting may be resumed independently.** Local, mobile and Web clients relay to the verified original application or terminal. Its disappearance never authorizes a second writer. See the [product contract in Chinese](../zh/session-ownership.md).
+
+The bridge records a native new-session acknowledgement in its state directory, scoped to the engine, account, device and session ID. Existing history, metadata and successful past sends provide no creation evidence. A missing or damaged record leaves the conversation external, including after an upgrade. Users may continue it in the original app or explicitly create a separate CLI conversation.
+
 The open-source bridge uses its own state directory, Keychain namespace, and lock root so it can run safely alongside an official installed Nexting desktop app without corrupting settings or hijacking active terminals.
 
 | Engine | Isolation enforced by the open-source bridge | External session ownership detection |
 | --- | --- | --- |
 | **Claude Code** | Skips shared `~/.claude.json` trust writes; never copies environment variables/keys from other running processes; never takes over user terminals or official app helpers | Checks `~/.claude/sessions` for any live PID outside this bridge's process tree; refuses writes (`cc_session_active_elsewhere`) while keeping history readable |
 | **Codex** | Runs its own isolated stdio app-server (never shares the persistent Codex daemon or Desktop IPC); parses TOML config atomically and disables only proven private Nexting MCP entries while preserving user third-party MCP servers | Codex Desktop-owned sessions stay read-only and direct the user back to the native app |
-| **Cursor** | Spawns its own `cursor-agent acp` subprocess; never writes to Cursor.app's sidebar pin/archive database; retains bridge-created history in an encrypted local operation journal with atomic capture fences | No native exclusive-session lock exists in the CLI; behaves like opening two terminals |
+| **Cursor** | Spawns its own `cursor-agent acp` subprocess; never writes to Cursor.app's sidebar pin/archive database; retains bridge-created history in an encrypted local operation journal with atomic capture fences | Forward only to a verified native Desktop target where supported. Never clone a Desktop thread into a CLI session |
 | **Grok Build** | Runs `grok agent --no-leader stdio`; never modifies `~/.grok/config.toml` `use_leader` or probes `~/.grok/leader.sock` | Reads `~/.grok/active_sessions.json` (excluding self) and refuses writes (`grok_session_active_elsewhere`) when held elsewhere |
+| **Other ACP engines** | Start new sessions with native `session/new` | Listing a session grants no authority to call `session/load`, even for history |
 
-When an external holder is detected, refusal happens before spawning processes or mutating disk state (`safeToRetry: false`), and drafts are preserved in the client.
+Where no original transport is available, the bridge rejects independent execution with `external_session_unavailable` or an existing, more specific restriction. History remains available where it can be read passively. Only a proven pre-dispatch failure can be retried safely. Ambiguous delivery must never trigger automatic replay.

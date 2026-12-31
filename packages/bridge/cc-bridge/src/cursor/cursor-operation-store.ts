@@ -21,6 +21,7 @@ export type CursorOperationPhase =
   | "queued"
   | "dispatching"
   | "handedOff"
+  | "forwarded" // A matching native Desktop receipt. No CLI execution binding.
   | "acceptedByACP"
   | "completed"
   | "failedBeforeHandoff"
@@ -240,7 +241,7 @@ export class CursorOperationStore {
   }
   transition(intentId: string, phase: CursorOperationPhase, failureCode?: string): void {
     const prior = this.get(intentId);
-    if (!prior || prior.phase === "completed") return;
+    if (!prior || prior.phase === "completed" || prior.phase === "forwarded") return;
     if (this.retainHistory && phase === "completed") {
       const capture = this.historyCapture(intentId);
       if (capture && (this.historyFailed || capture.state !== "complete")) throw new Error("cursor_selfhost_history_incomplete");

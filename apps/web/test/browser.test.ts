@@ -2097,11 +2097,11 @@ test('real browser: capability explanations distinguish local-only continuation 
   await loaded(page, '#session-capabilities', 'Conversation history was returned');
   assert.equal(await page.locator('#send').isDisabled(), false, 'Unknown capability must preserve the existing send route');
   f.sessionCapabilities({ runtimeKind: 'desktop', protocol: 'desktop_bridge', desktopCanSend: false, desktopCanCancel: false });
-  await loaded(page, '#session-capabilities', 'Check Cursor CLI');
+  await loaded(page, '#session-capabilities', 'Open this conversation in Cursor');
   assert.equal(await page.locator('#send').isDisabled(), true);
   assert.equal(await page.locator('#stop').isDisabled(), true);
   f.sessionCapabilities({ desktopCanSend: true });
-  await loaded(page, '#session-capabilities', 'Desktop conversation stays separate');
+  await loaded(page, '#session-capabilities', 'same conversation in Cursor');
   assert.equal(await page.locator('#send').isDisabled(), false);
   await page.locator('#draft').fill('Synthetic draft during disconnect');
   await f.disconnectBridge();

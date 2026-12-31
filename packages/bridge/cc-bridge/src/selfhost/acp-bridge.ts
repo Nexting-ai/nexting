@@ -1,3 +1,4 @@
+import { RELAY_UNAVAILABLE, sessionOwnership } from "../session-ownership.js";
 import WebSocket from "ws";
 import { SessionKeyStore } from "../e2e/key-store.js";
 import { createGrokE2EKeys } from "../engine/grok/e2e-keys.js";
@@ -27,12 +28,13 @@ export function startAcpBridge(connection: SelfHostedConnection, engine: AcpEngi
   const sessions = createAcpSessions(engine, emit, () => {
     const ws = socket;
     if (ws && ready) void snapshot(ws, false, generation).catch(() => { if (ws === socket) ws.terminate(); });
-  });
+  }, { ownership: sessionOwnership(engine, connection.accountScope, connection.accountDeviceId) });
   async function snapshot(ws: WebSocket, force: boolean, epoch: number) {
     const listed = await sessions.list();
     if (stopped || ws !== socket || epoch !== generation || !ready) return;
     // Rows name the request the phone should show, as Grok's do.
-    const rows = listed.map(row => ({ ...row, ...sessions.pendingFor(row.sessionId) }));
+    const rows = listed.map(row => ({ ...row, ...sessions.pendingFor(row.sessionId),
+      ...(!sessions.owns(row.sessionId) ? { controlDisabledReason: RELAY_UNAVAILABLE } : {}) }));
     const stamp = JSON.stringify(rows);
     if (force || stamp !== lastCatalog) {
       emit({ type: "gb_snapshot", sessions: rows.map(row => ({ ...row, sourceDeviceId: connection.accountDeviceId })) });

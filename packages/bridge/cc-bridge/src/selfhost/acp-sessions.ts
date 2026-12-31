@@ -1,3 +1,4 @@
+import { RELAY_UNAVAILABLE, type SessionOwnership } from "../session-ownership.js";
 import { client, methods, PROTOCOL_VERSION, type RequestPermissionRequest, type RequestPermissionResponse, type SessionNotification } from "@agentclientprotocol/sdk";
 import { isAbsolute } from "node:path";
 import { createBoundedNdjsonStream } from "../acp/bounded-stream.js";
@@ -87,7 +88,7 @@ function errorCode(error: unknown): string {
 /** `changed`: a session's pending permission request changed (its catalog
  * row carries it). */
 export function createAcpSessions(engine: AcpEngine, emit: (frame: Frame) => void, changed: () => void = () => {},
-  options: { turnTimeoutMs?: number; log?: (line: string) => void } = {}) {
+  options: { ownership?: SessionOwnership; turnTimeoutMs?: number; log?: (line: string) => void } = {}) {
   // A phone turn's time cap; it also ends a permission request still waiting.
   const turnTimeout = options.turnTimeoutMs ?? 10 * 60_000;
   const processes = new Set<ReturnType<typeof sessionProcess>>();
@@ -101,6 +102,8 @@ export function createAcpSessions(engine: AcpEngine, emit: (frame: Frame) => voi
   const liveTurns = new Map<string, LiveTurn>();
   type Process = ReturnType<typeof sessionProcess>;
   type Update = (value: SessionNotification) => void;
+  const createdHere = new Set<string>();
+  const owns = (id: string) => createdHere.has(id) || options.ownership?.owns(id) === true;
   const fresh = new Map<string, { row: Row; process: Process; listen: (fn: Update, permission: Permission) => void; timer: NodeJS.Timeout }>();
   let rows = new Map<string, Row>();
   let listing: Promise<Row[]> | undefined;
@@ -198,6 +201,10 @@ export function createAcpSessions(engine: AcpEngine, emit: (frame: Frame) => voi
         try {
           await process.initialize;
           created = await process.agent.request(methods.agent.session.new, { cwd, mcpServers: [] });
+          if (closed || !processes.has(process) || !created.sessionId?.trim() || rows.has(created.sessionId))
+            throw new Error("acp_creation_unconfirmed");
+          options.ownership?.created(created.sessionId);
+          createdHere.add(created.sessionId);
         } catch (error) { clearTimeout(timer); expire(); throw error; }
         sessionId = created.sessionId;
         const row = { sessionId, cwd };
@@ -254,6 +261,16 @@ export function createAcpSessions(engine: AcpEngine, emit: (frame: Frame) => voi
         else { entry.state = next; entry.at = Date.now(); }
         resolveOutcome(next);
       };
+    }
+    // ACP session/load also attaches an execution client. Never call it
+    // merely to view a conversation found by session/list.
+    if (!owns(id)) {
+      settlePrompt?.("retryable");
+      event(id, history ? "history_snapshot" : "send_receipt", {
+        requestId, ok: false, error: RELAY_UNAVAILABLE,
+        ...(history ? { outcome: "unavailable", failure: { code: RELAY_UNAVAILABLE } } : { safeToRetry: true }),
+      });
+      return;
     }
     // Opening a row and submitting its first draft can overlap. Wait for
     // that read to release the native session before delivering this prompt.
@@ -423,6 +440,6 @@ export function createAcpSessions(engine: AcpEngine, emit: (frame: Frame) => voi
       if (turn) { turn.settle(); if (liveTurns.get(id) === turn) liveTurns.delete(id); }
       active.delete(id); busy.delete(id); if (finishRead) { reading.delete(id); finishRead(); } }
   }
-  return { list, dispatch, pendingFor: (sessionId: string) => permissions.pendingFor(sessionId), replayPermissions: () => permissions.replay(),
+  return { list, dispatch, owns, pendingFor: (sessionId: string) => permissions.pendingFor(sessionId), replayPermissions: () => permissions.replay(),
     stop() { closed = true; permissions.stop(); catalog?.stop(); for (const entry of fresh.values()) clearTimeout(entry.timer); fresh.clear(); for (const process of processes) process.stop(); } };
 }

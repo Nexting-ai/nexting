@@ -1,3 +1,4 @@
+import { allowCliResume, ExternalSessionUnavailable, type SessionOwnership } from "./session-ownership.js";
 import { createHash } from "node:crypto";
 import type { DispatchAdmission } from "./protocol.js";
 import { accessSync, constants, realpathSync, statSync } from "node:fs";
@@ -31,7 +32,6 @@ import {
 } from "./engine/codex-live-status.js";
 import { CODEX_STALL_RED_CARD } from "./engine/codex-adapter.js";
 import {
-  CODEX_DESKTOP_MISS_RED_CARD,
   CODEX_ACCOUNT_UNVERIFIED_MESSAGE,
   CodexAppLinkUnavailableError,
   CODEX_APP_LINK_UNAVAILABLE_MESSAGE,
@@ -129,6 +129,9 @@ export type TrustedAdmissionState = BridgeLiveSessionState & {
 };
 
 export type AttachManagerDeps = {
+  /** Only the native new-session acknowledgement can mint a resume right. */
+  ownership?: SessionOwnership;
+  canForward?: (id: string) => boolean;
   /** Compare and consume the attempt and its approval in one durable transaction. */
   consumeAdmission?: (claim: import("./admission-consumer.js").AdmissionClaim) => boolean | Promise<boolean>;
   getTrustedAdmissionState?: (sessionId: string, operationId: string, dispatchId: string) => TrustedAdmissionState | null;
@@ -244,12 +247,7 @@ export type AttachManagerDeps = {
   healMuteManagedDaemon?: (input: {
     otherManagedTurnsActive: boolean;
   }) => Promise<"restarted" | "stdio" | "failed">;
-  /** Drop a stale Desktop lease so the next runner is managed resume. */
-  forceManagedRuntime?: (threadId: string) => void;
-  /** True when this idle runner holds a Desktop lease but the official App no
-   * longer hosts the thread (App restarted or closed it). Checked before
-   * dispatch, so retiring the runner is a fresh route, not a cross-runtime
-   * retry of a possibly executed turn. */
+  /** Invalidate a stale forwarding channel. This never grants resume rights. */
   desktopOwnerLost?: (threadId: string) => boolean;
   /** Per-session MCP wiring handed to each runner. This distribution writes no
    * device-tool server (mcp-config.ts), so it only carries the service origin
@@ -743,7 +741,6 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
   // A runner may still emit ACKs after its session bookkeeping was removed.
   const controlledRequests = new WeakMap<SessionRunner, Set<string>>();
   const healedCreateIntents = new Set<string>();
-  const failedOverSends = new Set<string>();
   // The create-turn intent's own content, captured at cc_create_turn. The heal
   // rescue must replay THIS — lastSendBySession may already hold a follow-up
   // cc_send that landed on the same unminted provisional session.
@@ -862,7 +859,7 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
     intentId?: string,
     runtimeSessionId = sessionId,
   ): boolean {
-    if (!(error instanceof CodexAccountUnverifiedError) && !(error instanceof CodexDesktopControlDisabledError)) return false;
+    if (!(error instanceof ExternalSessionUnavailable) && !(error instanceof CodexAccountUnverifiedError) && !(error instanceof CodexDesktopControlDisabledError)) return false;
     forgetPendingCodexSend(runtimeSessionId, requestId);
     if (intentId) {
       healedCreateIntents.delete(intentId);
@@ -889,7 +886,8 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
     }
     deps.send({
       type: "cc_event", sessionId, kind: "result_error",
-      payload: { errors: [error instanceof CodexDesktopControlDisabledError
+      payload: { errors: [error instanceof ExternalSessionUnavailable ? error.message
+        : error instanceof CodexDesktopControlDisabledError
         ? CODEX_DESKTOP_CONTROL_DISABLED_MESSAGE
         : error instanceof CodexAppLinkUnavailableError
         ? deps.appLinkAdmissionMessage ?? CODEX_APP_LINK_UNAVAILABLE_MESSAGE
@@ -1258,7 +1256,7 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
       claudeTurnWorkspaces.delete(oldId);
       claudeTurnWorkspaces.set(newId, workspace);
     }
-    // The heal/failover bookkeeping belongs to the conversation, not the
+    // The new-session recovery bookkeeping belongs to the conversation, not the
     // provisional id — carry it across the mint rekey.
     const pendingIds = pendingCodexSendIds.get(oldId);
     if (pendingCodexSendIds.delete(oldId) && pendingIds) pendingCodexSendIds.set(newId, pendingIds);
@@ -1313,7 +1311,7 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
     if (atomic) emitCreateTurnTerminal(sessionId, atomic.requestId);
   }
 
-  /** Forget every heal/failover crumb for a session (runner death / detach /
+  /** Forget every new-session recovery crumb for a session (runner death / detach /
    * remote cleanup) — including the one-shot guards keyed by its last send's
    * requestId, so the Sets cannot grow for the life of the bridge process. */
   function cleanupFailedLaunch(m: SendMsg, error: unknown) {
@@ -1328,10 +1326,6 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
     // A normal Codex term_turn(false) has already relinquished this turn.
     if (runningTurns.delete(sessionId) && deps.engine === "codex") deps.onCodexRunnerExit?.(sessionId);
     if (claudeTurnWorkspaces.delete(sessionId)) deps.onClaudeRunnerExit?.(sessionId);
-    const pending = lastSendBySession.get(sessionId);
-    if (pending) {
-      failedOverSends.delete(pending.requestId);
-    }
     const atomic = atomicSendBySession.get(sessionId);
     if (atomic) {
       healedCreateIntents.delete(atomic.requestId);
@@ -1357,6 +1351,10 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
     spawnOpts?: { preferStdio?: boolean; validateCreateCwd?: () => boolean },
   ): SessionRunner | undefined {
     const isNew = forceNew || sessionId === "new";
+    // External Claude input has already had its live PTY/TUI forwarding
+    // opportunity. Codex checks its Desktop route at reserve AND spawn.
+    if (!isNew && !allowCliResume(deps.ownership, sessionId) && !(deps.engine === "codex" && deps.canForward?.(sessionId)))
+      throw new ExternalSessionUnavailable();
     const provisionalSessionId = sessionId;
     const box = { current: sessionId };
     let canonicalSessionId: string | undefined;
@@ -1556,76 +1554,6 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
           return;
         }
         if (
-          deps.engine === "codex" &&
-          frame.type === "event" &&
-          frame.kind === "send_receipt" &&
-          receiptPayload?.ok !== true &&
-          receiptError === "desktop_thread_not_open" &&
-          !admissions.has(receiptKey(box.current, receiptRequestId)) &&
-          !admissions.has(receiptKey(provisionalSessionId, receiptRequestId)) &&
-          receiptRequestId
-        ) {
-          // The engine-select child deliberately withholds its result_error
-          // for a not-open miss — the failover owns the outcome. Whenever the
-          // failover cannot run (already spent on this requestId, no matching
-          // in-flight send, or the managed respawn threw), reproduce the exact
-          // pre-failover surface here: failure receipt + the red card.
-          const failClosed = () => {
-            forward(box.current, frame);
-            deps.send({
-              type: "cc_event",
-              sessionId: box.current,
-              kind: "result_error",
-              payload: { errors: [CODEX_DESKTOP_MISS_RED_CARD] },
-            });
-          };
-          const pending = lastSendBySession.get(box.current);
-          if (
-            pending && !pending.controlled &&
-            pending.requestId === receiptRequestId &&
-            !failedOverSends.has(receiptRequestId)
-          ) {
-            failedOverSends.add(receiptRequestId);
-            try {
-              deps.forceManagedRuntime?.(box.current);
-            } catch (error) {
-              if (!rejectAccountAdmission(error, box.current, receiptRequestId)) failClosed();
-              return;
-            }
-            const sid = box.current;
-            const previous = runner;
-            if (runners.get(sid) === previous) {
-              stopRunner(previous);
-              runners.delete(sid);
-            }
-            const meta = sessionMeta.get(sid);
-            let retry: SessionRunner | undefined;
-            try {
-              retry = makeRunner(
-                sid,
-                pending.cwd,
-                meta?.approvalMode ?? pending.approvalMode,
-                meta?.effort ?? pending.effort,
-                meta?.model ?? pending.model,
-                false,
-                undefined,
-                meta?.serviceTier ?? pending.serviceTier,
-              );
-            } catch (error) {
-              // A reserve/ownership throw must never escape — it would shut
-              // the whole bridge down via unhandledRejection.
-              if (rejectAccountAdmission(error, sid, receiptRequestId)) return;
-              retry = undefined;
-            }
-            if (retry) {
-              retry.send(pending.content, pending.requestId);
-              return;
-            }
-          }
-          failClosed();
-          return;
-        }
-        if (
           stallRedCardWithheld &&
           frame.type === "event" &&
           frame.kind === "result_error" &&
@@ -1663,6 +1591,10 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
               ?.session_id;
             if (typeof real === "string" && real) {
               const oldId = box.current;
+              if (isNew && !canonicalSessionId && !stopping.has(runner) && runners.get(oldId) === runner) {
+                try { deps.ownership?.created(real); }
+                catch { console.warn("[bridge] Could not record CLI creation. Future resume disabled."); }
+              }
               canonicalSessionId = real;
               rekey(oldId, real);
               deps.onSessionRekey?.(oldId, real);
@@ -2240,9 +2172,8 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
       [...(pendingCodexSendIds.get(m.sessionId) ?? [])].every((id) => id === m.requestId) &&
       deps.desktopOwnerLost?.(m.sessionId) === true
     ) {
-      // A Desktop runner outlives a Codex App restart. The thread is now
-      // unhosted, so re-route before dispatch instead of letting the App
-      // refuse it and the Desktop→managed rescue fail closed.
+      // Forget the dead forwarding channel. The next selection must
+      // independently prove either a live relay or native creation.
       stopRunner(r);
       runners.delete(m.sessionId);
       r = undefined;
@@ -2874,7 +2805,6 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
       atomicSendBySession.clear();
       sessionMeta.clear();
       healedCreateIntents.clear();
-      failedOverSends.clear();
       stopTuiOperations();
       cancelledTuiWatches.clear();
     },
@@ -2887,7 +2817,7 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
         stopRunner(r);
         runners.delete(id);
         // The runner is gone before its onExit can clean up — forget the
-        // heal/failover crumbs here or every Cloud reconnect re-leaks them
+        // new-session recovery crumbs here or every Cloud reconnect re-leaks them
         // (and a pending heal continuation must observe the session is gone).
         forgetSendBookkeeping(id);
       }

@@ -904,7 +904,10 @@ async function handle(m) {
   // The computer: catalog rows carry the pending request, as acp-bridge.ts sends them.
   let sessions;
   const catalog = async () => phone.snapshot((await sessions.list()).map(r => ({ ...r, ...sessions.pendingFor(r.sessionId), sourceDeviceId: 'm' })));
-  sessions = createAcpSessions('kimi', frame => phone.frame({ ...frame, sourceDeviceId: 'm' }), () => { void catalog(); }, { log: () => {} });
+  const { sessionOwnership } = await import(new URL('../../packages/bridge/cc-bridge/dist/session-ownership.js', import.meta.url));
+  const ownership = sessionOwnership('kimi', 'fixture', 'm', root);
+  ownership.created('a');
+  sessions = createAcpSessions('kimi', frame => phone.frame({ ...frame, sourceDeviceId: 'm' }), () => { void catalog(); }, { log: () => {}, ownership });
   let forwarded = 0;
   const work = [];
   const pump = () => { while (forwarded < phone.frames.length) work.push(sessions.dispatch(phone.frames[forwarded++])); };

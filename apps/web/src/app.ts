@@ -545,7 +545,7 @@ function receiveInactiveReceipt(frame: Frame, payload: Frame): void {
   if (create) saved.creationReceiptReceived = true;
   if (frame.kind === 'send_receipt' || create) message.state = receiptState(message.state ?? 'sending', payload);
   else if (frame.type === 'cursor_event' && frame.kind === 'delivery') {
-    message.state = payload.state === 'completed' ? 'completed' : payload.state === 'acceptedByACP' ? 'received' : payload.state === 'failedBeforeHandoff' ? 'refused' : payload.state === 'unknown' ? 'unknown' : message.state;
+    message.state = payload.state === 'completed' ? 'completed' : ['acceptedByACP', 'handedOff'].includes(String(payload.state)) ? 'received' : payload.state === 'failedBeforeHandoff' ? 'refused' : payload.state === 'unknown' ? 'unknown' : message.state;
   }
   if (create && typeof payload.canonicalSessionId === 'string') {
     const oldId = String(saved.selected.sessionId); saved.creatingSession = undefined;
@@ -722,7 +722,7 @@ async function receive(frame: Frame): Promise<void> {
     if (frame.kind === 'delivery') {
       if (['completed', 'failedBeforeHandoff', 'unknown'].includes(String(payload.state))) streaming = undefined;
       const message = pending.get(String(payload.intentId));
-      if (message) message.state = payload.state === 'completed' ? 'completed' : payload.state === 'acceptedByACP' ? 'received' : payload.state === 'failedBeforeHandoff' ? 'refused' : payload.state === 'unknown' ? 'unknown' : message.state;
+      if (message) message.state = payload.state === 'completed' ? 'completed' : ['acceptedByACP', 'handedOff'].includes(String(payload.state)) ? 'received' : payload.state === 'failedBeforeHandoff' ? 'refused' : payload.state === 'unknown' ? 'unknown' : message.state;
       renderMessages(); return;
     }
     if (frame.kind === 'request_error') { notice(String(payload.error ?? 'Cursor refused the request')); return; }

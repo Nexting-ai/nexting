@@ -3,6 +3,15 @@ import test from 'node:test';
 import { sessionCapabilities } from '../src/session-capabilities.js';
 import type { Engine } from '../src/client.js';
 
+for (const engine of ['cc', 'codex', 'cursor', 'grok', 'kimi'] as const) {
+  test(engine + ' keeps external history readable without promising a second writer', () => {
+    const result = sessionCapabilities({ engine, history: 'readable', terminalReady: true, continuationAccepted: true,
+      session: { sessionId: 'outside', controlDisabledReason: 'external_session_unavailable', controllable: true } });
+    assert.equal(result.read.state, 'supported');
+    for (const key of ['continue', 'approve', 'stop'] as const) assert.equal(result[key].blocksAction, true);
+  });
+}
+
 for (const [engine, controlDisabledReason] of [
   ['cc', 'cc_session_active_elsewhere'],
   ['grok', 'grok_session_active_elsewhere'],
@@ -70,7 +79,7 @@ test('Cursor native desktop route flags differ from an ACP execution and never p
     controllable: true, desktopCanList: true, desktopCanSend: true, desktopCanCancel: true,
     desktopCanRespondToPermission: false, desktopCanRespondToQuestion: false, desktopCanRespondToPlan: false };
   const value = sessionCapabilities({ engine: 'cursor', session: desktop, history: 'readable' });
-  assert.equal(value.continue.state, 'supported'); assert.match(value.continue.nextStep, /Desktop.*separate/);
+  assert.equal(value.continue.state, 'supported'); assert.match(value.continue.nextStep, /same conversation in Cursor/);
   assert.equal(value.approve.state, 'local'); assert.equal(value.stop.state, 'unknown'); assert.equal(value.stop.blocksAction, false);
   const unavailable = sessionCapabilities({ engine: 'cursor', session: { ...desktop, desktopCanSend: false, desktopCanCancel: false } });
   assert.equal(unavailable.continue.blocksAction, true); assert.equal(unavailable.stop.blocksAction, true);

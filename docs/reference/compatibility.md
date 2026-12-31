@@ -2,6 +2,8 @@
 
 Nexting distinguishes strictly between **verified** behavior (backed by recorded automated or live-engine runs) and **not yet verified** behavior. Synthetic tests never count as live-engine or physical-phone qualification.
 
+Continuation results below apply within the [session ownership rules](architecture-and-security.md#5-native-engine-isolation--coexistence-with-official-nexting). Historical resume tests do not qualify external takeover or a live Desktop relay.
+
 ## 1. Scheduler, MCP & Skill
 
 | Capability / Platform | Status | Recorded evidence | Remaining qualification |

@@ -1,3 +1,4 @@
+import { sessionOwnership } from "../src/session-ownership.js";
 import {
   createPrivateKey,
   createPublicKey,
@@ -618,7 +619,9 @@ rl.on("line", (line) => {
     );
     vi.stubEnv("NEXTING_ANTIGRAVITY_BIN", fakeBin);
     const bridgeEvents: Array<Record<string, unknown>> = [];
-    const sessions = createAcpSessions("antigravity", frame => bridgeEvents.push(frame));
+    const ownership = sessionOwnership("antigravity", "test", "test", dir);
+    ownership.created(duplicateIdentifiers.acpPromptSessionId);
+    const sessions = createAcpSessions("antigravity", frame => bridgeEvents.push(frame), undefined, { ownership });
     try {
       const listed = await sessions.list();
       expect(listed.map(r => r.sessionId)).toContain(duplicateIdentifiers.acpPromptSessionId);
