@@ -880,7 +880,7 @@
     },
     {
       "target": "apps/web/native/session.js",
-      "sha256": "afbd4a6f25795b92b0fb19a134a7f4ae3bdf85dd177d5df5043c456619cd77f7"
+      "sha256": "6bb5a5ce4ee8ae5db9a6f9435b945fdb7330a57a469ce0b864e71d5417b42b21"
     },
     {
       "target": "apps/web/native/storage.js",
@@ -1160,7 +1160,7 @@
     },
     {
       "target": "CHANGELOG.md",
-      "sha256": "cea8bcc6700bd79157cd6a1173f69394cd46eac339c6cd3c70f94de8b2e769ab"
+      "sha256": "8151943be6a17559ef502d8531c754107aa296ce4bd88e1e559b79d7fe6a6eed"
     },
     {
       "target": "CODE_OF_CONDUCT.md",
@@ -1304,7 +1304,7 @@
     },
     {
       "target": "docs/reference/compatibility.md",
-      "sha256": "c636ea170a5cd846148a5213ba8e8c3ff84bcf09de8a2a2213e0a9a8c3ba2564"
+      "sha256": "9fb7bffb307a6c242c2dd9043b91efb7a9a25f55dbc6e47e6df472e8d0ed9787"
     },
     {
       "target": "docs/reference/operations.md",
@@ -1357,6 +1357,10 @@
     {
       "target": "packages/bridge/cc-bridge/src/account-machine-identity.ts",
       "sha256": "9ba7437a6a5a5d3c67440a00cec931eefe540b25d4a4a2df7a23ebb4b0cf96a2"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/src/acp/antigravity-stores.ts",
+      "sha256": "a1d8c4393cac0e57f1edf75912dfda479d1caae370bafebccf882c3c3f4887cd"
     },
     {
       "target": "packages/bridge/cc-bridge/src/acp/bounded-stream.ts",
@@ -2572,7 +2576,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/selfhost/acp-sessions.ts",
-      "sha256": "74fc8fe4767c78e1e3d6b55f095d02ebe3ec5d355a60a27239fc831d3507b7bc"
+      "sha256": "25155a5c7c1d82571214d39fad628f6323bf937cadd465719b4382a66c2cd074"
     },
     {
       "target": "packages/bridge/cc-bridge/src/selfhost/acp-transcript.ts",
@@ -2769,6 +2773,10 @@
     {
       "target": "packages/bridge/cc-bridge/src/watch-manager.ts",
       "sha256": "bbd267a5fa0559300d5ca49daf2210d406d78b06edeb6b9b432429d312730f15"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/test/antigravity-stores.test.ts",
+      "sha256": "3aa8b3bbca282db967f44e439f702372c3af9f2da4806fa0e4638c6efa7487b1"
     },
     {
       "target": "packages/bridge/cc-bridge/test/claude-notification-tracker.test.ts",

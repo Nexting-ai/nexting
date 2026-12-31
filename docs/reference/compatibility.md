@@ -34,7 +34,9 @@ All native engines run under the user's own local CLI installation and login.
 | **OpenCode** (`opencode`) | Verified | Real ACP E2EE session creation, multi-turn continuation, requestId dedupe, iOS Simulator live sync with desktop edits | Physical iPhone & cellular switch |
 | **Kimi Code** (`kimi`) | Verified | Real ACP `initialize` & `session/list` enumeration; iOS Simulator & browser live send/reopen | Physical iPhone & cellular switch |
 | **Pi** (`pi` + `pi-acp`) | Verified | Real physical iPhone self-hosted QR pairing, send/receive, and continuous session run | Cellular switch & push wake-up |
-| **Antigravity** (`antigravity`) | Verified | Real ACP `initialize` & `session/list` enumeration | Message send, history, follow-up & cellular switch |
+| **Antigravity** (`antigravity`) | Verified | Real ACP `initialize` & `session/list` enumeration of both the desktop App's and the CLI's conversations (macOS, CLI 1.6.7, App 2.43.1) | Message send, history, follow-up & cellular switch |
 | **Hermes** (`hermes`) | Verified (probe) | Native directory detection & read-only probe | End-to-end send/reply & cellular switch |
 | **OpenClaw** (`openclaw`) | Verified (probe) | Native directory detection & read-only probe | End-to-end send/reply & cellular switch |
 | **DeepSeek Harness** (`dsh`) | Verified (probe) | Native directory detection & session creation probe | Model login, history replay, follow-up & cellular switch |
+
+**Antigravity App conversations.** The desktop App and `agy` keep separate conversation stores. The bridge lists both, App first and in the App's own order, with `store: "app" | "cli"` on each row. While the App is running its conversations can be read but not written from the phone: every Antigravity process keeps loaded conversations in memory and overwrites what another process added. With the App closed, a turn runs in a new process that holds Antigravity's own presence lock. On Windows App conversations are read-only. New conversations use the CLI. See `packages/bridge/cc-bridge/src/acp/antigravity-stores.ts`.
