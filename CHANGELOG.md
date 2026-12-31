@@ -13,6 +13,7 @@ Notable changes for people using or building on this repository.
 - **Specifications** (`spec/`): open specs for pledges and the local control door (draft 0).
 - **Self-built clients and relay** (`apps/`, `packages/relay/`, `packages/push/`, `deploy/`): iOS, Android (experimental), and Web clients, plus self-hosted E2EE relay and APNs push gateway.
 - **Benchmarks** (`bench/`, `docs/reference/benchmarks.md`): reproducible harness benchmark suites and five deterministic red-line checks.
+- **Antigravity App conversations** (`packages/bridge/`): the self-hosted bridge lists the desktop App's conversations beside the CLI's and never writes one while the App is running.
 
 ### Changed
 
