@@ -5,11 +5,14 @@ import { SelfHostedGrokChannel } from "./grok-channel.js";
 import { isSequenceType } from "./sequence-protocol.js";
 import { isPushType } from "./push-protocol.js";
 import { createAcpSessions } from "./acp-sessions.js";
+import { installAntigravityCompanion } from "../acp/antigravity-companion.js";
 import type { AcpEngine } from "./agent-engines.js";
 import { selfHostedBridgeUrl, type SelfHostedConnection } from "./config.js";
 
 export function startAcpBridge(connection: SelfHostedConnection, engine: AcpEngine, store: SessionKeyStore) {
   const url = selfHostedBridgeUrl(connection);
+  // Files only: the App runs them after the person turns Nexting on there.
+  if (engine === "antigravity") installAntigravityCompanion();
   const keys = createGrokE2EKeys({ url, token: connection.token, bridgeId: connection.bridgeId, keyStore: store, selfHostedEngine: engine });
   const channel = new SelfHostedGrokChannel(keys, store, connection.bridgeId, engine);
   let socket: WebSocket | undefined, stopped = false, ready = false, generation = 0, attempts = 0;

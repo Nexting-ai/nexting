@@ -622,7 +622,7 @@ function receive(f) {
     line.state = receiptState(line.state, p);
     if (line.state === "unknown") detail = "电脑尚未确认。请核对会话后再发送。";
     if (line.state === "refused") detail = p.error === "acp_app_in_use"
-      ? "这条会话由电脑上的 Antigravity App 使用，消息没有发送。请在电脑上继续，或退出 App 后再发。"
+      ? "消息没有发送。请在电脑的 Antigravity 里打开 Automations 页，启用 Nexting，然后再发。只需一次。"
       : "电脑未接受这条消息，请检查会话。";
     publish();
     return;

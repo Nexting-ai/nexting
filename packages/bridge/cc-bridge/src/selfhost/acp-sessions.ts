@@ -1,4 +1,4 @@
-import { client, methods, PROTOCOL_VERSION, type RequestPermissionRequest, type RequestPermissionResponse, type SessionNotification } from "@agentclientprotocol/sdk";
+import { client, methods, PROTOCOL_VERSION, type RequestPermissionRequest, type RequestPermissionResponse, type SessionNotification, type SessionUpdate } from "@agentclientprotocol/sdk";
 import { isAbsolute } from "node:path";
 import { createBoundedNdjsonStream } from "../acp/bounded-stream.js";
 import { withoutBridgeTokens } from "../bridge-secrets.js";
@@ -8,7 +8,8 @@ import type { AcpEngine } from "./agent-engines.js";
 import { AcpFold, legacyTurn, type AcpChange } from "./acp-transcript.js";
 import { AcpPermissions } from "./acp-permissions.js";
 import { confinedReadFilePreview } from "../file-preview.js";
-import { ANTIGRAVITY_ACP_ARGS, antigravityAppStoreExists, claimAntigravityAppConversation, type AntigravitySource } from "../acp/antigravity-stores.js";
+import { ANTIGRAVITY_ACP_ARGS, AntigravityReplayMirror, antigravityAppStoreExists, antigravityConversationRevision, claimAntigravityAppConversation, type AntigravitySource, type AntigravityStoreOptions } from "../acp/antigravity-stores.js";
+import { createAntigravityCompanion, runAntigravityAppTurn, type AntigravityCompanion } from "../acp/antigravity-companion.js";
 
 type Frame = Record<string, unknown>;
 /** `store`: which of Antigravity's two conversation stores holds the row. */
@@ -90,12 +91,14 @@ function errorCode(error: unknown): string {
 /** `changed`: a session's pending permission request changed (its catalog
  * row carries it). */
 export function createAcpSessions(engine: AcpEngine, emit: (frame: Frame) => void, changed: () => void = () => {},
-  options: { turnTimeoutMs?: number; log?: (line: string) => void } = {}) {
+  options: { turnTimeoutMs?: number; log?: (line: string) => void; companion?: AntigravityCompanion; store?: AntigravityStoreOptions } = {}) {
+  const companion = options.companion ?? createAntigravityCompanion();
   // A phone turn's time cap; it also ends a permission request still waiting.
   const turnTimeout = options.turnTimeoutMs ?? 10 * 60_000;
   const processes = new Set<ReturnType<typeof sessionProcess>>();
   const busy = new Set<string>();
-  const active = new Map<string, ReturnType<typeof sessionProcess>["agent"]>();
+  /** How to stop each running turn. */
+  const active = new Map<string, () => Promise<void>>();
   const reading = new Map<string, Promise<void>>();
   /** The conversation of a phone turn still running: its records so far (the
    * replayed conversation and the live turn). A phone reopening it reads
@@ -239,12 +242,12 @@ export function createAcpSessions(engine: AcpEngine, emit: (frame: Frame) => voi
       return;
     }
     if (frame.type === "gb_session_cancel") {
-      const agent = active.get(id);
-      if (!agent) { event(id, "send_receipt", { requestId, ok: false, error: "no_active_turn" }); return; }
+      const stopTurn = active.get(id);
+      if (!stopTurn) { event(id, "send_receipt", { requestId, ok: false, error: "no_active_turn" }); return; }
       // ACP: the client answers its open permission requests as cancelled.
       permissions.cancelSession(id, "stopped");
       try {
-        await agent.notify(methods.agent.session.cancel, { sessionId: id });
+        await stopTurn();
         event(id, "send_receipt", { requestId, ok: true });
       } catch { event(id, "send_receipt", { requestId, ok: false, state: "unknown" }); }
       return;
@@ -318,16 +321,18 @@ export function createAcpSessions(engine: AcpEngine, emit: (frame: Frame) => voi
       event(id, "send_receipt", { requestId, ok: false, error: "acp_invalid_text" }); return;
     }
     busy.add(id);
-    // An App conversation is the App's to write while it runs.
-    let release: (() => Promise<void>) | undefined;
+    // An App conversation is the App's to write while it runs: the message goes
+    // through the App itself, or nowhere.
+    let release: (() => Promise<void>) | undefined, throughApp = false;
     if (!history && row.store === "app") {
-      const claim = await claimAntigravityAppConversation(id);
-      if (!claim.ok) {
+      const claim = await claimAntigravityAppConversation(id, options.store);
+      throughApp = !claim.ok && claim.code === "antigravity_app_in_use" && await companion.ready();
+      if (!claim.ok && !throughApp) {
         busy.delete(id); settlePrompt?.("retryable");
         event(id, "send_receipt", { requestId, ok: false, state: "rejected", safeToRetry: true, error: "acp_app_in_use" });
         return;
       }
-      release = claim.release;
+      if (claim.ok) release = claim.release;
     }
     let finishRead: (() => void) | undefined;
     if (history) reading.set(id, new Promise(resolve => { finishRead = resolve; }));
@@ -387,7 +392,59 @@ export function createAcpSessions(engine: AcpEngine, emit: (frame: Frame) => voi
         if (change) live(change);
       });
     };
+    /** One turn run by the open App. Its stored conversation is replayed for the records. */
+    const appTurn = async (row: Row) => {
+      const prompt = String(frame.content), mirror = new AntigravityReplayMirror();
+      let revision: string | undefined, stopped = false, echoed = false;
+      const refresh = async () => {
+        const now = antigravityConversationRevision(id);
+        if (now !== undefined && now === revision) return;
+        const updates: SessionUpdate[] = [];
+        await run(value => { if (value.sessionId === id) updates.push(value.update); }, refuse, ({ agent }) =>
+          agent.request(methods.agent.session.load, { sessionId: id, cwd: row.cwd, mcpServers: [] }), 30_000, "app");
+        revision = now;
+        const next = mirror.apply(updates);
+        // Something earlier was undone on the computer: the phone re-reads when the turn ends.
+        if (next.replaced) { indexed = false; return; }
+        for (const update of next.updates) {
+          const content = update.sessionUpdate === "user_message_chunk" && update.content.type === "text" ? update.content.text : undefined;
+          if (!replaying && !echoed && content?.trim() === prompt.trim()) { echoed = true; live(fold.user(prompt, requestId)); }
+          else updateText({ sessionId: id, update });
+        }
+      };
+      await refresh();
+      replaying = false; indexed = true;
+      if (turn) { turn.indexed = true; turn.settle(); }
+      active.set(id, async () => { stopped = true; await companion.cancel(id); });
+      const asked = new Map<string, AbortController>(), deadline = Date.now() + turnTimeout;
+      const outcome = await runAntigravityAppTurn({ companion, id, text: prompt, refresh, stopped: () => closed || Date.now() > deadline,
+        accepted: () => { handedOff = true; event(id, "activity_status", { active: true, requestId }); },
+        waiting(requests) {
+          const now = new Set(requests.map(request => `${request.trajectoryId}:${request.stepIndex}`));
+          // Answered on the computer, or over.
+          for (const [key, controller] of asked) if (!now.has(key)) { asked.delete(key); controller.abort(); }
+          for (const request of requests) {
+            const key = `${request.trajectoryId}:${request.stepIndex}`;
+            if (request.kind !== "permission" || asked.has(key)) continue;
+            const controller = new AbortController(); asked.set(key, controller);
+            const title = request.title || request.target;
+            void Promise.resolve(permission({ sessionId: id, toolCall: { toolCallId: request.toolCallId, title, rawInput: { [request.action || "request"]: request.target } },
+              options: [{ optionId: "once", name: "Allow once", kind: "allow_once" }, { optionId: "reject", name: "Reject", kind: "reject_once" }] }, controller.signal))
+              .then(async ({ outcome }) => {
+                // No answer (stopped or over) leaves the request to the App.
+                if (outcome.outcome !== "selected") return;
+                await companion.answer(id, request, { allow: outcome.optionId === "once" });
+              }).catch(() => { asked.delete(key); });
+          }
+        } });
+      for (const controller of asked.values()) controller.abort();
+      if (outcome !== "completed") { handedOff = outcome !== "rejected"; throw new Error("acp_app_turn"); }
+      settlePrompt?.("accepted");
+      event(id, "send_receipt", { requestId, ok: true });
+      event(id, "turn_completed", { requestId, outcome: stopped ? "cancelled" : "end_turn" });
+    };
     try {
+      if (throughApp) { await appTurn(row); return; }
       const exchange = async ({ agent }: Process, caps: Awaited<Process["initialize"]>) => {
         const target = { sessionId: id, cwd: row.cwd, mcpServers: [] };
         if (!freshSession) {
@@ -405,7 +462,7 @@ export function createAcpSessions(engine: AcpEngine, emit: (frame: Frame) => voi
         }
         // The ACP prompt runs in the exact loaded native session. Never open
         // a replacement session or retry a prompt on a broken connection.
-        active.set(id, agent);
+        active.set(id, () => agent.notify(methods.agent.session.cancel, { sessionId: id }));
         handedOff = true;
         event(id, "activity_status", { active: true, requestId });
         const prompt = String(frame.content);
