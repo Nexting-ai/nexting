@@ -1,3 +1,4 @@
+import { CliCreations } from "../src/cli-creation.js";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, realpathSync, rmSync } from "node:fs";
@@ -185,6 +186,7 @@ test("1. Top-level sibling wakes parked_retired & parked_historical sessions: re
       const scopeId = `ws:${wsId}`;
       const piNativeId = "01a2c107-d645-7079-a096-69c6d11098f4";
       const codex4NativeId = "11111111-1111-4111-8111-111111111111";
+      new CliCreations(dir).created("pi", piNativeId);
 
       // Spawn sibling "1" (live Codex)
       const s1 = await root.launchSession({
@@ -359,7 +361,13 @@ test("1. Top-level sibling wakes parked_retired & parked_historical sessions: re
         const delivered3 = await waitForWrites(wokenPty3, /Queued message while pi-3 was parked/);
         assert.match(delivered3, new RegExp(`seq=#${queuedPost.event.seq}`));
 
-        // B. Sibling "1" wakes parked_historical directory-only Codex session "4" WITH a prompt!
+        // Directory visibility alone must never launch a second writer.
+        const external = await client1.boardWakeSession({ scopeId, title: "4", prompt: "no takeover" });
+        assert.equal(external.status, "blocked");
+        assert.equal(external.reason, "not_resumable");
+        assert.equal(fake.ptys.length, 3);
+        // A previously created CLI may be woken under the existing board policy.
+        new CliCreations(dir).created("codex", codex4NativeId);
         const wake4 = await client1.boardWakeSession({
           scopeId,
           title: "4",
@@ -649,6 +657,8 @@ test("2. Already-running sibling reuse, human_intervened block, reuseIfRunning=f
 
 test("3. Strict workspace visibility denials: read_only, sub-agents, cross-workspaceRoot not_found, workspace_write->full denial, full->workspace_write monotonic cap, self invalid_target", async () => {
   const dir = makeTempDir("scheme3-denials");
+  new CliCreations(dir).created("pi", "pi-grandchild-1");
+  new CliCreations(dir).created("pi", "pi-ww-target-1");
   const wsA = path.join(dir, "ws-a");
   const wsB = path.join(dir, "ws-b");
   mkdirSync(wsA, { recursive: true });
@@ -929,6 +939,7 @@ test("4. Fail-closed safety: ambiguous titles, external_occupied / dual_conflict
   const dualSessionId = "pi-dual-conflict-1";
   const failProbeSessionId = "pi-probe-fail-1";
   const rollbackSessionId = "pi-rollback-1";
+  new CliCreations(dir).created("pi", rollbackSessionId);
 
   const occupancyDeps = idleOccupancyDeps({
     listProcesses: (): ProcessCommandEntry[] => {
@@ -1144,6 +1155,8 @@ test("4. Fail-closed safety: ambiguous titles, external_occupied / dual_conflict
 
 test("5. End-to-end CLI (wake / send) and stdio MCP (nexting_wake / nexting_send) with scoped member auth", async () => {
   const dir = makeTempDir("cli-mcp-wake");
+  new CliCreations(dir).created("pi", "pi-cli-target-3");
+  new CliCreations(dir).created("pi", "pi-mcp-target-4");
   const wsDir = path.join(dir, "ws");
   mkdirSync(wsDir, { recursive: true });
   const fake = createCapturingSpawner();
@@ -1547,6 +1560,8 @@ test("7. P1-2 regression: concurrent Desktop resume resolves live PTY handle & h
       const scopeId = `ws:${wsId}`;
       const pi3NativeId = "pi-race-desktop-3";
       const histFullNativeId = "pi-race-full-4";
+      new CliCreations(dir).created("pi", pi3NativeId);
+      new CliCreations(dir).created("pi", histFullNativeId);
 
       // Live workspace_write caller "1"
       await root.launchSession({

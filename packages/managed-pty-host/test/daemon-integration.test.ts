@@ -1,3 +1,4 @@
+import { CliCreations } from "../src/cli-creation.js";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import {
@@ -813,10 +814,17 @@ test("Daemon supports idempotent pty.launch_session, occupancy refusal for exter
     );
     assert.equal(spawnedCalls.length, 0);
 
-    // 2. External holder exits -> idle_static -> resume succeeds with verified CLI flags!
+    // 2. Releasing an external writer never transfers its session to the daemon.
     externalActive = false;
     const occ2 = await client.probeOccupancy("claude", "sess-ext-1");
     assert.equal(occ2.state, "idle_static");
+    for (const checkOccupancy of [true, false]) {
+      await assert.rejects(client.launchSession({ engine: "claude", cwd: dir,
+        mode: "resume", nativeSessionId: "sess-ext-1", checkOccupancy }), { code: "external_session_unavailable" });
+    }
+    assert.equal(spawnedCalls.length, 0);
+    // Model the separate case of a CLI with a verified creation receipt.
+    new CliCreations(dir).created("claude", "sess-ext-1");
 
     const launched = await client.launchSession({
       engine: "claude",
@@ -1050,6 +1058,8 @@ test("Mobile relay shares Desktop-controlled PTY for prompts/attachments/interru
 
 test("launch_session enforces workspace isolation, allows mobile_relay reuse + canonical cwd + read-only reuse + single-flight serialization", async () => {
   const dir = makeIsolatedDir("reuse");
+  new CliCreations(dir).created("codex", "sess-concurrent-1");
+  new CliCreations(dir).created("codex", "sess-mobile-writable");
   const realWorkDir = path.join(dir, "real-repo");
   const linkWorkDir = path.join(dir, "link-repo");
   mkdirSync(realWorkDir, { recursive: true });
@@ -1239,6 +1249,7 @@ test("launch_session enforces workspace isolation, allows mobile_relay reuse + c
     //    session (e.g. stale OSC 7577 resumeSpec still mentions old session after in-TUI /resume).
     const { createHash } = await import("node:crypto");
     const switchedDir = makeIsolatedDir("reuse-mismatch");
+    new CliCreations(switchedDir).created("claude", "sess-old-resume");
     let emitDataToSwitched: ((chunk: string) => void) | undefined;
     let switchedToken = "";
     const mismatchDaemon = new ManagedPtyDaemon({
@@ -1498,6 +1509,7 @@ test("Daemon pty.launch_session fails closed with occupancy_unconfirmed on probe
     assert.equal(slowReport.notes, undefined);
 
     // 4. Clean idle_static launches once; then if a probe fails while managed_here, launchSession fails closed!
+    new CliCreations(dir).created("codex", sessionId);
     const launched = await client.launchSession({
       engine: "codex",
       cwd: dir,
@@ -1853,7 +1865,10 @@ test("Daemon rescues Codex 0.180+ exit-footer nativeSessionId before pty.exited 
     assert.equal(row1?.metadata.nativeSessionVerified, true);
     assert.equal(row2?.metadata.nativeSessionId, undefined);
 
-    // Resuming PTY #1 launches `codex resume <uuid1>` cleanly!
+    // A footer verifies identity only. Resume requires a separate creation receipt.
+    await assert.rejects(client.launchSession({ engine: "codex", cwd: dir,
+      mode: "resume", nativeSessionId: uuid1 }), { code: "external_session_unavailable" });
+    new CliCreations(dir).created("codex", uuid1);
     const resumed = await client.launchSession({
       engine: "codex",
       cwd: dir,
@@ -1866,11 +1881,11 @@ test("Daemon rescues Codex 0.180+ exit-footer nativeSessionId before pty.exited 
     assert.ok(resumeArgIdx >= 0, `expected 'resume' in launch args: ${JSON.stringify(spawned[2]!.args)}`);
     assert.equal(spawned[2]!.args[resumeArgIdx + 1], uuid1);
 
-    // OSC 7577 live promotion on a Claude PTY without initial nativeSessionId
+    // OSC 7577 confirms the native session allocated for this new Claude PTY
     const claudeLaunch = await client.launchSession({
       engine: "claude",
       cwd: dir,
-      mode: "new",
+      mode: "new", nativeSessionId: "sess-osc-live",
       metadata: { workspaceId: "bench-codex" },
     });
     const nowSec = Math.floor(Date.now() / 1000);
@@ -1885,6 +1900,7 @@ test("Daemon rescues Codex 0.180+ exit-footer nativeSessionId before pty.exited 
     const claudeRow = (await client.list(true)).find((p) => p.ptyId === claudeLaunch.summary.ptyId);
     assert.equal(claudeRow?.metadata.nativeSessionId, "sess-osc-live");
     assert.equal(claudeRow?.metadata.nativeSessionVerified, true);
+    assert.equal(new CliCreations(dir).owns("claude", "sess-osc-live"), true);
     const resumable = await client.listResumable();
     assert.equal(
       resumable.find((r) => r.ptyId === claudeLaunch.summary.ptyId)?.nativeSessionId,
@@ -1906,6 +1922,7 @@ test("Daemon emits observedAgent for shell PTYs and updates managed nativeSessio
   mkdirSync(dayDir, { recursive: true });
 
   const uuidA = "01a2c091-fa9d-7cc1-b34b-476b461abb11";
+  new CliCreations(dir).created("codex", uuidA);
   const uuidB = "01a2c091-fa9d-7cc1-b34b-476b461abb22";
   const uuidC = "01a2c091-fa9d-7cc1-b34b-476b461abb33";
   for (const id of [uuidA, uuidB, uuidC]) {
@@ -2119,6 +2136,7 @@ test("Daemon emits observedAgent for shell PTYs and updates managed nativeSessio
 
 test("Bug #1, #2 & #4: Codex --no-daemon probe/injection, non-bench macOS login-shell + runtime env/PATH, and inline Codex MCP server injection", async () => {
   const dir = makeIsolatedDir("e2e-hardening");
+  new CliCreations(path.join(dir, "d-a")).created("codex", "019c7e1b-6b25-7a98-94bc-3a35b7c56411");
   const fakeRuntimeDist = path.join(dir, "runtime", "terminal-host", "dist");
   const fakeRuntimeBin = path.join(dir, "runtime", "terminal-host", "bin");
   const fakeAgentScript = path.join(fakeRuntimeDist, "nexting-agent.mjs");

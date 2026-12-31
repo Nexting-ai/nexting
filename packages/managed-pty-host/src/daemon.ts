@@ -112,12 +112,14 @@ import {
 } from "./ownership-auth.js";
 import { createRealPtySpawner, resolveSpawnCommand } from "./pty-backend.js";
 import { ForegroundStatusGuard, type ForegroundStatusGuardDeps } from "./foreground-tracker.js";
+import { CliCreations, matchesNewLaunch, rejectRawResume } from "./cli-creation.js";
 import { ResumeJournal } from "./resume-journal.js";
 import { probeSessionOccupancy, type SessionOccupancyDeps } from "./session-occupancy.js";
 import {
   reconcileExitedPtySession,
   reconcileManagedSessions,
   reconcileOscResumeSpec,
+  extractNativeSessionIdFromResumeArgv,
 } from "./session-reconciler.js";
 import { WorkspaceProvisioner } from "./workspace-provisioner.js";
 
@@ -380,6 +382,8 @@ export class ManagedPtyDaemon {
   readonly ownershipAuth: OwnershipAuthManager;
   readonly foregroundGuard: ForegroundStatusGuard;
   readonly attachments: AttachmentStore;
+  private readonly creations: CliCreations;
+  private readonly newLaunches = new Map<string, { engine: string; requested?: string; start: number }>();
   readonly resumeJournal: ResumeJournal;
   readonly board: AgentBoardService;
   readonly workspaceProvisioner: WorkspaceProvisioner;
@@ -429,6 +433,7 @@ export class ManagedPtyDaemon {
 
   constructor(options: ManagedPtyDaemonOptions = {}) {
     this.paths = resolveEndpointPaths(options.dir ?? defaultManagedPtyDir());
+    this.creations = new CliCreations(this.paths.dir);
     this.daemonVersion = options.daemonVersion ?? MANAGED_PTY_DAEMON_VERSION;
     this.capabilities = options.capabilities ? [...options.capabilities] : [...MANAGED_PTY_CAPABILITIES];
     this.reconcileIntervalMs = options.reconcileIntervalMs ?? 5000;
@@ -588,6 +593,17 @@ export class ManagedPtyDaemon {
         }
         try {
           const summary = this.manager.inspect(ptyId);
+          const launch = this.newLaunches.get(ptyId);
+          this.newLaunches.delete(ptyId);
+          if (launch && summary.pid === resume.pid && launch.engine === summary.metadata.engine &&
+              summary.metadata.nativeSessionVerified) {
+            const id = extractNativeSessionIdFromResumeArgv(launch.engine, resume.argv);
+            if (id && id === summary.metadata.nativeSessionId &&
+                matchesNewLaunch(launch.engine, launch.requested, id, launch.start, Date.now())) {
+              try { this.creations.created(launch.engine, id); }
+              catch { console.warn("Could not persist CLI creation. Independent resume disabled."); }
+            }
+          }
           this.resumeJournal.record({
             ptyId,
             pid: resume.pid,
@@ -629,6 +645,7 @@ export class ManagedPtyDaemon {
         }
       },
       onPtyExited: (ptyId, exit) => {
+        this.newLaunches.delete(ptyId);
         this.ownershipAuth.markPtyExited(ptyId);
         this.detachRevokedMemberSubscriptions(ptyId);
         this.foregroundGuard.removePty(ptyId);
@@ -1825,6 +1842,7 @@ export class ManagedPtyDaemon {
             msg.workspaceIsolation !== undefined
               ? validateWorkspaceIsolationRequest(msg.workspaceIsolation)
               : undefined;
+          rejectRawResume(msg.command, msg.args);
           let sanitizedSpawnMeta = msg.metadata;
           if (conn.principal.role === "member" && sanitizedSpawnMeta) {
             const {
@@ -2140,6 +2158,9 @@ export class ManagedPtyDaemon {
               }
             }
 
+            // Live targets returned above. An idle target is still external
+            // without a native creation record, even with occupancy disabled.
+            if (mode === "resume") this.creations.require(spec.engine, spec.metadata.nativeSessionId!);
             // Launch through the user's provider preflight on macOS. Never type
             // into a shell or interpolate a model, path or session id as code.
             const launchCmd = this.buildEngineSpawnCommandAndArgs(spec, msg.commandOverride);
@@ -2153,6 +2174,11 @@ export class ManagedPtyDaemon {
               theme: msg.theme !== undefined ? validateTerminalTheme(msg.theme) : this.defaultTheme,
               metadata: spec.metadata,
             });
+            if (mode === "new" && spec.engine !== "shell" && !msg.commandOverride) {
+              this.newLaunches.set(summary.ptyId, {
+                engine: spec.engine, requested: spec.metadata.nativeSessionId, start: summary.createdAt,
+              });
+            }
             const workspaceIsolation = summary.metadata.workspaceIsolation;
             return {
               summary,
@@ -3892,6 +3918,10 @@ export class ManagedPtyDaemon {
         return { status: "not_found" };
       }
 
+      if (!this.creations.owns(rawEngine, nativeSessionId)) {
+        return { status: "blocked", reason: "not_resumable", target: targetSession,
+          note: "This session belongs to an external application. Reconnect the original terminal." };
+      }
       const workspaceId = validated.scopeId.startsWith("ws:")
         ? validated.scopeId.slice(3)
         : undefined;

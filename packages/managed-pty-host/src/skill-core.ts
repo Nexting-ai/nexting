@@ -107,6 +107,7 @@ export const CANONICAL_COLLAB_SKILL_CONTENT = [
   "### 4. Top-Level Sibling Wake & Send (`wake`, `send`) and workspace visibility Boundaries",
   "",
   "- **Top-level user siblings (same canonical `workspaceRoot`, non-`read_only`):** can discover, read, post to, safely wake (`nexting_wake`), and send instructions to (`nexting_send`) one another by sidebar title or handle.",
+  "- Only a CLI created by this daemon can be woken after exit. A directory listing or an idle session alone returns `not_resumable`. Reconnect to the original terminal when it is available. Never switch to a raw resume command.",
   "- **Safe paused-session resume:** waking a `parked_retired` or `parked_historical` session runs a mandatory fail-closed occupancy probe first. If the session is held externally (`external_occupied`), conflicted (`dual_conflict`), unconfirmable (`occupancy_probe_failed`), `shell` (`unsupported_engine`), or lacks a resumable `nativeSessionId` (`not_resumable`), the Runtime returns `status: \"blocked\"` without spawning.",
   "- **Fresh scoped credentials & peer identity:** waking a paused top-level sibling preserves its `top_level_user` peer identity (it does NOT become a sub-agent), reuses its logical handle, keeps every previously exited `NEXTING_MEMBER_TOKEN` permanently revoked, and mints a brand-new scoped token for the resumed PTY. Any pre-existing `pendingWakeSeq` or new `--prompt` is delivered via the board.",
   "- **Strict ownership boundaries for sub-agents & `read_only` members:**",

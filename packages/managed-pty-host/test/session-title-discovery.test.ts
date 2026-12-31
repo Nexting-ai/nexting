@@ -1,3 +1,4 @@
+import { CliCreations } from "../src/cli-creation.js";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import {
@@ -404,6 +405,7 @@ test("42 -> 3 logical coalescing, sidebarOrder sorting, parked_historical, archi
   mkdirSync(scopeDir, { recursive: true, mode: 0o700 });
 
   const codexNativeId = "11111111-1111-4111-8111-111111111111";
+  new CliCreations(dir).created("codex", codexNativeId);
   const claudeNativeId = "22222222-2222-4222-8222-222222222222";
   const piNativeId = "33333333-3333-4333-8333-333333333333";
   const archivedNativeId = "44444444-4444-4444-8444-444444444444";

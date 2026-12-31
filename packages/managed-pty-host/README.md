@@ -2,6 +2,19 @@
 
 Run a local user daemon with a separate state directory.
 
+## Session ownership
+
+Use a dedicated daemon directory per local account and computer. Local and mobile
+clients can pass input to an authorized, verified live target. Only a CLI created
+by this daemon can be restarted. Closing the original app never changes this rule.
+
+An independent launch requires a local creation receipt and the existing access
+and occupancy checks. A receipt requires a new managed launch, a matching process
+and its first authenticated native report, with a matching new-only ID or an
+engine-issued UUIDv7 dating from that launch. Engines without this evidence
+remain live-only. Metadata, title matches, old resume journals and idle sessions
+cannot authorize a second process. Neither can a direct raw CLI resume.
+
 ## Quick Verification
 ```sh
 npm ci
