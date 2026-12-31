@@ -286,6 +286,10 @@ type SendMsg = DispatchAdmission & {
   requestId: string;
   content: string;
   cwd?: string;
+  /** Set only by the local channel, together with the mode a runner started for
+   * this send must use. A session that already runs keeps the mode it has. */
+  localOrigin?: string;
+  approvalMode?: string;
 };
 type CreateTurnMsg = DispatchAdmission & {
   type: "cc_create_turn";
@@ -2214,6 +2218,10 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
 
   function sendThroughRunner(m: SendMsg, state = { sendKey: sendRequestKey(senderOf(m), m.sessionId, m.requestId), handedOff: false }): void | Promise<void> {
     const meta = sessionMeta.get(m.sessionId);
+    const localMode = m.localOrigin === "nexting-shell" ? m.approvalMode ?? "on-request" : undefined;
+    // Without a mode Codex runs with full access, so a rescue that replaces
+    // this session's runner must also know that a local message asks first.
+    const approvalMode = runners.has(m.sessionId) ? meta?.approvalMode ?? localMode : localMode ?? meta?.approvalMode;
     if (deps.engine === "codex" && m.requestId) {
       const pending = pendingCodexSendIds.get(m.sessionId) ?? new Set<string>();
       pending.add(m.requestId);
@@ -2224,7 +2232,7 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
       requestId: m.requestId,
       content: m.content,
       cwd: m.cwd || meta?.cwd || "",
-      ...(meta?.approvalMode ? { approvalMode: meta.approvalMode } : {}),
+      ...(approvalMode ? { approvalMode } : {}),
       ...(meta?.effort ? { effort: meta.effort } : {}),
       ...(meta?.model ? { model: meta.model } : {}),
       ...(meta?.serviceTier ? { serviceTier: meta.serviceTier } : {}),
@@ -2254,7 +2262,7 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
       typeof attachCwd === "string" &&
       attachCwd.length > 0
     ) {
-      try { attachRefused = attach(m.sessionId, attachCwd); }
+      try { attachRefused = attach(m.sessionId, attachCwd, localMode); }
       catch (error) { return cleanupFailedLaunch(m, error); }
       r = runners.get(m.sessionId);
     }

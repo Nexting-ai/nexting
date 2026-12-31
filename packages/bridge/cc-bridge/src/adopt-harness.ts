@@ -27,12 +27,14 @@ export function termInputToSessionSend(input: {
   data: string;
   requestId?: string;
   cwd?: string;
+  localOrigin?: string;
 }): {
   type: "cc_send";
   sessionId: string;
   content: string;
   requestId?: string;
   cwd?: string;
+  localOrigin?: string;
 } | null {
   if (!isOfficialHarnessTermId(input.termId)) return null;
   const sessionId = input.sessionId?.trim() ?? "";
@@ -45,6 +47,7 @@ export function termInputToSessionSend(input: {
     content,
     ...(input.requestId ? { requestId: input.requestId } : {}),
     ...(input.cwd ? { cwd: input.cwd } : {}),
+    ...(input.localOrigin ? { localOrigin: input.localOrigin } : {}),
   };
 }
 
