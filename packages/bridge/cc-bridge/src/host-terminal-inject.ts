@@ -438,6 +438,13 @@ function isOfficialQueueHint(text: string): boolean {
   return /^press up to edit queued messages$/i.test(text.trim());
 }
 
+/** Faint text Claude Code shows in an EMPTY composer after a reply stalls. A
+ * plain-text dump drops the styling, so match the whole line: a draft that
+ * only starts this way is still a draft. */
+function isOfficialRetryHint(text: string): boolean {
+  return /^(?:send a message|resend your message) to try again$/i.test(text.trim());
+}
+
 function isOfficialTuiChrome(line: string): boolean {
   const t = line.trim();
   if (!t) return true;
@@ -472,6 +479,7 @@ export function officialTuiComposerDraft(text: string): string | null {
     if (isSubmittedTurnAfterPrompt(lines.slice(i + 1).join("\n"))) continue;
     const draft = m[1].trim();
     if (isOfficialQueueHint(draft)) continue;
+    if (isOfficialRetryHint(draft)) return null;
     return draft.length > 0 ? draft : null;
   }
   return null;
@@ -485,6 +493,7 @@ function isOfficialTuiDirtyComposer(text: string): boolean {
     if (isSubmittedTurnAfterPrompt(lines.slice(i + 1).join("\n"))) continue;
     const draft = m[1].trim();
     if (isOfficialQueueHint(draft)) continue;
+    if (isOfficialRetryHint(draft)) return false;
     return draft.length > 0;
   }
   return false;

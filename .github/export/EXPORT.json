@@ -2280,7 +2280,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/host-terminal-inject.ts",
-      "sha256": "3f1889dae95793046323234fd4ce2addb906238bf41418b2be776773df024460"
+      "sha256": "68b12e96d505d749fb7eb75a6683cb9f2929ebdfa22defccc97eb99fadd60ff1"
     },
     {
       "target": "packages/bridge/cc-bridge/src/host-terminal-question.ts",
@@ -2825,6 +2825,10 @@
     {
       "target": "packages/bridge/cc-bridge/test/helpers/task-owned-service-lock.ts",
       "sha256": "69b9ab6ca524a13853f5552d68fbb0a1b32a65c5238d952c3a54edd8df6553c6"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/test/host-terminal-retry-hint.test.ts",
+      "sha256": "98dd7fd633393425e1b3c2fd903203cda447320f653092af5aa4e2df4d682e3c"
     },
     {
       "target": "packages/bridge/cc-bridge/test/managed-term.test.ts",
