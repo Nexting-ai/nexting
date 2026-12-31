@@ -8,9 +8,11 @@ import type { AcpEngine } from "./agent-engines.js";
 import { AcpFold, legacyTurn, type AcpChange } from "./acp-transcript.js";
 import { AcpPermissions } from "./acp-permissions.js";
 import { confinedReadFilePreview } from "../file-preview.js";
+import { ANTIGRAVITY_ACP_ARGS, antigravityAppStoreExists, claimAntigravityAppConversation, type AntigravitySource } from "../acp/antigravity-stores.js";
 
 type Frame = Record<string, unknown>;
-type Row = { sessionId: string; cwd: string; title?: string; updatedAt?: string };
+/** `store`: which of Antigravity's two conversation stores holds the row. */
+type Row = { sessionId: string; cwd: string; title?: string; updatedAt?: string; store?: AntigravitySource };
 const maxHistoryBytes = 1024 * 1024;
 // A file the phone opens from the paper, read as text inside the conversation's folder.
 const maxFileText = 256 * 1024;
@@ -22,7 +24,7 @@ export const ACP_PROGRAMS: Record<AcpEngine, CliEngine> = { kimi: "kimi", openco
 type Permission = (params: RequestPermissionRequest, signal: AbortSignal) => RequestPermissionResponse | Promise<RequestPermissionResponse>;
 const refuse: Permission = () => ({ outcome: { outcome: "cancelled" } });
 
-function sessionProcess(engine: AcpEngine, update: (value: SessionNotification) => void, permission: Permission = refuse) {
+function sessionProcess(engine: AcpEngine, update: (value: SessionNotification) => void, permission: Permission = refuse, store?: AntigravitySource) {
   const app = client({ name: "Nexting Agent Control" });
   app.onNotification(methods.client.session.update, ({ params }) => update(params));
   // Only a phone's explicit answer to a live turn's request authorizes a tool
@@ -34,7 +36,7 @@ function sessionProcess(engine: AcpEngine, update: (value: SessionNotification) 
       if (key.startsWith("ANTIGRAVITY_")) delete env[key];
     }
   }
-  const child = spawnEngine(resolveCliForLaunch(ACP_PROGRAMS[engine]), engine === "pi" ? [] : ["acp"], { stdio: "pipe", env });
+  const child = spawnEngine(resolveCliForLaunch(ACP_PROGRAMS[engine]), engine === "pi" ? [] : [...ANTIGRAVITY_ACP_ARGS[store ?? "cli"]], { stdio: "pipe", env });
   child.stderr!.resume();
   const connection = app.connect(createBoundedNdjsonStream(child.stdout!, child.stdin!, {
     protocolError: Error, maxLineBytes: 4 * 1024 * 1024, maxNestingDepth: 64,
@@ -53,11 +55,12 @@ function sessionProcess(engine: AcpEngine, update: (value: SessionNotification) 
       child.once("exit", () => { clearTimeout(term); clearTimeout(kill); });
     }
   }
+  const exited = new Promise<void>(resolve => { child.once("exit", () => resolve()); child.once("error", () => resolve()); });
   child.on("error", () => connection.close());
   const agent = connection.agent;
   const initialize = agent.request(methods.agent.initialize, { protocolVersion: PROTOCOL_VERSION,
     clientInfo: { name: "nexting-agent-control", version: "1" }, clientCapabilities: {} });
-  return { stop, agent, initialize };
+  return { stop, agent, initialize, exited };
 }
 
 /** Status lines pi-acp speaks as agent text: its startup prelude and its
@@ -104,19 +107,24 @@ export function createAcpSessions(engine: AcpEngine, emit: (frame: Frame) => voi
   const fresh = new Map<string, { row: Row; process: Process; listen: (fn: Update, permission: Permission) => void; timer: NodeJS.Timeout }>();
   let rows = new Map<string, Row>();
   let listing: Promise<Row[]> | undefined;
-  let catalog: Process | undefined;
+  let catalog: Process | undefined, appCatalog: Process | undefined;
+  let appRows: Row[] = [];
   let closed = false;
   async function run<T>(update: (value: SessionNotification) => void, permission: Permission,
-    operation: (process: ReturnType<typeof sessionProcess>, caps: Awaited<ReturnType<typeof sessionProcess>["initialize"]>) => Promise<T>, timeout = 30_000) {
+    operation: (process: ReturnType<typeof sessionProcess>, caps: Awaited<ReturnType<typeof sessionProcess>["initialize"]>) => Promise<T>, timeout = 30_000, store?: AntigravitySource) {
     if (closed || processes.size >= 8) throw new Error("acp_busy");
-    const process = sessionProcess(engine, update, permission);
+    const process = sessionProcess(engine, update, permission, store);
     processes.add(process);
     let timer: NodeJS.Timeout | undefined;
     try {
       return await Promise.race([process.initialize.then(caps => operation(process, caps)), new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new Error("acp_timeout")), timeout);
       })]);
-    } finally { clearTimeout(timer); processes.delete(process); process.stop(); }
+    } finally {
+      clearTimeout(timer); processes.delete(process); process.stop();
+      // It may still be flushing: an App conversation is released only after it is gone.
+      if (store === "app") await process.exited;
+    }
   }
   function list(): Promise<Row[]> {
     if (listing) return listing;
@@ -124,8 +132,8 @@ export function createAcpSessions(engine: AcpEngine, emit: (frame: Frame) => voi
     // A missing program rejects like every other catalog failure.
     try { catalog ??= sessionProcess(engine, () => {}); } catch (error) { return Promise.reject(error); }
     const owner = catalog;
-    async function pages() {
-      const init = await owner.initialize, agent = owner.agent;
+    async function read(source: Process, store?: AntigravitySource) {
+      const init = await source.initialize, agent = source.agent;
       if (!init.agentCapabilities?.sessionCapabilities?.list) throw new Error("acp_list_unavailable");
       const next = new Map<string, Row>(), cursors = new Set<string>();
       let cursor: string | null | undefined;
@@ -133,13 +141,33 @@ export function createAcpSessions(engine: AcpEngine, emit: (frame: Frame) => voi
         const page = await agent.request(methods.agent.session.list, cursor ? { cursor } : {});
         for (const item of page.sessions) {
           if (typeof item.sessionId === "string" && item.sessionId && typeof item.cwd === "string" && isAbsolute(item.cwd)) {
-            next.set(item.sessionId, { sessionId: item.sessionId, cwd: item.cwd, title: item.title ?? undefined, updatedAt: item.updatedAt ?? undefined });
+            next.set(item.sessionId, { sessionId: item.sessionId, cwd: item.cwd, title: item.title ?? undefined, updatedAt: item.updatedAt ?? undefined, ...(store ? { store } : {}) });
           }
         }
         cursor = page.nextCursor;
         if (cursor && cursors.has(cursor)) throw new Error("acp_catalog_invalid");
         if (cursor) cursors.add(cursor);
       } while (cursor && cursors.size < 40 && next.size < 4000);
+      return next;
+    }
+    /** The desktop App's conversations, in its sidebar's order. A failed read
+     * keeps the last confirmed ones and never hides the CLI's. */
+    async function appPages(): Promise<Row[]> {
+      if (engine !== "antigravity" || !antigravityAppStoreExists()) return appRows = [];
+      let source: Process | undefined, timer: NodeJS.Timeout | undefined;
+      try {
+        source = appCatalog ??= sessionProcess(engine, () => {}, refuse, "app");
+        appRows = [...(await Promise.race([read(source, "app"), new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error("acp_catalog_timeout")), 15_000);
+        })])).values()];
+      } catch { if (appCatalog === source) appCatalog = undefined; source?.stop(); }
+      finally { clearTimeout(timer); }
+      return appRows;
+    }
+    async function pages() {
+      const [app, own] = await Promise.all([appPages(), read(owner, engine === "antigravity" ? "cli" : undefined)]);
+      const next = new Map(app.map(row => [row.sessionId, row] as const));
+      for (const [id, row] of own) if (!next.has(id)) next.set(id, row);
       for (const [id, entry] of fresh) if (!next.has(id)) next.set(id, entry.row);
       rows = next;
       return [...rows.values()];
@@ -200,7 +228,7 @@ export function createAcpSessions(engine: AcpEngine, emit: (frame: Frame) => voi
           created = await process.agent.request(methods.agent.session.new, { cwd, mcpServers: [] });
         } catch (error) { clearTimeout(timer); expire(); throw error; }
         sessionId = created.sessionId;
-        const row = { sessionId, cwd };
+        const row: Row = { sessionId, cwd, ...(engine === "antigravity" ? { store: "cli" as const } : {}) };
         fresh.set(sessionId, { row, process, timer, listen: (fn, permission) => { notify = fn; ask = permission; } });
         rows.set(sessionId, row);
         event(created.sessionId, "send_receipt", { ok: true, requestId, sessionId: created.sessionId });
@@ -290,6 +318,17 @@ export function createAcpSessions(engine: AcpEngine, emit: (frame: Frame) => voi
       event(id, "send_receipt", { requestId, ok: false, error: "acp_invalid_text" }); return;
     }
     busy.add(id);
+    // An App conversation is the App's to write while it runs.
+    let release: (() => Promise<void>) | undefined;
+    if (!history && row.store === "app") {
+      const claim = await claimAntigravityAppConversation(id);
+      if (!claim.ok) {
+        busy.delete(id); settlePrompt?.("retryable");
+        event(id, "send_receipt", { requestId, ok: false, state: "rejected", safeToRetry: true, error: "acp_app_in_use" });
+        return;
+      }
+      release = claim.release;
+    }
     let finishRead: (() => void) | undefined;
     if (history) reading.set(id, new Promise(resolve => { finishRead = resolve; }));
     // The conversation folded into records (acp-transcript.ts). A history read
@@ -387,7 +426,7 @@ export function createAcpSessions(engine: AcpEngine, emit: (frame: Frame) => voi
         const timeout = setTimeout(() => freshSession.process.stop(), turnTimeout);
         try { await exchange(freshSession.process, await freshSession.process.initialize); }
         finally { clearTimeout(timeout); processes.delete(freshSession.process); freshSession.process.stop(); }
-      } else await run(updateText, permission, exchange, history ? 30_000 : turnTimeout);
+      } else await run(updateText, permission, exchange, history ? 30_000 : turnTimeout, row.store);
       if (needsAnswer) {
         // Some ACP providers finish without emitting a final text chunk.
         // Only recover an answer following this exact input in native history.
@@ -396,7 +435,7 @@ export function createAcpSessions(engine: AcpEngine, emit: (frame: Frame) => voi
         try {
           await run(({ sessionId, update }) => { if (sessionId === id) reread.apply(update); }, refuse, async ({ agent }, caps) => {
             if (caps.agentCapabilities?.loadSession) await agent.request(methods.agent.session.load, { sessionId: id, cwd: row.cwd, mcpServers: [] });
-          });
+          }, 30_000, row.store);
           answer = reread.answerAfter(String(frame.content));
         } catch {
           // A failed history read cannot retract the accepted send or prove
@@ -421,8 +460,9 @@ export function createAcpSessions(engine: AcpEngine, emit: (frame: Frame) => voi
       // A request still open when its turn or process ends is cancelled.
       if (!history) permissions.cancelSession(id, "ended");
       if (turn) { turn.settle(); if (liveTurns.get(id) === turn) liveTurns.delete(id); }
+      await release?.().catch(() => {});
       active.delete(id); busy.delete(id); if (finishRead) { reading.delete(id); finishRead(); } }
   }
   return { list, dispatch, pendingFor: (sessionId: string) => permissions.pendingFor(sessionId), replayPermissions: () => permissions.replay(),
-    stop() { closed = true; permissions.stop(); catalog?.stop(); for (const entry of fresh.values()) clearTimeout(entry.timer); fresh.clear(); for (const process of processes) process.stop(); } };
+    stop() { closed = true; permissions.stop(); catalog?.stop(); appCatalog?.stop(); for (const entry of fresh.values()) clearTimeout(entry.timer); fresh.clear(); for (const process of processes) process.stop(); } };
 }
