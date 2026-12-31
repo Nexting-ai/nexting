@@ -27,7 +27,9 @@ export function termInputToSessionSend(input: {
   data: string;
   requestId?: string;
   cwd?: string;
-  localOrigin?: string;
+  /** Not optional, so that a caller cannot forget it: a message that came
+   * through the local channel asks before Codex acts. */
+  localOrigin: string | undefined;
 }): {
   type: "cc_send";
   sessionId: string;
