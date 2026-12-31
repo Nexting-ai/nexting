@@ -40,6 +40,11 @@ Closes #<issue-number>
 - [ ] Relevant package build and unit tests (`packages/*`, `apps/web`, `devices`)
 - [ ] `npm run test:integration` (when touching cross-package protocol, relay, bridge, push, or scheduler flows)
 
+## AI review
+
+<!-- Before merge, record the reviewed head SHA, tool, findings, fixes and remaining risks.
+     A maintainer can complete this for contributors. Repeat after new commits. -->
+
 ## Breaking Change
 
 - [ ] No breaking changes

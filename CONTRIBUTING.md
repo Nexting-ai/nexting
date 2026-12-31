@@ -55,6 +55,17 @@ For maintainers updating `.github/export/EXPORT.json` or auditing Git history be
 - Behavioral changes should include a test that fails without the fix.
 - Only list an engine or platform as verified in [docs/reference/compatibility.md](docs/reference/compatibility.md) after it has been run end to end.
 
+### Who can merge
+
+Every change goes through a PR. Before merging, review the final diff with an AI coding assistant, address blocking findings and record the head SHA, tool, findings and fixes in the PR. A maintainer can do this for contributors. Repeat after new commits. This is a team procedure. GitHub does not run a model or treat AI feedback as human approval.
+
+Keep the branch up to date with `main`, resolve review threads and pass all required automated checks. The **Team review policy** check applies to every path, including workflows and the export receipt.
+
+- A human repository admin opening a PR from a branch in this repository can self-merge without a second person. CODEOWNERS routes optional review requests.
+- All other PRs, including forks and bots, need an explicit **Approve** review from a different human repository admin on the current head commit. A team member merges after review. Comments, labels, old approvals and dismissed reviews do not count.
+
+The check reads GitHub metadata using the policy from `main`. It never runs contributor code. If permissions change or a review event is missed, run **Evaluate team review** on `main` and verify the current decision before merging. Never bypass a missing or failed check.
+
 ## Security
 
 Do not open a public issue for a vulnerability. See [SECURITY.md](SECURITY.md).
