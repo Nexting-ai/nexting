@@ -1956,7 +1956,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/engine/codex-item-projection.ts",
-      "sha256": "21653a7b60ed41c3279580f249c764d244d1048e87b260599862dff8fd75dc08"
+      "sha256": "11c2200644c176e4d823f4f7fe07beaf88b04a76b4145d8e46c6ca976908ba8c"
     },
     {
       "target": "packages/bridge/cc-bridge/src/engine/codex-jsonl-reader.ts",
@@ -2780,7 +2780,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/test/codex-item-projection.test.ts",
-      "sha256": "c26993c0007888dfae8ec3668ae9f8326ba2aefcfd3c3aab00862b213a5cfe61"
+      "sha256": "7560609823c926cad5533c1dc7afe1d9cb0ecdd24ab664b1e5d3a9c3a018e931"
     },
     {
       "target": "packages/bridge/cc-bridge/test/codex-sidebar-unread.test.ts",
