@@ -4,11 +4,11 @@
   "files": [
     {
       "target": ".claude/rules/software-development.md",
-      "sha256": "9242009f2920f77f20c936381624346753be1fd38e0283d40feecd80b3f561c5"
+      "sha256": "5664a7ab9b7eb572b643455932c9aa0269e803dc011843330a81ce5b1276c3eb"
     },
     {
       "target": ".github/CODEOWNERS",
-      "sha256": "74af5ffa39039b78121a5f8ca32842632e6912edc02cd71dc88fd7be96132295"
+      "sha256": "be5a55e957de04b1cdbbd54ff6f7c95932e9c13c0473464c990a1c9f424b91a4"
     },
     {
       "target": ".github/dependabot.yml",
@@ -44,7 +44,11 @@
     },
     {
       "target": ".github/pull_request_template.md",
-      "sha256": "7a10ae1fec37a0e3d8607b6d76a56121e386ab16fdb064273b5a20e2be4029cb"
+      "sha256": "532702704269f632f89ad4f6f705c103226c532aaa5d207cdcfa662774a05dcc"
+    },
+    {
+      "target": ".github/review-policy.mjs",
+      "sha256": "4ee5fbf4e43b8d27d2e258d09a6f96f4125db06d2eed75f44eae2e62422bb28f"
     },
     {
       "target": ".github/workflows/bridge-platforms.yml",
@@ -67,12 +71,20 @@
       "sha256": "9b9f9ae8cd44e90f29b381f540d95ec13c1806fbda537c7297b1c328a4e77ca5"
     },
     {
+      "target": ".github/workflows/review-event.yml",
+      "sha256": "7ad0fa40a83f072490be79ecd56c12b28706ce83810285c001284994b2aaa1db"
+    },
+    {
+      "target": ".github/workflows/team-review.yml",
+      "sha256": "35c595ee4f785c43ba38d147e63978c2eb2d846e3068527dac04d193e6e891d5"
+    },
+    {
       "target": ".gitignore",
       "sha256": "af73fd4f85702d67271dd4345a689a58f36b4a207094546746953d72af73fcb5"
     },
     {
       "target": "AGENTS.md",
-      "sha256": "9242009f2920f77f20c936381624346753be1fd38e0283d40feecd80b3f561c5"
+      "sha256": "5664a7ab9b7eb572b643455932c9aa0269e803dc011843330a81ce5b1276c3eb"
     },
     {
       "target": "apps/android/build.gradle.kts",
@@ -1156,7 +1168,7 @@
     },
     {
       "target": "CONTRIBUTING.md",
-      "sha256": "43e38c25a566ca387b7298613f54ba1a487eabb4a675d01a64fc7ac7d80ce2dd"
+      "sha256": "f5fa736d6402f387c2b326b4609e45d26b8ad4243844c379bae09943b8c8f713"
     },
     {
       "target": "deploy/Caddyfile",
@@ -4356,7 +4368,7 @@
     },
     {
       "target": "SECURITY.md",
-      "sha256": "7a3e8bdcf22c4e2f9f7a9140ed86b9b6c995ff797db713d87891f3822a1851fd"
+      "sha256": "67f85f22ab81ea678e06a0787ccff7f60607b4caa5bd10186c74016c82b687a7"
     },
     {
       "target": "skills/nexting/install.sh",
@@ -4449,6 +4461,10 @@
     {
       "target": "tests/test/standalone-boundary.test.mjs",
       "sha256": "8e8dcd743268244d1b8766010275ba8ec67e35db999368041bf8c792d61af40c"
+    },
+    {
+      "target": "tests/test/team-review.test.mjs",
+      "sha256": "ab4fe999dd3d458ae9a2d84fde14917ed8785b4ac78cfe53ce3c12f6d5c44194"
     },
     {
       "target": "tests/test/vectors/e2ee-approval-v1.json",
