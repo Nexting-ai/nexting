@@ -75,7 +75,7 @@ final class AgentTranscriptMessageCell: UITableViewCell, TranscriptQuoteReceivin
         } else { height = 1 }
         let detail = item.imageData == nil ? detailText(item, engineTitle: engineTitle) : ""
         let detailHeight = detail.isEmpty ? 0 : min(60, ceil((detail as NSString).boundingRect(
-            with: CGSize(width: contentWidth(item, width: width, engineTitle: engineTitle), height: .greatestFiniteMagnitude),
+            with: CGSize(width: contentWidth(item, width: width, engineTitle: engineTitle) - (engineTitle == "Antigravity" ? 16 : 0), height: .greatestFiniteMagnitude),
             options: [.usesLineFragmentOrigin, .usesFontLeading],
             attributes: [.font: UIFont.preferredFont(forTextStyle: .caption1)], context: nil).height)) + 6
         return AgentTranscriptPreparedRow(item: item, expanded: expanded, engineTitle: engineTitle, width: width,
@@ -83,7 +83,9 @@ final class AgentTranscriptMessageCell: UITableViewCell, TranscriptQuoteReceivin
     }
 
     private static func detailText(_ item: ManagedAgentTranscriptItem, engineTitle: String) -> String {
-        if engineTitle == "Kimi Code", item.role == .tool || item.role == .activity, ["completed", "in_progress", "running"].contains(item.detail) { return "" }
+        if ["Kimi Code", "Antigravity"].contains(engineTitle), item.role == .tool || item.role == .activity, ["completed", "in_progress", "running"].contains(item.detail) { return "" }
+        // The step line above already says it failed; its red output need not repeat it.
+        if engineTitle == "Antigravity", item.role == .activity, item.detail == "failed" { return "" }
         guard item.role == .tool || item.role == .activity else { return item.detail }
         switch item.detail {
         case "in_progress", "running": return L10n.isZh ? "执行中" : "Running"
@@ -95,7 +97,7 @@ final class AgentTranscriptMessageCell: UITableViewCell, TranscriptQuoteReceivin
     }
 
     private static func contentWidth(_ item: ManagedAgentTranscriptItem, width: CGFloat, engineTitle: String) -> CGFloat {
-        max(32, (width - 32) * (item.role == .user && engineTitle != "Kimi Code" ? 0.9 : 1))
+        max(32, (width - 32) * (item.role == .user && !["Kimi Code", "Antigravity"].contains(engineTitle) ? 0.9 : 1))
     }
 
     func configure(_ next: AgentTranscriptPreparedRow, onToggle: (() -> Void)? = nil,
@@ -108,7 +110,7 @@ final class AgentTranscriptMessageCell: UITableViewCell, TranscriptQuoteReceivin
         let item = next.item
         detailLabel.text = Self.detailText(item, engineTitle: next.engineTitle)
         detailLabel.textColor = item.detail == "failed" ? .systemRed : .secondaryLabel
-        detailLabel.textAlignment = item.role == .user ? .right : .left
+        detailLabel.textAlignment = item.role == .user && next.engineTitle != "Antigravity" ? .right : .left
         detailLabel.isHidden = next.detailHeight == 0
         if item.imageData != nil {
             native?.prepareForReuse()
@@ -128,6 +130,8 @@ final class AgentTranscriptMessageCell: UITableViewCell, TranscriptQuoteReceivin
             native?.prepareForReuse(); native?.removeFromSuperview()
             let cell: UICollectionViewCell
             switch item.role {
+            case .user where next.engineTitle == "Antigravity": cell = AntigravityUserCell(frame: .zero)
+            case .tool where next.engineTitle == "Antigravity": cell = AntigravityToolCell(frame: .zero)
             case .user: cell = next.engineTitle == "Kimi Code" ? CCUserCell(frame: .zero) : CodexUserCell(frame: .zero)
             case .assistant: cell = CodexAssistantCell(frame: .zero)
             case .thought: cell = CCThinkingCell(frame: .zero)
@@ -148,6 +152,10 @@ final class AgentTranscriptMessageCell: UITableViewCell, TranscriptQuoteReceivin
             toolName: item.title.isEmpty ? nil : item.title, isError: false, streamKey: nil)
         claude.isStreaming = item.isStreaming
         switch native {
+        case let cell as AntigravityUserCell:
+            cell.configure(text: item.text, sentAt: item.sentAt, delivered: item.targetDelivered, expanded: next.expanded, onToggle: onToggle)
+        case let cell as AntigravityToolCell:
+            cell.configure(title: item.title, input: item.text, status: item.detail, expanded: next.expanded, onToggle: onToggle)
         case let cell as CCUserCell:
             claude.kind = .user
             claude.sentAt = item.sentAt
@@ -204,8 +212,10 @@ final class AgentTranscriptMessageCell: UITableViewCell, TranscriptQuoteReceivin
         let x = row.item.role == .user ? bounds.width - width - 16 : 16
         native?.frame = CGRect(x: x, y: 10, width: width, height: max(1, row.height - 20 - row.detailHeight))
         native?.contentView.frame = native?.bounds ?? .zero
-        detailLabel.frame = CGRect(x: x, y: row.height - 10 - row.detailHeight + 6,
-            width: width, height: max(0, row.detailHeight - 6))
+        // Antigravity's note sits under the step's words, past the dot or prompt.
+        let inset: CGFloat = row.engineTitle == "Antigravity" && [.tool, .user].contains(row.item.role) ? 16 : 0
+        detailLabel.frame = CGRect(x: x + inset, y: row.height - 10 - row.detailHeight + 6,
+            width: width - inset, height: max(0, row.detailHeight - 6))
     }
 
     override func prepareForReuse() {

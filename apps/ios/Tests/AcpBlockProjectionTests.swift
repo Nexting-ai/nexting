@@ -93,9 +93,53 @@ final class AcpBlockProjectionTests: XCTestCase {
     XCTAssertEqual(rows[5].role, .status)
   }
 
+  func testAntigravityNamesEachStepLikeItsTerminal() {
+    let rows = AcpBlockProjection.rows(lines: AcpPaperFixture.antigravityRecords().map(line), engine: "antigravity")
+    let tools = rows.filter { $0.role == .tool }
+    XCTAssertEqual(tools.map(\.title), [
+      "Explored 1 file (Paging.swift)", "Edited 1 file (Paging.swift)", "Run (swift test --filter PagingTests)",
+      "Edit 1 file (PagingTests.swift)", "Run (rm -rf .build)",
+      "Running (swift test --filter PagingTests --parallel --enable-code-coverage --configuration release)",
+    ], "a read and an edit share a native title; a step that did not finish never reads as done")
+    XCTAssertEqual(tools[2].detail, "failed")
+    XCTAssertEqual(tools[3].detail, L10n.isZh ? "等待你批准" : "Waiting for your approval")
+    XCTAssertEqual(tools[4].detail, L10n.isZh ? "你已拒绝这次权限请求" : "You declined this permission request")
+    XCTAssertTrue(tools[1].text.contains("Replacement"), "the exact input stays readable")
+    XCTAssertEqual(rows.first { $0.id == "acp:2:result" }?.text, "@@ Paging.swift +1 -1\n  import Foundation\n  \n- let limit = 10\n+ let limit = 200")
+  }
+
+  @MainActor func testASpinnerConfiguredBeforeItIsOnScreenStillShows() {
+    let spinner = CCSpinnerLabel()
+    spinner.isAnimating = true
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
+    window.addSubview(spinner)
+    XCTAssertEqual(spinner.text, CCSpinnerLabel.braille.first)
+    RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+    XCTAssertNotEqual(spinner.text, nil)
+    spinner.removeFromSuperview()
+  }
+
+  func testAntigravityKeepsUnknownStepsAndMissingInput() {
+    typealias Step = AntigravityToolPresentation
+    XCTAssertEqual(Step.line(title: "Open page", kind: "fetch", input: nil, status: "completed").text, "Open page")
+    XCTAssertEqual(Step.line(title: "File a.md", kind: "read", input: nil, status: "completed").text, "Explored (File a.md)")
+    XCTAssertEqual(Step.line(title: "ls", kind: "execute", input: [:], status: "").text, "Run (ls)")
+    XCTAssertEqual(Step.line(title: "x", kind: "edit", input: ["Path": #"C:\work\a.txt"#], status: "completed").text, "Edited 1 file (a.txt)")
+    XCTAssertEqual(Step.diff(path: "/w/new.txt", old: nil, new: "a\nb\n"), "@@ new.txt +2 -0\n+ a\n+ b")
+    XCTAssertEqual(Step.diff(path: "a", old: "x\nx\n", new: "x\n"), "@@ a +0 -1\n  x\n- x")
+    XCTAssertEqual(Step.diff(path: "a", old: "same", new: "same"), "@@ a +0 -0\n  same")
+  }
+
+  func testOtherEnginesKeepTheirRows() {
+    for engine in ["kimi", "opencode", "hermes"] {
+      let rows = AcpBlockProjection.rows(lines: [line(tool)], engine: engine)
+      XCTAssertEqual(rows[0].title, "Read a.md"); XCTAssertTrue(rows[1].text.contains("\"newText\""))
+    }
+  }
+
   @MainActor func testEveryRowPreparesWithAFiniteHeight() {
     for engine in AcpBlockProjection.engines {
-      let lines = AcpPaperFixture.lines(part: 1) + AcpPaperFixture.lines(part: 2)
+      let lines = AcpPaperFixture.lines(part: 1, engine: engine) + AcpPaperFixture.lines(part: 2)
       let rows = AcpBlockProjection.rows(lines: lines.map { AcpPaperLine(id: $0.id, role: $0.role, text: $0.text, block: $0.acp, delivery: $0.delivery) }, engine: engine)
       XCTAssertEqual(Set(rows.map(\.id)).count, rows.count, engine)
       for row in rows {

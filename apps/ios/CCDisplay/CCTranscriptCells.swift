@@ -84,9 +84,16 @@ final class CCSpinnerLabel: UILabel {
         if newWindow == nil {
             displayLink?.invalidate()
             displayLink = nil
-        } else if isAnimating, displayLink == nil {
-            start()
         }
+    }
+
+    /// A row is usually configured before it is on screen. `window` is only
+    /// set here, so this is where such a spinner can start.
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        guard window != nil, isAnimating else { return }
+        if text?.isEmpty != false { text = glyphs.first }
+        start()
     }
 }
 

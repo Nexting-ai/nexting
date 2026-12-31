@@ -58,9 +58,9 @@ struct AcpPaperLine: Equatable {
 }
 
 /// Builds the production ACP paper rows (`ManagedAgentTranscriptItem`) from
-/// records. Each engine keeps its production reduction: Kimi Code, OpenCode
-/// and Antigravity use the Kimi paper (a tool row plus its output row), DeepSeek
-/// Harness its own paper (one tool row with everything), and Pi the Pi paper
+/// records. Each engine keeps its production reduction: Kimi Code and OpenCode
+/// use the Kimi paper (a tool row plus its output row), Antigravity the same
+/// rows worded like its terminal, DeepSeek Harness its own paper (one tool row with everything), and Pi the Pi paper
 /// (a titled tool row with one row per output block). Hermes and OpenClaw have
 /// no production ACP page and use the Kimi paper.
 enum AcpBlockProjection {
@@ -68,12 +68,13 @@ enum AcpBlockProjection {
     /// The person's bubbles: `local:<message id>` so taps can name them.
     static let localPrefix = "local:"
 
-    enum Paper { case kimi, dsh, pi }
+    enum Paper { case kimi, antigravity, dsh, pi }
 
     static func paper(_ engine: String) -> Paper {
         switch engine {
         case "dsh": return .dsh
         case "pi": return .pi
+        case "antigravity": return .antigravity
         default: return .kimi
         }
     }
@@ -163,7 +164,7 @@ enum AcpBlockProjection {
         switch block.kind {
         case "user", "assistant", "thought":
             let text = block.text ?? ""
-            if block.kind == "user", paper == .kimi, isNativeContext(text) {
+            if block.kind == "user", paper == .kimi || paper == .antigravity, isNativeContext(text) {
                 return [.init(id: id, role: .activity, text: text, title: copy("原生上下文", "Native context"))]
             }
             let role: ManagedAgentTranscriptRole = block.kind == "user" ? .user : block.kind == "assistant" ? .assistant : .thought
@@ -178,6 +179,7 @@ enum AcpBlockProjection {
         case "tool":
             switch paper {
             case .kimi: return kimiTool(block, id: id)
+            case .antigravity: return antigravityTool(block, id: id)
             case .dsh: return [dshTool(block, id: id)]
             case .pi: return piTool(block, id: id)
             }
@@ -196,7 +198,7 @@ enum AcpBlockProjection {
     /// Native activity the paper does not draw itself, as production shows it.
     private static func activity(id: String, update: [String: Any], paper: Paper, wire: String) -> ManagedAgentTranscriptItem {
         switch paper {
-        case .kimi: return .init(id: id, role: .activity, text: pretty(value: update), title: copy("原生活动", "Native activity"))
+        case .kimi, .antigravity: return .init(id: id, role: .activity, text: pretty(value: update), title: copy("原生活动", "Native activity"))
         case .dsh: return .init(id: id, role: .fromWire(wire), text: pretty(value: update))
         case .pi: return .init(id: id, role: .activity, text: copy("Pi 活动", "Pi activity"), detail: pretty(value: update))
         }
@@ -232,6 +234,23 @@ enum AcpBlockProjection {
         let terminal = ["completed", "failed"].contains(state)
         guard terminal || block.output != nil || (block.input != nil && !echoesInput), !output.isEmpty else { return [tool] }
         return [tool, .init(id: id + ":result", role: .activity, text: output.trimmingCharacters(in: .newlines), detail: state)]
+    }
+
+    /// Antigravity paper: the Kimi rows, with the step worded as Antigravity's
+    /// terminal does and an edit shown as its changed lines.
+    private static func antigravityTool(_ block: AcpWireBlock, id: String) -> [ManagedAgentTranscriptItem] {
+        var rows = kimiTool(block, id: id)
+        let input = block.input?.data(using: .utf8).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+        // A step still waiting for the phone, or refused, has not happened.
+        let status = block.permission == nil || block.status == "completed" ? block.status ?? "" : "pending"
+        rows[0].title = AntigravityToolPresentation.line(title: block.title ?? copy("工具", "Tool"), kind: block.toolKind,
+                                                         input: input, status: status).text
+        if rows.count > 1, let content = block.content, content.contains(where: { $0.type == "diff" }) {
+            rows[1].text = content.map {
+                $0.type == "diff" ? AntigravityToolPresentation.diff(path: $0.path, old: $0.oldText, new: $0.newText) : contentText($0)
+            }.filter { !$0.isEmpty }.joined(separator: "\n")
+        }
+        return rows
     }
 
     /// DeepSeek Harness paper: one tool row with title, status, input, content and output.
