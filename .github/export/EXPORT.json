@@ -1368,7 +1368,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/adopt-harness.ts",
-      "sha256": "2f249d76fc4fbfd2b5621ffc125a9d9973c3a656803157bc9888c5dd6d3e49c8"
+      "sha256": "b5159c788a4645c1c25d76a2993b83afa3d713db142a7cb838de9c33c0693031"
     },
     {
       "target": "packages/bridge/cc-bridge/src/agent-text-images.ts",
@@ -1376,7 +1376,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/attach-manager.ts",
-      "sha256": "5e59fc2520c8cc3b2e3e859194d606b3f11bad9a302db80ceecfe8dfcd2debbc"
+      "sha256": "9971526c6fa2f6c911e4df45615dcd573e01510c7118fe5350fdf008e0fc5190"
     },
     {
       "target": "packages/bridge/cc-bridge/src/boot-secrets.ts",
@@ -1428,7 +1428,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/bridge.ts",
-      "sha256": "bc32030f046160187fe96ae3cd3dbb01cbddcd325890a3ac736372e10529abce"
+      "sha256": "cd6874dac13a5e4443ae7641dae5d7e33f80dba66d7e4b6e7af72d5f5a6082d0"
     },
     {
       "target": "packages/bridge/cc-bridge/src/bus-relay.ts",
@@ -2064,7 +2064,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/engine/codex-shell-command.ts",
-      "sha256": "00da053daafbe7a06e01d25b60004c7689c1a0315d433cbba1fe87056c160273"
+      "sha256": "3cadcebe315dc2880fb543be82be6c2e4d7296d887332867f5b5cd81c77a0904"
     },
     {
       "target": "packages/bridge/cc-bridge/src/engine/codex-source-locale.ts",
@@ -2780,7 +2780,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/test/codex-item-projection.test.ts",
-      "sha256": "ad7905863aeeba3d4eeec1b0b3c44de4c8a357374d4e243313e0402032329511"
+      "sha256": "c26993c0007888dfae8ec3668ae9f8326ba2aefcfd3c3aab00862b213a5cfe61"
     },
     {
       "target": "packages/bridge/cc-bridge/test/codex-sidebar-unread.test.ts",
@@ -2849,6 +2849,10 @@
     {
       "target": "packages/bridge/cc-bridge/test/local-channel-allowlist.test.ts",
       "sha256": "25305319900c4174b987e920f27c0be261545f9afca32b770622e77e641d67ed"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/test/local-send-approval.test.ts",
+      "sha256": "d630fe38caf5b7e215320558e84218b0fce672328d5f451ca32c7b13ac7faf7e"
     },
     {
       "target": "packages/bridge/cc-bridge/test/managed-term.test.ts",
