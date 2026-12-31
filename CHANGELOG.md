@@ -13,7 +13,7 @@ Notable changes for people using or building on this repository.
 - **Specifications** (`spec/`): open specs for pledges and the local control door (draft 0).
 - **Self-built clients and relay** (`apps/`, `packages/relay/`, `packages/push/`, `deploy/`): iOS, Android (experimental), and Web clients, plus self-hosted E2EE relay and APNs push gateway.
 - **Benchmarks** (`bench/`, `docs/reference/benchmarks.md`): reproducible harness benchmark suites and five deterministic red-line checks.
-- **Antigravity App conversations** (`packages/bridge/`): the self-hosted bridge lists the desktop App's conversations beside the CLI's and never writes one while the App is running.
+- **Antigravity App conversations** (`packages/bridge/`): the self-hosted bridge lists the desktop App's conversations beside the CLI's. While the App is open, phone messages, stop and approvals go through the App itself once Nexting is turned on on its Automations page. Until then they are refused, so neither side overwrites the other.
 
 ### Changed
 
