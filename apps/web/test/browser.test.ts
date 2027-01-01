@@ -327,6 +327,7 @@ async function fixture(t: TestContext, engine: Engine = 'codex', holdCreation = 
   };
   await api(`/api/v1/${engine}/device-keys`, { deviceId: bridge.bridgeId, deviceKind: 'bridge', publicKey: identity.publicKeyB64 });
   const connectBridge = async () => {
+    let initialPolicyApplied = false;
     const next = socket = new WebSocket(origin.replace('http:', 'ws:') + (engine === 'cursor' ? '/api/v1/cursor-bridge/connect' : `/${engine}-bridge/connect`), { headers: { authorization: `Bearer ${bridge.token}` } });
     next.on('error', error => failures.push(error.message));
     next.on('message', bytes => {
@@ -342,6 +343,7 @@ async function fixture(t: TestContext, engine: Engine = 'codex', holdCreation = 
         else if (wire.type === 'e2e_policy') {
           next.send(JSON.stringify({ type: 'e2e_policy_ack', enabled: true, revision: 1 }));
           await synchronize();
+          initialPolicyApplied = true;
         } else if (wire.type === 'e2e_peer_keys_changed' || ['cc_refresh_sessions', 'cursor_refresh_sessions', 'gb_refresh_sessions'].includes(wire.type)) await synchronize();
         else if (wire.type === 'cc_get_transcript') {
           commands.push(wire);
@@ -396,6 +398,10 @@ async function fixture(t: TestContext, engine: Engine = 'codex', holdCreation = 
       ...(engine === 'cursor' ? { capabilityRevision: 'synthetic-caps' } : {}),
       ...(engine === 'grok' ? { protectedTransport: 'selfhost-grok-v2', controlSessionId: '__grok_control__' } : {}),
     }));
+    // A socket open only confirms transport. Registering the browser during
+    // the first publication can invalidate the fixture's peer revision.
+    await eventually(() => initialPolicyApplied || failures.length > 0, 'synthetic bridge initial policy');
+    assert.deepEqual(failures, []);
   };
   if (initialBridge === 'online') await connectBridge();
   browser = await chromium.launch({ headless: true, executablePath: executablePath() });
@@ -2118,7 +2124,10 @@ for (const engine of ['cursor', 'grok'] as const) {
     await page.locator('#stop').click();
     await eventually(() => f.commands.filter(frame => frame.type === cancelType).length === 3, 'third turn cancel dispatched');
     await f.disconnectBridge(); await loaded(page, '#send-status', 'result not confirmed');
-    await f.connectBridge(); await loaded(page, '#connection', 'end-to-end encrypted');
+    const published = f.snapshotCount();
+    await f.connectBridge();
+    assert.ok(f.snapshotCount() > published, 'the new synthetic bridge has published its own snapshot');
+    await loaded(page, '#connection', 'end-to-end encrypted');
     assert.equal(f.commands.filter(frame => frame.type === cancelType).length, 3, 'Reconnect must not resend an uncertain cancellation');
     assert.equal(await page.locator('#stop').isDisabled(), true);
     assert.deepEqual(f.failures, []); assert.deepEqual(f.pageErrors, []);

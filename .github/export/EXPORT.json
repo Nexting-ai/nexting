@@ -2624,7 +2624,7 @@
     },
     {
       "target": "apps/web/test/browser.test.ts",
-      "sha256": "cf0337756d066a59600dc9043d3acde8189df9afb2208c0af4e77745e14307ca"
+      "sha256": "37f972de5cf3d5bc9742d16222859eb6ffff1236dca38b097e6dd176045272da"
     },
     {
       "target": "apps/web/test/cc-transcript.test.ts",
