@@ -1396,7 +1396,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/attach-manager.ts",
-      "sha256": "a28871ea3a3f95038224f86daae947c4ab6019ecc972716ddc484f6c98f74918"
+      "sha256": "a8dfcb9fb95348b8ea4a77d1dd5898669cc210f1c125cacfddb42e9a5bf49b38"
     },
     {
       "target": "packages/bridge/cc-bridge/src/boot-secrets.ts",
@@ -2704,7 +2704,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/session-ownership.ts",
-      "sha256": "760c896274cced77467e607ebc2c18e7c51670d1e6d072977b4ebf3cf027342f"
+      "sha256": "963dd723fc71d730e364edc5775fc4248ec1dc71c25a8c34eaf0a16e16b12311"
     },
     {
       "target": "packages/bridge/cc-bridge/src/session-runner.ts",
@@ -2805,6 +2805,10 @@
     {
       "target": "packages/bridge/cc-bridge/test/claude-notification-tracker.test.ts",
       "sha256": "ec99d1820f7aed2bcc1f62eddbe256b34889cdc15e7c3a330e9718cbcff39c98"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/test/codex-chosen-mode.test.ts",
+      "sha256": "6ccda530206ec597ac3bb1c14423fd03eb9e66456cab03da0fe82746a74efc9c"
     },
     {
       "target": "packages/bridge/cc-bridge/test/codex-item-projection.test.ts",
