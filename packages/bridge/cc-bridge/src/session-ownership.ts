@@ -21,9 +21,15 @@ export function allowCliResume(evidence: CliCreationEvidence | undefined, id: st
   return evidence?.owns(id) === true;
 }
 
+/** The permission modes a client can choose when it creates a Codex session. */
+const CHOSEN_MODES = ["on-request", "on-failure", "never"];
+
 export interface SessionOwnership extends CliCreationEvidence {
-  /** Only after the CLI answers a new-session request with its native id. */
-  created(id: string): void;
+  /** Only after the CLI answers a new-session request with its native id.
+   * The permission mode chosen for the session becomes part of the record. */
+  created(id: string, mode?: string): void;
+  /** Clients name the mode only once. Codex resumed without it has full access. */
+  chosenMode?(id: string): string | undefined;
 }
 
 function key(value: unknown): string {
@@ -44,25 +50,32 @@ export function sessionOwnership(engine: string, account: string, device: string
     !!id && id.trim() === id && id !== "new" && !id.startsWith("new:") && id.length <= 1024;
   const file = (id: string) => path.join(directory, key(id));
   const proof = (id: string) => key(["cli-create-v1", namespace, id]);
+  const record = (id: string): { mode?: string } | undefined => {
+    if (!valid(id)) return undefined;
+    try {
+      const stat = fs.lstatSync(file(id));
+      if (!fs.lstatSync(directory).isDirectory() || !stat.isFile() || stat.size > 128) return undefined;
+      const text = fs.readFileSync(file(id), "utf8");
+      if (text === proof(id)) return {};
+      const mode = CHOSEN_MODES.find((mode) => text === `${proof(id)} ${mode}`);
+      return mode ? { mode } : undefined;
+    } catch {
+      // Unavailable and damaged records confer no authority to start a CLI.
+      return undefined;
+    }
+  };
   return {
-    created(id) {
+    created(id, mode) {
       if (!valid(id)) throw new Error("invalid_cli_creation_receipt");
       fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
       try {
-        fs.writeFileSync(file(id), proof(id), { flag: "wx", mode: 0o600 });
+        fs.writeFileSync(file(id), proof(id) + (mode && CHOSEN_MODES.includes(mode) ? ` ${mode}` : ""),
+          { flag: "wx", mode: 0o600 });
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== "EEXIST" || !this.owns(id)) throw error;
       }
     },
-    owns(id) {
-      if (!valid(id)) return false;
-      try {
-        const stat = fs.lstatSync(file(id));
-        return fs.lstatSync(directory).isDirectory() && stat.isFile() && stat.size === 64 && fs.readFileSync(file(id), "utf8") === proof(id);
-      } catch {
-        // Unavailable and damaged records confer no authority to start a CLI.
-        return false;
-      }
-    },
+    owns: (id) => !!record(id),
+    chosenMode: (id) => record(id)?.mode,
   };
 }

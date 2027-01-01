@@ -1584,7 +1584,7 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
             if (typeof real === "string" && real) {
               const oldId = box.current;
               if (isNew && !canonicalSessionId && !stopping.has(runner) && runners.get(oldId) === runner) {
-                try { deps.ownership?.created(real); }
+                try { deps.ownership?.created(real, approvalMode); }
                 catch { console.warn("[bridge] Could not record CLI creation. Future resume disabled."); }
               }
               canonicalSessionId = real;
@@ -1860,6 +1860,7 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
     model?: string,
     serviceTier?: string,
   ): boolean {
+    approvalMode ??= deps.ownership?.chosenMode?.(sessionId);
     rememberSessionMeta(
       sessionId,
       cwd,
@@ -2141,7 +2142,10 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
     const localMode = m.localOrigin === "nexting-shell" ? m.approvalMode ?? "on-request" : undefined;
     // A Codex started here gets the mode chosen for the session. A local
     // message asks first, unless that mode asks even more often.
-    const startMode = meta?.approvalMode === "on-failure" ? meta.approvalMode : localMode ?? meta?.approvalMode;
+    const startMode = () => {
+      const chosen = meta?.approvalMode ?? deps.ownership?.chosenMode?.(m.sessionId);
+      return chosen === "on-failure" ? chosen : localMode ?? chosen;
+    };
     if (deps.engine === "codex" && m.requestId) {
       const pending = pendingCodexSendIds.get(m.sessionId) ?? new Set<string>();
       pending.add(m.requestId);
@@ -2172,7 +2176,7 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
       typeof attachCwd === "string" &&
       attachCwd.length > 0
     ) {
-      try { attachRefused = attach(m.sessionId, attachCwd, startMode); }
+      try { attachRefused = attach(m.sessionId, attachCwd, startMode()); }
       catch (error) { return cleanupFailedLaunch(m, error); }
       r = runners.get(m.sessionId);
     }
