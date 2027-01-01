@@ -400,10 +400,23 @@ test("bridge dedupe enforces sender-scoped settlement & cap safety, Codex fence 
   await Promise.all([writeFile(path.join(fakeHome, ".claude", ".credentials.json"), "{}", { mode: 0o600 }), ...[".zshrc", ".bashrc"].map(rc => writeFile(path.join(fakeHome, rc), 'export HTTPS_PROXY="$(cat /nonexistent)"\n', { mode: 0o600 }))]);
   const stubCli = async (name: string, v: string) => { const f = path.join(binDir, name); await writeFile(f, `#!/bin/sh\nif [ "$1" = "--version" ] || [ "$1" = "--help" ]; then printf '%s\\n' ${JSON.stringify(v)}; exit 0; fi\nexit 93\n`, { mode: 0o755 }); return f; };
   const [claudeBin, codexBin, cursorBin] = await Promise.all([stubCli("claude", "2.1.332 (Claude Code)"), stubCli("codex", "codex-cli 0.171.0-alpha.13.2"), stubCli("cursor-agent", "cursor-agent 2026.10.22-27dcf5f")]);
+  // Live programs outrank shell defaults. Keep this child on an empty process
+  // table even when a real editor is running on the machine executing the test.
+  const fixture = path.join(binDir, "empty-machine.cjs");
+  await writeFile(fixture, `
+    const cp = require("node:child_process");
+    const original = cp.execFileSync;
+    cp.execFileSync = (program, ...args) => {
+      if (program === "ps") return "";
+      if (program === "/usr/bin/security") throw Object.assign(new Error("No test key"), { status: 44 });
+      return original(program, ...args);
+    };
+    require("node:module").syncBuiltinESMExports();
+  `);
   const { writeEgressChoice } = await import("../../packages/bridge/cc-bridge/src/selfhost/agent-readiness.js");
   for (const [id, egress] of [["cc", "claude"], ["codex", "codex"]] as const) { const stateDir = path.join(computerHome, "bridge-state", "unpaired", id); await mkdir(stateDir, { recursive: true, mode: 0o700 }); writeEgressChoice(stateDir, egress, { direct: true }); }
   const isolatedEnv: NodeJS.ProcessEnv = { PATH: `${binDir}${path.delimiter}/usr/bin${path.delimiter}/bin`, HOME: fakeHome, SHELL: "/bin/zsh", NEXTING_CC_CLAUDE_BIN: claudeBin, NEXTING_CODEX_BIN: codexBin, NEXTING_CURSOR_AGENT_BIN: cursorBin };
-  const { stdout } = await runFile(process.execPath, [path.join(repoRoot, "deploy/computer.mjs"), "check", "--self-host", "--home", computerHome, "--engines", "cc,codex,cursor,hermes"], { cwd: repoRoot, env: isolatedEnv, timeout: 10_000 });
+  const { stdout } = await runFile(process.execPath, ["--require", fixture, path.join(repoRoot, "deploy/computer.mjs"), "check", "--self-host", "--home", computerHome, "--engines", "cc,codex,cursor,hermes"], { cwd: repoRoot, env: isolatedEnv, timeout: 10_000 });
   for (const re of [/Claude Code\s+connected/, /Codex\s+not logged in/, /Cursor\s+blocked: network exit unknown/, /Hermes\s+not found/]) assert.match(stdout, re);
   const { inspectCli } = await import("../../packages/bridge/cc-bridge/src/cli-paths.js");
   assert.equal((await inspectCli("claude", { home: fakeHome, env: isolatedEnv, platform: "darwin" })).version, "2.1.332 (Claude Code)");

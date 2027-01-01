@@ -1,0 +1,16 @@
+{
+  "devices/SECURITY.md": "5237d7e35cf872b9348db413bed8a500c7868f368be5fe9e5ccc8e27faffb961",
+  "hardware-opensource/enclosure/designs/pinclaw_clip_v2.scad": "1855649c7de1a36b74507b244d8621c7237bbc64f324e77a00b451fd26640979",
+  "hardware-opensource/enclosure/designs/pinclaw_clip_v4.scad": "8a736fbb0149ad847b0f6a5ab8a979e4f5bc781fb6c320e16b448ebdb2bfa851",
+  "plugin/README.md": "28421c0dbb0ef88d087f484c8dc9a797f550b9856f28664fc674e64268b0f696",
+  "plugin/index.ts": "acd36f4f870d02ce3626dee6f59a1e4d3e75f42f4e0b9a41e5f07e9c814b0253",
+  "plugin/openclaw.plugin.json": "798ef344ed99709f4a6cd60698023ef7cdcece9e33262cedb82723bfe0963361",
+  "plugin/package.json": "096eac89432a0cb72d747884460681f2b8bdbf16f75b038650bb220ac1562c74",
+  "plugin/src/channel.ts": "b751ee952b657b73a22fa65ec27ce2ff33c915780b1ff9e1743f3c3f1dba1b63",
+  "plugin/src/cli-auth.ts": "dd4124da64a46bad098cc643c95a7d448d09fb5614feb11de1ff331e4f121813",
+  "plugin/src/core/version-check.ts": "48303a04659b8f9ef1d1c6d6c27136c6bd38860eb98063619f9daf0708f47ea0",
+  "plugin/src/relay-client.ts": "9c9278e4accb8ffe0a2d50f6ccd3b38ba20897458f1338a15349d9e13b2f5775",
+  "plugin/src/tools/generate-audio.ts": "1a2e4fec47958158bbe935eea2d0e6271f278b8778c2fd33729d228c2cb7967b",
+  "plugin/src/tools/generate-image.ts": "270ae670bc81eba82cf18f209c96c5541d2ef2c42a3fa6697cb6d904f5ff1b48",
+  "plugin/src/types.ts": "21232a9dedcb850c7e5e400a31f14083c374535cbdbec2772a53ac95b80be5d2"
+}
