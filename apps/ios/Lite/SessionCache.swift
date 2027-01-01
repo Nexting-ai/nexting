@@ -45,6 +45,26 @@ final class SessionCache {
     try dir.setResourceValues(attributes)
     try data.write(to: url, options: [.atomic, .completeFileProtection])
   }
+  #if NEXTING_COMMUNITY
+  // Reports can be much larger than a Keychain item. Use the same locked,
+  // backup-excluded directory and atomic writes as the session history.
+  private func taskURL(_ key: String) throws -> URL {
+    guard let bridge = bridges["scheduler"], !bridge.isEmpty, !key.isEmpty else {
+      throw SessionFailure(L10n.isZh ? "没有任务权限" : "No task access")
+    }
+    return file(Self.digest(["scheduler", bridge, key]), "task")
+  }
+  func readTask(_ key: String) throws -> String? {
+    let url = try taskURL(key)
+    do { return try String(contentsOf: url, encoding: .utf8) }
+    catch let error as CocoaError where error.code == .fileReadNoSuchFile { return nil }
+  }
+  func writeTask(_ key: String, _ value: String) throws {
+    let url = try taskURL(key)
+    try write(Data(value.utf8), url)
+  }
+  #endif
+
   func saveDraft(_ text: String, engine: String, source: String, id: String) throws {
     guard let key = key(engine, source, id) else { return }
     try write(Data(text.utf8), file(key, "draft"))

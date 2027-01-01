@@ -9,7 +9,12 @@ import Foundation
 /// phone keeps those keys with its grant and refuses any other key the relay
 /// later presents.
 struct HostedPairingCode: Equatable {
-    static let engines: Set<String> = ["cc", "codex", "cursor", "grok", "opencode", "kimi", "hermes", "openclaw", "dsh", "pi", "antigravity"]
+    private static let chatEngines: Set<String> = ["cc", "codex", "cursor", "grok", "opencode", "kimi", "hermes", "openclaw", "dsh", "pi", "antigravity"]
+    #if NEXTING_COMMUNITY
+    static let engines = chatEngines.union(["scheduler"])
+    #else
+    static let engines = chatEngines
+    #endif
     /// DER prefix of an X25519 SubjectPublicKeyInfo.
     static let spkiPrefix = Data([0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x6e, 0x03, 0x21, 0x00])
 
@@ -21,7 +26,11 @@ struct HostedPairingCode: Equatable {
     /// Shared only by the computer and this phone; proves this phone's keys.
     let secret: String
 
+    #if NEXTING_COMMUNITY
+    static let scheme = "nexting-community"
+    #else
     static let scheme = "nexting-agent-control-oss"
+    #endif
     static func parse(_ url: URL) -> HostedPairingCode? {
         guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false), parts.scheme?.lowercased() == scheme,
               parts.host == "pair", parts.path.isEmpty || parts.path == "/", parts.fragment == nil, parts.user == nil, parts.password == nil,

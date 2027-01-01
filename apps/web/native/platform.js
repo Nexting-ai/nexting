@@ -39,6 +39,12 @@ g.navigator = {
   },
 };
 g.AbortSignal = { timeout: (ms) => ({ ms }) };
+// The native report store commits synchronously on the protocol queue.
+// A cancellation received before that call must still prevent its write.
+g.AbortController ??= class {
+  signal = { aborted: false };
+  abort() { this.signal.aborted = true; }
+};
 g.URLSearchParams = class {
   constructor(params) {
     this.params = params;

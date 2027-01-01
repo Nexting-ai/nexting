@@ -6,5 +6,5 @@ Open-source client source code that pairs directly with your own relay or Connec
 | --- | --- |
 | [ios/](ios/) | Standalone SwiftUI iPhone client with per-engine conversation views. Built and tested in the iOS Simulator; see the [phone connection guide](../docs/getting-started/connect-phone.md#build-the-phone-clients). |
 | [android/](android/) | Experimental Android client source. |
-| [nexting/](nexting/README.md) | [Community desktop workspace](nexting/desktop/), Mac helpers, remote workers, and bridge components. |
+| [nexting/](nexting/README.md) | [Community desktop workspace](nexting/desktop/), [iPhone tasks and sessions](nexting/ios/), Mac helpers, remote workers and bridge components. |
 | [web/](web/README.md) | Zero-install browser client for a self-hosted relay or Connect edge, plus the shared E2EE protocol library embedded by the iPhone client. |

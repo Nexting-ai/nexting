@@ -25,6 +25,8 @@ The separate home, ports, keys and process lifetime isolate app state. A shell o
 
 ## Pair a phone
 
+For native tasks on an [iPhone](../ios/), use the Community target and an HTTPS invitation. It supports both scheduler-only and mixed grants.
+
 The relay only binds to IPv4 loopback. Phones lets you choose the engines a device may access. Scheduler access includes control over work using the planners you have enabled. Codes expire in five minutes, are single-use and are canceled on leaving the page. Canceling a code does not revoke an already paired device.
 
 - **USB with Android**. Connect one trusted, USB-debugging-authorized device. Run the exact `adb reverse --no-rebind` command shown in Phones. Open the QR code in the phone's browser. The forwarded port must match on both sides. When finished, revoke access, then remove only the mapping you added with `adb reverse --remove tcp:<port>`.

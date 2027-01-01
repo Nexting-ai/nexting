@@ -379,6 +379,10 @@
       "sha256": "c837b1cb4b770860f3905516ca03e9628477ad1d4c0990143e080a6ce6435a91"
     },
     {
+      "target": "apps/ios/Config/Community-Info.plist",
+      "sha256": "f9d05861756c778b02942af5725d403e021b860b8000b8063620fd854ef0ffcd"
+    },
+    {
       "target": "apps/ios/Config/Lite-Info.plist",
       "sha256": "1f7d178e716fbda1a0c06007c8f96feab6b2e593136669be5695e4175d6fcf4d"
     },
@@ -744,7 +748,7 @@
     },
     {
       "target": "apps/ios/Lite/NativeSessions.swift",
-      "sha256": "b2670434c9a1ce37a980adaa3be7621c657973148caa1428aef094b54d358579"
+      "sha256": "a09354e668c30ab6cda74fa9e5298e76ed8367e9a8748ccea43465b5124fb285"
     },
     {
       "target": "apps/ios/Lite/PairingArtwork.swift",
@@ -756,7 +760,7 @@
     },
     {
       "target": "apps/ios/Lite/SessionCache.swift",
-      "sha256": "1719c93a43309ed460338fabb75e1a7fd894f2fa966bd4f4ca4684f3dfdac893"
+      "sha256": "73445f96f1bd955d8aed85ecb31aa76845c8c7724275b507a11b20f9919a4ddf"
     },
     {
       "target": "apps/ios/Lite/SessionConnection.swift",
@@ -764,7 +768,7 @@
     },
     {
       "target": "apps/ios/Lite/SessionKeys.swift",
-      "sha256": "9b5a756047473454295bd852a4e43589f0e91d4d5327e64c4a167ea7d47107fe"
+      "sha256": "da4c57159e3de371d882bb6ababfe863bb3221631fa6acce71efdea7eee3c404"
     },
     {
       "target": "apps/ios/Lite/SessionModePicker.swift",
@@ -788,7 +792,7 @@
     },
     {
       "target": "apps/ios/Lite/SessionTransport.swift",
-      "sha256": "21e4c321d45bcc3e1cc0ded1847b1fd1bb80afcabaa44515a835c3282973b665"
+      "sha256": "f9bb0057a9a35a92f7196d9724347079523f73f75b10cf0cbb0ae7356585236b"
     },
     {
       "target": "apps/ios/Lite/zh-Hans.lproj/Localizable.strings",
@@ -796,7 +800,7 @@
     },
     {
       "target": "apps/ios/project.yml",
-      "sha256": "43965351ca1942d8bce9b7e2c0d7f3d9993d4adc62c12ec3599ac1041ff303fd"
+      "sha256": "5c3d0c09cc406ce29d309b6a6d6e547185a11cc50fc8ba4492ab6dfc2e13d184"
     },
     {
       "target": "apps/ios/Shared/AgentSessionSwitcherChrome.swift",
@@ -812,7 +816,7 @@
     },
     {
       "target": "apps/ios/Shared/HostedPairingCode.swift",
-      "sha256": "27d1ecbd2881f15dac3b195a6677d418ffd7bb104fc0dac0a09615b0c32e8e23"
+      "sha256": "cb19e03e675d72b36e9fa4c4dd8c27390e8326a48e17f97ea9e76f5c53be9613"
     },
     {
       "target": "apps/ios/Shared/SelfHostedSessions.swift",
@@ -1680,7 +1684,7 @@
     },
     {
       "target": "apps/nexting/desktop/README.md",
-      "sha256": "b1df80565e3a7a2ef4575f202472c345bfee7c5c42f47032c97245b8a15038a4"
+      "sha256": "cc3061670b9f57d5b3ad57538eebea0c46e502a2601e4daaf49487af8960a803"
     },
     {
       "target": "apps/nexting/desktop/scripts/build.mjs",
@@ -2255,6 +2259,30 @@
       "sha256": "3f23f56a4053dad8c6d53792f7093d28df4f147d2cfe2decf5510f0232365c74"
     },
     {
+      "target": "apps/nexting/ios/Community/CommunityTaskBoard.swift",
+      "sha256": "f4e867506b70df59beb39647d0fd144217d8204fc7810939c37f8e37257bf1a1"
+    },
+    {
+      "target": "apps/nexting/ios/Community/CommunityTasks.swift",
+      "sha256": "e1849c9b50eb575e6caa94fabf50a12349e3b66aa74d10ef24d5b8e1acb77a92"
+    },
+    {
+      "target": "apps/nexting/ios/README.md",
+      "sha256": "f59ad773bf5a907bf5a6dbd22346729302119ab459be3d4b89c85ecfa9753701"
+    },
+    {
+      "target": "apps/nexting/ios/test-loopback.mjs",
+      "sha256": "4e75bd560e3c1e79705b7ae86def6e41b2c060751cd57f49b024856d5b337443"
+    },
+    {
+      "target": "apps/nexting/ios/Tests/CommunityTests.swift",
+      "sha256": "c64cce5681d25ef0b35d703eac99345cd71a456504892ec72eb0d1b397d6a703"
+    },
+    {
+      "target": "apps/nexting/ios/Tests/SimulatorPairingTests.swift",
+      "sha256": "fdbb53c37fdcbdf7c7f020d64033cfced55b2c21adefa89f415302bfd5257f1a"
+    },
+    {
       "target": "apps/nexting/mac/.gitignore",
       "sha256": "acc718146d21aae829cba1761475e05de39d73209d83af2ab8487a74843cead0"
     },
@@ -2296,7 +2324,7 @@
     },
     {
       "target": "apps/nexting/README.md",
-      "sha256": "f12cca1da6baaf70b5df9a982675d6a419ddb6616c3a262e7dbe10ac0e5dfbe6"
+      "sha256": "14b7776a0ece83802cd5cc9733cc12debf01f6a138d42d1795a54c77d2bbf47b"
     },
     {
       "target": "apps/nexting/windows/NextingMicDriver/include/NextingMicIoctl.h",
@@ -2304,11 +2332,11 @@
     },
     {
       "target": "apps/README.md",
-      "sha256": "302a9d025bf7ae5b625dbe1911476bb1f90e1d5529ce84d9ef4994fb682786b0"
+      "sha256": "986cf87fd3da45418903d97d1790e63d462716db286bb910f0e9f99d1e9d3811"
     },
     {
       "target": "apps/web/build-native.mjs",
-      "sha256": "0b771075a5e0fa476581d275116d63d55bb9f5ede95e083971e7a14253d39287"
+      "sha256": "2917610e4054bac0c051881585445c1c4bd73864633b401860cf7def90c6cd78"
     },
     {
       "target": "apps/web/build.mjs",
@@ -2328,11 +2356,11 @@
     },
     {
       "target": "apps/web/native/platform.js",
-      "sha256": "0afc1b9ff59c0077701a906338e80d8fa51f6df02414865e4e5a5c1bd1a5fc1b"
+      "sha256": "46a7ee1e090be4d89c6672633d3b4f842c68b07b850638ceb3f0263c9a90c51d"
     },
     {
       "target": "apps/web/native/session.js",
-      "sha256": "85eafd4c0f0e4ac14738610dd7f086d515dabb15869d5616b84971d68a3b35c4"
+      "sha256": "c3b81dac5a1c3d668daea9b28d0745e29b8d5568061cef1e73a73fccc0fb415b"
     },
     {
       "target": "apps/web/native/storage.js",
@@ -2431,6 +2459,10 @@
       "sha256": "804f38f80e6f8635cfb7a16323e98cce45835d335d8d3fd28795eea9e288f4d7"
     },
     {
+      "target": "apps/web/src/mobile-tasks.ts",
+      "sha256": "ef2aa5df918f7b8fc4f299da0c28e42d1c27b66185302e84667050e59162fdee"
+    },
+    {
       "target": "apps/web/src/model.ts",
       "sha256": "3f525740ec5b21453e14def200f6423f4f038008ba65520e134141048ae1a00f"
     },
@@ -2444,7 +2476,11 @@
     },
     {
       "target": "apps/web/src/scheduler-panel.ts",
-      "sha256": "c254d5aa86b751f503463f9d1bcd277ce951b305143cb6df7a96559f10b16c91"
+      "sha256": "34c922ce52579530eab0f6de68521b7b7837aa63d50c3724e2b173483ba1758a"
+    },
+    {
+      "target": "apps/web/src/scheduler-reports.ts",
+      "sha256": "ab16b1e46f5b797018d206da18792c5e4403ce7b53b2ae96f02259e03ece6a05"
     },
     {
       "target": "apps/web/src/sequence-recovery.ts",
@@ -2561,6 +2597,10 @@
     {
       "target": "apps/web/test/hosted-pin.browser.test.ts",
       "sha256": "6acea0ea65dd15e7d6dbdf6374032e6376f04aac2af65cf0782e518e8fc6773a"
+    },
+    {
+      "target": "apps/web/test/mobile-tasks.test.ts",
+      "sha256": "48fa1ead32c033d23356689135bc0ede803f6dfd3d90bb51ad778ae84ada73c5"
     },
     {
       "target": "apps/web/test/model.test.ts",
@@ -2688,7 +2728,7 @@
     },
     {
       "target": "docs/concepts/open-vs-closed.md",
-      "sha256": "dbc38b67db7ec2bb646a15eb0c631fa9a9623cdb7e0d807c4a561f5da5b34d92"
+      "sha256": "9d60a6a645ac1db8e67614bf16543fc36973b4fdb5e2108c7dc44384c4d04eaf"
     },
     {
       "target": "docs/getting-started/connect-phone.md",
@@ -2700,7 +2740,7 @@
     },
     {
       "target": "docs/getting-started/self-build.md",
-      "sha256": "fbe38dbaf3c682d704638ae5e2818fa0101750cdb38f522b1e51187490d7bde3"
+      "sha256": "5c09cd67d0b0ba1cc072e9b479f674a224087aab82eaaeb807dc8251cd6bad0d"
     },
     {
       "target": "docs/licenses/DEPENDENCIES.md",
@@ -2760,7 +2800,7 @@
     },
     {
       "target": "docs/reference/compatibility.md",
-      "sha256": "106ee933b3417ba8e26f2ff1725b5e1479784ad92786b52a67a6f86880262e30"
+      "sha256": "e207ef7c48bfc1f1e7cbc2bdf5879ae3feb94ff2e1a93e0321a3b139c66ec493"
     },
     {
       "target": "docs/reference/operations.md",
@@ -2780,7 +2820,7 @@
     },
     {
       "target": "docs/zh/open-vs-closed.md",
-      "sha256": "79d7a6138ac2b5dd2bea0c02d80336eebd53221c90d8fbb87a7eb1b47f242350"
+      "sha256": "39b6018fd146b2815c9c11b65b167eaa68e359beaeddd7c56e0ba499f80ab4f6"
     },
     {
       "target": "docs/zh/quickstart-scheduler.md",
@@ -8468,11 +8508,11 @@
     },
     {
       "target": "README.md",
-      "sha256": "4200158049f6c20f365017990fcba8767c9256e5f105a14cd900809e87c44ae8"
+      "sha256": "9e510ecd2178edc625b1165ac4a1e74804c71819853be2a6285b2221e187e957"
     },
     {
       "target": "README.zh-CN.md",
-      "sha256": "b2e9dc111de7b7c06d85d107655d132762760e488d7910c5c8438cde7b89cdc6"
+      "sha256": "bbd67bee8941446d91ad56f27fb41a1acc67721f4643f7cdf49a2e3c7b186fc9"
     },
     {
       "target": "scripts/apply-webrtc-patches.py",
@@ -8512,7 +8552,7 @@
     },
     {
       "target": "scripts/self-build.mjs",
-      "sha256": "0d789756c9b1440c86947504a03ac7b3258a318276a44cf986c136933c8c20ad"
+      "sha256": "aaafff0273bd5bfbae321fb2d6a2d1b2b0e038978d77d86db43a03a797bba00f"
     },
     {
       "target": "scripts/test-webrtc-screen-recovery.sh",
@@ -10044,7 +10084,7 @@
     },
     {
       "target": "tests/test/native-ios-session.test.mjs",
-      "sha256": "337c4c3d184742356a7652804e7ecf35380a56655b18e1d5f6b2dd8fa381faef"
+      "sha256": "fcd582ad50ffdaaaffe1d02cb2b4f7a6d696d540f02f36fb54539caf50fbabd8"
     },
     {
       "target": "tests/test/postgres-socket.test.mjs",

@@ -19,6 +19,7 @@ npm run computer -- check
 | Mac Community · Mac 社区版 | `npm run self-build -- mac` | Local macOS build with Xcode and the macOS 26 SDK or newer. [Build, pair, revoke and test](../../apps/nexting/desktop/). |
 | Android Lite | `npm run self-build -- android` | JDK 17+, Gradle 9.4.1 on PATH or set GRADLE_BIN to its executable. Set ANDROID_HOME with platform 36.1 and build tools 37.0.0. Produces a debug APK. |
 | iOS Lite | `npm run self-build -- ios` | macOS, Xcode with iOS SDK and XcodeGen. Builds the simulator project `apps/ios/SelfBuildSimulator.xcodeproj` without distribution credentials. |
+| iPhone Community · iPhone 社区版 | `npm run self-build -- ios-community` | Same prerequisites. [Native sessions, tasks, approvals and integration tests](../../apps/nexting/ios/). Use scheme `NextingCommunity` for this target. |
 | Terminal · 终端 | `npm run self-build -- terminal` | Builds and tests both terminal libraries and local hosts. macOS requires Xcode command line tools. Linux requires a C compiler, pkg-config, libsystemd and PAM headers. Windows helpers require a separate native toolchain, see [their build notes](../../packages/terminal-host/native/windows/README.md). |
 
 ## Install on your own test device · 在自己的测试设备上安装

@@ -13,6 +13,7 @@ final class SessionTransport: NSObject, URLSessionWebSocketDelegate, @unchecked 
   @MainActor var event: ((String, Any) -> Void)?
   private var js: JSContext?
   private var cache: SessionCache?
+  private var grantToken: String?
   private var stopped = false
   private var directoryRows = [SessionRow]()
   private var activityOrder = [SessionRow]()
@@ -46,6 +47,7 @@ final class SessionTransport: NSObject, URLSessionWebSocketDelegate, @unchecked 
       let file = Bundle.main.url(forResource: "SessionProtocol", withExtension: "js")
     else { throw SessionFailure(L10n.ui("安装包缺少会话组件。")) }
     cache = SessionCache(origin: origin, grant: grant)
+    grantToken = (grant["web"] as? [String: Any])?["token"] as? String
     js = context
     let host: @convention(block) (String, String) -> String = { [weak self] name, json in
       do {
@@ -98,6 +100,7 @@ final class SessionTransport: NSObject, URLSessionWebSocketDelegate, @unchecked 
       self.stopped = true
       self.invokeAction("close", NSNull())
       self.js = nil
+      self.grantToken = nil
       self.sockets.values.forEach { $0.cancel(with: .goingAway, reason: nil) }
       self.sockets.removeAll()
       self.network.invalidateAndCancel()
@@ -161,7 +164,8 @@ final class SessionTransport: NSObject, URLSessionWebSocketDelegate, @unchecked 
       let token = grant["token"] as? String, token.count >= 32,
       let device = grant["deviceId"] as? String, !device.isEmpty,
       let bridges = grant["bridges"] as? [String: String], !bridges.isEmpty,
-      Set(bridges.keys).isSubset(of: ["cc", "codex", "cursor", "grok", "opencode", "kimi", "hermes", "openclaw", "dsh", "pi", "antigravity"])
+      Set(bridges.keys).isSubset(of: HostedPairingCode.engines),
+      bridges.values.allSatisfy({ !$0.isEmpty })
     else { throw SessionFailure(L10n.ui("配对未完成，请在电脑上生成新的配对码。")) }
     var result: [String: Any] = [
       "version": 1, "serverUrl": server, "accountScope": scope,
@@ -247,6 +251,13 @@ final class SessionTransport: NSObject, URLSessionWebSocketDelegate, @unchecked 
         return try SessionKeys.seal(SessionKeys.bytes(v), key, aad).base64EncodedString()
       }
       return try SessionKeys.open(SessionKeys.bytes(v), key, aad).base64EncodedString()
+    #if NEXTING_COMMUNITY
+    case "reportDigest": return try SHA256.hash(data: Data(s(0).utf8)).map { String(format: "%02x", $0) }.joined()
+    case "taskRead", "taskWrite":
+      guard let cache else { throw SessionFailure(L10n.isZh ? "任务存储不可用" : "Task storage unavailable") }
+      if name == "taskRead" { return try cache.readTask(s(0)).map { $0 as Any } ?? NSNull() }
+      try cache.writeTask(s(0), s(1))
+    #endif
     case "outboxRead": return try cache?.outbox(engine: s(0), source: s(1), id: s(2)).map { $0 as Any } ?? NSNull()
     case "outboxWrite":
       let json = try s(3)
@@ -321,6 +332,18 @@ final class SessionTransport: NSObject, URLSessionWebSocketDelegate, @unchecked 
         with: URLSessionWebSocketTask.CloseCode(rawValue: try i(1)) ?? .goingAway, reason: nil)
     case "event":
       let eventName = try s(0)
+      #if NEXTING_COMMUNITY
+      if eventName == "tasks" {
+        do {
+          let data = try JSONSerialization.data(withJSONObject: args[1])
+          let tasks = try JSONDecoder().decode(CommunityTasks.self, from: data)
+          DispatchQueue.main.async { [weak self] in self?.event?("tasks", tasks) }
+        } catch {
+          DispatchQueue.main.async { [weak self] in self?.event?("tasksFailed", "invalid") }
+        }
+        return NSNull()
+      }
+      #endif
       let value: Any
       if eventName == "view" {
         let data = try JSONSerialization.data(withJSONObject: args[1])
@@ -362,9 +385,17 @@ final class SessionTransport: NSObject, URLSessionWebSocketDelegate, @unchecked 
     }
   }
   private func invalidateCache() {
-    try? cache?.erase()
+    guard let token = grantToken, !stopped else { return }
+    grantToken = nil
+    let erased: Bool
+    do { try cache?.erase(); erased = true } catch { erased = false }
     cache = nil
-    DispatchQueue.main.async { self.event?("authorizationLost", NSNull()) }
+    DispatchQueue.main.async {
+      do {
+        try SessionKeys.discardRevokedGrant(origin: self.origin, token: token)
+        self.event?("authorizationLost", erased)
+      } catch { self.event?("authorizationLost", false) }
+    }
   }
   private func closed(_ id: Int, _ code: Int) {
     guard let s = sockets.removeValue(forKey: id) else { return }

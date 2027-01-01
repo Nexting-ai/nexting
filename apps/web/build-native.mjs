@@ -11,7 +11,10 @@ await build({
   target: "safari17",
   platform: "browser",
   // Same build setting as the app's Info.plist key (empty: no hosted relay).
-  define: { __NAC_HOSTED_HOST__: JSON.stringify(process.env.NAC_HOSTED_HOST ?? "") },
+  define: {
+    __NAC_HOSTED_HOST__: JSON.stringify(process.env.NAC_HOSTED_HOST ?? ""),
+    __NAC_TASKS__: JSON.stringify(process.env.COMMUNITY_MOBILE === "1"),
+  },
   plugins: [
     {
       name: "native-platform",

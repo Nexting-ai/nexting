@@ -63,7 +63,8 @@ const targets = {
     if (apks.length !== 1) throw Error('Expected exactly one debug APK');
     artifact(dir + '/' + apks[0]);
   },
-  ios() {
+  'ios-community'() { targets.ios('NextingCommunity'); },
+  ios(scheme = 'AgentControlLite') {
     if (process.platform !== 'darwin') throw Error('iOS builds require macOS and Xcode');
     npm('apps/web', 'ci');
     // Give the simulator its own project so a locally signed project is preserved.
@@ -71,11 +72,12 @@ const targets = {
     writeFileSync(spec, 'include: [project.yml]\nname: SelfBuildSimulator\n', { flag: 'wx' });
     try { run('apps/ios', 'xcodegen', 'generate', '--spec', '.self-build.yml'); }
     finally { unlinkSync(spec); }
-    const args = ['-project', 'SelfBuildSimulator.xcodeproj', '-scheme', 'AgentControlLite',
+    const args = ['-project', 'SelfBuildSimulator.xcodeproj', '-scheme', scheme,
       '-destination', 'generic/platform=iOS Simulator', '-configuration', 'Debug',
       'CODE_SIGNING_ALLOWED=NO', 'build'];
     if (env.SIMULATOR_DERIVED_DATA) args.push('-derivedDataPath', resolve(env.SIMULATOR_DERIVED_DATA));
-    if (env.XCODEBUILD_WRAPPER) run('apps/ios', env.XCODEBUILD_WRAPPER, 'oss-client-simulator', ...args);
+    if (env.XCODEBUILD_WRAPPER) run('apps/ios', env.XCODEBUILD_WRAPPER,
+      scheme === 'NextingCommunity' ? 'oss-community-simulator' : 'oss-client-simulator', ...args);
     else run('apps/ios', 'xcodebuild', ...args);
     console.log('Simulator build only. Use your own team and separate bundle ID in Xcode for a phone.');
   },

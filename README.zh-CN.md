@@ -142,6 +142,7 @@ Nexting 既能通过 CLI 启动 Agent，也能**读取已有会话，并接着�
 ## 仓库结构
 
 在 Mac 上执行 `npm run self-build -- mac` 可构建 [Nexting 社区版](apps/nexting/desktop/)。它使用独立的项目目录、电脑桥和手机授权列表。
+执行 `npm run self-build -- ios-community` 可构建 [iPhone 社区版](apps/nexting/ios/)，通过自己的中转查看会话、发起任务和处理审批。
 
 | 模块 | 路径 | 作用 |
 | --- | --- | --- |

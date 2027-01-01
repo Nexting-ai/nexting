@@ -142,6 +142,7 @@ Nexting can launch agents from the CLI, **read your existing sessions and contin
 ## What is in this repository
 
 Build [Nexting Community for Mac](apps/nexting/desktop/) with `npm run self-build -- mac`. It keeps a separate workspace, bridge and pairing list.
+Build [Community for iPhone](apps/nexting/ios/) with `npm run self-build -- ios-community` to use native sessions and tasks with your own relay.
 
 | Area | Paths | What it does |
 | --- | --- | --- |

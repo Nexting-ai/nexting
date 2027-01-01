@@ -223,6 +223,10 @@ struct SessionScreen: Decodable {
   var cursorLive: CursorWireLive?
 }
 @MainActor private final class SessionWorkspace: ObservableObject {
+  #if NEXTING_COMMUNITY
+  @Published var tasks: CommunityTasks?
+  @Published var taskFailure = false
+  #endif
   @Published var screen = SessionScreen()
   @Published var problem = ""
   @Published var sending = false
@@ -255,6 +259,10 @@ struct SessionScreen: Decodable {
   }
   func open(_ url: URL, saved: (String) -> Void) async {
     problem = ""
+    #if NEXTING_COMMUNITY
+    tasks = nil
+    taskFailure = false
+    #endif
     screen = SessionScreen()
     let invitation = SelfHostedSessions.invitation(url.absoluteString) != nil
     guard let origin = invitation ? SelfHostedSessions.pairingOrigin(url) : (SelfHostedSessions.isOrigin(url) ? url : nil) else {
@@ -284,6 +292,14 @@ struct SessionScreen: Decodable {
       t.event = { [weak self, weak t] name, value in
         guard let self, let t, self.transport === t else { return }
         switch name {
+        #if NEXTING_COMMUNITY
+        case "tasks":
+          self.tasks = value as? CommunityTasks
+          self.taskFailure = self.tasks == nil
+        case "tasksFailed":
+          self.taskFailure = true
+          self.tasks = nil
+        #endif
         case "view":
           if let view = value as? SessionScreen {
             self.screen = view
@@ -301,6 +317,10 @@ struct SessionScreen: Decodable {
           self.drafts.removeAll()
           self.screen = SessionScreen()
           self.problem = L10n.isZh ? "授权已失效，请重新配对。" : "Authorization expired. Pair again."
+          if value as? Bool == false {
+            self.problem = L10n.isZh ? "授权已失效，未能清除本地数据。请解锁后在设置中移除配对。" :
+              "Access expired. Unlock your phone and remove the pairing in Settings to finish clearing local data."
+          }
           self.stop()
         case "created":
           guard let result = value as? [String: Any], let id = result["id"] as? String,
@@ -397,6 +417,10 @@ struct SessionScreen: Decodable {
     act("create", ["engine": screen.engine, "cwd": newFolder, "text": firstMessage])
   }
   func stop() {
+    #if NEXTING_COMMUNITY
+    tasks = nil
+    taskFailure = false
+    #endif
     if transport != nil { PushNotifications.shared.send = nil; PushNotifications.shared.viewing = nil }
     network?.stop(); network = nil
     transport?.stop()
@@ -426,6 +450,10 @@ struct NativeSessions: View {
   @State private var pendingProjects = [String: String]()
   @State private var pendingMessages = [String: String]()
   @State private var choosingMode = false
+  #if NEXTING_COMMUNITY
+  @State private var showingTasks = false
+  @State private var pairAfterTasks = false
+  #endif
   @State private var showingDirectory = false
   @State private var pairAfterMode = false
   @State private var createAfterDirectory = false
@@ -617,11 +645,97 @@ struct NativeSessions: View {
       .accessibilityAction(.escape) { setDrawer(nil) }
   }
 
+  #if NEXTING_COMMUNITY
+  private var hasTasks: Bool { view.bridgeGrants?["scheduler"] != nil }
+
+  @ViewBuilder private var taskBoard: some View {
+    if let tasks = model.tasks {
+      CommunityTaskBoard(tasks: tasks, send: { model.act("task", $0) }, pair: {
+        if showingTasks { pairAfterTasks = true; showingTasks = false } else { pair() }
+      })
+    } else if model.taskFailure {
+      ContentUnavailableView {
+        Label(L10n.isZh ? "暂时无法打开任务" : "Tasks unavailable", systemImage: "exclamationmark.circle")
+      } description: {
+        Text(L10n.isZh ? "请检查存储空间和电脑的授权。" : "Check storage and access on the computer.")
+      } actions: {
+        Button(L10n.isZh ? "重试" : "Retry") { model.stop(); connectionAttempt += 1 }
+      }
+    } else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
+  }
+
+  private var taskButton: some View {
+    Button { showingTasks = true } label: {
+      Image(systemName: "checklist").font(.title3).frame(width: 40, height: 44)
+        .overlay(alignment: .topTrailing) {
+          if let count = model.tasks?.attention, count > 0 {
+            Text(String(count)).font(.caption2.bold()).foregroundStyle(.white)
+              .padding(4).background(NextingTheme.accent, in: Circle())
+          }
+        }
+    }.accessibilityLabel(L10n.isZh ? "任务" : "Tasks").accessibilityIdentifier("open-tasks")
+      .disabled(model.creating)
+      .sheet(isPresented: $showingTasks, onDismiss: {
+        if pairAfterTasks { pairAfterTasks = false; pair() }
+      }) {
+        NavigationStack {
+          taskBoard.navigationTitle(L10n.isZh ? "任务" : "Tasks").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+              ToolbarItem(placement: .confirmationAction) {
+                Button(L10n.isZh ? "完成" : "Done") { showingTasks = false }
+              }
+            }
+        }
+      }
+  }
+  #endif
+
+  @ViewBuilder private var workspacePane: some View {
+    #if NEXTING_COMMUNITY
+    if hasTasks && view.engines.isEmpty { taskBoard }
+    else { sessionPane }
+    #else
+    sessionPane
+    #endif
+  }
+
+  @ViewBuilder private var sessionPane: some View {
+    if url != nil, !view.engine.isEmpty, let bar = link.bar { SessionSyncBar(bar: bar, retry: retry) }
+    if composingNew {
+      newConversation
+    } else if let row = model.row {
+      if !model.problem.isEmpty || (!notice.isEmpty && notice != "Connected · end-to-end encrypted" && link.bar == nil) {
+        HStack {
+          Text(L10n.ui(model.problem.isEmpty ? notice : model.problem)).font(.footnote)
+          Spacer()
+          Button(L10n.ui("刷新"), action: retry).font(.footnote)
+        }.foregroundStyle(.secondary).padding(.horizontal, 16).padding(.vertical, 8)
+      }
+      if view.isLastContent == true {
+        Text(L10n.isZh ? "上次内容 · 等待电脑同步" : "Last saved conversation · waiting for your computer")
+          .font(.footnote).foregroundStyle(muted).accessibilityIdentifier("last-content")
+      }
+      conversation(row)
+    } else {
+      emptyChat
+    }
+  }
+
   private var chat: some View {
     VStack(spacing: 0) {
       ZStack {
-        Button { if url == nil { pair() } else { choosingMode = true } } label: {
-          if view.engine.isEmpty { Text("Chat").font(.headline).frame(minHeight: 44) }
+        Button {
+          if url == nil { pair() }
+          else if !view.engines.isEmpty { choosingMode = true }
+          else { setDrawer(.settings) }
+        } label: {
+          if view.engine.isEmpty {
+            #if NEXTING_COMMUNITY
+            Text(hasTasks ? (L10n.isZh ? "任务" : "Tasks") : "Nexting Community").font(.headline).frame(minHeight: 44)
+            #else
+            Text("Chat").font(.headline).frame(minHeight: 44)
+            #endif
+          }
           else { EngineChip(name: engineName, engine: view.engine, connected: view.state == "ready", switchable: true, dot: url == nil ? nil : link.dotColor) }
         }.disabled(model.creating).accessibilityLabel(L10n.ui("切换引擎")).accessibilityValue(engineName).accessibilityIdentifier("mode-picker")
         HStack {
@@ -632,30 +746,15 @@ struct NativeSessions: View {
               .shadow(color: .black.opacity(0.07), radius: 8, y: 3)
           }.disabled(model.creating).accessibilityLabel(L10n.ui("打开首页侧栏")).accessibilityIdentifier("open-drawer")
           Spacer()
+          #if NEXTING_COMMUNITY
+          if hasTasks && !view.engines.isEmpty { taskButton }
+          #endif
           Button { setDrawer(.settings) } label: { SessionSettingsBadge() }
             .disabled(model.creating).accessibilityLabel(L10n.isZh ? "打开设置" : "Open Settings")
             .accessibilityIdentifier("open-settings")
         }
       }.buttonStyle(.plain).foregroundStyle(NextingTheme.textPrimary).frame(height: 44).padding(.horizontal, 16)
-      if url != nil, !view.engine.isEmpty, let bar = link.bar { SessionSyncBar(bar: bar, retry: retry) }
-      if composingNew {
-        newConversation
-      } else if let row = model.row {
-        if !model.problem.isEmpty || (!notice.isEmpty && notice != "Connected · end-to-end encrypted" && link.bar == nil) {
-          HStack {
-            Text(L10n.ui(model.problem.isEmpty ? notice : model.problem)).font(.footnote)
-            Spacer()
-            Button(L10n.ui("刷新"), action: retry).font(.footnote)
-          }.foregroundStyle(.secondary).padding(.horizontal, 16).padding(.vertical, 8)
-        }
-        if view.isLastContent == true {
-          Text(L10n.isZh ? "上次内容 · 等待电脑同步" : "Last saved conversation · waiting for your computer")
-            .font(.footnote).foregroundStyle(muted).accessibilityIdentifier("last-content")
-        }
-        conversation(row)
-      } else {
-        emptyChat
-      }
+      workspacePane
     }.background(NextingTheme.paper.ignoresSafeArea()).task(id: connectionAttempt) {
       if let url { await model.open(url, saved: saved) }
     }.onDisappear { model.stop() }

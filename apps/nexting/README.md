@@ -7,6 +7,7 @@ the product, so one source serves both.
 | --- | --- | --- |
 | [desktop](desktop/) | Community workspace with a local relay, terminal, session history, scheduler and phone pairing | `npm run self-build -- mac` on macOS |
 | [mac](mac/) | On-device speech helper and tests | Swift, macOS 26 SDK or newer |
+| [ios](ios/) | Community sessions, tasks, scoped approvals and reports | `npm run self-build -- ios-community` on macOS |
 | [clients/windows-remote-native](clients/windows-remote-native/) | Remote control worker for Windows | Windows x64 with MSVC |
 | [clients/linux-remote-native](clients/linux-remote-native/) | Remote control host for Linux (GStreamer, desktop portals) | Linux with `make` |
 | [clients/windows-computer-use-native](clients/windows-computer-use-native/) | Reads and operates Windows app controls for a local agent | Windows with MSVC |

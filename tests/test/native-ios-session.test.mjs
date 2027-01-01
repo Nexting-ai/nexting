@@ -18,6 +18,47 @@ const compiled = await build({ entryPoints: [fileURLToPath(new URL('../../apps/w
     b.onLoad({filter:/.*/,namespace:'fixture'},({path})=>({contents:path==='platform'?'':path==='client'?'export const AgentClient = globalThis.Client; export const validatePairing = x=>x;':'export const invoke = globalThis.invoke;'}));
   }}]});
 const flush = () => new Promise(r=>setImmediate(r));
+test('community scheduler-only and mixed grants keep independent lifecycles and never open a scheduler as chat', async () => {
+  for (const mixed of [false, true]) {
+    const store = new Map(), events = new Map(), channels = [], stopped = [], paused = [], resumed = [];
+    class Client {
+      canSend = true; canExecute = true;
+      constructor(_, engine, listeners) { this.engine=engine; this.events=listeners; channels.push(engine); }
+      async start() {
+        this.events.state('ready', '');
+        if (this.engine==='scheduler') this.events.frame({ type:'scheduler_snapshot', revision:1,
+          snapshot:{version:1, tide:[], works:[], mode:'confirm', scope:{engines:[],canPlan:false}} });
+      }
+      stop() { stopped.push(this.engine); }
+      pause() { paused.push(this.engine); }
+      resume() { resumed.push(this.engine); return true; }
+    }
+    const ctx = { Client, TextEncoder, structuredClone, crypto:{randomUUID}, __NAC_TASKS__:true,
+      setTimeout:()=>0, clearTimeout:()=>{}, invoke:(name,k,v)=>{
+        if(name==='event') events.set(k,v);
+        if(name==='taskWrite'||name==='write') store.set(k,v);
+        if(name==='taskRead'||name==='read') return store.get(k);
+      } };
+    runInNewContext(compiled.outputFiles[0].text,ctx);
+    const bridges = mixed ? {scheduler:'tasks', cc:'chat'} : {scheduler:'tasks'};
+    ctx.sessionAction('start',{serverUrl:'https://relay.example',accountScope:'owner',web:{deviceId:'phone',bridges}});
+    await flush();
+    assert.equal(events.has('failed'),false);
+    assert.equal(events.get('tasks')?.connected,true);
+    assert.equal(events.get('tasks')?.editable,false);
+    assert.equal(events.get('view').engine,mixed?'cc':'');
+    assert.deepEqual([...events.get('view').engines],mixed?['cc']:[]);
+    ctx.sessionAction('engine','scheduler');
+    ctx.sessionAction('open',{engine:'scheduler',sessionId:'invalid'});
+    ctx.sessionAction('background'); ctx.sessionAction('network',true);
+    await flush();
+    assert.deepEqual(resumed,[]);
+    ctx.sessionAction('foreground'); ctx.sessionAction('close');
+    await flush();
+    assert.deepEqual(channels,mixed?['scheduler','cc']:['scheduler']);
+    for(const list of [stopped,paused,resumed]) assert.deepEqual(list,channels);
+  }
+});
 function app(engine, store = new Map()) {
   const frames=[], notices=[], clocks=[];
   let latest, events, creating, current, fail;

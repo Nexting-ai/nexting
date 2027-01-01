@@ -9,7 +9,11 @@ struct SessionFailure: LocalizedError {
 }
 
 enum SessionKeys {
+  #if NEXTING_COMMUNITY
+  private static let service = "org.nexting.community.ios.sessions.v1"
+  #else
   private static let service = "ai.nexting.opensource.sessions.native.v1"
+  #endif
   private static func query(_ key: String) -> [String: Any] {
     let account = Data(SHA256.hash(data: Data(key.utf8))).base64EncodedString()
     return [
@@ -38,6 +42,18 @@ enum SessionKeys {
     q[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
     guard SecItemAdd(q as CFDictionary, nil) == errSecSuccess else {
       throw SessionFailure(L10n.ui("无法保存配对信息。"))
+    }
+  }
+  // Compare and delete on the same actor used to install the next grant.
+  // A late close from the previous connection must not unpair its replacement.
+  @MainActor static func discardRevokedGrant(origin: URL, token: String) throws {
+    let key = "grant:" + origin.absoluteString
+    guard !token.isEmpty, let stored = try read(key),
+      let grant = try JSONSerialization.jsonObject(with: Data(stored.utf8)) as? [String: Any],
+      let web = grant["web"] as? [String: Any], web["token"] as? String == token else { return }
+    let code = SecItemDelete(query(key) as CFDictionary)
+    guard code == errSecSuccess || code == errSecItemNotFound else {
+      throw SessionFailure(L10n.isZh ? "移除本机凭证失败" : "Could not remove local credentials")
     }
   }
   static func clearLocalPairings() throws {

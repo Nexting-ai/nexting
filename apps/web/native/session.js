@@ -3,6 +3,7 @@ import "./platform.js";
 import { nativeApproval } from "./approval.js";
 import { GrokControls } from "../src/grok-controls.js";
 import { AgentClient, validatePairing } from "../src/client.js";
+import { PhoneTasks } from "../src/mobile-tasks.js";
 import { HistoryWindow } from "../src/history.js";
 import { historyMessages, messageText, receiptState } from "../src/model.js";
 import { GrokProjection } from "../src/grok.js";
@@ -21,6 +22,7 @@ import { CursorLiveState, CursorStreamGate, cursorApply, cursorCommittedKeys, cu
 import { PushSignalTap } from "../../../packages/bridge/cc-bridge/src/selfhost/push-signals.js";
 
 let client,
+  tasks,
   engine,
   pairing,
   routeKey, restoreRoute, creation, lateCreation, computerKey, computerName = "",
@@ -236,6 +238,7 @@ const blockedText = () => outside(selected) ? REFUSALS.external_session_unavaila
   : engine === "cursor" && selected.runtimeKind === "desktop" ? CURSOR_CLOSED
   : "请在电脑上继续这条会话，或新建一条会话。";
 const emit = (name, value) => invoke("event", name, value);
+const chatEngines = () => Object.keys(pairing.web.bridges).filter(engine => engine !== "scheduler");
 const same = (left, right) =>
   left &&
   right &&
@@ -260,7 +263,7 @@ function publish() {
     state,
     detail: detail || (blocked ? blockedText() : ""),
     engine: engine ?? "",
-    engines: Object.keys(pairing.web.bridges),
+    engines: chatEngines(),
     bridgeGrants: pairing.web.bridges,
     phoneDeviceID: pairing.web.deviceId,
     restoreID: restoreRoute?.engine === engine ? restoreRoute?.id : undefined,
@@ -979,14 +982,31 @@ async function act(name, args) {
     pairing = validatePairing(args);
     routeKey = "last-route:" + JSON.stringify([pairing.serverUrl, pairing.accountScope, pairing.web.deviceId]);
     try { restoreRoute = JSON.parse(invoke("read", routeKey) || "null"); } catch { restoreRoute = undefined; }
-    const allowed = Object.keys(pairing.web.bridges);
+    const allowed = chatEngines();
+    if (typeof __NAC_TASKS__ !== "undefined" && __NAC_TASKS__ && pairing.web.bridges.scheduler) {
+      tasks?.close();
+      try {
+        const next = new PhoneTasks(pairing, {
+          read: key => invoke("taskRead", key),
+          write: (key, value) => invoke("taskWrite", key, value),
+          digest: async text => invoke("reportDigest", text),
+        }, state => emit("tasks", state), events => new AgentClient(pairing, "scheduler", events));
+        tasks = next;
+        void next.start().catch(() => {
+          if (tasks === next) emit("tasksFailed", "unavailable");
+        });
+      } catch {
+        emit("tasksFailed", "storage");
+      }
+    }
     const initial = allowed.includes(restoreRoute?.engine) ? restoreRoute.engine : allowed[0];
     if (initial) await connect(initial);
     else { state = "idle"; publish(); }
     return;
   }
+  if (name === "task") return tasks?.act(args);
   if (name === "engine") {
-    if (Object.hasOwn(pairing.web.bridges, args)) {
+    if (chatEngines().includes(args)) {
       restoreRoute = savedRoute(args);
       const connecting = connect(args);
       // Only the mode choice changes; this mode's own last conversation stays.
@@ -997,7 +1017,7 @@ async function act(name, args) {
   }
   // A tapped notification: open that engine's conversation on this computer.
   if (name === "open") {
-    if (!pairing || !Object.hasOwn(pairing.web.bridges, args?.engine) || typeof args.sessionId !== "string" || !args.sessionId) return;
+    if (!pairing || !chatEngines().includes(args?.engine) || typeof args.sessionId !== "string" || !args.sessionId) return;
     if (engine === args.engine) {
       const row = rows.find(r => r.sessionId === args.sessionId);
       if (row) { await act("select", { id: row.sessionId, source: row.sourceDeviceId }); return; }
@@ -1021,6 +1041,8 @@ async function act(name, args) {
   }
   if (name === "close") {
     creation = undefined;
+    tasks?.close();
+    tasks = undefined;
     client?.stop();
     client = undefined;
     return;
@@ -1145,6 +1167,7 @@ async function act(name, args) {
   }
   if (name === "background") {
     backgrounded = true;
+    tasks?.pause();
     clearTimeout(desktopReadTimer);
     client?.pause();
     return;
@@ -1152,6 +1175,8 @@ async function act(name, args) {
   if (name === "foreground" || name === "network") {
     if (name === "network") phoneOnline = args !== false;
     if (name === "foreground") backgrounded = false;
+    if (backgrounded || !phoneOnline) tasks?.pause();
+    else tasks?.resume();
     publish();
     if (backgrounded || !phoneOnline || !client) return;
     await reconfirm();

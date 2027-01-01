@@ -8,8 +8,8 @@ packages:
   SwiftMath:
     url: https://github.com/mgriebling/SwiftMath
     exactVersion: 1.7.3
-targets:
-  AgentControlLite:
+targetTemplates:
+  NativePhone:
     type: application
     platform: iOS
     deploymentTarget: "17.0"
@@ -34,16 +34,15 @@ targets:
           WEB="$SRCROOT/../web"
           [ -f "$WEB/build-native.mjs" ] || WEB="$SRCROOT/../../web"
           cd "$WEB"
+          export COMMUNITY_MOBILE=0
+          if [ "$TARGET_NAME" = NextingCommunity ]; then export COMMUNITY_MOBILE=1; fi
           node build-native.mjs "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/SessionProtocol.js"
         basedOnDependencyAnalysis: false
     settings:
       base:
         TARGETED_DEVICE_FAMILY: "1"
-        PRODUCT_BUNDLE_IDENTIFIER: ai.nexting.opensource.sessions
-        INFOPLIST_KEY_CFBundleDisplayName: "Nexting 开源版"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_FILE: Config/Lite-Info.plist
         # Public name of the hosted open-source relay this build accepts.
         # Empty: only self-hosted relays (and never a Nexting production host).
         NAC_HOSTED_HOST: ""
@@ -52,7 +51,6 @@ targets:
         NAC_TUNNEL_ZONE: ""
         INFOPLIST_KEY_NSCameraUsageDescription: Scan the pairing code shown on your computer.
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
-        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) NATIVE_SELFHOST"
         SWIFT_VERSION: "5.0"
         SWIFT_OBJC_BRIDGING_HEADER: CCDisplay/CCDisplay-Bridging-Header.h
         # Push Notifications capability. The app code is always built in; the
@@ -62,7 +60,37 @@ targets:
         # No entitlements file or provisioning profile is committed. Without
         # one (simulator, unsigned or self-built), the app uses local
         # notifications only. See docs/getting-started/connect-phone.md.
+targets:
+  AgentControlLite:
+    templates: [NativePhone]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ai.nexting.opensource.sessions
+        INFOPLIST_KEY_CFBundleDisplayName: "Nexting 开源版"
+        INFOPLIST_FILE: Config/Lite-Info.plist
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) NATIVE_SELFHOST"
         CODE_SIGN_ENTITLEMENTS: "$(NEXTING_PUSH_ENTITLEMENTS)"
+  NextingCommunity:
+    templates: [NativePhone]
+    sources:
+      - ../nexting/ios/Community
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.nexting.community.ios
+        INFOPLIST_KEY_CFBundleDisplayName: "Nexting Community"
+        INFOPLIST_FILE: Config/Community-Info.plist
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) NATIVE_SELFHOST NEXTING_COMMUNITY"
+  NextingCommunityTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources: [../nexting/ios/Tests]
+    dependencies:
+      - target: NextingCommunity
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: org.nexting.community.ios.tests
   AgentControlLiteTests:
     type: bundle.unit-test
     platform: iOS
@@ -75,6 +103,12 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: ai.nexting.opensource.sessions.tests
 schemes:
+  NextingCommunity:
+    build:
+      targets:
+        NextingCommunity: all
+    test:
+      targets: [NextingCommunityTests]
   AgentControlLite:
     build:
       targets:
