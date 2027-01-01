@@ -282,6 +282,15 @@ function locateNativeTranscriptFile(
   }
 }
 
+/** Whether the program has already stored a session with this ID on this computer. */
+export function nativeTranscriptExists(
+  engine: string,
+  nativeSessionId: string,
+  dirs?: NativeTranscriptReaderDirs,
+): boolean {
+  return locateNativeTranscriptFile(engine, nativeSessionId, defaultDirs(dirs)) !== null;
+}
+
 interface SafeTailChunk {
   readonly text: string;
   readonly headerLine?: string;

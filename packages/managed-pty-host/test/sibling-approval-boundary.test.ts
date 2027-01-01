@@ -7,6 +7,7 @@ import path from "node:path";
 import test from "node:test";
 import { ManagedPtyError } from "@nexting/managed-pty";
 import type { PtyProcessExit, PtySpawner } from "@nexting/managed-pty/host";
+import { CliCreations } from "../src/cli-creation.js";
 import { ManagedPtyDaemon } from "../src/daemon.js";
 import { ManagedPtyClient } from "../src/ipc-client.js";
 
@@ -224,6 +225,7 @@ test("a helper that worked in its own copy is not woken in the original folder",
       const scopeId = `ws:${workspaceId}`;
       const openInOwnCopy = async (handle: string) => {
         const nativeSessionId = randomUUID();
+        new CliCreations(dir).created("claude", nativeSessionId);
         const { summary } = await root.launchSession({
           engine: "claude",
           cwd: repo,
@@ -410,11 +412,13 @@ test("a sibling cannot press Enter on an approval that opens while its message i
 
 /** Opens a session, lets it end, and waits until its name is free to be woken again. */
 async function openAndPause(
-  { root, open }: Pick<Parameters<Parameters<typeof sideBySide>[2]>[0], "root" | "open">,
+  { dir, root, open }: Pick<Parameters<Parameters<typeof sideBySide>[2]>[0], "dir" | "root" | "open">,
   handle: string,
-  metadata: Record<string, unknown> = {},
+  engine: string,
 ): Promise<void> {
-  const row = await open(handle, { mode: "resume", nativeSessionId: randomUUID(), ...metadata });
+  const nativeSessionId = randomUUID();
+  new CliCreations(dir).created(engine, nativeSessionId);
+  const row = await open(handle, { mode: "resume", nativeSessionId, engine });
   row.exit();
   for (let i = 0; i < 200; i++) {
     // The list says "exited" a moment before the handle can be used again.
@@ -429,7 +433,7 @@ for (const engine of ["claude", "codex"]) {
   test(`a woken ${engine} session gets nothing typed until it reports that it is ready`, async () => {
     await sideBySide(`start-${engine}`, { boardNudgeSettleMs: 20 }, async (world) => {
       const { scopeId, launched, asSender } = world;
-      await openAndPause(world, "paused", { engine });
+      await openAndPause(world, "paused", engine);
       const sent = await asSender((client) =>
         client.boardWakeSession({ scopeId, target: "paused", prompt: "first question" }),
       );
@@ -451,6 +455,53 @@ for (const engine of ["claude", "codex"]) {
     });
   });
 }
+
+test("a session somebody else opened stays asleep, and one of ours still waits for its first report", async () => {
+  await sideBySide("foreign", { boardNudgeSettleMs: 20 }, async (world) => {
+    const { dir, root, scopeId, launched, asSender } = world;
+    const nativeSessionId = randomUUID();
+    await root.boardSyncSessionDirectory({
+      scopeId,
+      entries: [
+        {
+          engine: "claude",
+          nativeSessionId,
+          displayTitle: "listed",
+          workspaceRoot: path.join(dir, "ws"),
+          sessionKind: "top_level_user",
+          resumable: true,
+        },
+      ],
+    });
+    const ask = () =>
+      asSender((client) =>
+        client.boardWakeSession({ scopeId, title: "listed", prompt: "please take over" }),
+      );
+
+    // Nobody knows who opened it: no process, and no message that could be typed later.
+    const before = launched.length;
+    const refused = await ask();
+    assert.ok(refused.status === "blocked");
+    assert.equal(refused.reason, "not_resumable");
+    assert.match(refused.note ?? "", /original terminal/);
+    assert.equal(launched.length, before);
+    const { events } = await root.boardRead({ scopeId, since: 0 });
+    assert.ok(events.every((event) => !event.summary.includes("please take over")));
+
+    // A receipt allows the wake. Typing still needs the program's own first report.
+    new CliCreations(dir).created("claude", nativeSessionId);
+    const sent = await ask();
+    assert.ok(sent.status === "woken");
+    assert.equal(sent.delivered, false);
+    const woken = launched.at(-1)!;
+    assert.equal(launched.length, before + 1);
+    await pause(150);
+    assert.deepEqual(woken.writes, []);
+    report(woken, "idle");
+    await until(woken, /please take over[^]*\r/);
+    assert.equal(enters(woken), 1);
+  });
+});
 
 test("a question that opens while a message is typed gets no Enter, even without approvals", async () => {
   await sideBySide("free", { submitDelayMs: 500, boardNudgeSettleMs: 0 }, async (world) => {
@@ -480,7 +531,7 @@ test("a question that opens while a message is typed gets no Enter, even without
 test("a woken session that never reports gets the message it was woken for, and nothing blind after it", async () => {
   await sideBySide("woken", { boardNudgeSettleMs: 30 }, async (world) => {
     const { scopeId, launched, asSender } = world;
-    await openAndPause(world, "paused", { engine: "kimi" });
+    await openAndPause(world, "paused", "kimi");
     const first = await asSender((client) =>
       client.boardWakeSession({ scopeId, target: "paused", prompt: "first question" }),
     );

@@ -303,7 +303,15 @@ export interface ReconcileManagedSessionsOptions {
   now?: () => number;
   verifyCodexRollout?: (sessionId: string) => boolean;
   win32Exec?: Win32ExecFn;
+  /** The one session a managed terminal has open right now, and those of Codex elsewhere. */
+  onLiveSessions?: LiveSessionsListener;
 }
+
+export type LiveSessionsListener = (
+  ptyId: string,
+  own: string | undefined,
+  elsewhere: readonly string[],
+) => void;
 
 const PS_PROCESS_LINE_RE = /^\s*(\d+)\s+(\d+)\s+(.+?)\s*$/;
 const WIN32_DRIVE_PREFIX_RE = /^[A-Za-z]:[\\/]/;
@@ -1100,6 +1108,14 @@ export async function reconcileManagedSessions(
     if (records.length === 0) continue;
 
     const found = resolveSessionForPtyPid(summary.pid, records, parentOf);
+    const pid = summary.pid;
+    options?.onLiveSessions?.(
+      summary.ptyId,
+      found.state === "verified" ? found.sessionId : undefined,
+      isCodex && pid
+        ? records.filter((rec) => rec.pid !== pid && !descendsFrom(rec.pid, pid, parentOf)).map((rec) => rec.sessionId)
+        : [],
+    );
     if (found.state === "verified") {
       if (
         summary.metadata.nativeSessionId !== found.sessionId ||

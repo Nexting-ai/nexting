@@ -81,6 +81,7 @@ import {
   isPathWithinWorkspaceRoot,
   isSessionArchivedInDirectory,
   normalizeCanonicalWorkspaceRoot,
+  nativeTranscriptExists,
   readNativeTranscriptTail,
   resolveSessionByTitle,
   stripAnsiEscapeSequences,
@@ -112,12 +113,15 @@ import {
 } from "./ownership-auth.js";
 import { createRealPtySpawner, resolveSpawnCommand } from "./pty-backend.js";
 import { ForegroundStatusGuard, type ForegroundStatusGuardDeps } from "./foreground-tracker.js";
+import { CliCreations, matchesNewLaunch, rejectRawResume } from "./cli-creation.js";
 import { ResumeJournal } from "./resume-journal.js";
 import { probeSessionOccupancy, type SessionOccupancyDeps } from "./session-occupancy.js";
 import {
   reconcileExitedPtySession,
   reconcileManagedSessions,
   reconcileOscResumeSpec,
+  extractNativeSessionIdFromResumeArgv,
+  type LiveSessionsListener,
 } from "./session-reconciler.js";
 import { WorkspaceProvisioner } from "./workspace-provisioner.js";
 
@@ -285,6 +289,11 @@ function findKeyCaseInsensitive(obj: Record<string, string>, target: string): st
   return Object.keys(obj).find((k) => k.toUpperCase() === upper);
 }
 
+type SessionReconciler = (
+  manager: ManagedPtyManager,
+  onLiveSessions: LiveSessionsListener,
+) => void | Promise<void>;
+
 export interface ManagedPtyDaemonOptions {
   dir?: string;
   workspacesDir?: string;
@@ -305,7 +314,7 @@ export interface ManagedPtyDaemonOptions {
   foregroundGuardDeps?: ForegroundStatusGuardDeps;
   occupancyDeps?: SessionOccupancyDeps;
   transcriptReaderDirs?: NativeTranscriptReaderDirs;
-  reconcileSessions?: (manager: ManagedPtyManager) => void | Promise<void>;
+  reconcileSessions?: SessionReconciler;
   coalesceMs?: number;
   resizeDebounceMs?: number;
   creditBytes?: number;
@@ -412,6 +421,10 @@ export class ManagedPtyDaemon {
   readonly ownershipAuth: OwnershipAuthManager;
   readonly foregroundGuard: ForegroundStatusGuard;
   readonly attachments: AttachmentStore;
+  private readonly creations: CliCreations;
+  private readonly newLaunches = new Map<string, {
+    engine: string; requested?: string; start: number; reported?: string; elsewhere: Set<string>;
+  }>();
   readonly resumeJournal: ResumeJournal;
   readonly board: AgentBoardService;
   readonly workspaceProvisioner: WorkspaceProvisioner;
@@ -441,7 +454,7 @@ export class ManagedPtyDaemon {
   private readonly transcriptReaderDirs?: NativeTranscriptReaderDirs;
   private readonly suppressAutoBoardMetaProjection = new Set<string>();
   private readonly pendingBoardMetaProjections = new Set<Promise<void>>();
-  private readonly reconcileSessions: (manager: ManagedPtyManager) => void | Promise<void>;
+  private readonly reconcileSessions: SessionReconciler;
   private readonly supportsCodexNoDaemonProbe: (command: string) => boolean;
   private readonly codexNoDaemonCache = new Map<string, boolean>();
   private readonly agentBinDir?: string;
@@ -463,6 +476,7 @@ export class ManagedPtyDaemon {
 
   constructor(options: ManagedPtyDaemonOptions = {}) {
     this.paths = resolveEndpointPaths(options.dir ?? defaultManagedPtyDir());
+    this.creations = new CliCreations(this.paths.dir);
     this.daemonVersion = options.daemonVersion ?? MANAGED_PTY_DAEMON_VERSION;
     this.capabilities = options.capabilities ? [...options.capabilities] : [...MANAGED_PTY_CAPABILITIES];
     this.reconcileIntervalMs = options.reconcileIntervalMs ?? 5000;
@@ -473,9 +487,10 @@ export class ManagedPtyDaemon {
     this.transcriptReaderDirs = options.transcriptReaderDirs;
     this.reconcileSessions =
       options.reconcileSessions ??
-      ((manager) =>
+      ((manager, onLiveSessions) =>
         reconcileManagedSessions(manager, {
           codexHomeDir: this.occupancyDeps?.codexHomeDir,
+          onLiveSessions,
         }));
     this.supportsCodexNoDaemonProbe =
       options.supportsCodexNoDaemon ?? probeCodexNoDaemonSupport;
@@ -637,6 +652,16 @@ export class ManagedPtyDaemon {
         }
         try {
           const summary = this.manager.inspect(ptyId);
+          const launch = this.newLaunches.get(ptyId);
+          if (launch && summary.pid === resume.pid && launch.engine === summary.metadata.engine) {
+            const id = extractNativeSessionIdFromResumeArgv(launch.engine, resume.argv);
+            // A program may report before its own record exists. The session that it
+            // opens then has to be this one.
+            if (id) launch.reported ??= id;
+            if (id && id === summary.metadata.nativeSessionId && summary.metadata.nativeSessionVerified) {
+              this.confirmNewLaunch(ptyId, id);
+            }
+          }
           this.resumeJournal.record({
             ptyId,
             pid: resume.pid,
@@ -678,6 +703,7 @@ export class ManagedPtyDaemon {
         }
       },
       onPtyExited: (ptyId, exit) => {
+        this.newLaunches.delete(ptyId);
         this.ownershipAuth.markPtyExited(ptyId);
         this.detachRevokedMemberSubscriptions(ptyId);
         this.foregroundGuard.removePty(ptyId);
@@ -1323,13 +1349,30 @@ export class ManagedPtyDaemon {
     return this.descriptor;
   }
 
+  // The first session of a new launch decides. Evidence is the signed report or the
+  // session that the launched process itself has open, never a directory entry. A
+  // session that another program had open since the launch was opened there.
+  private confirmNewLaunch(ptyId: string, id: string): void {
+    const launch = this.newLaunches.get(ptyId);
+    if (!launch) return;
+    this.newLaunches.delete(ptyId);
+    if ((launch.reported ?? id) !== id || launch.elsewhere.has(id) ||
+        !matchesNewLaunch(launch.engine, launch.requested, id, launch.start, Date.now())) return;
+    try { this.creations.created(launch.engine, id); }
+    catch { console.warn("Could not persist CLI creation. Independent resume disabled."); }
+  }
+
   // Timer and on-demand inspections share one snapshot, including on Windows
   // where both process and open-file queries are asynchronous.
   private reconcileOnce(): Promise<void> {
     if (this.stopped) return Promise.resolve();
     if (this.reconcileInFlight) return this.reconcileInFlight;
     const work = Promise.resolve()
-      .then(() => this.reconcileSessions(this.manager))
+      .then(() => this.reconcileSessions(this.manager, (ptyId, own, elsewhere) => {
+        const launch = this.newLaunches.get(ptyId);
+        for (const id of elsewhere) launch?.elsewhere.add(id);
+        if (own) this.confirmNewLaunch(ptyId, own);
+      }))
       .then(async () => {
         if (this.pendingBoardMetaProjections.size > 0) {
           await Promise.allSettled([...this.pendingBoardMetaProjections]);
@@ -1891,6 +1934,7 @@ export class ManagedPtyDaemon {
             msg.workspaceIsolation !== undefined
               ? validateWorkspaceIsolationRequest(msg.workspaceIsolation)
               : undefined;
+          rejectRawResume(msg.command, msg.args);
           let sanitizedSpawnMeta = msg.metadata;
           if (conn.principal.role === "member" && sanitizedSpawnMeta) {
             const {
@@ -1978,7 +2022,9 @@ export class ManagedPtyDaemon {
             engine: msg.engine,
             cwd: msg.cwd,
             mode: msg.mode,
-            nativeSessionId: msg.nativeSessionId,
+            // Claude Code runs a new session under the ID that it is given.
+            nativeSessionId: msg.nativeSessionId ??
+              (msg.engine === "claude" && msg.mode !== "resume" && !msg.commandOverride ? randomUUID() : undefined),
             model: msg.model,
             permissionMode: effectivePermissionMode,
             ...(spawnPlan.hasExplicitOwnership || conn.principal.role === "member"
@@ -2207,6 +2253,15 @@ export class ManagedPtyDaemon {
               }
             }
 
+            // Live targets returned above. An idle target is still external
+            // without a native creation record, even with occupancy disabled.
+            // The same goes for a new launch with the ID of a stored session: Pi
+            // continues it, and Claude Code accepts the ID again in another folder.
+            const launchId = spec.metadata.nativeSessionId;
+            if (launchId && (mode === "resume" || ((spec.engine === "claude" || spec.engine === "pi") &&
+                nativeTranscriptExists(spec.engine, launchId, this.transcriptReaderDirs)))) {
+              this.creations.require(spec.engine, launchId);
+            }
             // Launch through the user's provider preflight on macOS. Never type
             // into a shell or interpolate a model, path or session id as code.
             const launchCmd = this.buildEngineSpawnCommandAndArgs(spec, msg.commandOverride);
@@ -2220,6 +2275,12 @@ export class ManagedPtyDaemon {
               theme: msg.theme !== undefined ? validateTerminalTheme(msg.theme) : this.defaultTheme,
               metadata: spec.metadata,
             });
+            if (mode === "new" && spec.engine !== "shell" && !msg.commandOverride) {
+              this.newLaunches.set(summary.ptyId, {
+                engine: spec.engine, requested: spec.metadata.nativeSessionId, start: summary.createdAt,
+                elsewhere: new Set(),
+              });
+            }
             const workspaceIsolation = summary.metadata.workspaceIsolation;
             return {
               summary,
@@ -3980,6 +4041,10 @@ export class ManagedPtyDaemon {
         return { status: "not_found" };
       }
 
+      if (!this.creations.owns(rawEngine, nativeSessionId)) {
+        return { status: "blocked", reason: "not_resumable", target: targetSession,
+          note: "This session belongs to an external application. Reconnect the original terminal." };
+      }
       const workspaceId = validated.scopeId.startsWith("ws:")
         ? validated.scopeId.slice(3)
         : undefined;

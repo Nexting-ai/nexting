@@ -4164,7 +4164,7 @@
     },
     {
       "target": "packages/managed-pty-host/README.md",
-      "sha256": "e225a01bdbf8cf4c5c15683209ecf46276292dd9d17b3d865f313cedc9b1e851"
+      "sha256": "32bfc52bd8ac5471af6019bdf6445ec0623f0bde231371aa20cff7389c8d9cdb"
     },
     {
       "target": "packages/managed-pty-host/scripts/mark-cli-executable.mjs",
@@ -4176,7 +4176,7 @@
     },
     {
       "target": "packages/managed-pty-host/skills/nexting-agent-collab/SKILL.md",
-      "sha256": "daee51aac40efea3ae878cd9f14679392e187a8890ba4b1047a7fe58c1f753f3"
+      "sha256": "cc5c2d6c15341df4aa72c356c7794e67b69fd648e992b4675d8392055265b614"
     },
     {
       "target": "packages/managed-pty-host/src/agent-board/board-service.ts",
@@ -4208,7 +4208,7 @@
     },
     {
       "target": "packages/managed-pty-host/src/agent-board/session-reader.ts",
-      "sha256": "781ea0c195fd677f711e24e244a7a6ec5959e988ed49aeca70085a5a01ad7528"
+      "sha256": "d8924e69ca64fb22e7f7722606a8e83f7a95785addba831ebea84e3142a67296"
     },
     {
       "target": "packages/managed-pty-host/src/agent-cli/actions.ts",
@@ -4247,6 +4247,10 @@
       "sha256": "1052b457e32cfda08941d2ac40ee3dce38f67a7b7a09ca140f737a4e128502d8"
     },
     {
+      "target": "packages/managed-pty-host/src/cli-creation.ts",
+      "sha256": "5a827689bcf8ddfeddf8985db7cdf7c23fe5497fed34e368015202741bc9d9fa"
+    },
+    {
       "target": "packages/managed-pty-host/src/cli.ts",
       "sha256": "54cca21e2dffd4f529e33c3d9ac7fc5e6b7a0d57addfd1b361b266bd76a452e0"
     },
@@ -4260,7 +4264,7 @@
     },
     {
       "target": "packages/managed-pty-host/src/daemon.ts",
-      "sha256": "fe87d0d04633d570d561f632adec57833608d1605fd79715fde3a889b6bdd6c5"
+      "sha256": "9b711e920239cd6359c067518c393b692a415300b82add8aa55f9e4982dfc5ed"
     },
     {
       "target": "packages/managed-pty-host/src/endpoint.ts",
@@ -4304,7 +4308,7 @@
     },
     {
       "target": "packages/managed-pty-host/src/session-reconciler.ts",
-      "sha256": "97a1d1f4330586a9fbbd976c3e031f8ebb4860b54ff4a4e3e49d02ea947c3596"
+      "sha256": "1124ebc3b85a34d1de8d5e047b68b9f64694313acb70d33c42a58c8a215ce819"
     },
     {
       "target": "packages/managed-pty-host/src/session-title-resolver.ts",
@@ -4312,7 +4316,7 @@
     },
     {
       "target": "packages/managed-pty-host/src/skill-core.ts",
-      "sha256": "6d7fb592de0aeff34dfe38ad2c12b72648b16364a22e38d1a4d85950d5c364e7"
+      "sha256": "47b42b74ee2f6e4030038ee72ab1f010aa593f9e2069f117d15ff3e2171a1a6c"
     },
     {
       "target": "packages/managed-pty-host/src/skill-installer.ts",
@@ -4347,12 +4351,16 @@
       "sha256": "8ff97bbe11859920b558fa106bfef54cbef8a62f93f1c80b4b63ffcb8ef53327"
     },
     {
+      "target": "packages/managed-pty-host/test/cli-creation.test.ts",
+      "sha256": "2ea638151707cd9da9d66deccbb41a1e3661a75bda792e2cf56eee4a20324ea7"
+    },
+    {
       "target": "packages/managed-pty-host/test/daemon-agent-board.test.ts",
       "sha256": "e127a8ca76b43ccfab52b97e6d623b3ecdcbddc8b729b96f6f936c090e50f039"
     },
     {
       "target": "packages/managed-pty-host/test/daemon-integration.test.ts",
-      "sha256": "d230d01070a4ed9b0730c1ecff04aeed351a50ce734dca145ba882c10b5a6469"
+      "sha256": "8b17de5566176b34969c54f2aef0b57fbb06c93a1ce7b63a016cc41a34c904b8"
     },
     {
       "target": "packages/managed-pty-host/test/daemon-lifecycle.test.ts",
@@ -4396,7 +4404,7 @@
     },
     {
       "target": "packages/managed-pty-host/test/session-title-discovery.test.ts",
-      "sha256": "5534aa683b9c3437ada78a71557fa53e74bc1fd8b4026463a63abf541ed19283"
+      "sha256": "82904e93fd9533a6b6adf180d824cd815693ad16754849b69de1e24eaf6c35c8"
     },
     {
       "target": "packages/managed-pty-host/test/session-title-resolver.test.ts",
@@ -4404,11 +4412,11 @@
     },
     {
       "target": "packages/managed-pty-host/test/sibling-approval-boundary.test.ts",
-      "sha256": "8ef8a8906a961bd75bcb3802473e1fcb62eb6aea7b14cb08a9877a425a389fdc"
+      "sha256": "d064dc6250f3795bed1d6715b487d3d3233758261a759a5434f217e18e1cb9bb"
     },
     {
       "target": "packages/managed-pty-host/test/sibling-wake-and-collab.test.ts",
-      "sha256": "da1e5c8fc4a947692876c056feb0d6dd9f4891bf931cedb2bf3286b100bef564"
+      "sha256": "0ef4eef36d21a708a15f02ac0a622de2df33ba5896a371a759282c1c9f313316"
     },
     {
       "target": "packages/managed-pty-host/test/skill-installer.test.ts",
