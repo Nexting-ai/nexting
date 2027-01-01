@@ -1,0 +1,21 @@
+{
+  "cancel": "Отмена",
+  "loading": "Загрузка",
+  "retry": "Повторить",
+  "network.copied": "Скопировано",
+  "network.copy": "Скопировать",
+  "network.next": "Далее",
+  "text.cancel": "Отмена",
+  "text.close": "Закрыть",
+  "text.cloud": "Облако Nexting",
+  "text.connecting": "Подключение",
+  "text.disconnect": "Отключить сейчас",
+  "text.offline": "Не в сети",
+  "text.refresh": "Обновить",
+  "text.reject": "Отклонить",
+  "text.retry": "Повторить",
+  "text.session": "Сеанс",
+  "text.status": "Статус",
+  "listSeparator": ", ",
+  "thisComputer": "Этот компьютер"
+}

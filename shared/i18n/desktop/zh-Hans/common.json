@@ -1,0 +1,21 @@
+{
+  "cancel": "取消",
+  "loading": "正在加载",
+  "retry": "重试",
+  "network.copied": "已复制",
+  "network.copy": "复制",
+  "network.next": "下一步",
+  "text.cancel": "取消",
+  "text.close": "关闭",
+  "text.cloud": "Nexting Cloud",
+  "text.connecting": "正在连接",
+  "text.disconnect": "立即断开",
+  "text.offline": "离线",
+  "text.refresh": "刷新",
+  "text.reject": "拒绝",
+  "text.retry": "重试",
+  "text.session": "会话",
+  "text.status": "状态",
+  "listSeparator": "、",
+  "thisComputer": "这台电脑"
+}

@@ -10,6 +10,7 @@ The source code in this repository is released under the MIT License (see [LICEN
 
 - `apps/ios/Lite/Assets.xcassets/AppIcon.appiconset/Icon.png` (app icon)
 - `apps/ios/Lite/Assets.xcassets/NextingMark.imageset/mark.png` (Nexting mark)
+- The Nexting Community mark and product name in the Mac workspace. The build scripts and application code use the repository MIT license. Third-party product names and logos identify compatible tools and belong to their respective owners.
 
 You may say that your work is based on or compatible with Nexting Agent Control. If you distribute a modified or rebuilt app, bridge or service, do not present it as Nexting's. Before you distribute it:
 

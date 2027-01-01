@@ -1,0 +1,354 @@
+.subagent-pane {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  color: var(--nexting-text);
+  background: var(--nexting-surface-light);
+}
+
+.subagent-pane__header {
+  --ctl-ring: transparent;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 48px;
+  flex: 0 0 48px;
+  padding: 0 12px;
+  border-block-end: 0;
+}
+
+.subagent-pane__identity {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 7px;
+  min-width: 0;
+}
+
+.subagent-pane__identity > div {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.subagent-pane__identity strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.subagent-pane__actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  color: var(--nexting-text-secondary);
+}
+
+.subagent-pane__refreshing {
+  animation: subagent-pane-refresh 0.85s linear infinite;
+}
+@keyframes subagent-pane-refresh {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.subagent-pane__body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.subagent-pane__scroll {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+  padding: 20px 20px calc(var(--subagent-composer-height, 124px) + 16px);
+  scroll-padding-bottom: calc(var(--subagent-composer-height, 124px) + 16px);
+  mask-image: linear-gradient(
+    to bottom,
+    #000 calc(100% - var(--subagent-composer-height, 124px)),
+    transparent calc(100% - 16px)
+  );
+  scrollbar-width: thin;
+}
+
+.subagent-pane__scroll:focus-visible,
+.subagent-pane__messages summary:focus-visible {
+  outline: 1.5px solid var(--nexting-focus-ring);
+  outline-offset: -1.5px;
+}
+
+.subagent-pane__messages {
+  position: relative;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.subagent-pane__messages .paper-message--user {
+  max-width: min(100%, calc(100% - 36px));
+}
+.subagent-pane__messages .paper-message--assistant {
+  margin-inline-start: 0;
+  padding-inline-start: 0;
+}
+.subagent-pane__messages [data-response-end="true"] + .paper-message--user {
+  margin-top: 16px;
+}
+.subagent-pane__messages .paper-message--thinking summary {
+  cursor: pointer;
+}
+.subagent-pane__messages .collab-approval {
+  margin-inline: 0;
+}
+.subagent-pane__messages .paper-working {
+  margin-top: 10px;
+}
+.subagent-pane:not([data-transcript="codex-gui"]) button.codex-document {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.subagent-pane:not([data-transcript="codex-gui"]) button.codex-document svg { display: none; }
+.subagent-pane a.agent-local-link {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, currentColor 48%, transparent);
+  cursor: pointer;
+}
+.subagent-pane a.agent-local-link:hover { text-decoration-color: currentColor; }
+
+.subagent-pane__image {
+  display: block;
+  max-width: min(260px, 100%);
+  max-height: 220px;
+  margin-top: 6px;
+  border-radius: 10px;
+  object-fit: contain;
+}
+
+.subagent-pane__note,
+.subagent-pane__system {
+  margin: 10px 0;
+  color: var(--nexting-text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.subagent-pane__note {
+  text-align: center;
+}
+
+.subagent-pane__earlier {
+  position: absolute;
+  inset: -20px 0 auto;
+  text-align: center;
+  line-height: 20px;
+  color: var(--nexting-text-secondary);
+  font-size: 12px;
+}
+
+.subagent-pane__composer-area {
+  position: absolute;
+  inset: auto 0 0;
+  width: 100%;
+  padding: 0 16px 16px;
+  margin: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+.subagent-pane__composer-area > * {
+  pointer-events: auto;
+}
+.subagent-pane__composer-area .paper-composer {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+}
+.subagent-pane__composer--readonly,
+.subagent-pane__composer-area
+  .paper-composer
+  :is(.subagent-pane__engine-chip, .subagent-pane__operation, .subagent-pane__attachments) {
+  cursor: default;
+}
+
+.agent-terminal-images {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  background: var(--nexting-surface-light);
+  border-bottom: 1px solid var(--nexting-divider);
+}
+.agent-terminal-images .subagent-pane__attachments { margin: 0; }
+.subagent-pane__attachments {
+  display: flex;
+  min-width: 0;
+  overflow-x: auto;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.subagent-pane__attachment {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 64px;
+  height: 80px;
+  border: 1px solid var(--nexting-divider);
+  border-radius: 10px;
+  background: var(--nexting-surface-light);
+  overflow: hidden;
+}
+
+:is(.subagent-pane, .agent-terminal-images) button.agent-image {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: hidden;
+  cursor: zoom-in;
+}
+.agent-image img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.agent-image--history { max-width: min(260px, 100%); border-radius: 10px; }
+.agent-image img.subagent-pane__image { max-height: 220px; }
+.subagent-pane__attachment .agent-image img { height: 78px; max-width: 152px; }
+.agent-file-card .agent-image { flex: none; border-radius: 6px; }
+.agent-file-card .agent-image img { height: 64px; max-width: 92px; }
+.agent-file-card:has(.agent-image) { min-width: min(214px, 100%); }
+.agent-image:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+
+.subagent-pane__attachment-fallback {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 132px;
+  padding: 0 22px 0 8px;
+  font-size: 11px;
+  color: var(--nexting-text-secondary);
+}
+
+.subagent-pane__attachment-fallback > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:is(.subagent-pane .paper-composer, .agent-terminal-images) button.subagent-pane__attachment-remove {
+  border: 0;
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--nexting-text) 82%, transparent);
+  color: var(--nexting-surface-light);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--nexting-surface-light) 55%, transparent);
+  padding: 0;
+  cursor: pointer;
+}
+
+:is(.subagent-pane .paper-composer, .agent-terminal-images) button.subagent-pane__attachment-remove:hover:not(:disabled) {
+  background: var(--nexting-text);
+}
+
+.subagent-pane__engine-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--nexting-surface-hover);
+  color: var(--nexting-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.subagent-pane__operation {
+  color: var(--nexting-text-secondary);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.subagent-pane__composer--readonly {
+  padding: 12px 16px;
+}
+
+.subagent-pane__readonly {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  color: var(--nexting-text-secondary);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.subagent-pane__readonly > svg {
+  flex-shrink: 0;
+}
+
+.subagent-pane__notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 4px 10px;
+  border: 1px solid var(--nexting-divider);
+  border-radius: 10px;
+  background: var(--nexting-subtle);
+  color: var(--nexting-text-secondary);
+  font-size: 12px;
+}
+.subagent-pane__notice > svg {
+  color: var(--nexting-warning);
+  flex-shrink: 0;
+}
+.subagent-pane__notice > button {
+  margin-inline-start: auto;
+  --ctl-ring: transparent;
+}
+
+.subagent-pane__error {
+  margin: 0 4px 8px;
+  color: var(--nexting-error);
+  font-size: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .subagent-pane__refreshing,
+  .subagent-pane .paper-tool__spinner {
+    animation: none;
+  }
+}

@@ -1,0 +1,109 @@
+.ui-code-block {
+  margin-block: 1.25em;
+  max-width: 100%;
+  border: 1px solid var(--chat-border, var(--nexting-divider));
+  border-radius: var(--nexting-card-radius, 12px);
+  background: var(--chat-surface, var(--nexting-subtle));
+  overflow: hidden;
+}
+.ui-code-block__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 36px;
+  padding: 2px 6px 2px 12px;
+  border-bottom: 1px solid
+    color-mix(
+      in srgb,
+      var(--nexting-border-subtle, var(--chat-border, var(--nexting-divider))) 65%,
+      transparent
+    );
+  color: var(--nexting-text-secondary, inherit);
+}
+.ui-code-block__lang {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ui-code-block__copy {
+  flex: none;
+  min-height: 26px;
+  padding-inline: 8px;
+  font-size: 12px;
+  color: var(--nexting-text-secondary, inherit);
+  white-space: nowrap;
+}
+.ui-code-block__copy.is-failed {
+  color: var(--nexting-error);
+}
+.ui-code-block__copy:not(.is-failed):active {
+  color: var(--nexting-text);
+}
+.ui-code-block__status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.ui-code-block > pre,
+.chat-markdown .ui-code-block > pre {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background:
+    linear-gradient(
+        to right,
+        var(--code-block-bg, var(--chat-surface, var(--nexting-subtle))) 28%,
+        transparent
+      )
+      left center / 24px 100% no-repeat local,
+    linear-gradient(
+        to left,
+        var(--code-block-bg, var(--chat-surface, var(--nexting-subtle))) 28%,
+        transparent
+      )
+      right center / 24px 100% no-repeat local,
+    radial-gradient(
+        farthest-side at 0 50%,
+        light-dark(rgb(0 0 0 / 0.14), rgb(0 0 0 / 0.5)),
+        transparent
+      )
+      left center / 12px 100% no-repeat scroll,
+    radial-gradient(
+        farthest-side at 100% 50%,
+        light-dark(rgb(0 0 0 / 0.14), rgb(0 0 0 / 0.5)),
+        transparent
+      )
+      right center / 12px 100% no-repeat scroll;
+  padding: 1em;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--nexting-text) 28%, transparent) transparent;
+  font-size: var(--chat-small-size, 13px);
+  line-height: 1.5;
+  white-space: pre;
+  word-break: normal;
+  overflow-wrap: normal;
+  tab-size: 4;
+}
+.chat-markdown--desktop .ui-code-block {
+  border-radius: var(--nexting-code-radius, 10px);
+}
+.chat-markdown--desktop .ui-code-block > pre {
+  padding: 12px 14px;
+}
+.ui-code-block .ui-code-block__copy:focus-visible,
+.ui-code-block > pre:focus-visible,
+.chat-markdown .ui-code-block > pre:focus-visible {
+  outline: 1.5px solid var(--nexting-focus-ring);
+  outline-offset: -2px;
+}

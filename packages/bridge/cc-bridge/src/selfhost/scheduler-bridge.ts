@@ -11,8 +11,8 @@ import { selfHostedBridgeUrl, type SelfHostedConnection } from "./config.js";
 import { isPushType } from "./push-protocol.js";
 import { SelfHostedSchedulerChannel, type SchedulerEngineId, type OriginTransferFrame, type SchedulerInboundPayload } from "./scheduler-protocol.js";
 import { processAlive } from "./scheduler-local-client.js";
-import { serveSchedulerLocal, type SchedulerLocalServer } from "./scheduler-local.js";
-import { createSchedulerRuntime, type OriginReportSinkPort, type SchedulerRuntimeOptions } from "./scheduler-runtime.js";
+import { installedSchedulerAgents, serveSchedulerLocal, type SchedulerLocalServer } from "./scheduler-local.js";
+import { createSchedulerRuntime, schedulerScope, type OriginReportSinkPort, type SchedulerRuntimeOptions } from "./scheduler-runtime.js";
 import { isSequenceType } from "./sequence-protocol.js";
 
 export type SchedulerBridgeOptions = SchedulerRuntimeOptions & {
@@ -141,7 +141,9 @@ export function startSchedulerBridge(
   const { kernel, tide, toolApprovals, buildSnapshot } = runtime;
   if (options.localEndpointFile) {
     try {
-      local = serveSchedulerLocal(runtime, { endpointFile: options.localEndpointFile, owner: "bridge", now });
+      const scope = schedulerScope(options.allowedEngines);
+      local = serveSchedulerLocal(runtime, { endpointFile: options.localEndpointFile, owner: "bridge", now,
+        agents: () => installedSchedulerAgents(scope.permits) });
     } catch {
       // The local door is optional; the paired channel works without it.
     }

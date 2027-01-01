@@ -542,6 +542,11 @@ export function mountSchedulerPanel() {
   const workSection = document.querySelector<HTMLElement>('#scheduler-work')!;
   const workRows = document.querySelector<HTMLElement>('#scheduler-work-rows')!;
   const taskForm = document.querySelector<HTMLFormElement>('#dispatch-form')!;
+  const viewOnly = element('p');
+  viewOnly.id = 'scheduler-view-only';
+  viewOnly.hidden = true;
+  viewOnly.setAttribute('role', 'status');
+  taskForm.before(viewOnly);
   const taskText = document.querySelector<HTMLTextAreaElement>('#dispatch-text')!;
   const taskCwd = document.querySelector<HTMLInputElement>('#dispatch-cwd')!;
   const taskSend = document.querySelector<HTMLButtonElement>('#dispatch-send')!;
@@ -609,7 +614,17 @@ export function mountSchedulerPanel() {
 
   function render() {
     const active = client?.canExecute === true && !pending;
-    refresh.disabled = !active;
+    const canPlan = snapshot?.scope?.canPlan !== false;
+    const hasQuotas = !snapshot?.scope || quotaEngines.some(allowed);
+    refresh.disabled = !active || !hasQuotas;
+    if (refresh.parentElement?.classList.contains('scheduler-heading')) refresh.parentElement.hidden = !hasQuotas;
+    const display = filters.closest('details');
+    if (display) display.hidden = !hasQuotas;
+    viewOnly.hidden = canPlan;
+    viewOnly.textContent = canPlan ? '' : navigator.language.startsWith('zh')
+      ? '当前只能查看任务。请在电脑上安装并登录 Claude Code 或 Codex，在社区版设置中启用，再重新启动电脑桥。'
+      : 'View only. Set up Claude Code or Codex on the computer, then enable it in Community settings and restart the bridge.';
+    taskForm.hidden = !canPlan;
     const schedulerWorks = snapshot?.works ?? [];
     if (!directory && schedulerWorks.filter(work => !work.billingRecovery && work.status !== 'waiting_you').length > 12)
       directory = { offset: 0, ids: schedulerWorks.map(work => work.id), total: schedulerWorks.length };
@@ -641,7 +656,7 @@ export function mountSchedulerPanel() {
       load.onclick = () => { inspecting = picker.value; send({ type: 'scheduler_get_snapshot', workId: inspecting }); };
       navigation.append(load);
     }
-    taskSend.disabled = !active || snapshot?.mode === 'dryrun' || !snapshot;
+    taskSend.disabled = !active || !canPlan || snapshot?.mode === 'dryrun' || !snapshot;
     // Keep the focused input attached while refreshing approvals on other tasks.
     const focused = document.activeElement instanceof HTMLInputElement && taskRows.contains(document.activeElement)
       ? document.activeElement : undefined;
@@ -669,7 +684,7 @@ export function mountSchedulerPanel() {
       } catch { /* Only the current tab can receive reports without storage. */ }
       return workRow(work, active && snapshot?.mode !== 'dryrun', send, pages, origin);
     }));
-    quotas.replaceChildren(...quotaEngines.filter(engine => visible.has(engine)).map(engine =>
+    quotas.replaceChildren(...quotaEngines.filter(engine => allowed(engine) && visible.has(engine)).map(engine =>
       quotaRow(engine, snapshot?.tide.find(row => row.engine === engine))));
     const queued = schedulerWorks.flatMap(work => {
       if (work.error === 'review_pending') {
@@ -739,8 +754,9 @@ export function mountSchedulerPanel() {
     });
   }
 
+  function allowed(engine: QuotaEngine) { return snapshot?.scope?.engines.includes(engine) ?? true; }
   function renderFilters() {
-    filters.replaceChildren(...quotaEngines.map(engine => {
+    filters.replaceChildren(...quotaEngines.filter(allowed).map(engine => {
       const label = element('label');
       const input = element('input');
       input.type = 'checkbox';
@@ -815,7 +831,9 @@ export function mountSchedulerPanel() {
             directory = undefined;
             selected = undefined;
           }
+          const filtersChanged = snapshot?.scope?.engines.join(',') !== next.scope?.engines.join(',');
           snapshot = next;
+          if (filtersChanged) renderFilters();
           revision = typeof frame.revision === 'number' ? frame.revision : undefined;
         }
         if (frame.type === 'scheduler_event' && typeof frame.requestId === 'string') {
@@ -865,7 +883,7 @@ export function mountSchedulerPanel() {
   };
   close.onclick = () => dialog.close();
   dialog.addEventListener('close', () => { if (!dialog.open) stop(); });
-  refresh.onclick = () => send({ type: 'scheduler_tide_refresh', engines: [...quotaEngines] });
+  refresh.onclick = () => send({ type: 'scheduler_tide_refresh', engines: quotaEngines.filter(allowed) });
 
   return {
     setPairing(next?: Pairing) {

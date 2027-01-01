@@ -1,0 +1,7 @@
+{
+  "auth-copy.cancel": "Отмена",
+  "text.password": "Пароль",
+  "text.passwordSignIn": "Войти",
+  "text.updateNewTasksPaused": "Обновите приложение перед началом новых задач. Вы можете просматривать текущую работу и отвечать.",
+  "auth-updater.login.working": "Выполняем…"
+}

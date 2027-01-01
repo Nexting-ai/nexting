@@ -1,0 +1,95 @@
+.subagent-pane { position: relative; }
+.agent-drop-overlay {
+  position: absolute;
+  inset: 10px;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--nexting-surface-light) 88%, transparent);
+  backdrop-filter: blur(5px);
+  color: var(--nexting-text);
+  border: 2px dashed color-mix(in srgb, var(--nexting-text) 32%, transparent);
+  border-radius: 22px;
+  font: 500 18px/1.4 -apple-system, system-ui, sans-serif;
+}
+.agent-drop-error {
+  position: absolute;
+  z-index: 39;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--nexting-surface-light);
+  color: var(--nexting-text);
+  border-radius: 12px;
+  padding: 7px 12px;
+  box-shadow: 0 2px 14px #0002;
+  font-size: 13px;
+}
+.agent-file-cards {
+  display: flex;
+  gap: 8px;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  padding: 1px 0 8px;
+  grid-column: 1 / -1;
+  cursor: default;
+}
+.agent-file-card {
+  display: flex;
+  align-items: center;
+  flex: none;
+  box-sizing: border-box;
+  width: min(224px, 100%);
+  gap: 10px;
+  padding: 8px;
+  background: var(--nexting-surface-light);
+  color: var(--nexting-text);
+  border: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+  border-radius: 13px;
+  font: 13px/18px -apple-system, system-ui, sans-serif;
+  text-align: left;
+}
+.agent-file-card > span {
+  background: #65748c;
+  color: white;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 36px;
+  border-radius: 8px;
+}
+.agent-file-card > span:is([data-ext="PDF"],[data-ext="PPTX"]) { background: #d94843; }
+.agent-file-card > span:is([data-ext="DOCX"],[data-ext="DOC"],[data-ext="MD"]) { background: #3974cc; }
+.agent-file-card > span:is([data-ext="XLSX"],[data-ext="XLS"],[data-ext="CSV"]) { background: #228460; }
+.agent-file-card > div { min-width: 0; flex: 1; }
+.agent-file-card strong { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 550; }
+.agent-file-card small { font-size: 11px; opacity: .68; }
+.subagent-pane .paper-composer .agent-file-card button:not(.agent-image), .agent-drop-error button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  align-self: flex-start;
+  background: color-mix(in srgb, var(--nexting-text) 8%, transparent);
+  color: var(--nexting-text);
+  width: 21px;
+  height: 21px;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+  padding: 0;
+}
+.subagent-pane .agent-file-card button:not(.agent-image):hover:not(:disabled) { background: color-mix(in srgb, var(--nexting-text) 18%, transparent); }
+.agent-file-cards:has(> :nth-child(2)) .agent-file-card {
+  width: clamp(146px, calc(50% - 4px), 224px);
+  padding-inline: 7px;
+  gap: 6px;
+}

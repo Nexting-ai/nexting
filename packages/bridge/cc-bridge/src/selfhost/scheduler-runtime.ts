@@ -60,6 +60,8 @@ export type SchedulerRuntimeOptions = {
   now?: () => number;
   limits?: Partial<Limits>;
   allowedRoots?: readonly string[];
+  /** A supplied empty list means no launches, including work restored from the ledger. */
+  allowedEngines?: readonly SchedulerEngineId[];
   /** OS-native sandbox capability (or lazy detector) for engines without a built-in sandbox. Pass false to disable. */
   osSandbox?: OsSandboxCapability | (() => OsSandboxCapability) | false;
   /** Explicit override for agents permitted to run commands inside a sandbox during scoped steps. */
@@ -111,7 +113,18 @@ function projectBillingRoute(engine: SchedulerEngineId, route: BillingRoute): Bi
     : { engine, label: byokProviderLabel(route.provider) + " · " + route.name, ...(route.model ? { model: route.model } : {}) };
 }
 
+export function schedulerScope(engines?: readonly SchedulerEngineId[]) {
+  const allowed = new Set(engines ?? SCHEDULER_ENGINES);
+  return {
+    permits: (id: SchedulerEngineId) => allowed.has(id),
+    check(id: SchedulerEngineId) {
+      if (!allowed.has(id)) throw new Error("scheduler_engine_not_enabled");
+    },
+  };
+}
+
 export function createSchedulerRuntime(runtimeDir: string, options: SchedulerRuntimeOptions, hooks: SchedulerRuntimeHooks) {
+  const scope = schedulerScope(options.allowedEngines);
   fs.mkdirSync(runtimeDir, { recursive: true, mode: 0o700 });
   const listeners = new Set<() => void>();
   const notify = (): void => {
@@ -132,7 +145,8 @@ export function createSchedulerRuntime(runtimeDir: string, options: SchedulerRun
     tide.invalidateAccount(engine);
     notify();
   });
-  const quotaSources = options.quotaSources ?? createLocalQuotaSources({ now, byok, probeEgressImpl, dispatchContexts: engine => dispatchAccounts.contexts(engine) });
+  const sources = options.quotaSources ?? createLocalQuotaSources({ now, byok, probeEgressImpl, dispatchContexts: engine => dispatchAccounts.contexts(engine) });
+  const quotaSources = Object.fromEntries(SCHEDULER_ENGINES.filter(scope.permits).map(id => [id, sources[id]]));
   const tide = new Tide(ledger, quotaSources, now);
   let stopped = false;
   const toolApprovals = new SchedulerToolApprovals(notify);
@@ -155,7 +169,12 @@ export function createSchedulerRuntime(runtimeDir: string, options: SchedulerRun
   let lingerError: Error | null = null;
   // Production runners use host-side planning. Custom legacy runners can still serve their original work protocol.
   const installed = !options.runnerFactory && !options.stepRunner && options.planningMode === "v2"
-    ? new Set(installedSchedulerAgents().filter(a => a.installed).map(a => a.id)) : undefined;
+    ? new Set(installedSchedulerAgents(scope.permits).filter(a => a.installed).map(a => a.id)) : undefined;
+  const engines = SCHEDULER_ENGINES.filter(scope.permits);
+  const scoped = options.allowedEngines ? {
+    engines, canPlan: engines.some(engine => !installed ||
+      (installed.has(engine) && (engine === "cc" || engine === "codex"))),
+  } : undefined;
   function nativeReading(receipt: PortableTokenReceipt, dispatchId: string) {
     const rows = ledger.all();
     const confirmed = rows.find(e => e.type === "send.confirmed" && e.dispatchId === dispatchId &&
@@ -177,7 +196,7 @@ export function createSchedulerRuntime(runtimeDir: string, options: SchedulerRun
     options.verifyBudgetOverride?.(grant) === true || consumingGrants.has(grant),
     engine => {
       const row = tide.view(true).find(v => v.engine === engine);
-      const authStatus = installed && (!installed.has(engine) || !["cc", "codex"].includes(engine)) ? "down"
+      const authStatus = !scope.permits(engine) || installed && (!installed.has(engine) || !["cc", "codex"].includes(engine)) ? "down"
         : /oauth|authentication|unauthorized/i.test(row?.error ?? "") ? "oauth_expired"
         : row?.exhaustedUntil && row.exhaustedUntil > now() ? "rate_limited" : "ok";
       return { engine, healthy: authStatus === "ok", authStatus };
@@ -365,6 +384,7 @@ export function createSchedulerRuntime(runtimeDir: string, options: SchedulerRun
     return { beforeSend, finish, onLaunchFailure, onNativeUsage };
   }
   const trackedRunner: StepRunner = (runOpts, onEvent) => {
+    scope.check(runOpts.engine);
     const lifetime = new AbortController();
     const execution = runOpts.execution;
     const account = runOpts.billing?.type !== "byok" && isDispatchQuotaEngine(runOpts.engine)
@@ -475,7 +495,7 @@ export function createSchedulerRuntime(runtimeDir: string, options: SchedulerRun
         actualMessageCountForReportId: messages.length };
     } : undefined,
     verifyIssued: (work, grant) => issued.get(grant.grantId) === canonicalJsonStringify([work.id, grant]),
-    commandEngines: sandboxedCommandEngines,
+    commandEngines: sandboxedCommandEngines.filter(scope.permits),
     ...(byok ? { billingRoutes: () => byok.billingRoutes() } : {}),
     inUse: () => [...busy, ...(options.inUse?.() ?? [])],
     occupied: () => [...busy],
@@ -578,8 +598,9 @@ export function createSchedulerRuntime(runtimeDir: string, options: SchedulerRun
       version: 1,
       now: now(),
       mode: core.mode,
+      ...(scoped && { scope: scoped }),
       prefs: core.prefs,
-      picked: core.picked,
+      picked: core.picked.filter(scope.permits),
       down: core.down,
       works: toolApprovals.project(works).map(work => ({ ...work, steps: work.steps.map(step =>
         step.status === "you" ? { ...step, ...gatePreview(step, work, Infinity, full ? Infinity : 4096) } : step) })),
@@ -588,7 +609,7 @@ export function createSchedulerRuntime(runtimeDir: string, options: SchedulerRun
       pledges: core.pledges.filter(p => (!p.workId || visible(p.workId)) && (conversation === undefined || kernel.ownsPledge(p.id, conversation))),
       keep: core.keep,
       ...(Object.keys(core.agentFacts).length ? { agentFacts: core.agentFacts } : {}),
-      tide: tide.view().map(row => {
+      tide: tide.view().filter(row => scope.permits(row.engine)).map(row => {
         if (!byok || !isByokEngine(row.engine)) return row;
         const withoutReading = {
           ...row, plan: undefined, balances: undefined, windows: [], sourceAt: null, observedAt: null,
@@ -715,6 +736,8 @@ export function createSchedulerRuntime(runtimeDir: string, options: SchedulerRun
         return page(cmd.workId, report.reportId, sha256Hex(report.text), report.text, cmd.offset, cmd.limit);
       }
       case "scheduler_work_create": {
+        if (scoped && !scoped.canPlan) return { ok: false, error: "scheduler_planner_disabled" };
+        if (cmd.prefer?.some(id => !scope.permits(id))) return { ok: false, error: "scheduler_engine_not_enabled" };
         try {
           const work = await kernel.create(
             cmd.text,
@@ -907,10 +930,11 @@ export function createSchedulerRuntime(runtimeDir: string, options: SchedulerRun
         });
         return { ok: true };
       case "scheduler_set_picked":
+        if (cmd.picked.some(id => !scope.permits(id))) return { ok: false, error: "scheduler_engine_not_enabled" };
         kernel.setPicked(cmd.picked);
         return { ok: true };
       case "scheduler_tide_refresh": {
-        const targets = cmd.engines?.length ? cmd.engines : SCHEDULER_ENGINES;
+        const targets = (cmd.engines?.length ? cmd.engines : SCHEDULER_ENGINES).filter(scope.permits);
         tide.clearBackoff();
         await Promise.all(targets.map(engine => tide.refresh(engine, true)));
         kernel.tick();

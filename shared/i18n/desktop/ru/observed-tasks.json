@@ -1,0 +1,5 @@
+{
+  "workspace.observedTasks.readOnly": "Только просмотр. Отправка и одобрение доступны в диалоге.",
+  "workspace.observedTasks.unpin": "Открепить",
+  "workspace.observedTasks.pinned": "Закреплено"
+}

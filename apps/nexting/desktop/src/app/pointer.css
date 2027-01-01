@@ -1,0 +1,81 @@
+:root {
+  --ctl-size: 36px;
+  --ctl-size-sm: 32px;
+  --ctl-size-logo: 40px;
+  --ctl-pad-x: 10px;
+  --ctl-radius: 10px;
+  --ctl-hover-fill: rgb(0 0 0 / 0.06);
+  --ctl-press-fill: rgb(0 0 0 / 0.12);
+  --ctl-ring: rgb(0 0 0 / 0.1);
+  --rail-hover: rgb(0 0 0 / 0.05);
+  --rail-press: rgb(0 0 0 / 0.07);
+  --rail-selected: rgb(0 0 0 / 0.08);
+}
+
+button:not(:disabled),
+[role="button"]:not([aria-disabled="true"]),
+a[href],
+summary,
+select:not(:disabled) {
+  cursor: pointer;
+}
+
+button:disabled,
+[aria-disabled="true"] {
+  cursor: default;
+  pointer-events: none;
+}
+
+textarea,
+input:not([type]),
+input[type="text"],
+input[type="search"],
+input[type="email"],
+input[type="password"] {
+  cursor: text;
+}
+
+.ctl {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: var(--ctl-size);
+  min-height: var(--ctl-size);
+  padding: 0 var(--ctl-pad-x);
+  border: 0;
+  border-radius: var(--ctl-radius);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px transparent;
+  transition: none;
+}
+
+.ctl--icon {
+  width: var(--ctl-size);
+  padding: 0;
+}
+
+.ctl--sm {
+  min-width: var(--ctl-size-sm);
+  min-height: var(--ctl-size-sm);
+}
+
+.ctl--sm.ctl--icon {
+  width: var(--ctl-size-sm);
+}
+
+.ctl:hover:not(:disabled) {
+  background: var(--ctl-hover-fill);
+  box-shadow: inset 0 0 0 1px var(--ctl-ring);
+}
+
+.ctl:active:not(:disabled) {
+  background: var(--ctl-press-fill);
+  box-shadow: inset 0 0 0 1px var(--ctl-ring);
+  transform: var(--ctl-press-transform, none);
+}
+
+.ctl:disabled {
+  opacity: 0.45;
+}

@@ -1,0 +1,28 @@
+.app-authorization{margin:16px 0;padding:19px 20px;border:1px solid var(--nexting-divider);border-radius:15px;max-width:480px;background:var(--nexting-surface-light);color:var(--nexting-text)}
+.app-authorization__head{display:flex;align-items:center;gap:12px}
+.app-authorization__logo{width:38px;height:38px;display:grid;place-items:center;flex-shrink:0}
+.app-authorization__logo img{width:100%;height:100%;object-fit:contain;border-radius:7px}
+.app-authorization__identity{min-width:0;flex:1}
+.app-authorization__identity strong{font-size:15px;font-weight:600;overflow-wrap:anywhere}
+.app-authorization__identity small{display:block;font-size:12px;color:var(--nexting-text-secondary);margin-top:2px}
+.app-authorization__status{display:flex;gap:5px;align-items:center;font-size:12px;color:var(--nexting-text-secondary);flex-shrink:0}
+.app-authorization[data-status="connected"] .app-authorization__status{color:light-dark(#347653,#91c4a6)}
+.app-authorization>p{margin:16px 0 0;font-size:13px;line-height:1.65;color:var(--nexting-text-secondary)}
+.app-authorization__actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.app-authorization__actions:empty{display:none}
+.app-authorization .ctl{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:8px 13px;min-height:36px;border:1px solid transparent;border-radius:9px;font-size:13px;cursor:pointer;transition:background .12s,transform .12s;background:transparent;color:var(--nexting-text-secondary)}
+.app-authorization .ctl:hover{background:var(--nexting-surface-hover)}
+.app-authorization .ctl:active{transform:translateY(1px)}
+.app-authorization .app-authorization__open{background:light-dark(#a24a28,#e4a488);color:light-dark(#fff,#2d1b12)}
+.app-authorization .app-authorization__open:hover{background:light-dark(#883b1d,#efb89b)}
+.app-authorization .ctl:disabled{opacity:.5;cursor:default;transform:none}
+.app-authorization .ctl:focus-visible{outline:1.5px solid var(--nexting-focus-ring);outline-offset:-1.5px}
+.app-authorization .app-authorization__manage{margin-left:auto}
+.app-authorization .app-authorization__current{border-top:1px solid var(--nexting-divider);padding-top:12px;font-size:12px}
+.app-authorization__details{margin-top:12px;font-size:12px;color:var(--nexting-text-secondary)}
+.app-authorization__details summary{cursor:pointer;width:fit-content;padding:3px 0}
+.app-authorization__details summary:hover{color:var(--nexting-text)}
+.app-authorization__details summary:active{opacity:.65}
+.app-authorization__details pre{white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:480px){.app-authorization{padding:16px}.app-authorization__head{gap:9px}.app-authorization__status{font-size:11px}}
+@media(prefers-reduced-motion:reduce){.app-authorization .ctl{transition:none}}

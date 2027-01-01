@@ -1,0 +1,5 @@
+{
+  "workspace.observedTasks.readOnly": "Solo lectura. Envía o aprueba tareas desde el chat.",
+  "workspace.observedTasks.unpin": "Desfijar",
+  "workspace.observedTasks.pinned": "Fijado"
+}

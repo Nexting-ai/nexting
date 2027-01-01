@@ -1,0 +1,311 @@
+:root.main-window--mac[data-theme-preset="minimal"]
+  :is(
+    .agent-workspace,
+    .paper-toolbar,
+    .collab-drawer[data-mode="session"],
+    .subagent-pane,
+    .mac-content
+  ) {
+  background-color: var(--clean-canvas);
+}
+:root.main-window--mac[data-theme-preset="minimal"] .paper-toolbar .ctl.toolbar-approval-pill,
+:root.main-window--mac[data-theme-preset="minimal"]
+  .paper-toolbar
+  .ctl.toolbar-approval-pill:is(:hover, :active):not(:disabled),
+:root.main-window--mac[data-theme-preset="minimal"] .paper-toolbar .ctl.toolbar-question-pill,
+:root.main-window--mac[data-theme-preset="minimal"]
+  .paper-toolbar
+  .ctl.toolbar-question-pill:is(:hover, :active):not(:disabled) {
+  padding: 0 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  box-shadow: none;
+  font-weight: 400;
+}
+:root.main-window--mac[data-theme-preset="minimal"] .paper-toolbar .ctl.toolbar-approval-pill,
+:root.main-window--mac[data-theme-preset="minimal"]
+  .paper-toolbar
+  .ctl.toolbar-approval-pill:is(:hover, :active):not(:disabled) {
+  color: var(--nexting-warning);
+}
+:root.main-window--mac[data-theme-preset="minimal"] .paper-toolbar .ctl.toolbar-question-pill,
+:root.main-window--mac[data-theme-preset="minimal"]
+  .paper-toolbar
+  .ctl.toolbar-question-pill:is(:hover, :active):not(:disabled) {
+  color: var(--nexting-focus);
+}
+:root.main-window--mac[data-theme-preset="minimal"] .paper-toolbar__action.is-active {
+  background: var(--clean-selected);
+}
+:root.main-window--mac[data-theme-preset="minimal"] .paper-message--user .message-content {
+  border: 0;
+  background: var(--clean-user-bubble);
+  border-radius: 14px;
+}
+
+:root.main-window--mac[data-theme-preset="minimal"] .paper-tool {
+  border-color: transparent;
+  background: transparent;
+  border-radius: 10px;
+}
+:root.main-window--mac[data-theme-preset="minimal"] .paper-tool[open] {
+  border-color: var(--clean-border);
+  background: var(--clean-surface);
+}
+:root.main-window--mac[data-theme-preset="minimal"] .paper-tool[data-state="failed"],
+:root.main-window--mac[data-theme-preset="minimal"] .paper-tool.has-error {
+  border-color: color-mix(in srgb, var(--nexting-error) 28%, transparent);
+  background: var(--nexting-error-surface);
+}
+:root.main-window--mac[data-theme-preset="minimal"] .paper-tool__summary {
+  border-radius: 9px;
+}
+:root.main-window--mac[data-theme-preset="minimal"]
+  .paper-tool:not([open]):not(.has-error)
+  .paper-tool__summary:hover {
+  background: var(--clean-hover);
+}
+:root.main-window--mac[data-theme-preset="minimal"]
+  .paper-tool[data-state="completed"]:not([open])
+  .paper-tool__chevron {
+  opacity: 0.45;
+  transition: opacity 140ms ease;
+}
+:root.main-window--mac[data-theme-preset="minimal"]
+  .paper-tool[data-state="completed"]:not([open])
+  .paper-tool__summary:is(:hover, :focus-visible)
+  .paper-tool__chevron {
+  opacity: 1;
+}
+:root.main-window--mac[data-theme-preset="minimal"] .paper-tool__diff {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--clean-border);
+  border-radius: 9px;
+  background: var(--clean-canvas);
+  font:
+    12px / 1.48 ui-monospace,
+    "SFMono-Regular",
+    Menlo,
+    Consolas,
+    monospace;
+}
+:root.main-window--mac[data-theme-preset="minimal"] .paper-tool__diff-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--clean-divider);
+  background: var(--clean-surface);
+}
+:root.main-window--mac[data-theme-preset="minimal"] .paper-tool__diff-path {
+  flex: 1 1 10ch;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:root.main-window--mac[data-theme-preset="minimal"] .paper-tool__diff-count {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+:root.main-window--mac[data-theme-preset="minimal"] .paper-tool__diff-bar > button {
+  min-height: 26px;
+  padding-inline: 7px;
+  font-family: var(--font-sans, system-ui, -apple-system, sans-serif);
+  font-size: 12px;
+}
+:root.main-window--mac[data-theme-preset="minimal"]
+  .paper-tool__diff
+  :is(.paper-tool__diff-raw, .paper-tool__error) {
+  padding: 8px 10px;
+}
+:root.main-window--mac[data-theme-preset="minimal"] .paper-tool__diff > .paper-tool__diff-code {
+  margin: 0;
+  padding: 4px 0;
+  max-height: 218px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--nexting-text);
+  background: var(--clean-canvas);
+  font: inherit;
+  white-space: pre;
+}
+:root.main-window--mac[data-theme-preset="minimal"] .paper-tool__diff-code > span {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+  padding: 1px 10px;
+}
+:root.main-window--mac[data-theme-preset="minimal"] .paper-tool__diff [data-kind="removed"] {
+  color: var(--nexting-error);
+}
+:root.main-window--mac[data-theme-preset="minimal"] .paper-tool__diff [data-kind="added"] {
+  color: var(--nexting-success);
+}
+:root.main-window--mac[data-theme-preset="minimal"] .paper-tool__diff-code > [data-kind="removed"] {
+  background: var(--nexting-error-surface);
+}
+:root.main-window--mac[data-theme-preset="minimal"] .paper-tool__diff-code > [data-kind="added"] {
+  background: var(--nexting-success-surface);
+}
+:root.main-window--mac[data-theme-preset="minimal"]
+  .paper-tool__diff-code
+  > :is([data-kind="hunk"], [data-kind="file"], [data-kind="note"]) {
+  color: var(--nexting-text-secondary);
+}
+:root.main-window--mac[data-theme-preset="minimal"] .live-status__dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--nexting-link);
+  animation: clean-live-pulse 1.6s ease-in-out infinite;
+}
+@keyframes clean-live-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.88);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root.main-window--mac[data-theme-preset="minimal"] .live-status__dot {
+    animation: none;
+    opacity: 0.9;
+  }
+}
+:root.main-window--mac[data-theme-preset="minimal"] .ui-code-block {
+  border-color: var(--clean-border);
+  border-radius: 10px;
+}
+:root.main-window--mac[data-theme-preset="minimal"] .ui-code-block__bar {
+  background-color: var(--clean-surface);
+  border-color: var(--clean-divider);
+}
+:root.main-window--mac[data-theme-preset="minimal"] .paper-scroll-latest {
+  background: var(--clean-canvas);
+  border: 1px solid var(--clean-border);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.08);
+}
+:root.main-window--mac[data-theme-preset="minimal"] .paper-composer {
+  border-radius: 16px;
+  border: 1px solid var(--clean-border);
+  background: var(--clean-composer-bg);
+  box-shadow: none;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease;
+}
+:root.main-window--mac[data-theme-preset="minimal"] .paper-composer:focus-within {
+  background: var(--clean-composer-focus);
+  border-color: color-mix(in srgb, var(--nexting-text) 24%, var(--clean-border));
+}
+:root.main-window--mac[data-theme-preset="minimal"] .permission-select.ctl {
+  border-color: transparent;
+  background: transparent;
+  color: var(--nexting-text-secondary);
+}
+:root.main-window--mac[data-theme-preset="minimal"] .permission-select.ctl:hover:not(:disabled) {
+  background: var(--clean-hover);
+  color: var(--nexting-text);
+}
+:root.main-window--mac[data-theme-preset="minimal"]
+  .permission-select.ctl[data-permission="danger-full-access"]:not([data-compact="true"]) {
+  background: var(--nexting-warning-surface);
+  color: var(--nexting-warning);
+  border-color: color-mix(in srgb, var(--nexting-warning) 30%, transparent);
+  font-weight: 550;
+}
+:root.main-window--mac[data-theme-preset="minimal"]
+  .permission-select.ctl[data-compact="true"][data-permission="danger-full-access"] {
+  background: transparent;
+  border-color: transparent;
+  color: var(--nexting-warning);
+  font-weight: 500;
+}
+:root.main-window--mac[data-theme-preset="minimal"]
+  .permission-select.ctl[data-compact="true"][data-permission="danger-full-access"]:is(
+    :hover:not(:disabled),
+    [aria-expanded="true"]
+  ) {
+  background: var(--nexting-warning-surface);
+  color: var(--nexting-warning);
+}
+:root.main-window--mac[data-theme-preset="minimal"] .dispatch-bar {
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  box-shadow: none;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease;
+}
+:root.main-window--mac[data-theme-preset="minimal"] .dispatch-bar::before,
+:root.main-window--mac[data-theme-preset="minimal"] .dispatch-bar::after {
+  display: none;
+}
+:root.main-window--mac[data-theme-preset="minimal"]
+  .dispatch-bar[data-mode="compact"][data-bar-tone="calm"] {
+  padding-inline: 2px;
+}
+:root.main-window--mac[data-theme-preset="minimal"]
+  .paper-main:not(.is-empty)
+  .dispatch-bar[data-mode="compact"][data-bar-tone="calm"] {
+  background: color-mix(in srgb, var(--clean-canvas) 94%, transparent);
+  border-color: var(--clean-divider);
+}
+:root.main-window--mac[data-theme-preset="minimal"]
+  .dispatch-bar[data-mode="compact"][data-bar-tone="calm"]:hover {
+  background: var(--clean-surface);
+  border-color: var(--clean-divider);
+}
+:root.main-window--mac[data-theme-preset="minimal"]
+  .dispatch-bar[data-mode="compact"][data-bar-tone="calm"]
+  .dispatch-avatar:not([aria-pressed="true"]):not(:hover):not(:focus-visible):not(
+    :has(.dispatch-avatar__busy)
+  ) {
+  opacity: 0.62;
+}
+:root.main-window--mac[data-theme-preset="minimal"]
+  .dispatch-bar[data-mode="compact"][data-bar-tone="live"] {
+  background: var(--clean-surface);
+  border-color: var(--clean-divider);
+}
+:root.main-window--mac[data-theme-preset="minimal"]
+  .dispatch-bar[data-mode="compact"][data-bar-tone="info"],
+:root.main-window--mac[data-theme-preset="minimal"]
+  .dispatch-bar[data-mode="event"][data-bar-tone="info"] {
+  background: var(--nexting-info-surface);
+  border-color: color-mix(in srgb, var(--nexting-link) 22%, transparent);
+}
+:root.main-window--mac[data-theme-preset="minimal"]
+  .dispatch-bar[data-mode="compact"][data-bar-tone="hold"],
+:root.main-window--mac[data-theme-preset="minimal"]
+  .dispatch-bar[data-mode="event"][data-bar-tone="hold"] {
+  background: var(--nexting-warning-surface);
+  border-color: color-mix(in srgb, var(--nexting-warning) 28%, transparent);
+}
+:root.main-window--mac[data-theme-preset="minimal"]
+  .dispatch-bar[data-mode="compact"][data-bar-tone="alert"],
+:root.main-window--mac[data-theme-preset="minimal"]
+  .dispatch-bar[data-mode="event"][data-bar-tone="alert"] {
+  background: var(--nexting-error-surface);
+  border-color: color-mix(in srgb, var(--nexting-error) 28%, transparent);
+}
+:root.main-window--mac[data-theme-preset="minimal"] .dispatch-bar[data-mode="open"] {
+  background: var(--clean-canvas);
+  border-color: var(--clean-border);
+  box-shadow: var(--floating-menu-shadow);
+}
+:root.main-window--mac[data-theme-preset="minimal"] .dispatch-hero > .next-figure {
+  display: none;
+}

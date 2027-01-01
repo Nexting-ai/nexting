@@ -1,0 +1,162 @@
+@import "./app/pointer.css";
+@import "./app/theme.css";
+:root {
+  --nexting-accent: #c94040;
+  color: var(--nexting-text);
+  background: var(--nexting-background);
+  font-family: var(--nexting-font-ui, -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", sans-serif);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  min-width: 560px;
+  background: var(--nexting-background);
+}
+button {
+  font: inherit;
+}
+button:focus-visible {
+  outline: 1.5px solid var(--nexting-focus-ring);
+  outline-offset: -1.5px;
+}
+.ios-auth__mode button.is-active {
+  color: var(--ios-auth-text);
+  background: var(--ios-auth-surface);
+}
+.sidebar {
+  position: relative;
+  flex: 0 0 232px;
+  width: 232px;
+  min-height: 100vh;
+  padding: 20px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  color: var(--nexting-text);
+  background: var(--nexting-surface);
+  border-right: 1px solid var(--nexting-divider);
+}
+.content {
+  flex: 1;
+  min-width: 0;
+  min-height: 100vh;
+  background: var(--nexting-background);
+}
+.page {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 54px 58px;
+}
+.button {
+  border: 0;
+  border-radius: 9px;
+  padding: 10px 16px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    transform 100ms ease,
+    filter 160ms ease,
+    background 160ms ease;
+}
+.button:hover {
+  filter: brightness(0.98);
+}
+.button:active {
+  transform: scale(0.97);
+}
+.button:disabled {
+  cursor: wait;
+  opacity: 0.56;
+  transform: none;
+}
+.muted {
+  color: #7d8ba0;
+}
+.notice {
+  padding: 13px 15px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--nexting-warning) 12%, var(--nexting-surface-light));
+  color: var(--nexting-warning);
+  font-size: 13px;
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 15px;
+}
+.notice button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.dialog {
+  background: var(--nexting-surface-light);
+  border-radius: 15px;
+  padding: 26px;
+  width: 420px;
+  box-shadow: 0 20px 60px rgba(16, 26, 43, 0.27);
+}
+.dialog.local-privacy-confirm:focus {
+  outline: none;
+}
+.dialog h2 {
+  margin: 6px 0 14px;
+}
+.dialog p {
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--nexting-text-secondary);
+}
+.app-shell .page {
+  width: min(100%, 800px);
+  max-width: none;
+  margin: 0 auto;
+  padding: 0 24px 40px;
+}
+.ios-navigation-bar > .button {
+  margin-left: auto;
+}
+.app-shell .button {
+  min-height: 36px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 100px;
+  font-size: 13px;
+  font-weight: 500;
+}
+@keyframes history-spin {
+  to { transform: rotate(1turn); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .sidebar {
+    background: var(--nexting-surface-light);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+@media (max-width: 800px) {
+  body {
+    min-width: 0;
+  }
+  .sidebar {
+    width: 190px;
+  }
+  .page {
+    padding: 35px 24px;
+  }
+}

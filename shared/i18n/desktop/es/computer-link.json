@@ -1,0 +1,16 @@
+{
+  "network.chipFiles": "Archivos",
+  "network.disconnect": "Desconectar",
+  "network.opsStop": "Detener",
+  "network.opsStopped": "Detenido",
+  "network.opsStopping": "Deteniendo…",
+  "network.opsUnknown": "Estado desconocido",
+  "text.computerHarnessFolders": "Carpetas autorizadas",
+  "text.computerHarnessFullAccess": "Acceso completo",
+  "text.computerHarnessFullAccessConfirmBody": "El acceso completo desactiva el aislamiento. El agente podrá leer y escribir cualquier archivo accesible para tu usuario de Mac y ejecutar comandos sin preguntar. Actívalo solo si confías en esta tarea.",
+  "text.computerLinkSend": "Enviar",
+  "text.computerLinkStopTask": "Detener tarea",
+  "computer-link.delegate.cancelled": "Cancelado",
+  "computer-link.delegate.listening": "Escuchando",
+  "computer-link.observe.daysAgo": "hace {value} d"
+}

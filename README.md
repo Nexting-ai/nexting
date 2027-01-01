@@ -141,6 +141,8 @@ Nexting can launch agents from the CLI, **read your existing sessions and contin
 
 ## What is in this repository
 
+Build [Nexting Community for Mac](apps/nexting/desktop/) with `npm run self-build -- mac`. It keeps a separate workspace, bridge and pairing list.
+
 | Area | Paths | What it does |
 | --- | --- | --- |
 | **Agent entry (Skill + MCP)** | [skills/nexting/](skills/nexting/) · [packages/mcp/](packages/mcp/README.md) | Skill and local MCP server for Claude Code / Codex (supports `install` / `uninstall`) |

@@ -141,6 +141,8 @@ Nexting 既能通过 CLI 启动 Agent，也能**读取已有会话，并接着�
 
 ## 仓库结构
 
+在 Mac 上执行 `npm run self-build -- mac` 可构建 [Nexting 社区版](apps/nexting/desktop/)。它使用独立的项目目录、电脑桥和手机授权列表。
+
 | 模块 | 路径 | 作用 |
 | --- | --- | --- |
 | **Agent 入口（Skill + MCP）** | [skills/nexting/](skills/nexting/) · [packages/mcp/](packages/mcp/README.md) | 装进 Claude Code / Codex 的 Skill 与本机 MCP 服务（支持 `install` / `uninstall`） |

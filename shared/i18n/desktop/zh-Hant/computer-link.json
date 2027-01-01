@@ -1,0 +1,16 @@
+{
+  "network.chipFiles": "檔案",
+  "network.disconnect": "中斷連線",
+  "network.opsStop": "停止",
+  "network.opsStopped": "已停止",
+  "network.opsStopping": "正在停止…",
+  "network.opsUnknown": "狀態未知",
+  "text.computerHarnessFolders": "已授權的資料夾",
+  "text.computerHarnessFullAccess": "完整存取權限",
+  "text.computerHarnessFullAccessConfirmBody": "啟用完整存取權限會關閉沙盒。Agent 可以讀寫你的 Mac 帳號可存取的所有檔案，也可以直接執行指令。請只在信任此任務時啟用。",
+  "text.computerLinkSend": "傳送",
+  "text.computerLinkStopTask": "停止任務",
+  "computer-link.delegate.cancelled": "已取消",
+  "computer-link.delegate.listening": "正在監聽",
+  "computer-link.observe.daysAgo": "{value} 天前"
+}

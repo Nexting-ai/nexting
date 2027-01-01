@@ -1,0 +1,5 @@
+{
+  "workspace.observedTasks.readOnly": "Nur Ansicht. Aufgaben werden hier weder gesendet noch genehmigt.",
+  "workspace.observedTasks.unpin": "Lösen",
+  "workspace.observedTasks.pinned": "Angeheftet"
+}

@@ -1,0 +1,16 @@
+{
+  "network.chipFiles": "Files",
+  "network.disconnect": "Disconnect",
+  "network.opsStop": "Stop",
+  "network.opsStopped": "Stopped",
+  "network.opsStopping": "Stopping…",
+  "network.opsUnknown": "Status unknown",
+  "text.computerHarnessFolders": "Granted folders",
+  "text.computerHarnessFullAccess": "Full Access",
+  "text.computerHarnessFullAccessConfirmBody": "Full Access turns the sandbox off. The agent can read and write any file your Mac user can, and run commands without asking. Use it only when you trust this task.",
+  "text.computerLinkSend": "Send",
+  "text.computerLinkStopTask": "Stop task",
+  "computer-link.delegate.cancelled": "Cancelled",
+  "computer-link.delegate.listening": "Listening",
+  "computer-link.observe.daysAgo": "{value} days ago"
+}

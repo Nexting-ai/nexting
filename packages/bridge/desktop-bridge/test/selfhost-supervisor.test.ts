@@ -2,9 +2,23 @@ import { EventEmitter } from "node:events";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bindGuardianParent } from "../src/selfhost-child.js";
-import { guardianChildEnvironment, parseGuardianArguments } from "../src/selfhost-cli.js";
+import { guardianChildEnvironment, parseGuardianArguments, watchLauncher } from "../src/selfhost-cli.js";
 import { restartDelayMs } from "../src/restart-backoff.js";
 import { SelfHostedSupervisor, type GuardianChild, type GuardianEvent, type SelfHostedChannel } from "../src/selfhost-supervisor.js";
+
+it("stops after losing an IPC launcher but leaves a foreground CLI running", () => {
+  const host = Object.assign(new EventEmitter(),{connected:true, send:vi.fn()});
+  const stop = vi.fn();
+  watchLauncher(host as unknown as NodeJS.Process,stop);
+  expect(stop).not.toHaveBeenCalled();
+  host.emit("disconnect"); host.emit("disconnect");
+  expect(stop).toHaveBeenCalledTimes(1);
+  host.connected = false;
+  watchLauncher(host as unknown as NodeJS.Process,stop);
+  expect(stop).toHaveBeenCalledTimes(2);
+  watchLauncher(new EventEmitter() as unknown as NodeJS.Process,stop);
+  expect(stop).toHaveBeenCalledTimes(2);
+});
 
 class FakeChild extends EventEmitter {
   pid = 12345;

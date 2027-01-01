@@ -1,0 +1,5 @@
+{
+  "workspace.observedTasks.readOnly": "僅供查看，這裡不會派發任務或代為核准。",
+  "workspace.observedTasks.unpin": "取消置頂",
+  "workspace.observedTasks.pinned": "已置頂"
+}

@@ -115,6 +115,8 @@ export async function selfHostedMain(args: string[] = process.argv.slice(2), opt
       }
       stop = startSchedulerBridge(connection, state, store, {
         planningMode: "v2",
+        ...(connection.schedulerEngines ? { allowedEngines: connection.schedulerEngines,
+          allowedRoots: [process.cwd()], quotaSources: {} } : {}),
         configPath, stateBaseDir, byok: new ByokStore(), localEndpointFile, schedulerRuntimeDir,
       }).stop;
     } else {

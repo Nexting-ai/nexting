@@ -1092,13 +1092,13 @@ element<HTMLFormElement>('create-form').onsubmit = async event => {
   } catch (error) { if (generation !== viewGeneration || creator !== client) return; firstTurn = undefined; creationReceiptReceived = true; const message = pending.get(id); if (message) message.state = 'refused'; element('create-error').textContent = error instanceof Error ? error.message : 'Could not create conversation'; }
   finally { if (workspace === workspaceGeneration) button.disabled = false; }
 };
-async function pair(value: unknown, intent: number): Promise<void> {
+async function pair(value: unknown, intent: number, persist = true): Promise<void> {
   if (intent !== pairingIntent) return;
   const next = validatePairing(value);
   if (!pairing || pairing.serverUrl !== next.serverUrl || pairing.accountScope !== next.accountScope || pairing.web.deviceId !== next.web.deviceId) resetWorkspace();
   pairing = next;
   const chatEngine = next.web.bridges[engine] ? engine : ENGINES.find(value => next.web.bridges[value]);
-  await storage.write('pairing', pairing);
+  if (persist) await storage.write('pairing', pairing);
   if (intent !== pairingIntent) return;
   const workspace = element('workspace');
   element('pairing').hidden = true;
@@ -1123,6 +1123,17 @@ async function boot(intent: number): Promise<void> {
   // Remove the fragment before any network request or UI error can include it.
   const fragment = location.hash.slice(1); history.replaceState(null, '', location.pathname + location.search);
   if (!isSecureContext || !crypto.subtle) throw new Error('Open this client over HTTPS. Plain HTTP works only on localhost.');
+  // The installed workspace serves this reserved origin from its signed assets.
+  // Never send its grant through the URL, postMessage or the browser profile.
+  if (location.origin === 'https://agent.invalid' && window.parent !== window) {
+    const result = await fetch('/desktop-session.json', { cache: 'no-store', redirect: 'error', credentials: 'omit' });
+    if (!result.ok) throw new Error('Reopen the desktop workspace to reconnect.');
+    const { grant, directory } = await result.json();
+    if (typeof directory === 'string') element<HTMLInputElement>('cwd').value = directory;
+    element('forget').hidden = true;
+    await pair(grant, intent, false);
+    return;
+  }
   if (fragment) {
     const params = new URLSearchParams(fragment);
     const invitation = params.get('invite');

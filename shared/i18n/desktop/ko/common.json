@@ -1,0 +1,21 @@
+{
+  "cancel": "취소",
+  "loading": "불러오는 중",
+  "retry": "다시 시도",
+  "network.copied": "복사됨",
+  "network.copy": "복사",
+  "network.next": "다음",
+  "text.cancel": "취소",
+  "text.close": "닫기",
+  "text.cloud": "Nexting 클라우드",
+  "text.connecting": "연결 중",
+  "text.disconnect": "지금 연결 해제",
+  "text.offline": "오프라인",
+  "text.refresh": "새로고침",
+  "text.reject": "거부",
+  "text.retry": "다시 시도",
+  "text.session": "세션",
+  "text.status": "상태",
+  "listSeparator": ", ",
+  "thisComputer": "이 컴퓨터"
+}

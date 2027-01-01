@@ -1,0 +1,16 @@
+{
+  "network.chipFiles": "Fichiers",
+  "network.disconnect": "Déconnecter",
+  "network.opsStop": "Arrêter",
+  "network.opsStopped": "Arrêté",
+  "network.opsStopping": "Arrêt…",
+  "network.opsUnknown": "État inconnu",
+  "text.computerHarnessFolders": "Dossiers autorisés",
+  "text.computerHarnessFullAccess": "Accès complet",
+  "text.computerHarnessFullAccessConfirmBody": "L’accès complet désactive le bac à sable. L’agent peut lire et écrire tous les fichiers accessibles à votre compte Mac et exécuter des commandes sans confirmation. Activez-le uniquement si vous faites confiance à cette tâche.",
+  "text.computerLinkSend": "Envoyer",
+  "text.computerLinkStopTask": "Arrêter la tâche",
+  "computer-link.delegate.cancelled": "Annulé",
+  "computer-link.delegate.listening": "À l’écoute",
+  "computer-link.observe.daysAgo": "il y a {value} j"
+}

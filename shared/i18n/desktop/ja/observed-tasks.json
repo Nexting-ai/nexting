@@ -1,0 +1,5 @@
+{
+  "workspace.observedTasks.readOnly": "閲覧専用です。タスクの送信と承認は元の会話で行ってください。",
+  "workspace.observedTasks.unpin": "ピン留めを外す",
+  "workspace.observedTasks.pinned": "ピン留め中"
+}

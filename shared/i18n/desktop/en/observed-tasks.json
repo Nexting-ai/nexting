@@ -1,0 +1,5 @@
+{
+  "workspace.observedTasks.readOnly": "View only — won’t dispatch or approve.",
+  "workspace.observedTasks.unpin": "Unpin",
+  "workspace.observedTasks.pinned": "Pinned"
+}

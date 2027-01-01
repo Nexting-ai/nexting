@@ -1,0 +1,5 @@
+/out/
+/release/
+/artifacts/
+/test-results/
+*.tsbuildinfo

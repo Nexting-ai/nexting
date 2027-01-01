@@ -1,0 +1,251 @@
+@import "./next-hub.css";
+@import "./next-hub-proto.css";
+@import "./next-hub-themes.css";
+@import "./next-hub-subagent-surfaces.css";
+@import "./hub-agent-workbench.css";
+@import "./session-directory.css";
+@import "./headless-voice-router.css";
+
+:root.main-window--mac .shell-sidebar .hub-proto-list .hub-proto-space
+  :is(.hub-proto-spacelink, .hub-proto-branch) {
+  height: 34px;
+  min-height: 34px;
+  gap: 7px;
+  margin: 0;
+  padding: 0 9px 0 8px;
+  font-size: 12px;
+}
+
+:root.main-window--mac .shell-sidebar .hub-proto-list
+  :is(.hub-proto-branch.is-here, .hub-proto-spacelink.is-here, .hub-proto-spacelink:has(.hub-proto-dot-unread)) strong {
+  font-weight: 500;
+}
+
+:root.main-window--mac .shell-sidebar .hub-proto-list
+  :is(.hub-proto-srow:has(.hub-proto-spacelink:active), .hub-proto-branch:active) {
+  background: color-mix(in srgb, var(--hp-fg) 12%, transparent);
+}
+
+:root.main-window--mac .shell-sidebar .hub-proto-list .hub-proto-space .hub-space-toggle + .hub-proto-spacelink {
+  padding-left: 0;
+}
+.hub-sidebar-folder.is-here {
+  background: var(--hp-sel-space);
+}
+
+.next-hub__stage :is(.hub-unified-create__textarea, .paper-composer textarea) {
+  font-size: var(--nexting-chat-font-size, 14px);
+}
+
+.next-hub__stage
+  :is(.paper-message > .chat-markdown--desktop, .hub-proto-main .chat-markdown--desktop):not(
+    .chat-markdown--detail
+  ) {
+  --chat-font-size: var(--nexting-chat-font-size, 14px);
+}
+
+.next-hub .hub-proto-copilot .chat-markdown--desktop:not(.chat-markdown--detail) {
+  --chat-font-size: var(--nexting-copilot-font-size, 13.5px);
+}
+.hub-workspace-tabs[data-pinned]:not([data-crowded]) .hub-workspace-tab:first-child {
+  flex: none;
+  width: auto;
+  min-width: 0;
+}
+.hub-workspace-tabs[data-pinned][data-crowded] [role="tablist"] {
+  scroll-padding-inline-start: calc(var(--tab-track-padding) + 36px + var(--tab-gap));
+}
+
+.hub-workspace-tabs[data-pinned][data-crowded] .hub-workspace-tab:first-child {
+  position: sticky;
+  /* Sticky offsets already start inside the scrollport's padding in Electron. */
+  left: 0;
+  scroll-snap-align: none;
+  z-index: 1;
+  flex: 0 0 36px;
+  min-width: 36px;
+  border-radius: 999px;
+  background: var(--hub-tab-track-solid, var(--tab-bar, var(--hp-bg)));
+  box-shadow: -4px 0 0 var(--hub-tab-track-solid, var(--tab-bar, var(--hp-bg)));
+}
+
+.hub-workspace-tabs[data-pinned][data-crowded] .hub-workspace-tab:first-child [role="tab"] {
+  justify-content: center;
+  padding: 0;
+}
+
+.hub-workspace-tabs[data-pinned][data-crowded] .hub-workspace-tab:first-child .hub-proto-cut {
+  display: none;
+}
+.hub-proto-branch.is-landed {
+  background: color-mix(in srgb, var(--hp-accent) 12%, transparent);
+}
+:root.main-window--mac .next-hub__stage
+  :is(.hub-proto-head, .hub-workspace-toolbar):has(.hub-workspace-tabs) {
+  --tab-bar: var(--hp-bg);
+  background: transparent;
+  border-bottom: 0;
+}
+
+:root.main-window--mac .next-hub__stage .next-hub__top-chrome:has(.hub-workspace-tabs) {
+  --tab-bar: var(--hub-paper, var(--hp-bg));
+  border-bottom: 0;
+}
+
+:root.main-window--mac
+  .next-hub__stage[data-workbench]
+  .next-hub__top-chrome:has(.hub-workspace-tabs) {
+  background: transparent;
+}
+
+:root.main-window--mac
+  .next-hub__stage
+  .hub-subagent-surface[data-agent-surface="codex-gui"]
+  > .hub-workspace-toolbar:has(.hub-workspace-tabs) {
+  --tab-bar: var(--cdx-canvas);
+}
+:root.main-window--mac .hub-proto-head:has(.hub-workspace-tabs) {
+  --hp-head: 46px;
+  --hp-pad: 10px;
+}
+
+:root.main-window--mac .hub-proto-head > .hub-proto-row:has(.hub-workspace-tabs) {
+  gap: 4px;
+}
+
+:root:is([data-theme="dark"], [data-effective-theme="dark"]) .hub-workspace-tabs {
+  --hub-tab-track: color-mix(in srgb, var(--hp-fg) 4.5%, transparent);
+  --hub-tab-track-solid: color-mix(in srgb, var(--hp-fg) 4.5%, var(--tab-bar, var(--hp-bg)));
+  --hub-tab-hover: color-mix(in srgb, var(--hp-fg) 6.5%, transparent);
+  --hub-tab-active: color-mix(in srgb, var(--hp-fg) 11%, var(--tab-bar, var(--hp-bg)));
+  --hub-tab-active-hover: color-mix(in srgb, var(--hp-fg) 14%, var(--tab-bar, var(--hp-bg)));
+  --hub-tab-active-single: color-mix(in srgb, var(--hp-fg) 9%, var(--tab-bar, var(--hp-bg)));
+  --hub-tab-active-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.09), 0 1px 3px rgb(0 0 0 / 0.24);
+  --hub-tab-divider: color-mix(in srgb, var(--hp-fg) 15%, transparent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"]:not([data-effective-theme="light"]) .hub-workspace-tabs {
+    --hub-tab-track: color-mix(in srgb, var(--hp-fg) 4.5%, transparent);
+    --hub-tab-track-solid: color-mix(in srgb, var(--hp-fg) 4.5%, var(--tab-bar, var(--hp-bg)));
+    --hub-tab-hover: color-mix(in srgb, var(--hp-fg) 6.5%, transparent);
+    --hub-tab-active: color-mix(in srgb, var(--hp-fg) 11%, var(--tab-bar, var(--hp-bg)));
+    --hub-tab-active-hover: color-mix(in srgb, var(--hp-fg) 14%, var(--tab-bar, var(--hp-bg)));
+    --hub-tab-active-single: color-mix(in srgb, var(--hp-fg) 9%, var(--tab-bar, var(--hp-bg)));
+    --hub-tab-active-shadow: inset 0 0.5px 0 rgb(255 255 255 / 0.09), 0 1px 3px rgb(0 0 0 / 0.24);
+    --hub-tab-divider: color-mix(in srgb, var(--hp-fg) 15%, transparent);
+  }
+}
+
+:root[data-theme-preset="p3r"] .hub-workspace-tabs {
+  --hub-tab-track: color-mix(in srgb, var(--hp-fg) 6%, transparent);
+  --hub-tab-hover: var(--hp-hover);
+  --hub-tab-active: var(--hp-sel);
+  --hub-tab-active-hover: color-mix(in srgb, var(--hp-fg) 8%, var(--hp-sel));
+  --hub-tab-active-single: var(--hp-sel);
+}
+
+:root.main-window--mac .hub-workspace-tabs {
+  --tab-gap: 2px;
+}
+
+.hub-workspace-tabs [role="tablist"][data-dragging] {
+  scroll-snap-type: none;
+  scroll-behavior: auto;
+  cursor: grabbing;
+  user-select: none;
+}
+
+.hub-workspace-tabs [data-dragging] button {
+  cursor: grabbing;
+}
+
+.hub-workspace-tabs [data-dragging] .hub-tab-close {
+  visibility: hidden;
+}
+
+.hub-workspace-tabs [data-dragging] [data-lifted] {
+  z-index: 2;
+  border-radius: 999px;
+  background: var(--hub-tab-active, var(--hp-sel));
+  box-shadow: 0 4px 14px rgb(0 0 0 / 24%);
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hub-workspace-tabs [data-dragging] [data-move-id]:not([data-lifted]) {
+    transition: transform 135ms cubic-bezier(.2, .8, .2, 1);
+  }
+}
+
+.hub-shell-header__leading > .hub-workspace-tabs {
+  flex: 1 1 0;
+  min-width: 0;
+}
+:where(.hub-shell-header) .hub-proto-icon,
+.hub-shell-header.paper-toolbar--hub .paper-toolbar__icon-btn.ctl.ctl--sm.ctl--icon {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+}
+
+.hub-shell-header.paper-toolbar--hub .paper-toolbar__heading .hub-workspace-tabs {
+  min-width: 0;
+}
+@container hub-bar (max-width: 520px) {
+
+  .hub-shell-header .hub-proto-pill-btn {
+    padding: 0 7px;
+    font-size: 11px;
+  }
+
+  .hub-shell-header.paper-toolbar--hub
+    .ctl:is(.toolbar-approval-pill, .toolbar-question-pill, .toolbar-collab-pill) {
+    max-width: 112px;
+    /* Size is shared across presets, including their later hover/active rules. */
+    padding-inline: 6px !important;
+    flex-shrink: 1;
+  }
+
+  .hub-shell-header.paper-toolbar--hub
+    .ctl:is(.toolbar-approval-pill, .toolbar-question-pill, .toolbar-collab-pill)
+    > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+@container hub-bar (max-width: 420px) {
+  .hub-shell-header.paper-toolbar--hub
+    .ctl:is(.toolbar-approval-pill, .toolbar-question-pill, .toolbar-collab-pill) {
+    width: 28px;
+    min-width: 28px;
+    padding-inline: 0 !important;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .hub-shell-header.paper-toolbar--hub
+    .ctl:is(.toolbar-approval-pill, .toolbar-question-pill, .toolbar-collab-pill)
+    > span {
+    display: none;
+  }
+}
+.hub-proto-main.hub-subagent-surface {
+  container-name: subagent-pane;
+}
+
+@container subagent-pane (max-width: 520px) {
+}
+
+.floating-menu.hub-shell-header__menu > button.hub-shell-header__menu-item.is-active {
+  color: var(--hp-accent, var(--nexting-accent));
+  font-weight: 550;
+}
+:root[data-theme-preset]
+  .hub-subagent-surface[data-agent-surface="codex-gui"]
+  > .hub-shell-header.hub-subagent-toolbar,
+.hub-subagent-surface[data-agent-surface="codex-gui"] > .hub-shell-header.hub-subagent-toolbar {
+  background: var(--cdx-canvas);
+}

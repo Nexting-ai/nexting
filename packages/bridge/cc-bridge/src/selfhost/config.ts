@@ -11,6 +11,8 @@ export const SELF_HOSTED_CHANNELS = [...SELF_HOSTED_ENGINES, SCHEDULER_CHANNEL] 
 export type SelfHostedChannel = typeof SELF_HOSTED_CHANNELS[number];
 export type SelfHostedConnection = {
   engine: SelfHostedChannel;
+  /** Scoped launchers do not authorize every CLI found on the user's PATH. */
+  schedulerEngines?: readonly SelfHostedEngine[];
   serverUrl: string;
   /** Public tunnel origin when the service runs on this computer. Not part of
    * the identity namespace: the tunnel address may change between launches. */
@@ -48,8 +50,15 @@ export function parseSelfHostedConnection(value: unknown, engine: string): SelfH
   if (bundle.version !== 1) throw new Error("selfhost_config_version_unsupported");
   const connection = record(record(bundle.bridges)[engine]);
   if (connection.engine !== engine) throw new Error("selfhost_engine_mismatch");
+  if (bundle.schedulerScope !== undefined && bundle.schedulerScope !== "configured") throw new Error("selfhost_scheduler_scope_invalid");
+  const schedulerEngines = engine === SCHEDULER_CHANNEL && bundle.schedulerScope === "configured"
+    ? SELF_HOSTED_ENGINES.filter(name => {
+      if (!Object.hasOwn(record(bundle.bridges), name)) return false;
+      return parseSelfHostedConnection(bundle, name).engine === name;
+    }) : undefined;
   return {
     engine: engine as SelfHostedChannel,
+    ...(schedulerEngines ? { schedulerEngines } : {}),
     serverUrl: selfHostedServerOrigin(field(bundle.serverUrl, 2048)),
     ...(bundle.publicServerUrl === undefined ? {} : { publicServerUrl: httpsOrigin(field(bundle.publicServerUrl, 2048)) }),
     accountScope: field(bundle.accountScope),

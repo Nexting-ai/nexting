@@ -1,0 +1,16 @@
+{
+  "network.chipFiles": "Dateien",
+  "network.disconnect": "Trennen",
+  "network.opsStop": "Stoppen",
+  "network.opsStopped": "Gestoppt",
+  "network.opsStopping": "Wird gestoppt …",
+  "network.opsUnknown": "Status unbekannt",
+  "text.computerHarnessFolders": "Freigegebene Ordner",
+  "text.computerHarnessFullAccess": "Vollzugriff",
+  "text.computerHarnessFullAccessConfirmBody": "Vollzugriff deaktiviert die Sandbox. Der Agent kann alle Dateien lesen und schreiben, auf die Ihr Mac-Benutzerkonto Zugriff hat, und ohne Nachfrage Befehle ausführen. Verwenden Sie ihn nur bei vertrauenswürdigen Aufgaben.",
+  "text.computerLinkSend": "Senden",
+  "text.computerLinkStopTask": "Aufgabe stoppen",
+  "computer-link.delegate.cancelled": "Abgebrochen",
+  "computer-link.delegate.listening": "Hört zu",
+  "computer-link.observe.daysAgo": "vor {value} Tagen"
+}

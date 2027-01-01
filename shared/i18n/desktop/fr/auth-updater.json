@@ -1,0 +1,7 @@
+{
+  "auth-copy.cancel": "Annuler",
+  "text.password": "Mot de passe",
+  "text.passwordSignIn": "Se connecter",
+  "text.updateNewTasksPaused": "Mettez à jour avant de lancer une nouvelle tâche. Vous pouvez consulter le travail en cours et répondre.",
+  "auth-updater.login.working": "Traitement…"
+}

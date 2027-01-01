@@ -1,0 +1,16 @@
+{
+  "network.chipFiles": "ファイル",
+  "network.disconnect": "切断",
+  "network.opsStop": "停止",
+  "network.opsStopped": "停止済み",
+  "network.opsStopping": "停止中…",
+  "network.opsUnknown": "状態不明",
+  "text.computerHarnessFolders": "アクセスを許可したフォルダ",
+  "text.computerHarnessFullAccess": "フルアクセス",
+  "text.computerHarnessFullAccessConfirmBody": "フルアクセスを有効にするとサンドボックスが無効になります。エージェントは、この Mac で現在のユーザに許可されたすべてのファイルを読み書きし、確認せずにコマンドを実行できます。信頼できるタスクでのみ有効にしてください。",
+  "text.computerLinkSend": "送信",
+  "text.computerLinkStopTask": "タスクを停止",
+  "computer-link.delegate.cancelled": "キャンセル済み",
+  "computer-link.delegate.listening": "監視中",
+  "computer-link.observe.daysAgo": "{value}日前"
+}

@@ -1,0 +1,16 @@
+{
+  "network.chipFiles": "Файлы",
+  "network.disconnect": "Отключить",
+  "network.opsStop": "Остановить",
+  "network.opsStopped": "Остановлено",
+  "network.opsStopping": "Останавливаем…",
+  "network.opsUnknown": "Статус неизвестен",
+  "text.computerHarnessFolders": "Папки с разрешённым доступом",
+  "text.computerHarnessFullAccess": "Полный доступ",
+  "text.computerHarnessFullAccessConfirmBody": "Полный доступ отключает изоляцию. Агент сможет читать и изменять любые доступные Вам файлы на Mac и выполнять команды без запроса. Включайте этот режим только для доверенных задач.",
+  "text.computerLinkSend": "Отправить",
+  "text.computerLinkStopTask": "Остановить задачу",
+  "computer-link.delegate.cancelled": "Отменено",
+  "computer-link.delegate.listening": "Ожидаем обновления",
+  "computer-link.observe.daysAgo": "{value} дн. назад"
+}

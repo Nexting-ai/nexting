@@ -29,6 +29,14 @@ export function guardianChildEnvironment(base: NodeJS.ProcessEnv): NodeJS.Proces
   return env;
 }
 
+// Foreground launchers own their guardian. A crash must not leave a second
+// process serving the same user's bridge configuration in the background.
+export function watchLauncher(host: Pick<NodeJS.Process, "send" | "connected" | "once">, stop: () => void): void {
+  if (typeof host.send !== "function") return;
+  if (!host.connected) { stop(); return; }
+  host.once("disconnect", stop);
+}
+
 export async function selfHostedGuardianMain(args = process.argv.slice(2)): Promise<void> {
   if (!args.length || args.includes("--help")) {
     console.log("nexting-agent-guardian --config <private bridge configuration> [--engines cc,codex,cursor,grok] [--state-dir <private absolute directory>]\nUse the engines included in the configuration. Foreground only. The Web app reports encrypted business readiness.");
@@ -84,6 +92,8 @@ export async function selfHostedGuardianMain(args = process.argv.slice(2)): Prom
   });
   process.once("SIGINT", () => shutdown()); process.once("SIGTERM", () => shutdown());
   process.once("uncaughtException", () => shutdown(1)); process.once("unhandledRejection", () => shutdown(1));
+  watchLauncher(process, () => shutdown());
+  if (shuttingDown) return;
   try { supervisor.start(); } catch { await supervisor.stop(); throw new Error("selfhost_supervisor_start_failed"); }
 }
 

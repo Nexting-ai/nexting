@@ -1,0 +1,48 @@
+@font-face {
+  font-family: "Nexting Terminal Mono";
+  font-weight: 400;
+  font-style: normal;
+  size-adjust: 102.5641%;
+  ascent-override: 97.5%;
+  descent-override: 30%;
+  line-gap-override: 0%;
+  src: url("@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Nexting Terminal Mono";
+  font-weight: 700;
+  font-style: normal;
+  size-adjust: 102.5641%;
+  ascent-override: 97.5%;
+  descent-override: 30%;
+  line-gap-override: 0%;
+  src: url("@fontsource/jetbrains-mono/files/jetbrains-mono-latin-700-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Nexting Terminal Mono";
+  font-weight: 400;
+  font-style: italic;
+  size-adjust: 102.5641%;
+  ascent-override: 97.5%;
+  descent-override: 30%;
+  line-gap-override: 0%;
+  src: url("@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-italic.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Nexting Terminal Mono";
+  font-weight: 700;
+  font-style: italic;
+  size-adjust: 102.5641%;
+  ascent-override: 97.5%;
+  descent-override: 30%;
+  line-gap-override: 0%;
+  src: url("@fontsource/jetbrains-mono/files/jetbrains-mono-latin-700-italic.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Nexting Terminal Symbols";
+  size-adjust: 102.5641%;
+  ascent-override: 97.5%;
+  descent-override: 30%;
+  line-gap-override: 0%;
+  src: url("@fontsource/jetbrains-mono/files/jetbrains-mono-extra-400-normal.woff2") format("woff2");
+}

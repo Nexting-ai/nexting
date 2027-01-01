@@ -209,6 +209,8 @@ export type EngineTideView = z.infer<typeof EngineTideViewSchema>;
 const BoundedId = z.string().min(1).max(200);
 export const SchedulerSnapshotSchema = z.strictObject({
   version: z.literal(1), now: z.number(), mode: SchedulerModeSchema,
+  // Present only for explicitly scoped hosts. An empty list is view only.
+  scope: z.strictObject({ engines: z.array(SchedulerEngineIdSchema), canPlan: z.boolean() }).optional(),
   prefs: SchedulerPrefsSchema, picked: z.array(SchedulerEngineIdSchema),
   down: z.partialRecord(SchedulerEngineIdSchema, z.strictObject({ until: z.number(), why: z.string() })),
   works: z.array(WorkViewSchema), pledges: z.array(PledgeViewSchema),

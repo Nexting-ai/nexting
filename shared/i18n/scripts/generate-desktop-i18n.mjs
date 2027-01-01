@@ -84,7 +84,7 @@ function swiftCatalog(config, catalogs, name, groups, { imports = [], localeConf
 function desktopOutputs(config, catalogs, dir) {
   const exact = new Set([
     "common.thisComputer", "common.listSeparator", "dialogs.terminal-quit-detail",
-    "dialogs.terminal-quit-force", "dialogs.terminal-quit-unconfirmed", "history-dictation.dictation.openAllDevicesRingTo",
+    "dialogs.terminal-quit-force", "dialogs.terminal-quit-unconfirmed",
     ...["claudeCode", "codex", "cursor", "grokBuild", "kimiCode", "opencode", "antigravity",
       "deepSeekHarness", "piAgent", "tunnelHermes"].map(id => "text." + id),
   ]);

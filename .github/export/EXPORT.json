@@ -1563,8 +1563,740 @@
       "sha256": "f400d337f6172afcefc0afd3077c1d17755ac6aab874de04dfafdaf23819e626"
     },
     {
+      "target": "apps/nexting/desktop/.gitignore",
+      "sha256": "bc77768cc2786253396dc3586911b0a827ff5e3094ef4979756f09cee6a7abf7"
+    },
+    {
+      "target": "apps/nexting/desktop/electron/community/boundary.mjs",
+      "sha256": "43bf7fb688c6604b0c189540a120074c93a02f129266cf3f2e9afa87fd4ea2ca"
+    },
+    {
+      "target": "apps/nexting/desktop/electron/community/history.mjs",
+      "sha256": "f9991ec83e5110b6d77ce4c42c592b31a8138e10901643436de6ae1019a4e52c"
+    },
+    {
+      "target": "apps/nexting/desktop/electron/community/host.mjs",
+      "sha256": "d762ba7fc0c26e4c47a5c62e9bd5da5a3f12032a39f74ed0c4bdb60923712d8c"
+    },
+    {
+      "target": "apps/nexting/desktop/electron/community/local-speech.mjs",
+      "sha256": "da0282756022b96a0fc97f4bc57f983447f6b4cde44a7724887cf3162b61efef"
+    },
+    {
+      "target": "apps/nexting/desktop/electron/community/main.mjs",
+      "sha256": "a3c1febe654b85c0d3da34ebb55de18e64289e0692d690452ffbaa00b5200ee5"
+    },
+    {
+      "target": "apps/nexting/desktop/electron/community/preload.cjs",
+      "sha256": "b6ad61d7d4b9264c157d3ea6c33b76e0e8ba347ee17a6c1f263ffb412d7ec5b2"
+    },
+    {
+      "target": "apps/nexting/desktop/electron/community/runtime.mjs",
+      "sha256": "d9c9fd0cbf26c560c2c2e31f33304a9f88db2edd6f3820e9c4a7f87da5d46e02"
+    },
+    {
+      "target": "apps/nexting/desktop/electron/community/terminal.mjs",
+      "sha256": "0044fb9828526dec38a062b9b4ee62e4cb77983be7b6302a5685d6563a96d844"
+    },
+    {
+      "target": "apps/nexting/desktop/electron/shared/app-appearance.ts",
+      "sha256": "8d8aa35420ab43245d02e703652fdf2cf33834976f067ae960fe867c9b44112b"
+    },
+    {
+      "target": "apps/nexting/desktop/electron/shared/bridge-engines.ts",
+      "sha256": "ede5540af29ab4030e10431b495d8a2d283ad38bcdcaf1d11aefe684b51ea956"
+    },
+    {
+      "target": "apps/nexting/desktop/electron/shared/codex-control.ts",
+      "sha256": "0a1327143001e742d03ee2a505287992a342558055129457ab0465116e1f21ee"
+    },
+    {
+      "target": "apps/nexting/desktop/electron/shared/codex-images.ts",
+      "sha256": "c48e57f496173b3324b2ce2a0e2e38714309d252271be53eb0a09ed6988f6e61"
+    },
+    {
+      "target": "apps/nexting/desktop/electron/shared/codex-question.ts",
+      "sha256": "419384229c1c9e0de5d5252f62cadb3a4c2b0586882cb8a607deb4bf6d6020d9"
+    },
+    {
+      "target": "apps/nexting/desktop/electron/shared/desktop-i18n.ts",
+      "sha256": "e8a89b833050b8b6bf18c8313608c8382dbf5a53c09cea083cba0a9ca745b483"
+    },
+    {
+      "target": "apps/nexting/desktop/electron/shared/desktop-lookup.ts",
+      "sha256": "53e846de13a8ec110a494eb99bb3282ed56b1df52953f6b4046409ce692cae07"
+    },
+    {
+      "target": "apps/nexting/desktop/electron/shared/ide-session.ts",
+      "sha256": "fc4aaccea4d40cce8c4bbf00ee4bd7ee902b729e5bdf259c5708479cd97463cc"
+    },
+    {
+      "target": "apps/nexting/desktop/electron/shared/image-cache.ts",
+      "sha256": "ba60397a887a96cf786a7c2f17dda78f2ab8d9202787f8592106533f89e092f9"
+    },
+    {
+      "target": "apps/nexting/desktop/electron/shared/ipc-contract.ts",
+      "sha256": "b0f5d5986e5c9134000f1e25b062df2d6fdcdddaf1188b925ee42890b5291996"
+    },
+    {
+      "target": "apps/nexting/desktop/electron/shared/local-transcript.ts",
+      "sha256": "f7d85ba3cc8758b6b67c5ccc8d00392355bde148fd87e14c71936436d1843371"
+    },
+    {
+      "target": "apps/nexting/desktop/electron/shared/next-mark.ts",
+      "sha256": "ac5be38dc616f7fa7c844b4f48bc9545f6264b7c8efcdfe94d5d8bf7975a5577"
+    },
+    {
+      "target": "apps/nexting/desktop/electron/shared/remote-window.ts",
+      "sha256": "e88fdeda5546d8a7f9ff5c7944561bdfc3f4fc4aa315164523d6812237fb849c"
+    },
+    {
+      "target": "apps/nexting/desktop/electron/shared/theme-registry.ts",
+      "sha256": "19f62881dfe63b35c1625ca8b6fb08f7bc7ab5d9b93240337ec605b5883de8b1"
+    },
+    {
+      "target": "apps/nexting/desktop/electron/shared/window-i18n.ts",
+      "sha256": "7d84bd26912263d46f5b34162287bdbfdeecfa13593efd04898da17e2bdeef27"
+    },
+    {
+      "target": "apps/nexting/desktop/electron/shared/workspace-inspector.ts",
+      "sha256": "8a7e3936047e97536f42f60ae55b0b681f8fa7b725bfd544b6fd203f2e626d37"
+    },
+    {
+      "target": "apps/nexting/desktop/electron/shared/workspace-panels.ts",
+      "sha256": "5e0119513b0e57de0f18b236a5f5a9e88a5d6b1e718f4f79648c780e9ba827a1"
+    },
+    {
+      "target": "apps/nexting/desktop/index.html",
+      "sha256": "47ee4d84acaaec42ec28fc69686cef5fbff1a38a13387132d037f7bfb4996edf"
+    },
+    {
+      "target": "apps/nexting/desktop/package-lock.json",
+      "sha256": "94658d57581d427380362a1982a45fd2deae27e950ff422c148473104d6513fc"
+    },
+    {
+      "target": "apps/nexting/desktop/package.json",
+      "sha256": "b6f9ef50edd1f0729690451c5526640805f55164072c39afb72d7fd8d6f00352"
+    },
+    {
+      "target": "apps/nexting/desktop/README.md",
+      "sha256": "b1df80565e3a7a2ef4575f202472c345bfee7c5c42f47032c97245b8a15038a4"
+    },
+    {
+      "target": "apps/nexting/desktop/scripts/build.mjs",
+      "sha256": "a76bc871c6c93833aec9707b6ffb394310f2bf8deee8939a46d95ab7c4cbfe89"
+    },
+    {
+      "target": "apps/nexting/desktop/scripts/icon.mjs",
+      "sha256": "bd73d9f27aa6b5a837439a6473404d2005053cc3ccae8e656eedf8c281d12908"
+    },
+    {
+      "target": "apps/nexting/desktop/scripts/package-mac.mjs",
+      "sha256": "ff99e8d49c6903ca8713e7099f986e2290a8a1a07647e5011ea159686cd433e3"
+    },
+    {
+      "target": "apps/nexting/desktop/src/app/cyanotype.css",
+      "sha256": "d4b4f7e55695bccad781554b50713861101d00e32b85080f774bc0cdc748f8e2"
+    },
+    {
+      "target": "apps/nexting/desktop/src/app/DesktopAppearance.tsx",
+      "sha256": "00bd6515f47fefe09aa0afcd6c3a3c0ebc92f43392e947f34c72ff42b7950336"
+    },
+    {
+      "target": "apps/nexting/desktop/src/app/Icon.tsx",
+      "sha256": "4be4b369af316d16c74d768c0ca9d98678a72bd4da058557e6dbf27e95c37d72"
+    },
+    {
+      "target": "apps/nexting/desktop/src/app/mac-clean.css",
+      "sha256": "841c912007c11f29def30ce8ee6a4dff105424cec4744b1c657eabe028b152b7"
+    },
+    {
+      "target": "apps/nexting/desktop/src/app/mac-geek.css",
+      "sha256": "4841e29c8df37260e7a32916e2695aedf0e8770496e9ab8fb7ac1070e6fc6609"
+    },
+    {
+      "target": "apps/nexting/desktop/src/app/NextingMark.tsx",
+      "sha256": "8ed7ea98492917608bb61c3c154b39cc1c1acfe2e38ee9ad94711b1260b14245"
+    },
+    {
+      "target": "apps/nexting/desktop/src/app/p3r.css",
+      "sha256": "67175850525f93ac66dcd0251b7e3332eec037f536b7125764de4f2fd656be11"
+    },
+    {
+      "target": "apps/nexting/desktop/src/app/pointer.css",
+      "sha256": "21b6250851dbc739b2714a8f9fe98420155eaa641000c2b6ce23d9121370ddea"
+    },
+    {
+      "target": "apps/nexting/desktop/src/app/shell-commands.ts",
+      "sha256": "198e00092d2588a25ad30a42beab73d40b012bc6d3da1d8c2772c36f3e1c9cc9"
+    },
+    {
+      "target": "apps/nexting/desktop/src/app/theme.css",
+      "sha256": "aa98ee0b648a50d85686a4e5f922cb78800dfba00107f637b442f3cff7611ee4"
+    },
+    {
+      "target": "apps/nexting/desktop/src/app/themes.css",
+      "sha256": "ef6d63a5255d18e0a85fed627635b1d15ec10f6f1abb1e705c77c8fb98b204a3"
+    },
+    {
+      "target": "apps/nexting/desktop/src/app/ui/code-block.css",
+      "sha256": "32ac484d2fc5de967fdc336458bec5ab05f3ed1e330c038d597fa9b2278e40c3"
+    },
+    {
+      "target": "apps/nexting/desktop/src/app/ui/CodeBlock.tsx",
+      "sha256": "e90441685e3a00b8b1400d2690d9d23d585aa76b23dcecbbe81564555ae642da"
+    },
+    {
+      "target": "apps/nexting/desktop/src/app/ui/IconButton.tsx",
+      "sha256": "7796aaf9dc8160a2387e7f240c6e7f7610d35b780963001bb81368e574395998"
+    },
+    {
+      "target": "apps/nexting/desktop/src/app/ui/MatrixLoader.tsx",
+      "sha256": "71493bd0c685a6f571232d0142009e51639e23d938d591a2622a89841294da74"
+    },
+    {
+      "target": "apps/nexting/desktop/src/app/ui/use-modal-dialog.ts",
+      "sha256": "687201f16aa065e0deef7b1a81f796f42caa9f8301b1e8de7c4f41f5ec8c05ee"
+    },
+    {
+      "target": "apps/nexting/desktop/src/app/workspace.css",
+      "sha256": "cf6e928f8a534b71af92db67853a3e14ed08f26262108434d42b9ad733846df4"
+    },
+    {
+      "target": "apps/nexting/desktop/src/assets/community.svg",
+      "sha256": "4a57adb1b4ea5d0b3eb1628b952910485de3a7e8e4cfe6507e2797570d4054d3"
+    },
+    {
+      "target": "apps/nexting/desktop/src/assets/github/github.svg",
+      "sha256": "07da874482d425636c49a0e07d116d255793b5c902281bf7acb21a7fb9a1b679"
+    },
+    {
+      "target": "apps/nexting/desktop/src/assets/providers/gemini.svg",
+      "sha256": "4fb5af9c85ca246667d2376d06fc785325e37ce9c9ef3d6606f07ba18602868e"
+    },
+    {
+      "target": "apps/nexting/desktop/src/community/App.tsx",
+      "sha256": "5ed1d5d00db4bb5f4accca49e0729f57817d93f3417bd3316c09d6857a0f2db2"
+    },
+    {
+      "target": "apps/nexting/desktop/src/community/bridge.ts",
+      "sha256": "747fede4ef0bec6d28ad7a5c0165d07275699b44a5946ae6ded8ac9c73b75704"
+    },
+    {
+      "target": "apps/nexting/desktop/src/community/community.css",
+      "sha256": "1e4ba5055bbf3ea00ab61770f59c8fa6d230f07578c3e96bd53e09d44e5d22c4"
+    },
+    {
+      "target": "apps/nexting/desktop/src/community/History.tsx",
+      "sha256": "0bb2cdfd33b415aa5d5a7a9400f160875139b182458c7318a3a4b4ebb7549c36"
+    },
+    {
+      "target": "apps/nexting/desktop/src/community/Tools.tsx",
+      "sha256": "1716ca37722082b3448039df3a0bda84cdb809f8b70aaae7e51d198931f89a40"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/agent-control/agent-model.ts",
+      "sha256": "738a141374fcd2c8ef293466ec8b232a0cc74ebd389eab5f0e3a69af51fe9351"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/agent-control/agent-types.ts",
+      "sha256": "5ed6fd38ea284a8134ac28f936b60427eb1603ecc5ecee909334b0148198e757"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/agent-control/catalog-policy.ts",
+      "sha256": "f8db1f64d77990a0528957fc0038a702f66af040df86d6d079324718b3cb9a30"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/agent-control/engine-logos.ts",
+      "sha256": "4f7d4dc0e8c424256a93a325685ac85568f058423acc8a9886ae38894d436a92"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/computer-link/agent-rail-policy.ts",
+      "sha256": "2d0f3f40fdd73c2371233cef709ceedb29b5fabb39a4d8ec95e760bc3c63ea57"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/connected-apps/app-icons.ts",
+      "sha256": "4a9efdde0762aae0f782a693e8d828780962352dd493c5bb4f25a39283ffdfe0"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/connected-apps/apps-context.tsx",
+      "sha256": "6fd09fda161b19b92f56859568de29324d4d7b73fdfa3796f561c4f7ad9973d0"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/connected-apps/apps-controller.ts",
+      "sha256": "aea0fdd820cd2a7db7331289c7b9aaecd19d352b39f83bab62babcbecc9ecd2e"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/connected-apps/apps-copy.ts",
+      "sha256": "fae3fcfc47f5374334144aff171b7b44f9f7e1c36a9a50774d64b656af770d9e"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/connected-apps/apps-policy.ts",
+      "sha256": "c65fc984200ecac1cb6758b60f67fcee4f9838a71359d614ea56f05cbad26799"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/connected-apps/apps-types.ts",
+      "sha256": "8e22b6800fac8ff9a2408e4cd3a595e2ed98cf8131446e8a252839d272c6a71d"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/dictation/ComposerDictationButton.tsx",
+      "sha256": "46cbcd990f846608d93f0f7c9fa74f288b0f8706bad0f1ae30bb93d0fd5f14cc"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/dictation/dictation-copy.ts",
+      "sha256": "27e6340bd3423d8559ec6f92e0821e8a6e1fd091c4bc9a57743dbe395c1e7569"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/dispatch-bar/dispatch-policy.ts",
+      "sha256": "9a477324fcfa6c271ee1d4050f8c3308aa1a85868102b707926b81aa89508c4b"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/next-figure/NextMark.tsx",
+      "sha256": "ee317ed777412119458cc527135285112b74507e8ef5569595c1f0bd5c422b18"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/next-hub/BridgeSessionDock.tsx",
+      "sha256": "5c3e93a5703e05d1d9dcc0043ebc2636ae32b3e4c077a60415290ab3e645784a"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/next-hub/claude-turns.ts",
+      "sha256": "ede673c1af6189897c0596c610954175a348717989572fb3a77a79d68d753256"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/next-hub/headless-voice-router.css",
+      "sha256": "979cf24ffcdc7fc8bea8db9dcb2c431d75a6579f4b668daf332686cbd087ebfd"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/next-hub/hub-agent-workbench.css",
+      "sha256": "f547cf1dbab4db924ba7ca9908a039a2f86f12d5ca2f336da3d4ac452bd6ddbb"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/next-hub/hub-personal-bridge.ts",
+      "sha256": "18c600dab0b0e018264c442874a4f71baa3ba44d2fb218d451161ca944d2f0c2"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/next-hub/hub-subagent-surface.ts",
+      "sha256": "4313ebfdfc551bc0b41f215275f8189578c195f548b238877cfaeb53fe48dccf"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/next-hub/HubBridgeCatalog.tsx",
+      "sha256": "832cffb9227e24208406f531b965aa124a1da0d23323db487810eb2b6cb6539b"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/next-hub/HubComposerAttachments.tsx",
+      "sha256": "744938e40c8cdaef2f898e4532ebf78354775e225c871355bf703db60d161130"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/next-hub/HubSessionSignals.tsx",
+      "sha256": "b78138a87a667382d2d7cb676c1d13fbfbaeb610e79d87bcbf26f0bff73524da"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/next-hub/LocalAgentAttachments.tsx",
+      "sha256": "b157c3b1fc2a1ab749b86463070dbb1417798ef20c4944525a0313b54ba0998b"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/next-hub/LocalSourceSessionPane.tsx",
+      "sha256": "bf1a5904bf5726de34c69c7fbd3bbe3cbeab916376e01b8058257b0a2514482e"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/next-hub/next-hub-copy.ts",
+      "sha256": "ac7cc69e13550bdc0c8a99859ec76b8408dc00c0e77a23cd6c79230c2b9b70f2"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/next-hub/next-hub-policy.ts",
+      "sha256": "a4bce37e64ee5ecbd073e1ff26693ff729cae11ddd2efc26e2856544048f178f"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/next-hub/next-hub-proto.css",
+      "sha256": "1df873a2f4cce342a0a55b471875592a2c1629d2e71b84b59959aba6c04f0e25"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/next-hub/next-hub-spaces.ts",
+      "sha256": "9802b5e88ffe1fbc57c7f7acc3cbc826a4ec0e006c4d1cba9ca9884913fcc41b"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/next-hub/next-hub-styles.css",
+      "sha256": "ab0b095cc56eed5427464b534235eaf6b86075dd1a5a6afe24765a3d61dd4ee1"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/next-hub/next-hub-subagent-surfaces.css",
+      "sha256": "e1ec1884e71011adee3b183112932c86e36f74b2742815f2b83e747a62daddeb"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/next-hub/next-hub-themes.css",
+      "sha256": "f9b519fa0e0d4b1741bbf7d49baa03e6c4d132ed4fe8adb47aeeb900e6525a84"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/next-hub/next-hub.css",
+      "sha256": "9bff63f9c41d9a6f5d49e730997957422ff1d40e4d11a749cf0fbbbccb37d3ad"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/next-hub/next-main-paper.ts",
+      "sha256": "a026211502b50477933dcfefc71feaa649d345ec738e1b31c3df9d43da82aa63"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/next-hub/session-directory.css",
+      "sha256": "dadfc79eebd752b1901d39b50d0ba2fb2d1062d6d5859fcb7e3d2da3398cc363"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/next-hub/session-directory.ts",
+      "sha256": "4033979cceba1dae91b4a9ac36a89301fe14686f8bfcf6b7b1fe4383db7e1ca6"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/next-hub/sidebar-order.ts",
+      "sha256": "fa5bfcab141670501ae72716218de99a5d6e56ced736c029e0d649078432fde9"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/next-hub/use-hub-session-draft.ts",
+      "sha256": "c56cf8bfcbab4c4f7232d225d429b331537d16371bcf20243d3a209fcb19dbc4"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/update/update-task-gate.ts",
+      "sha256": "6e94693c361249c6bb307a0c0e9de2f71b714748fbde0095ffdf406e933a7430"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/agent-drop.css",
+      "sha256": "5d9ddca2628af34dab2c5ff7f6e7d5d8d3de588ae70883eee2aa5c612803c36c"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/agent-files.ts",
+      "sha256": "66a8fb82aa7d188447d22c6e3bc3a229518c8c93b11ab2105664d53222b822d7"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/agent-links.ts",
+      "sha256": "e1cf0d9bfbc3d84ee111b34d5b7bd7f507be99083750071fad9ba0feba5e43f2"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/agent-terminal-font.css",
+      "sha256": "6b7bdc0c9a5205b13b63f087392956bac38351489168d30eb759c45c635c7e8a"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/AgentDrop.tsx",
+      "sha256": "1e66639d5f61bdb0f391db18e395a92a2c431bedcb67d052770c11a3b7029392"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/AgentImage.tsx",
+      "sha256": "9c8e11f92224496e7373202349f87bb55a094dfed3788dd97c0d9d4f0e5dad06"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/AgentLinks.tsx",
+      "sha256": "864abbadea269b211772cfc25be3f273de143cd8c752053a631ae635939a44ec"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/AgentModelProgress.tsx",
+      "sha256": "0769715eede0ca4d5110f8f1ded9de6c93b5acf8e6490551c9529fab445e3ab3"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/AgentReplyImage.tsx",
+      "sha256": "4be5c603184778de76975d2f140d5707b79fac085500e1a399e41770efee989c"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/app-authorization-model.ts",
+      "sha256": "7efaf06279dd27d9736e8bdedfc0b46a84e7a85185ae39fd68a914c3eb24ecf6"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/app-authorization.css",
+      "sha256": "0c5e70f9188b5c7d988613656b150dc69e0fa53b787c745847499dc72080c3b0"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/AppAuthorization.tsx",
+      "sha256": "06497b307c62a624a046e815f121da9d655a9d676aa586c04e6d03162898693e"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/chatgpt-failure.ts",
+      "sha256": "70df61d1a8c1caf8dcc53b0cc0b998fbe6816a7d2c7950eda8c02fa8e19143d6"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/codex-model-picker.css",
+      "sha256": "8f67d19e2cab989cdded60865014898e0e1966d6419d0cea8222115303ebd488"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/codex-preference.ts",
+      "sha256": "9febc3ac1f47a8d7be20469d33652c2f9d9b555062f3a21ec015892d1c7b5be3"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/codex-question-state.ts",
+      "sha256": "86806641a364697dbcb0e73865385d945bab10a60b1d355231c288ddf59a32e8"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/codex-turns.ts",
+      "sha256": "c3e6f8b1c6c5968d76eafef14a4afc7d41faf70a9d9a6ac01d3bc8ec410ce5a9"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/CodexControls.tsx",
+      "sha256": "c3dca880ad4da9ad2857fccd1e9ba33f9c3251aa22c0235307735346db57677f"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/CodexEffortRail.tsx",
+      "sha256": "058eadcf2068bc719c19c49675984e3e3390721e01495217cc356bc32a2a493b"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/CodexModelPicker.tsx",
+      "sha256": "75abafc3b6e8569f977426430ff77de670ce4cf0c78298550ba46e892c115dc5"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/CodexQuestionPanel.tsx",
+      "sha256": "26e4062c65a20a41b1c064c5c61ea4f899a9b65fa9d8618af371269dd5209236"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/CodexReplyActions.tsx",
+      "sha256": "e52818156e263bfe6a2da0e8c166f485eb1c048a7a09a1fd5e981e987de072e5"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/CodexTranscriptParts.tsx",
+      "sha256": "778d1c7503f7e421ed8fad0d23ad0ac681d605268d6f2e8623d4be9990f46871"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/collaboration-model.ts",
+      "sha256": "e78c9ebe95fdfae354cd84a39d1e387ac08477dee528641f9773239efd2af5a0"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/computer-api.ts",
+      "sha256": "c7b61e622dd6db71666b4350a72994cd9d7bf6545fbc8fa7d3c62fbf92f4bef0"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/ConversationImages.tsx",
+      "sha256": "c92b3926e44428e84bd9cd5bd7ef0ebe55dac009055ff7b8d4b948151ee3e3cb"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/EngineLogo.tsx",
+      "sha256": "b414a4358fb28d81e50292b70ba8821979fb9437c32c05f5c12df5ff51a0c0c9"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/error-info.ts",
+      "sha256": "1a13d502e3746ef3a2cf29ca46270fd9db725df95844174c825021c9b25b1365"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/EventSignals.tsx",
+      "sha256": "341ec9bbe2661e091c8957eb728a4b8f9924f6033bf0183c9868bceb88b623b4"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/ImageViewer.tsx",
+      "sha256": "fdbacfcfc886a9a999f680bd2b2f58d3725281057124f5eea44250217019c07a"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/live-status.ts",
+      "sha256": "b18e2aead7859df15386f24709568a1bedf30dbe453a538271b8996c615b4d6a"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/LiveStatusRow.tsx",
+      "sha256": "60956515a1fdae6528887b47b28d374990b1f6d2528c5ff0e3409625636ef783"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/MarkdownContent.tsx",
+      "sha256": "d160c64dd5629bcc54c07282e8c3861546dfbadb74714e8cdec1788269746153"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/MessageChrome.tsx",
+      "sha256": "2f3227604c48e03ddc5d8de2c4f5d4343aff5847ed388c296bac2781e6585762"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/next-tool-data.ts",
+      "sha256": "e28adf2ccc064de2bdc4a54a95e82c03cb09c7ceb8261ad9b284f9c79d93c7e1"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/NextToolDetails.tsx",
+      "sha256": "90af2d74f85988b0990e98aea5cf5100dae1ef058474266e353f024e7b0db70c"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/paper-images.ts",
+      "sha256": "9660ba8722ff0864d098289dd2214b75b1ae33543ca1b4bcc582c21a0954040b"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/PaperImage.tsx",
+      "sha256": "bde49d01e1392d4d60df03775e5a8316402ef652f735766892c3bf2075ce0c12"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/PaperToolRow.tsx",
+      "sha256": "482410f5668607e0e129f0f373cd97d3a64ae031114a069bc5bb5bfe33673b7a"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/personal-events.ts",
+      "sha256": "6cff9323562417516103e950de414db6f2fc1e99f05a3d320cc8db672fa0d3c4"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/send-policy.ts",
+      "sha256": "d02d75e969775e06f1853eabe53fb1f496260f5ae7bc0c1fa33961ca8137385f"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/session-view-cache.ts",
+      "sha256": "80f351db5b080b578db74c8bfe092b8bb45a4626725b171fd7989d09c32470fb"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/sidebar-model.ts",
+      "sha256": "0b8687c795fbe1ab0378a8b31b0d4d615e1d08c82561bb82f2499d1e5f748640"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/subagent-session.ts",
+      "sha256": "183c65d5811cf9f3c6396646eb0db3f2469108210fb3507cacb3328b89cb9971"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/subagent-workspace-pane.css",
+      "sha256": "0e13230c992f0a4c87e7b7d95d2668dea39304a7346394eea624f57228bece61"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/task-model.ts",
+      "sha256": "3218ea6dc2b4020bd8207d8fe2cfac6da5a7ead80809108938f0c73acae80f3c"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/TerminalImageDrop.tsx",
+      "sha256": "0eb8b40499947ba1115b852e21d19bb161f2795b6457ba1e6af03a15fc91e85e"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/TodoChecklist.tsx",
+      "sha256": "105ad6f48ce55e89c8c2c506ba7d0dff594dda661037345221c4081ae764fd92"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/tool-diff.ts",
+      "sha256": "4706c0306acfe1e88c7fc867d854a277373f090d7d043b74435781e0d7db1561"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/tool-presentation.ts",
+      "sha256": "0d000cebc5db260f883aba763385b54779ac404c56a11cf5c519a164c6a19912"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/TranscriptRows.tsx",
+      "sha256": "62d0625bc3f51dbb0969da58bad00a5cfdc884850bb3933415479aa683ae423c"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/TuiSessionBanner.tsx",
+      "sha256": "f4b90ef5be825141a8d0c5113437f305910b46177b475c270739e8eef92f0ed9"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/use-codex-column.ts",
+      "sha256": "30758e191fadb769f84adb24d80e344cc2f06034d1399bcff96493807d762682"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/workspace-model.ts",
+      "sha256": "7820b80f0e9532953b2b650bcad0dca2c0be775c87f75bddc41d8b067ea836ec"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/workspace-right-sidebar.css",
+      "sha256": "47806f6976e23e9effb9358cb8fd6863ae3a74dd8977bad87b82c7857398a887"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/workspace-terminal-errors.ts",
+      "sha256": "730d0323eb0bb2b8c5a328efa46660071ca2a4336aaa5d40681c1c0a3b62777e"
+    },
+    {
+      "target": "apps/nexting/desktop/src/features/workspace/WorkspaceTerminalPane.tsx",
+      "sha256": "18710d42b1a747aa6e4b342141e605b449c94eac5b9c4c68176aaac52a8a74de"
+    },
+    {
+      "target": "apps/nexting/desktop/src/lib/chat-font-size.ts",
+      "sha256": "0b5bca3b67bb070dd0f68f4d40346f9ff03e9d2cc64f558250b177d6334717ac"
+    },
+    {
+      "target": "apps/nexting/desktop/src/lib/desktop-ipc.ts",
+      "sha256": "3105f72a33ad413d6d34d9a746048bf094b474fa88b8363137efca04ac8daefd"
+    },
+    {
+      "target": "apps/nexting/desktop/src/lib/l10n/catalogs.generated.ts",
+      "sha256": "174d40958a3ae9db967ea87f8d33ce9c5e459a0b05ff8d405754f9ab1dadb8a3"
+    },
+    {
+      "target": "apps/nexting/desktop/src/lib/l10n/index.ts",
+      "sha256": "14671e1297780418cb67a2f91acc10c83c3bf0779870b0cabbd91ac7445a82a6"
+    },
+    {
+      "target": "apps/nexting/desktop/src/lib/l10n/windows/catalogs.generated.ts",
+      "sha256": "ce4593a1ad7fe57c4560749d96cc9f4ac0c2dec1b560cd6674ddf5f7089c3f8f"
+    },
+    {
+      "target": "apps/nexting/desktop/src/lib/native-platform.ts",
+      "sha256": "535e52b5b46405b0d9a749f99f300e9a87a895d52913615eaa296ef0f70e78ee"
+    },
+    {
+      "target": "apps/nexting/desktop/src/lib/native.ts",
+      "sha256": "2ada05ca1db950aa3cca55970ae593ee2d152ec97d6e3791afa9567478d76bef"
+    },
+    {
+      "target": "apps/nexting/desktop/src/lib/preferences.ts",
+      "sha256": "de6dbadd7558f1be7d9c6b407c1626b274608bd6aa63ff634ce1cd6f76ab50d3"
+    },
+    {
+      "target": "apps/nexting/desktop/src/main.tsx",
+      "sha256": "9c68e79428fe76e52b0ee2560b5a275dd4159268bfcdd1e90b4e60f7caf4526b"
+    },
+    {
+      "target": "apps/nexting/desktop/src/styles.css",
+      "sha256": "64bf38fc4d7beb4cc6cdf554db70e88e1b96b725bbe6f1ac4175087773c7c6e8"
+    },
+    {
+      "target": "apps/nexting/desktop/src/vite-env.d.ts",
+      "sha256": "65996936fbb042915f7b74a200fcdde7e410f32a669b1ab9597cfaa4b0faddb5"
+    },
+    {
+      "target": "apps/nexting/desktop/test/history.test.mjs",
+      "sha256": "03474a0d563fdfa3051b74b28c70f59b968bfe7b0b90725a3b08fec3c492ea8d"
+    },
+    {
+      "target": "apps/nexting/desktop/test/mobile.mjs",
+      "sha256": "4b52bca79cef98e7be3a43c933697c871077ee3f976e35bb5c5501932ec9a58f"
+    },
+    {
+      "target": "apps/nexting/desktop/test/run-smoke.mjs",
+      "sha256": "33c591c108d1ced161309e3200dfb8fa822b69ff76aceb148a9f7193b662d71a"
+    },
+    {
+      "target": "apps/nexting/desktop/test/runtime.test.mjs",
+      "sha256": "9d3d75945a81b5529768bdcbcf8c785d965b4ead7949b7e9a445a7277add53ed"
+    },
+    {
+      "target": "apps/nexting/desktop/test/smoke.mjs",
+      "sha256": "83458000bae29d5a514ab0f40fd5859c5a89674a0d99b257a22ffebb26fcc9c3"
+    },
+    {
+      "target": "apps/nexting/desktop/test/terminal.test.mjs",
+      "sha256": "c62f635de27f22d432e433a13f3863cb47c3f3d4620555cdad64d49f4600a016"
+    },
+    {
+      "target": "apps/nexting/desktop/tsconfig.json",
+      "sha256": "3f23f56a4053dad8c6d53792f7093d28df4f147d2cfe2decf5510f0232365c74"
+    },
+    {
+      "target": "apps/nexting/mac/.gitignore",
+      "sha256": "acc718146d21aae829cba1761475e05de39d73209d83af2ab8487a74843cead0"
+    },
+    {
+      "target": "apps/nexting/mac/Package.swift",
+      "sha256": "a1b1b9b491520cbe8f802930d092cd2d105cba5f4b86812cf8d248b30d0533f6"
+    },
+    {
+      "target": "apps/nexting/mac/Sources/NextingMacKit/CommunityMac.swift",
+      "sha256": "9cbacb572e90a615e07418dc9cbde40d9220b9417df9a0643a903f77281849e3"
+    },
+    {
+      "target": "apps/nexting/mac/Sources/NextingMacKit/Native/Dictation/DictationPreview.swift",
+      "sha256": "e439d19e60a2d46b7a698c93fddd31e570078cfeda406a600a4ca3a0d7de5a80"
+    },
+    {
+      "target": "apps/nexting/mac/Sources/NextingMacKit/Native/Dictation/OpenDiveMicrophone.swift",
+      "sha256": "be567f1131bb63f0ed410ddcf57f6e1dba19191e8008d458f97240c6995b8f2c"
+    },
+    {
+      "target": "apps/nexting/mac/Sources/NextingMacKit/Native/Dictation/OpenDiveSpeech.swift",
+      "sha256": "7980b66b2121b4620a170d1a3040e6270148cf46bd831bedce173d32892d8b1c"
+    },
+    {
+      "target": "apps/nexting/mac/Sources/NextingMacKit/Platform/MacDictationAudio.swift",
+      "sha256": "b4717b2a119edd196a7f008023000ec0beacec8d11ee5f6f3a4fa7b5efefce42"
+    },
+    {
+      "target": "apps/nexting/mac/Sources/NextingMacKit/Platform/MacDictationMicrophone.swift",
+      "sha256": "297182575cace09737857c3a51fe4724b9d1bc397099052e74fc64648b07371f"
+    },
+    {
+      "target": "apps/nexting/mac/Sources/NextingMacKit/StreamingPcmConverter.swift",
+      "sha256": "9d426734ad2782c3c9cf97e913262db5a35c3cba7a0500ca149938635f6841ba"
+    },
+    {
+      "target": "apps/nexting/mac/Tests/NextingNativeTests/OpenDiveSpeechTests.swift",
+      "sha256": "dc5f54c8824c901d70177c93e343472921c623dd6e1192889888b85797cf2bd0"
+    },
+    {
       "target": "apps/nexting/README.md",
-      "sha256": "d02ee273f8a9bf05e784005df369a2d8c0337dc8b3370a3f2ff1bff7afea1d43"
+      "sha256": "f12cca1da6baaf70b5df9a982675d6a419ddb6616c3a262e7dbe10ac0e5dfbe6"
     },
     {
       "target": "apps/nexting/windows/NextingMicDriver/include/NextingMicIoctl.h",
@@ -1572,7 +2304,7 @@
     },
     {
       "target": "apps/README.md",
-      "sha256": "f2e91cada501c03e5c0efc3f8bc3923dc35c153f8cf0db5980e0b68ed3cb90f7"
+      "sha256": "302a9d025bf7ae5b625dbe1911476bb1f90e1d5529ce84d9ef4994fb682786b0"
     },
     {
       "target": "apps/web/build-native.mjs",
@@ -1624,7 +2356,7 @@
     },
     {
       "target": "apps/web/src/app.ts",
-      "sha256": "3c2424b09a66db52f6818feec5ef11f646cb74b7f0dbec213038e0d868af2ac6"
+      "sha256": "cc7332db1a57a6cc621370b4fd3954b70acd494da9fcc3886cdcdaf6352242a5"
     },
     {
       "target": "apps/web/src/approval-summary.ts",
@@ -1712,7 +2444,7 @@
     },
     {
       "target": "apps/web/src/scheduler-panel.ts",
-      "sha256": "707950c85becc8435dba9e796a24e97396f36d7dc0cc0d9d192c1ed8931956f3"
+      "sha256": "c254d5aa86b751f503463f9d1bcd277ce951b305143cb6df7a96559f10b16c91"
     },
     {
       "target": "apps/web/src/sequence-recovery.ts",
@@ -1968,11 +2700,11 @@
     },
     {
       "target": "docs/getting-started/self-build.md",
-      "sha256": "c29963177e4de904e02bbfcfe5c7359fd131b057350363474d524241b9cf6d5f"
+      "sha256": "fbe38dbaf3c682d704638ae5e2818fa0101750cdb38f522b1e51187490d7bde3"
     },
     {
       "target": "docs/licenses/DEPENDENCIES.md",
-      "sha256": "9d13b206091519408fa1e43e5ea608a863320681ecdf5807756ed5f87606a449"
+      "sha256": "8f4de3c016775930b85f14613a90dbad0f0fc51ee613fdbff709854bd4543885"
     },
     {
       "target": "docs/licenses/THIRD-PARTY-LUCIDE.txt",
@@ -2028,7 +2760,7 @@
     },
     {
       "target": "docs/reference/compatibility.md",
-      "sha256": "7cafc8d0f2326a3b3fb2fcf1863565dc2f73c9bb68f6ba7b404b8e10a10268e7"
+      "sha256": "106ee933b3417ba8e26f2ff1725b5e1479784ad92786b52a67a6f86880262e30"
     },
     {
       "target": "docs/reference/operations.md",
@@ -2048,7 +2780,7 @@
     },
     {
       "target": "docs/zh/open-vs-closed.md",
-      "sha256": "4c59163309dcd80d412c20d9b47b02a91848f81ec82a7bcdb1a6fb6819eafbfd"
+      "sha256": "79d7a6138ac2b5dd2bea0c02d80336eebd53221c90d8fbb87a7eb1b47f242350"
     },
     {
       "target": "docs/zh/quickstart-scheduler.md",
@@ -2064,7 +2796,7 @@
     },
     {
       "target": "NOTICE.md",
-      "sha256": "cbce6086ef23af2371119e89874a9905fd8100988f8f9ca290e37f1ac8de204c"
+      "sha256": "7fc2a4e7de9f80e909ff6178cfb70abe0708c26c33b2ed858f8bdc5a1a114bc8"
     },
     {
       "target": "package.json",
@@ -3296,7 +4028,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/selfhost-cli.ts",
-      "sha256": "a797c2882d0d96877907d40334ff04d15f85269500d442adf690ea560258ca2b"
+      "sha256": "dcd532243ed97f961a3d88d652403ee2154243d70cd04e09c8e473f4b47e52f5"
     },
     {
       "target": "packages/bridge/cc-bridge/src/selfhost/acp-bridge.ts",
@@ -3328,7 +4060,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/selfhost/config.ts",
-      "sha256": "48e98ede17b462c06457a5e5edbd80d1f8a5589af82249d62c62baeb8b0d882c"
+      "sha256": "b65a45ac1fc23b03dde3c0c4f67b16a224edda02634e891f553384a4fe1f12e1"
     },
     {
       "target": "packages/bridge/cc-bridge/src/selfhost/e2e-storage.ts",
@@ -3364,7 +4096,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/selfhost/scheduler-bridge.ts",
-      "sha256": "0ab856bb21f961a2e99c29f3964c6cd8a1e42665ac19a0156616e6292191314d"
+      "sha256": "971a96de7c568adbf30985cdb3b0d410e31b3d027bad0a2d9d54bfd6ace1aad5"
     },
     {
       "target": "packages/bridge/cc-bridge/src/selfhost/scheduler-local-client.ts",
@@ -3372,15 +4104,15 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/selfhost/scheduler-local.ts",
-      "sha256": "bfc9afd01b0d0b3392870b129dadcfd2e9de044d62e0b51d38974b626f8ba1df"
+      "sha256": "662dcf84125250f5892f98c7cc48767459c977ab9970a3982744ab771fd32d3d"
     },
     {
       "target": "packages/bridge/cc-bridge/src/selfhost/scheduler-protocol.ts",
-      "sha256": "85eba9b7082c1ec05cd96d1c97444efe817135547adbcfcf7057aa848246bdf8"
+      "sha256": "266e566279c60ad8fd70c9b7064e0a5b7bfc1c1af33f7dc10d5ae4533fa0b4e2"
     },
     {
       "target": "packages/bridge/cc-bridge/src/selfhost/scheduler-runtime.ts",
-      "sha256": "2f77390d119c4a65339ef22bb4d9fb654a6b6fae377083218eb0965f71c82652"
+      "sha256": "10ca9c207e769615cdb98f48c94d993ff85aeece8935ea4618ceb1d390613958"
     },
     {
       "target": "packages/bridge/cc-bridge/src/selfhost/scheduler-tool-approvals.ts",
@@ -3847,6 +4579,10 @@
       "sha256": "09174f3f37c8be6fd7c8d3e445a7f88cbca5a5da63d7e4e139ec393034bf3028"
     },
     {
+      "target": "packages/bridge/cc-bridge/test/selfhost-scheduler-allowlist.test.ts",
+      "sha256": "77d7f4bfdc04baed9fcf8238b222a6bd9a04951dca08cc0ced156db1752b0433"
+    },
+    {
       "target": "packages/bridge/cc-bridge/test/selfhost-scheduler-local.test.ts",
       "sha256": "44fe2c7b34a1aaf72810d3455c14f6419308f9eec5353f826a357d149b64dc2f"
     },
@@ -3928,7 +4664,7 @@
     },
     {
       "target": "packages/bridge/desktop-bridge/src/selfhost-cli.ts",
-      "sha256": "6efc160d7ec97b168b54dcb8dd8fba82000746f39e2e507ec34041c7667ff355"
+      "sha256": "1c442508845cf4cb987ab14582fe480bd9da887700439c3c0b6d7c854d771463"
     },
     {
       "target": "packages/bridge/desktop-bridge/src/selfhost-supervisor.ts",
@@ -3940,7 +4676,7 @@
     },
     {
       "target": "packages/bridge/desktop-bridge/test/selfhost-supervisor.test.ts",
-      "sha256": "d6a61f20b2d2beeb6239cd98eba2d6b3e1400e0146cef6cb85a59fb8952f3b7f"
+      "sha256": "3951bfbb41047cb6401505bf51bed0d6d8303406e4734ce65d4770bfc3fb1970"
     },
     {
       "target": "packages/bridge/desktop-bridge/test/user-lock.test.ts",
@@ -5432,7 +6168,7 @@
     },
     {
       "target": "packages/relay/src/server.ts",
-      "sha256": "d44f72754bb381358154b5b14b846ede58cc42fbe3582a6b71fcc526477209d2"
+      "sha256": "f027c394232eee9f5dd3bfe9ff59bcab6dceb5f787d3f78caaff7144cb6811e3"
     },
     {
       "target": "packages/relay/src/state.ts",
@@ -5452,7 +6188,7 @@
     },
     {
       "target": "packages/relay/test/local-origin.test.ts",
-      "sha256": "c45d5548406735bb8de071c59027c4ea383a7f1e86ca9d583f97854bb4ea643b"
+      "sha256": "db7154e175c448d02961205ced29e7c8ae7b634719a63fdac38234800619856c"
     },
     {
       "target": "packages/relay/test/outbox.test.ts",
@@ -7732,11 +8468,11 @@
     },
     {
       "target": "README.md",
-      "sha256": "866766ab4bcd80dc6a7c2978a4fc8d454bfb5174554b16acd2b7fcefe24ca268"
+      "sha256": "4200158049f6c20f365017990fcba8767c9256e5f105a14cd900809e87c44ae8"
     },
     {
       "target": "README.zh-CN.md",
-      "sha256": "77266b51165a48f0ebd2ec3c9ae0c2c4b37a894c7e0ded6824b979908993da14"
+      "sha256": "b2e9dc111de7b7c06d85d107655d132762760e488d7910c5c8438cde7b89cdc6"
     },
     {
       "target": "scripts/apply-webrtc-patches.py",
@@ -7776,7 +8512,7 @@
     },
     {
       "target": "scripts/self-build.mjs",
-      "sha256": "c651c6bda47212a8859354b7984d5406ecd66bf1334dfd39b85992e52ee1b526"
+      "sha256": "0d789756c9b1440c86947504a03ac7b3258a318276a44cf986c136933c8c20ad"
     },
     {
       "target": "scripts/test-webrtc-screen-recovery.sh",
@@ -7919,12 +8655,176 @@
       "sha256": "2e6cb97034f03c2458785b6798b6073c6742f36b499984572aa8baa9c0524ede"
     },
     {
+      "target": "shared/i18n/desktop/de/account-security.json",
+      "sha256": "7e0a4b2af09f1d049212507a430aa6f483029d28b973b0964b76a73dc344a2bf"
+    },
+    {
+      "target": "shared/i18n/desktop/de/activity-log.json",
+      "sha256": "299bfa080db002d895f15a730a5754a35c07471bb239abb4172c97de6b1879a1"
+    },
+    {
+      "target": "shared/i18n/desktop/de/agents.json",
+      "sha256": "9324c2c663c886cf38c7d3c0765b67b39d01fa825b718b2a89ea8d1639888d70"
+    },
+    {
+      "target": "shared/i18n/desktop/de/auth-updater.json",
+      "sha256": "edb3858118ca076aab60883a3fe85df95661140d0b09b9f7e653b83e4ba94c25"
+    },
+    {
+      "target": "shared/i18n/desktop/de/collaboration.json",
+      "sha256": "7a6c0e0c075e51004079dfc83b475c01c6fb7b95a0345d29a9ccb14add48bbd9"
+    },
+    {
+      "target": "shared/i18n/desktop/de/common.json",
+      "sha256": "053e79cec74e6931062f5bad19ca0b6cece623b30b2396756bec47c15008532e"
+    },
+    {
+      "target": "shared/i18n/desktop/de/computer-link.json",
+      "sha256": "142c9bf1770bc4077445f00c940e0d54c4f4200f294b259ddc6217d876639dc8"
+    },
+    {
+      "target": "shared/i18n/desktop/de/connected-apps.json",
+      "sha256": "6f4e8ffa6cb94a35f65372839754c0f137eee3b3753b6619d8e9675c2eaa692e"
+    },
+    {
+      "target": "shared/i18n/desktop/de/desktop-menu.json",
+      "sha256": "720d07a044c4731840d8385437e79b670d20b4f4e7cdde80d65c60feec3b2cac"
+    },
+    {
+      "target": "shared/i18n/desktop/de/devices.json",
+      "sha256": "ec49052b5709601dc037799d8b9214a7001b18119275ae20b98dcdda9eddeaff"
+    },
+    {
+      "target": "shared/i18n/desktop/de/diagnostics.json",
+      "sha256": "c21bc180489c7b8625f5a61ce507f472ae1637ae5717e756a3cc5111f13fcad4"
+    },
+    {
+      "target": "shared/i18n/desktop/de/dialogs.json",
+      "sha256": "38bc2b61b8f6bd025a51582cf9f34d709423db7e216d0705b5da6d6f49db453c"
+    },
+    {
+      "target": "shared/i18n/desktop/de/file-transfer.json",
+      "sha256": "eaffde448a8006917fb396d8654cdaeae27e58b8c2bb8ab5a6fcbcb2b1e31579"
+    },
+    {
+      "target": "shared/i18n/desktop/de/history-dictation.json",
+      "sha256": "d32b70d72d92fed8560262806b91dd63ad7574e3cea4a97b4201e6900f46431d"
+    },
+    {
+      "target": "shared/i18n/desktop/de/hub-workspace.json",
+      "sha256": "f6cb36534b8c789ed2471f58b51aa47992265397ccbda330908fea6b3351401a"
+    },
+    {
+      "target": "shared/i18n/desktop/de/next-hub.json",
+      "sha256": "d12bde2ae6665d6d3debf7bdb56ce6321cb939381f6fd997aa419e24a2894599"
+    },
+    {
+      "target": "shared/i18n/desktop/de/observed-tasks.json",
+      "sha256": "d3fe781736d168ed3d6a1a8b25c0d1797cb485b5b8d39336e3997e1b802096fa"
+    },
+    {
+      "target": "shared/i18n/desktop/de/remote-controller.json",
+      "sha256": "27b36ea6fd41015d32498f6437c1c54d68015ef1a763d13689880eb11100a6bf"
+    },
+    {
       "target": "shared/i18n/desktop/de/remote-host.json",
       "sha256": "213314b3ba2fe65db96d54d737b483424bd5a07604d277536233086021b67ce7"
     },
     {
       "target": "shared/i18n/desktop/de/remote-mac.json",
       "sha256": "2249a66eba5d9f45cf908eeeef51f9184ca6e78ca58247b5e25fc481ee3cf2d6"
+    },
+    {
+      "target": "shared/i18n/desktop/de/settings.json",
+      "sha256": "3c68287c6ef66b23e829d2fac2a6b377bb7da8fe12ff043a9b313a23e2b34f3a"
+    },
+    {
+      "target": "shared/i18n/desktop/de/shell-native.json",
+      "sha256": "a9de3e7e53c86b25448ac5679419be6b26ee076018e8bbb36fc21ee7dfc0729d"
+    },
+    {
+      "target": "shared/i18n/desktop/de/usage.json",
+      "sha256": "7fc0c665000966e9af9812dab87d96fe2b0465c729e07ef7127f1c953c5d59c7"
+    },
+    {
+      "target": "shared/i18n/desktop/de/workspace-core.json",
+      "sha256": "5f270a5ee253c2bab4367e3ddc15915c52ae4e60179625e9e5bc21fb457ff3dd"
+    },
+    {
+      "target": "shared/i18n/desktop/de/workspace.json",
+      "sha256": "ddb6009c621ec853666c4506ce52249a23be9921afe3689f8ad103d8b82c7773"
+    },
+    {
+      "target": "shared/i18n/desktop/en/account-security.json",
+      "sha256": "6d38c98aedc0280972a6ae573d7111724350c3d66dd6346a96593ed464bb2fd4"
+    },
+    {
+      "target": "shared/i18n/desktop/en/activity-log.json",
+      "sha256": "d4badfb1b0699f8505e75fdf807d5ba1d9b49a8ee9262f26b13a09b85862dd74"
+    },
+    {
+      "target": "shared/i18n/desktop/en/agents.json",
+      "sha256": "a9b6540398d681c2bd26a85b99714dc96cfee07dde7b4710a03c742ce3f6da6b"
+    },
+    {
+      "target": "shared/i18n/desktop/en/auth-updater.json",
+      "sha256": "1a48d11f80868d98caa8dc9ae4800f9e600c7019b7ca43ac8cd27f4c0851cc38"
+    },
+    {
+      "target": "shared/i18n/desktop/en/collaboration.json",
+      "sha256": "d1c33c46ef18062e7aedf1b21e86969a1f85b2f815baeea126e3fd7d92e119a2"
+    },
+    {
+      "target": "shared/i18n/desktop/en/common.json",
+      "sha256": "2b9f746ae3ec1b1ffecb92766e79ac7289a42eac2ae5859c2fa1fa74e2f24412"
+    },
+    {
+      "target": "shared/i18n/desktop/en/computer-link.json",
+      "sha256": "698f2be0d5c038fb1fb9e0596083fc01f4c50f32e5271489d4e8e470a4630f70"
+    },
+    {
+      "target": "shared/i18n/desktop/en/connected-apps.json",
+      "sha256": "94b38e4837725593b970419285abf3f87ce66f5f8c5f8f2555f73f9b9ff835e9"
+    },
+    {
+      "target": "shared/i18n/desktop/en/desktop-menu.json",
+      "sha256": "6fa35edcce5ecfb63388fda9d5f0ca1640979ec958bfb88add944158a6a32c02"
+    },
+    {
+      "target": "shared/i18n/desktop/en/devices.json",
+      "sha256": "ecef90abb0a2f6ec7c2a7644013a84e813c97b2b5dfb4e5d9e2cbb50c833cced"
+    },
+    {
+      "target": "shared/i18n/desktop/en/diagnostics.json",
+      "sha256": "9d99b082d24af44b4c41feb7882fea8f1466ce42fbe24131091d7789150ca19d"
+    },
+    {
+      "target": "shared/i18n/desktop/en/dialogs.json",
+      "sha256": "973208a8952308a12d49b714699405200534d8cf55d03cee8f780c8ba76ced1a"
+    },
+    {
+      "target": "shared/i18n/desktop/en/file-transfer.json",
+      "sha256": "91fa5ebb2d6fa1a22208308b4a54f1d549eef93d537cd29b14b20716987e000d"
+    },
+    {
+      "target": "shared/i18n/desktop/en/history-dictation.json",
+      "sha256": "119d6a9d70d10c065ea49bcb45f73aac620bcd42d1f15af1559bf5aa5f5dce00"
+    },
+    {
+      "target": "shared/i18n/desktop/en/hub-workspace.json",
+      "sha256": "54b5a30bc249981129967d1bba67d26e403a87700cf180b1e7d23c24ca5b90c5"
+    },
+    {
+      "target": "shared/i18n/desktop/en/next-hub.json",
+      "sha256": "a602aac33aad3c76301b78fc6daceb3671fa9886800f30324a9f442ca88e4efb"
+    },
+    {
+      "target": "shared/i18n/desktop/en/observed-tasks.json",
+      "sha256": "406df71ce7148e35bc696d29623d788f49d6d2c5cde4e605c136af552741d794"
+    },
+    {
+      "target": "shared/i18n/desktop/en/remote-controller.json",
+      "sha256": "27b36ea6fd41015d32498f6437c1c54d68015ef1a763d13689880eb11100a6bf"
     },
     {
       "target": "shared/i18n/desktop/en/remote-host.json",
@@ -7935,12 +8835,196 @@
       "sha256": "276fc3cb19d27efea6aad260faa72d8b08003392f7cf6f9b280a537951011207"
     },
     {
+      "target": "shared/i18n/desktop/en/settings.json",
+      "sha256": "688af4b236dbb36b50d437894ce2a3c57e52c6575afa8e9702a3ba4d2e62867c"
+    },
+    {
+      "target": "shared/i18n/desktop/en/shell-native.json",
+      "sha256": "9965221058e5763769ca88c8812e12d7b982243a6604ecb89e06fbbc6a122ea6"
+    },
+    {
+      "target": "shared/i18n/desktop/en/usage.json",
+      "sha256": "f4a8f1fb58d9ce3fc118e9d9387b1a393adb22b4095f226805dc9f40c60f849c"
+    },
+    {
+      "target": "shared/i18n/desktop/en/workspace-core.json",
+      "sha256": "37ff9e234f6948fa520fe4993964a81836690db724fa861d64ebc3693026138a"
+    },
+    {
+      "target": "shared/i18n/desktop/en/workspace.json",
+      "sha256": "f5a011d682d34054b2aeb89c1901c77e8ac7e0f6b9ed7b0ce1071b1c19014571"
+    },
+    {
+      "target": "shared/i18n/desktop/es/account-security.json",
+      "sha256": "70f73287be3d34291692184345e8ccb8a9520f84b24811736e81ff2b1f5338cc"
+    },
+    {
+      "target": "shared/i18n/desktop/es/activity-log.json",
+      "sha256": "bf62a075ce3726eca386ea8078c23bbc9ca434eb160434e31d07341149842ec4"
+    },
+    {
+      "target": "shared/i18n/desktop/es/agents.json",
+      "sha256": "44d4dafbce9d28995939996f44c0f7c8fb239962d8a805bc4f8f7229c1454aaa"
+    },
+    {
+      "target": "shared/i18n/desktop/es/auth-updater.json",
+      "sha256": "172cb0750670b3b465f6d69990f92e9ebf8d055a72507cbdf188793541895728"
+    },
+    {
+      "target": "shared/i18n/desktop/es/collaboration.json",
+      "sha256": "9d8035fc9d887c85d5f7b0cd68a1cc651a105e3c18a702a698e15f37113f07b4"
+    },
+    {
+      "target": "shared/i18n/desktop/es/common.json",
+      "sha256": "a5370f2097625eb0332d2213b1eb8cabe516db2a467c4d9afde69a949dbf8da6"
+    },
+    {
+      "target": "shared/i18n/desktop/es/computer-link.json",
+      "sha256": "bee5b6091f664654ed52b1debae6c9cac78b42517e8166b2035072c82fa91c42"
+    },
+    {
+      "target": "shared/i18n/desktop/es/connected-apps.json",
+      "sha256": "6de255d561300ac02b54c65dfcd8aa084b4954050fbb72d7f5f3d94d1134171a"
+    },
+    {
+      "target": "shared/i18n/desktop/es/desktop-menu.json",
+      "sha256": "725614cfc64956d9ba5edb8d25d5bd9f5e1649f2c8e563f257b44b49904ef20c"
+    },
+    {
+      "target": "shared/i18n/desktop/es/devices.json",
+      "sha256": "6666d02943afd668485aa6a51e498a4f9385353626c03fbb12aabd2195945d4d"
+    },
+    {
+      "target": "shared/i18n/desktop/es/diagnostics.json",
+      "sha256": "0376b8cd7815d5bd7815b0c7023bf8dd5d1966c333c25fbd545563cdb4c7ff42"
+    },
+    {
+      "target": "shared/i18n/desktop/es/dialogs.json",
+      "sha256": "038ae8ec4ac419d86a16e6aa990d68ae509e9eda3148f4140fc0fbd43f537373"
+    },
+    {
+      "target": "shared/i18n/desktop/es/file-transfer.json",
+      "sha256": "42b387ea476f56cd17afe960dbb3cdaac326c24314c26eb3af043435745ae4b6"
+    },
+    {
+      "target": "shared/i18n/desktop/es/history-dictation.json",
+      "sha256": "8299e4c64364408c86649d0263e13022a09a24af342373ba1a8384e3710bf7dc"
+    },
+    {
+      "target": "shared/i18n/desktop/es/hub-workspace.json",
+      "sha256": "2962792ab9049caca815f79a32027cfa4ad608a49d5b8a349ef404af0e29e5ff"
+    },
+    {
+      "target": "shared/i18n/desktop/es/next-hub.json",
+      "sha256": "95cc3c204180f60bdd8fde42dc53b60c2c7a5e784c7752301923e2a8308417fb"
+    },
+    {
+      "target": "shared/i18n/desktop/es/observed-tasks.json",
+      "sha256": "102d6edb089224fa8522c9a0f368dd2ac0901076c2917c581c68dab31148c4a3"
+    },
+    {
+      "target": "shared/i18n/desktop/es/remote-controller.json",
+      "sha256": "27b36ea6fd41015d32498f6437c1c54d68015ef1a763d13689880eb11100a6bf"
+    },
+    {
       "target": "shared/i18n/desktop/es/remote-host.json",
       "sha256": "382112066f35a233b09dd88c9371aa8028431f9231902abd4fbc4671cb17211e"
     },
     {
       "target": "shared/i18n/desktop/es/remote-mac.json",
       "sha256": "623a3a08de47ac728fb1d89c2b3e583b7ce422fd1d9ee995e2181437a99bbb96"
+    },
+    {
+      "target": "shared/i18n/desktop/es/settings.json",
+      "sha256": "a650ba690769a244994455d2c4b7784dcf5ddcd53a0b4594551ba2267d4f4481"
+    },
+    {
+      "target": "shared/i18n/desktop/es/shell-native.json",
+      "sha256": "f4adcbd34fd4688748b2409445750bd3a25d00e94f9c3ca518dd2caf128da46a"
+    },
+    {
+      "target": "shared/i18n/desktop/es/usage.json",
+      "sha256": "92ca64b4f84ed67c5a78494401ed002a15038d8764322b4038e830328541ef92"
+    },
+    {
+      "target": "shared/i18n/desktop/es/workspace-core.json",
+      "sha256": "053603db4369b18399e96abfba19c9edfc8ec2b35a96ed8ec3828d76badf8831"
+    },
+    {
+      "target": "shared/i18n/desktop/es/workspace.json",
+      "sha256": "62f28706b438312707ba9f1c956687fc9311f8678ad83cce81b84b32ccc9a39b"
+    },
+    {
+      "target": "shared/i18n/desktop/fr/account-security.json",
+      "sha256": "877be9b09fdb8471fe2f397af5d1f19e6aa26dbe20c4c9413f630dfeb4e73cfc"
+    },
+    {
+      "target": "shared/i18n/desktop/fr/activity-log.json",
+      "sha256": "f3f4b1d06db7432a8021e44eb6ac9be05a8a765bb8f0b5b906f0b989793fc6df"
+    },
+    {
+      "target": "shared/i18n/desktop/fr/agents.json",
+      "sha256": "48f75cefc3c7b986aa7f622e5cd8e9d9a8870c464dece4c40ca3d457c35e2abb"
+    },
+    {
+      "target": "shared/i18n/desktop/fr/auth-updater.json",
+      "sha256": "d399c6bd32e0ede47c369c6488fe49779684bbd91ae313e7e17b1e4f27f848e7"
+    },
+    {
+      "target": "shared/i18n/desktop/fr/collaboration.json",
+      "sha256": "c0755507e7a8f2f1bf2e3152783c569d96393247c9fab4f3a5fe4743a66f3f91"
+    },
+    {
+      "target": "shared/i18n/desktop/fr/common.json",
+      "sha256": "c7147f6cd55f413e2a355b100c231448040be063b4288558072da76d44c3bbd4"
+    },
+    {
+      "target": "shared/i18n/desktop/fr/computer-link.json",
+      "sha256": "ada9db22d2416675fc49270d8c866019ee359559480d5e741776d9ca78353cdf"
+    },
+    {
+      "target": "shared/i18n/desktop/fr/connected-apps.json",
+      "sha256": "377fd47a593325796b9fad15c5b662c5aa2ebd65a05acf8f9ac46f75421fab7a"
+    },
+    {
+      "target": "shared/i18n/desktop/fr/desktop-menu.json",
+      "sha256": "82d25ddf960b3b64883f44bbc74229c8bcde84be0d2b2756e6e6b0fc4789c1ff"
+    },
+    {
+      "target": "shared/i18n/desktop/fr/devices.json",
+      "sha256": "cbb198eabf9e3bdc08054b51e02aeea725bf1bbc859ca96ee0115f66a39123f5"
+    },
+    {
+      "target": "shared/i18n/desktop/fr/diagnostics.json",
+      "sha256": "35260512285936e951578076ef897087ee3a056e55424c57a9e068cd24639a9e"
+    },
+    {
+      "target": "shared/i18n/desktop/fr/dialogs.json",
+      "sha256": "ed17a374869235297286bd4a4d73fb17202b67210a3a10983e1fec2f6403ed85"
+    },
+    {
+      "target": "shared/i18n/desktop/fr/file-transfer.json",
+      "sha256": "aa81bc2599cfc57448cc92d52bea6927543e04e02498f2f2d1470b14036a671c"
+    },
+    {
+      "target": "shared/i18n/desktop/fr/history-dictation.json",
+      "sha256": "6f6f423fbbd88ca31862aa14caefae9350cd13b4826a33909d0cd1282d3553b5"
+    },
+    {
+      "target": "shared/i18n/desktop/fr/hub-workspace.json",
+      "sha256": "e4ca7851ed6318d9ee75a65f71c726ee531f36dca135d251ad7c2091973d30f8"
+    },
+    {
+      "target": "shared/i18n/desktop/fr/next-hub.json",
+      "sha256": "abc7192479e920125360d2132e05058c3086ebed10454a81911f231f1616b606"
+    },
+    {
+      "target": "shared/i18n/desktop/fr/observed-tasks.json",
+      "sha256": "ccf97baf2b0b94639c1823a9599aa5243519e5904122ed2aba93869fb4ad2dd7"
+    },
+    {
+      "target": "shared/i18n/desktop/fr/remote-controller.json",
+      "sha256": "27b36ea6fd41015d32498f6437c1c54d68015ef1a763d13689880eb11100a6bf"
     },
     {
       "target": "shared/i18n/desktop/fr/remote-host.json",
@@ -7951,12 +9035,196 @@
       "sha256": "680c3314de0eff0314305897ec8fb774a79e858be1ed68de6da345d53d67e093"
     },
     {
+      "target": "shared/i18n/desktop/fr/settings.json",
+      "sha256": "a6f95dab7f432fb17cf92ac7b547acd7423904b5b645168c68d27ae64a354c98"
+    },
+    {
+      "target": "shared/i18n/desktop/fr/shell-native.json",
+      "sha256": "2a7bffef846bc0374ccc6e8b0e3ef7dcf4871e8a00dac9359285ecfcdc6b93be"
+    },
+    {
+      "target": "shared/i18n/desktop/fr/usage.json",
+      "sha256": "cf5fff8a2c8270b48d1fa63d113c03a4af13f8e8093ea79c31f26216f57ff053"
+    },
+    {
+      "target": "shared/i18n/desktop/fr/workspace-core.json",
+      "sha256": "4e8eb05a64dcb9a8c739bf4f198b12512699f32dcb41ea444173b8291dcc8820"
+    },
+    {
+      "target": "shared/i18n/desktop/fr/workspace.json",
+      "sha256": "d28bb14c73b5596cc67da1ae146ad5c3e44166cef01714d2049dfc10d51b6ca6"
+    },
+    {
+      "target": "shared/i18n/desktop/ja/account-security.json",
+      "sha256": "eaca937b35740127440731d6c355158b49da78583592f59b21360f10eb2a2cb0"
+    },
+    {
+      "target": "shared/i18n/desktop/ja/activity-log.json",
+      "sha256": "77341c057cb7efcad5b8f91850f6d6160cd50eb9fbd4245853b9994087cfac09"
+    },
+    {
+      "target": "shared/i18n/desktop/ja/agents.json",
+      "sha256": "2e564e90a23f4ede8767540ff017cc9f7751325e8ca3ff8fe727af1726f93343"
+    },
+    {
+      "target": "shared/i18n/desktop/ja/auth-updater.json",
+      "sha256": "c48d3eacc5ffc40368768efcb76b925f95d0b0f580db4b950bbb97eeb6497eed"
+    },
+    {
+      "target": "shared/i18n/desktop/ja/collaboration.json",
+      "sha256": "d687dd89cd53658ec0c36f3d95d4b7ab7e6d7ddaaf238c79edaa1a7badafd583"
+    },
+    {
+      "target": "shared/i18n/desktop/ja/common.json",
+      "sha256": "7bd5a9d98e68d5777aac29d1d492bf5033c807c712e4bc1e279b2a0dd1a2b81a"
+    },
+    {
+      "target": "shared/i18n/desktop/ja/computer-link.json",
+      "sha256": "29f444b982008ea94c04c3bc20dc64ea93ceeac81ddf1eaadddf81b2875ea581"
+    },
+    {
+      "target": "shared/i18n/desktop/ja/connected-apps.json",
+      "sha256": "8aaae9969eccc4b67af223755ea1c88e3489ef9a3b604e633dddd3936a0eef45"
+    },
+    {
+      "target": "shared/i18n/desktop/ja/desktop-menu.json",
+      "sha256": "d7f429cdbf7d39ddc6bb70e2ecc9c43a478239b75e3f0bf79044d1b99ca701e2"
+    },
+    {
+      "target": "shared/i18n/desktop/ja/devices.json",
+      "sha256": "739dabf803a95006cc8bf4d6c50c06e746e08adf870c51018c20efff308e1069"
+    },
+    {
+      "target": "shared/i18n/desktop/ja/diagnostics.json",
+      "sha256": "e8fe805ee9550843e424bcb5af0c4af15029f77238fcdc60406c002735082c15"
+    },
+    {
+      "target": "shared/i18n/desktop/ja/dialogs.json",
+      "sha256": "f392049b1db3cb56b6f6fe9824d6bc355b69be38db8df61dcd33dae3dba463a0"
+    },
+    {
+      "target": "shared/i18n/desktop/ja/file-transfer.json",
+      "sha256": "0cece5495ee49a4a6f70a134382589de49f72d89325ee9d5534b8d6bfc11f946"
+    },
+    {
+      "target": "shared/i18n/desktop/ja/history-dictation.json",
+      "sha256": "f45e0812c35b196585170e9a742aad89bdeb54a64fa2f30406e9675a3c317105"
+    },
+    {
+      "target": "shared/i18n/desktop/ja/hub-workspace.json",
+      "sha256": "aa04d4684fe212fa768f392dc729ac352a7274936dc866d6620af54ef04d51a6"
+    },
+    {
+      "target": "shared/i18n/desktop/ja/next-hub.json",
+      "sha256": "10ed3ed2460f906177545eb09f3a6eccdd5dbe6c9d87360f88174f42ff45240b"
+    },
+    {
+      "target": "shared/i18n/desktop/ja/observed-tasks.json",
+      "sha256": "c270d193376fa26a521359e6a8dff9062ba0af88605a12775e6dc013935fc46f"
+    },
+    {
+      "target": "shared/i18n/desktop/ja/remote-controller.json",
+      "sha256": "15c437c44ebca418e55a7db8ac97a02e7f84913ae97cb1767626555735773573"
+    },
+    {
       "target": "shared/i18n/desktop/ja/remote-host.json",
       "sha256": "b8e239ba6885983dc1128f3c7788d38fc33eebdd5e7862d63bf5a6fb9e5f5954"
     },
     {
       "target": "shared/i18n/desktop/ja/remote-mac.json",
       "sha256": "bf79d2c786f17453d6af923e5d3e36c83080edab1c56747165fcefbbe04910d8"
+    },
+    {
+      "target": "shared/i18n/desktop/ja/settings.json",
+      "sha256": "39da40d7c23b1f687d2d7e6d3df4b2c12f5e50deb556aac64dd70d15531b6d9a"
+    },
+    {
+      "target": "shared/i18n/desktop/ja/shell-native.json",
+      "sha256": "3073dfb22193fe06221e7745622f6b0c626c498fa3482670b54c748f8f90ac68"
+    },
+    {
+      "target": "shared/i18n/desktop/ja/usage.json",
+      "sha256": "c4e11200fc8e75760983b3a6480905b5e9109656d187e105b995249a5831debc"
+    },
+    {
+      "target": "shared/i18n/desktop/ja/workspace-core.json",
+      "sha256": "e5f2608dcc523f6537b753dd1c739abf38b9c9583a869935ca79cf9b13e84540"
+    },
+    {
+      "target": "shared/i18n/desktop/ja/workspace.json",
+      "sha256": "a1453d10583fe3a22fee01101f8f6384ea00ae0e32833e044e6baf4a91e6696a"
+    },
+    {
+      "target": "shared/i18n/desktop/ko/account-security.json",
+      "sha256": "e705f13524b6796882fa7f95920a5b8f299981137d6173da95949e0153dab1d6"
+    },
+    {
+      "target": "shared/i18n/desktop/ko/activity-log.json",
+      "sha256": "806aa18c0e9c360a94db021f9652efe1e19c2637abfaefa3091d9c394af9ec61"
+    },
+    {
+      "target": "shared/i18n/desktop/ko/agents.json",
+      "sha256": "d0e6388d56dbdfefcc25fbfe941d832aeddcede553b442bf1420582101cbaa31"
+    },
+    {
+      "target": "shared/i18n/desktop/ko/auth-updater.json",
+      "sha256": "7faa6b42f60585c670a3e7b3034d8534c713b69611b586b0933dc55070cac1d6"
+    },
+    {
+      "target": "shared/i18n/desktop/ko/collaboration.json",
+      "sha256": "2e84419036e33168ae46e7a9bfe867710357f290265959f2b6c955e7739e02f4"
+    },
+    {
+      "target": "shared/i18n/desktop/ko/common.json",
+      "sha256": "5ba0f6dba4f17cdf65bca48fc4dafea32f4f012f7daf2ded3f9f9ce17d66c9a7"
+    },
+    {
+      "target": "shared/i18n/desktop/ko/computer-link.json",
+      "sha256": "59f693fca20ec02dba17d78eb19c2c1e223ce7df7058f7055f29233c4df5b934"
+    },
+    {
+      "target": "shared/i18n/desktop/ko/connected-apps.json",
+      "sha256": "439fcbd8571024872fa414669a9370d8cc95b7d9b807ddc2711723c29fabc5ae"
+    },
+    {
+      "target": "shared/i18n/desktop/ko/desktop-menu.json",
+      "sha256": "7b194d61e305c51f8531520b4df079c443a6ea55ddc6c1965635f23c37bf72db"
+    },
+    {
+      "target": "shared/i18n/desktop/ko/devices.json",
+      "sha256": "37a59b406648cba184a69ba35964577e039b4a2811cc24cbc071e238060896f7"
+    },
+    {
+      "target": "shared/i18n/desktop/ko/diagnostics.json",
+      "sha256": "d2dd2a328e022c3a8740db8c47ac88035bf49e908c2917b8daa50f16c57f91a0"
+    },
+    {
+      "target": "shared/i18n/desktop/ko/dialogs.json",
+      "sha256": "c379f2b1beb58abb8b32bcbd54e00826df19039db46fb1f7487e024e143eaa85"
+    },
+    {
+      "target": "shared/i18n/desktop/ko/file-transfer.json",
+      "sha256": "575a5d8e1cd9a90ebb3e75a3b5affc095b8f3a7c1c21ac592a7d89047ce549e2"
+    },
+    {
+      "target": "shared/i18n/desktop/ko/history-dictation.json",
+      "sha256": "b86250a6bd2ab24bc86666912239cf9de3cbce62ad144cff053694c34eca1475"
+    },
+    {
+      "target": "shared/i18n/desktop/ko/hub-workspace.json",
+      "sha256": "8a1a029678984eb3a96ac1e096b1d20f1cfa47cd1de020724fce158b98f5e7d3"
+    },
+    {
+      "target": "shared/i18n/desktop/ko/next-hub.json",
+      "sha256": "e2119865c6185ff34d07ac36f77a6b59a76c6b8ef3be45f29030f323cc571a0a"
+    },
+    {
+      "target": "shared/i18n/desktop/ko/observed-tasks.json",
+      "sha256": "67c75c6bd420c0a6d68526ea53582b0316733dd557e67de0da5dd4d687e928fc"
+    },
+    {
+      "target": "shared/i18n/desktop/ko/remote-controller.json",
+      "sha256": "68cf44fdb05f72d543891d5288d11920d23f9ab8c20b25293bc34f7eafb9f31e"
     },
     {
       "target": "shared/i18n/desktop/ko/remote-host.json",
@@ -7967,12 +9235,196 @@
       "sha256": "c3b89e19cbfc15c08edcfb687c2e87ad4a1bb40bc0a9161e60f9684036e28e81"
     },
     {
+      "target": "shared/i18n/desktop/ko/settings.json",
+      "sha256": "d4a8e03b3540b481ac59a6b30512a730cdb3da1ff54ca740c4a23d54d49b7237"
+    },
+    {
+      "target": "shared/i18n/desktop/ko/shell-native.json",
+      "sha256": "d6195af4329c52c71dfb1c5988c3998f10c6e730a7aff789aed73f4a39e7f292"
+    },
+    {
+      "target": "shared/i18n/desktop/ko/usage.json",
+      "sha256": "29cad7ad29827137f068b91266f3a8b0848f9c59e9228dbf95b87b2259d03c89"
+    },
+    {
+      "target": "shared/i18n/desktop/ko/workspace-core.json",
+      "sha256": "b1d5dc44a9b8d5cbad24b1d9c680d8d4bc985e6ba8a990e84b7df9badf8561c1"
+    },
+    {
+      "target": "shared/i18n/desktop/ko/workspace.json",
+      "sha256": "59270243bed6f3da66be79be57ff12d6dfdca57f83dd674a3faf2c24d004b9ba"
+    },
+    {
+      "target": "shared/i18n/desktop/ru/account-security.json",
+      "sha256": "abcf070176d9d837d8b870a247a254047aa5c254bfb9a6d3e003d56bc675f367"
+    },
+    {
+      "target": "shared/i18n/desktop/ru/activity-log.json",
+      "sha256": "58fe3cf7db086c6c2627ed8711848b92d83b8d69f3933dbd6a2bc7e7cd1e0233"
+    },
+    {
+      "target": "shared/i18n/desktop/ru/agents.json",
+      "sha256": "9fce0edd9e70bedb8220b79a3f1622de38c0739fa08be53f32a49af4863e58a5"
+    },
+    {
+      "target": "shared/i18n/desktop/ru/auth-updater.json",
+      "sha256": "94a7f762adbc3fd2be068ead1e79ea615e155afa3e142a4e5d1f350ece269875"
+    },
+    {
+      "target": "shared/i18n/desktop/ru/collaboration.json",
+      "sha256": "886bd764ba9bcf9b68a0fc486839aa1b4e7cbe75c127a785129a2f3325ff52f3"
+    },
+    {
+      "target": "shared/i18n/desktop/ru/common.json",
+      "sha256": "c7723aed554e06abe7170397696aafb302718d3ff8f9e4186a8e8ebe83a76492"
+    },
+    {
+      "target": "shared/i18n/desktop/ru/computer-link.json",
+      "sha256": "6ea40a8deab9911ab0b2896adf66a19fde22279b3af5415f780ff4cfe82c8d16"
+    },
+    {
+      "target": "shared/i18n/desktop/ru/connected-apps.json",
+      "sha256": "339ac12ea4d48be83138a1d0ad8d62c495bd88a77fe536b836df6ecad6a15f87"
+    },
+    {
+      "target": "shared/i18n/desktop/ru/desktop-menu.json",
+      "sha256": "91aa03993b90f2d65b93c1c6333b8bd38ea5ccbf46fa26ce5ad7d4bb31f0a555"
+    },
+    {
+      "target": "shared/i18n/desktop/ru/devices.json",
+      "sha256": "bec6e129bb9c8bc9fd39c36fda06b10492173dc0a687a4c0b10bcc1fea641e21"
+    },
+    {
+      "target": "shared/i18n/desktop/ru/diagnostics.json",
+      "sha256": "d91448344757163edd1cfd443ad46898ce1df7e0d4d9d760cca94df2913fc66a"
+    },
+    {
+      "target": "shared/i18n/desktop/ru/dialogs.json",
+      "sha256": "b611c8d6068cf65a76b0603481d012c44268ce4bd2e480ab1dd2e51877745c55"
+    },
+    {
+      "target": "shared/i18n/desktop/ru/file-transfer.json",
+      "sha256": "51d125419c9b4ed455aaa98a069e679e013188b78410b41e74080c137124078f"
+    },
+    {
+      "target": "shared/i18n/desktop/ru/history-dictation.json",
+      "sha256": "6a6ed394e0f53b7a1d04d4fa76a24aaa0f5a63ce04435aa1b75bb9446081a9e9"
+    },
+    {
+      "target": "shared/i18n/desktop/ru/hub-workspace.json",
+      "sha256": "5c87d344b0ffd83b6675e00a0e6e4f616168e1f75912193920f97280b67a3394"
+    },
+    {
+      "target": "shared/i18n/desktop/ru/next-hub.json",
+      "sha256": "df3fde4361826d3d74f3bfd9496c000e4e0d1cbde4060aa15e641cfcf830fc78"
+    },
+    {
+      "target": "shared/i18n/desktop/ru/observed-tasks.json",
+      "sha256": "bd02ce5ca67b5b5da8d69e91bb653f4935b166bcf88579a5a5dda18ad6a920b9"
+    },
+    {
+      "target": "shared/i18n/desktop/ru/remote-controller.json",
+      "sha256": "59c4ffd426d08704dc8eacf6aa3f1f2beab2e382a182b5f186a3bc2074a62cd4"
+    },
+    {
       "target": "shared/i18n/desktop/ru/remote-host.json",
       "sha256": "413593648a40e7b242cdb88c876b1a9be3953a065f3a0e67c1c590923db99ee6"
     },
     {
       "target": "shared/i18n/desktop/ru/remote-mac.json",
       "sha256": "5945db77629e6355f5a8f0fa66c792f23b651ce070d31573436d17a09bc0d568"
+    },
+    {
+      "target": "shared/i18n/desktop/ru/settings.json",
+      "sha256": "6959d4b6bc5c3cdccf5eedaa2cfe9376fc89e98e466433cd8accdc5e5f1dc4fe"
+    },
+    {
+      "target": "shared/i18n/desktop/ru/shell-native.json",
+      "sha256": "aa851da92667ee8a2fef0c3e164e54abe3156bc7608412194532f078605a61fa"
+    },
+    {
+      "target": "shared/i18n/desktop/ru/usage.json",
+      "sha256": "4a341d7fe0f95cbf5dc7d0c593e2526f62048fc1a1b908a4d607a807c57902b7"
+    },
+    {
+      "target": "shared/i18n/desktop/ru/workspace-core.json",
+      "sha256": "f1921c6b8a497d0002a14044025e91af3d9aae149300f675b257c1bbcd52bc88"
+    },
+    {
+      "target": "shared/i18n/desktop/ru/workspace.json",
+      "sha256": "3d10a01a2985fb0fe63555d4e94367f3ef12cc03dfdea223c5acbe6ba6b24d84"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hans/account-security.json",
+      "sha256": "eaca937b35740127440731d6c355158b49da78583592f59b21360f10eb2a2cb0"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hans/activity-log.json",
+      "sha256": "8cfd9e89b627ef7c833d0b03594167ffa5e8658f5787a7e77dd8790118a023c2"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hans/agents.json",
+      "sha256": "98d79134b29c57e88601c44ebb455b6ee56f9a51cd11111860d253d17f95d97b"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hans/auth-updater.json",
+      "sha256": "a3b062fcbb401315843802e7c51983e29c7e9b0983f542a849c1646c5eae874f"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hans/collaboration.json",
+      "sha256": "6641144c6a7fd4ceea070fcc2dcb06d2c622a46e7227681be50c1b3f056be398"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hans/common.json",
+      "sha256": "b1167a07cf312ad85f3755891c95b9e4ea3f20abf3ba5d81963dde49920d99a9"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hans/computer-link.json",
+      "sha256": "44543daf0f4c5005a19fd2b1dbd5cbd824a2a410adc54fe8963c4da6cbfa7bd3"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hans/connected-apps.json",
+      "sha256": "cbe254aec8b9f900592d310279400787e0c50ec788911c5042115a048f27fe0c"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hans/desktop-menu.json",
+      "sha256": "b77b6e2f860a91c0e83568fd51c527814a167c32cf5795c11f1426d8641ba166"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hans/devices.json",
+      "sha256": "7f02ec9b5d7121b91015bcb4de08db0d081bb47aae8458a2a14121e37928774f"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hans/diagnostics.json",
+      "sha256": "4d99b839bd18c537d024cfc527661d8a50b924c50079e060128672c8d0a10501"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hans/dialogs.json",
+      "sha256": "c9afb8a9c0871c2e395fb87b1c118f0a2ad00041bccdf63d624cc895aeee2458"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hans/file-transfer.json",
+      "sha256": "a67ebfe85a4fd2637be90af7ca1cd3037a3e5e1c57b73a066dfde2609acb2d8f"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hans/history-dictation.json",
+      "sha256": "3e32f97da747bff9ff923a8e3e33e551a6ff6478da4a2795cd6d402fa6a226fd"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hans/hub-workspace.json",
+      "sha256": "01515948adef5506daef37fbf85251be58289edfdfffcfee90f3ed89dc2f2a84"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hans/next-hub.json",
+      "sha256": "3d24a93b49257e38fc7d997d48a9c6d15dd59e3d32cfd1ff6890a58878d6d938"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hans/observed-tasks.json",
+      "sha256": "7fd7b9fcf580f545afb935c26615d5b1fb3df52086f4911536a61a3f8883b390"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hans/remote-controller.json",
+      "sha256": "ec2a065fa570f5b9ce85d93ab29410ddddb797896d670d65912ffd5d5f376244"
     },
     {
       "target": "shared/i18n/desktop/zh-Hans/remote-host.json",
@@ -7983,12 +9435,124 @@
       "sha256": "0cb77e4222fd7989c182c83229907e02a1e6db8f4df509ab7070263ed766010e"
     },
     {
+      "target": "shared/i18n/desktop/zh-Hans/settings.json",
+      "sha256": "7aa047ed8c57b7d8312b09b315dade0a9792abcbf77e2bb960606c74a9d26eae"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hans/shell-native.json",
+      "sha256": "1e96f3f5d474aa65fd0264ddb8e3ebafa593a1a192c64d78a306093b9251ca3e"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hans/usage.json",
+      "sha256": "8287a2d577a7ec168a87db803f940440dd19ca7764f09b7b5f295c598e6cd901"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hans/workspace-core.json",
+      "sha256": "d8637c0a1e2825b4ec03905cf07e4e3bfdb0cba95b67b4b499ce852fab34b756"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hans/workspace.json",
+      "sha256": "7bf336bf64c85f4d70b605303ff0e0cdcfee904b2d6884568cc557fd64fca312"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hant/account-security.json",
+      "sha256": "c4c087bc89735c763d50a4a7b3e4f7c819361743ff42cdcdb1263c1200592f7b"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hant/activity-log.json",
+      "sha256": "8cfd9e89b627ef7c833d0b03594167ffa5e8658f5787a7e77dd8790118a023c2"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hant/agents.json",
+      "sha256": "ec5ee87014496d9d89d81d6eb71f3908d48741c525fe886951c056ca5e18f9af"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hant/auth-updater.json",
+      "sha256": "a243b82941c92a7545e969284e7eb4148229eb483880e9bab08212dc8839e5ca"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hant/collaboration.json",
+      "sha256": "9ab2e1fd5e42d080651d70bed61f3825e0f1f23ae35f870cae1add4f95e8d647"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hant/common.json",
+      "sha256": "5516db2ff095ec85a5577dfa45dec61a56b5f0efce51114368c8b575cf87cd2c"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hant/computer-link.json",
+      "sha256": "2d6925a69fef45f9ea8452b09cd12c80003af15454722cb7a8a08f38ed0c1fd0"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hant/connected-apps.json",
+      "sha256": "7d9dfb004d381fbb8922a58d13abc47ed065f4027642fcb131e33a8f278c9ef4"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hant/desktop-menu.json",
+      "sha256": "53c04d67a74b5ef99741f52c9c70952d898a5127a17a28316e07104815f1e3ad"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hant/devices.json",
+      "sha256": "8f5b2d3c7d77c4d54cd96b164a65616e05161c31a5a9ad8d54fd5a2b8e54f983"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hant/diagnostics.json",
+      "sha256": "4971c4f72ad93c2daed711f153b649216ac72da5fab43c44ee99e83dd02e35bd"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hant/dialogs.json",
+      "sha256": "428903f381823b53b19d0bed088647e7f2b7d8525fbae702fb405aec80b12d81"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hant/file-transfer.json",
+      "sha256": "352bc0156f357e6e368becb02bd76713326018a0538d866fd5a832a7ca172beb"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hant/history-dictation.json",
+      "sha256": "46f306ed2a648cd6817d7ebe0203634c4fddf85c8645d32709796cf214748e51"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hant/hub-workspace.json",
+      "sha256": "c6062c42adb203e363242591ac65a2de7e2b973169273979d4081cfd32ca93b8"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hant/next-hub.json",
+      "sha256": "83467d0b68913263a8dcb0da5b7ca3407c8176b30bc38616b5bdedcb6eed57de"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hant/observed-tasks.json",
+      "sha256": "288c439f4d8186d372da75489d467ae668f153c6bd218d7435d35f90e9f32884"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hant/remote-controller.json",
+      "sha256": "fec226d71ed294cd77cc0ecbaadcb36ca1d8fd9572a2f24488068b2bc25575b5"
+    },
+    {
       "target": "shared/i18n/desktop/zh-Hant/remote-host.json",
       "sha256": "aae72862c9e4de7f6b0a42523bf6088e78aba79fc2a79bc3708d80adf926e3b8"
     },
     {
       "target": "shared/i18n/desktop/zh-Hant/remote-mac.json",
       "sha256": "424caa33827cfb106a9bef95dbbe48d7e155cd18ed0189278b6680eb0b6a4336"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hant/settings.json",
+      "sha256": "4f8f9647a67ac5cc4b29e9255323d53ca910031c951c2a1d2b5ebb688017cd18"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hant/shell-native.json",
+      "sha256": "3aa8c0a631dac8fc4ff6ad1d60154036ce96eaa10d7103311be3a6ca3fdc426a"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hant/usage.json",
+      "sha256": "c46389d7ffd545760f621a76f8b96c0af865db0b0ad53f99cc842f7691d52306"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hant/workspace-core.json",
+      "sha256": "555a82e7c9d05afa1794dab1a9982b57437ac1a0e475c24628eaeb7faf679993"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hant/workspace.json",
+      "sha256": "05e5a254d3f0a838c2631aaa8a63d80640896c11a5f0bf9f1825325c1a8d88fd"
     },
     {
       "target": "shared/i18n/locale.ts",
@@ -8044,7 +9608,7 @@
     },
     {
       "target": "shared/i18n/scripts/generate-desktop-i18n.mjs",
-      "sha256": "4352017d2b03701940736b2584114f62f3fe4c34bec9a93b9f28fedd372ca782"
+      "sha256": "61b4e2be95abb72bfbf0a7acd31232a09f8b461e839f5c939f01082de0be30f6"
     },
     {
       "target": "shared/i18n/scripts/validate-i18n.mjs",
@@ -8056,7 +9620,7 @@
     },
     {
       "target": "shared/i18n/targets.json",
-      "sha256": "da9fd53983a3cd772082fa06ac575e88b3ef0e64e8a6c2318f2e46a9b568dad2"
+      "sha256": "81e5da4a2b7c35e89c3d1fcf4ca8c6f3711cb1d66a087718a0e34ab6db9f6435"
     },
     {
       "target": "shared/lucide/icons.ts",

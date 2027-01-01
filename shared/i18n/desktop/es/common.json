@@ -1,0 +1,21 @@
+{
+  "cancel": "Cancelar",
+  "loading": "Cargando",
+  "retry": "Reintentar",
+  "network.copied": "Copiado",
+  "network.copy": "Copiar",
+  "network.next": "Siguiente",
+  "text.cancel": "Cancelar",
+  "text.close": "Cerrar",
+  "text.cloud": "Nube de Nexting",
+  "text.connecting": "Conectando",
+  "text.disconnect": "Desconectar ahora",
+  "text.offline": "Sin conexión",
+  "text.refresh": "Actualizar",
+  "text.reject": "Rechazar",
+  "text.retry": "Reintentar",
+  "text.session": "Sesión",
+  "text.status": "Estado",
+  "listSeparator": ", ",
+  "thisComputer": "Este equipo"
+}

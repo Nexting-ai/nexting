@@ -1,0 +1,21 @@
+{
+  "cancel": "取消",
+  "loading": "載入中",
+  "retry": "再試一次",
+  "network.copied": "已複製",
+  "network.copy": "複製",
+  "network.next": "下一步",
+  "text.cancel": "取消",
+  "text.close": "關閉",
+  "text.cloud": "Nexting Cloud",
+  "text.connecting": "正在連線",
+  "text.disconnect": "立即中斷連線",
+  "text.offline": "離線",
+  "text.refresh": "重新整理",
+  "text.reject": "拒絕",
+  "text.retry": "再試一次",
+  "text.session": "工作階段",
+  "text.status": "狀態",
+  "listSeparator": "、",
+  "thisComputer": "這部電腦"
+}

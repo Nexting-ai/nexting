@@ -1,0 +1,7 @@
+{
+  "auth-copy.cancel": "キャンセル",
+  "text.password": "パスワード",
+  "text.passwordSignIn": "サインイン",
+  "text.updateNewTasksPaused": "新しいタスクを始める前に更新してください。既存の作業の確認と返信はできます。",
+  "auth-updater.login.working": "処理中…"
+}

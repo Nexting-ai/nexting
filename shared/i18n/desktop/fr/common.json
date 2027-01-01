@@ -1,0 +1,21 @@
+{
+  "cancel": "Annuler",
+  "loading": "Chargement…",
+  "retry": "Réessayer",
+  "network.copied": "Copié",
+  "network.copy": "Copier",
+  "network.next": "Suivant",
+  "text.cancel": "Annuler",
+  "text.close": "Fermer",
+  "text.cloud": "Nexting Cloud",
+  "text.connecting": "Connexion en cours",
+  "text.disconnect": "Déconnecter maintenant",
+  "text.offline": "Hors ligne",
+  "text.refresh": "Actualiser",
+  "text.reject": "Refuser",
+  "text.retry": "Réessayer",
+  "text.session": "Session",
+  "text.status": "État",
+  "listSeparator": ", ",
+  "thisComputer": "Cet ordinateur"
+}

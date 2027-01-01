@@ -6,6 +6,8 @@ The OpenClaw plugin under `plugin/` also uses `ws` (MIT, `^8.23.4`, locked at `8
 
 ## Terminal and protocol modules
 
+The [Community desktop lockfile](../../apps/nexting/desktop/package-lock.json) pins Electron 45.0.0 (MIT and Chromium notices), React 18, react-markdown, remark-gfm, xterm.js 6, node-pty 1.1.0, qrcode 1.5.4 (MIT), and the JetBrains Mono typeface (OFL-1.1). The test decodes QR images with jsQR 1.4.0 (Apache-2.0). Build and runtime notices are copied to `Contents/Resources/Licenses` in the local Mac bundle. The WebRTC worker uses the distribution below.
+
 The local hosts in `packages/terminal-host` and `packages/managed-pty-host` use node-pty 1.1.0 (MIT) and the respective local shared package. Both `shared/managed-pty` and `shared/remote-terminal` use @xterm/headless 6.0.0 (MIT). Remote terminal also uses @xterm/xterm 6.0.0 (MIT). Preserve the [xterm notice](../../shared/remote-terminal/NOTICE) and installed dependency notices when bundling. The build uses TypeScript, tsx, @types/node and, for the browser and terminal host, esbuild. Linux native helpers link against system PAM and libsystemd. The Windows helper compiles nlohmann/json 3.11.3 (MIT), one header that you download yourself. The [Swift package](../../packages/remote-protocol/Package.swift) pins its external transport dependency below.
 
 ## Remote control

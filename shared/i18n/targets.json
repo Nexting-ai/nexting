@@ -1,3 +1,4 @@
 {
-  "remote": "packages/remote-protocol"
+  "remote": "packages/remote-protocol",
+  "desktop": "apps/nexting/desktop/src/lib/l10n"
 }

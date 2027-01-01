@@ -91,8 +91,8 @@ function normalizedGate(gate: SchedulerGateExpectation): string {
 export type SchedulerAgentFact = { id: SchedulerEngineId; name: string; installed: boolean };
 
 /** Which agent programs this computer has, found the same way a step would start them. */
-export function installedSchedulerAgents(): SchedulerAgentFact[] {
-  return SCHEDULER_ENGINES.map(id => {
+export function installedSchedulerAgents(permit: (engine: SchedulerEngineId) => boolean = () => true): SchedulerAgentFact[] {
+  return SCHEDULER_ENGINES.filter(permit).map(id => {
     let installed = true;
     try {
       resolveCli(id === "pi" ? "pi" : CLI_FOR_ENGINE[id]);

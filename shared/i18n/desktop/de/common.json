@@ -1,0 +1,21 @@
+{
+  "cancel": "Abbrechen",
+  "loading": "Wird geladen",
+  "retry": "Erneut versuchen",
+  "network.copied": "Kopiert",
+  "network.copy": "Kopieren",
+  "network.next": "Weiter",
+  "text.cancel": "Abbrechen",
+  "text.close": "Schließen",
+  "text.cloud": "Nexting Cloud",
+  "text.connecting": "Verbindung wird aufgebaut",
+  "text.disconnect": "Jetzt trennen",
+  "text.offline": "Offline",
+  "text.refresh": "Aktualisieren",
+  "text.reject": "Ablehnen",
+  "text.retry": "Erneut versuchen",
+  "text.session": "Sitzung",
+  "text.status": "Status",
+  "listSeparator": ", ",
+  "thisComputer": "Dieser Computer"
+}

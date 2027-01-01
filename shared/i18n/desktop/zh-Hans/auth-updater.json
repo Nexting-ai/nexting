@@ -1,0 +1,7 @@
+{
+  "auth-copy.cancel": "取消",
+  "text.password": "密码",
+  "text.passwordSignIn": "登录",
+  "text.updateNewTasksPaused": "请先更新再发起新任务。仍可查看已有工作并回应。",
+  "auth-updater.login.working": "正在处理…"
+}

@@ -1,0 +1,228 @@
+:root {
+  /* Desktop spacing uses a 4px grid; theme changes preserve control geometry. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  /* Themeable typography, geometry, material, motion & chat layout slots. */
+  --nexting-font-ui:
+    -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", sans-serif;
+  --nexting-font-display: var(--nexting-font-ui);
+  --nexting-font-reading: var(--nexting-font-ui);
+  --nexting-font-mono:
+    ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+  --nexting-chat-font-size: 14px;
+  --nexting-copilot-font-size: 13.5px;
+  --nexting-tui-font-size: 13px;
+  --nexting-tui-line-height: 17px;
+  --nexting-radius-xs: 4px;
+  --nexting-radius-sm: 6px;
+  --nexting-radius-md: 10px;
+  --nexting-radius-lg: 12px;
+  --nexting-radius-xl: 16px;
+  --nexting-radius-pill: 999px;
+  --nexting-border-width: 1px;
+  --nexting-icon-stroke-width: 2;
+  --nexting-motion-fast: 140ms;
+  --nexting-motion-normal: 220ms;
+  --nexting-ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+  --nexting-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --nexting-btn-transition: none;
+  --nexting-btn-active-transform: none;
+  --nexting-card-radius: var(--nexting-radius-lg);
+  --nexting-dialog-radius: var(--nexting-radius-xl);
+  --nexting-notice-radius: 8px;
+  --nexting-chat-max-width: 740px;
+  --nexting-composer-radius: 20px;
+  --nexting-composer-control-radius: 9px;
+  --nexting-send-button-radius: 999px;
+  --ctl-press-transform: none;
+  --rail-radius: 8px;
+  --nexting-user-bubble-align: auto;
+  --nexting-user-bubble-max-width: min(740px, calc(100% - 48px));
+  --nexting-user-bubble-radius: 18px;
+  --nexting-user-bubble-padding: 10px 16px;
+  --nexting-user-bubble-border: 0;
+  --nexting-assistant-bubble-bg: transparent;
+  --nexting-assistant-bubble-border: 0;
+  --nexting-assistant-bubble-radius: 0px;
+  --nexting-assistant-bubble-padding: 0;
+  --nexting-code-radius: 10px;
+  --nexting-inline-code-radius: 6px;
+  /* Legacy feature tokens alias the same palette, never a second appearance state. */
+  --page: var(--nexting-background);
+  --surface: var(--nexting-surface-light);
+  --surface-2: var(--nexting-subtle);
+  --surface-secondary: var(--nexting-subtle);
+  --text: var(--nexting-text);
+  --text-secondary: var(--nexting-text-secondary);
+  --border: var(--nexting-divider);
+  --border-color: var(--nexting-divider);
+  --brand: var(--nexting-accent);
+  --danger: var(--nexting-error);
+  color-scheme: light;
+  --nexting-background: #f5f5f5;
+  --nexting-auth-brand: #fbf2e9;
+  --nexting-surface: #f5f5f5;
+  --nexting-surface-light: #ffffff;
+  --nexting-user-bubble: #f2f2f2;
+  --nexting-surface-hover: #ececec;
+  --nexting-text: #171717;
+  --nexting-text-secondary: #5c5c5c;
+  --nexting-text-tertiary: #666666;
+  --nexting-divider: #e5e5e5;
+  --nexting-border-subtle: #ebebeb;
+  --nexting-error-surface: #fbedeb;
+  --nexting-warning-surface: #fbf3e2;
+  --nexting-info-surface: #edf2fa;
+  --nexting-success-surface: #ecf4ee;
+  --nexting-error: #b23831;
+  --nexting-warning: #94600b;
+  --nexting-success: #3f7051;
+  --nexting-control: #fafafa;
+  --settings-control: var(--nexting-control);
+  --nexting-subtle: #f7f7f7;
+  --settings-subtle: var(--nexting-subtle);
+  --settings-selected-hover: #dcdcdc;
+  --nexting-focus: #3767b3;
+  --nexting-focus-ring: rgb(23 23 23 / 0.38);
+  --nexting-input-focus-border: #a3a3a3;
+  --nexting-link: #2c61af;
+  --settings-focus: var(--nexting-focus-ring);
+  --settings-link: var(--nexting-link);
+  --floating-menu-shadow: 0 8px 32px rgb(0 0 0 / 0.08);
+  --nexting-composer-shadow: 0 2px 8px rgb(0 0 0 / 0.04);
+  --nexting-backdrop: rgb(0 0 0 / 0.27);
+  --selection-menu-padding: 6px;
+  --selection-menu-radius: 16px;
+  --selection-menu-item-radius: 10px;
+  --ctl-hover-fill: #ececec;
+  --ctl-press-fill: #e0e0e0;
+  --ctl-ring: rgb(0 0 0 / 0.09);
+  --rail-hover: #ececec;
+  --rail-press: #e0e0e0;
+  --rail-selected: #e6e6e6;
+  --nexting-avatar-bg: rgb(201 64 64 / 0.12);
+  --nexting-avatar-fg: #b23831;
+  --nexting-avatar-ring: rgb(201 64 64 / 0.22);
+  --nexting-rail-cta-bg: #ffffff;
+}
+:root[data-theme="dark"],
+:root[data-theme="system"][data-effective-theme="dark"] {
+  color-scheme: dark;
+  --nexting-background: #242424;
+  --nexting-auth-brand: #2d2825;
+  --nexting-surface: #242424;
+  --nexting-surface-light: #181818;
+  --nexting-user-bubble: #2c2c2c;
+  --nexting-surface-hover: #2e2e2e;
+  --nexting-text: #ececec;
+  --nexting-text-secondary: #a6a6a6;
+  --nexting-text-tertiary: #9a9a9a;
+  --nexting-divider: #303030;
+  --nexting-border-subtle: #2a2a2a;
+  --nexting-error-surface: #342324;
+  --nexting-warning-surface: #322c20;
+  --nexting-info-surface: #232d3d;
+  --nexting-success-surface: #213027;
+  --nexting-error: #ffaaa2;
+  --nexting-warning: #e2bc75;
+  --nexting-success: #99caaa;
+  --nexting-control: #242424;
+  --settings-control: var(--nexting-control);
+  --nexting-subtle: #1f1f1f;
+  --settings-subtle: var(--nexting-subtle);
+  --settings-selected-hover: #3c3c3c;
+  --nexting-focus: #a4c2ff;
+  --nexting-focus-ring: rgb(236 236 236 / 0.45);
+  --nexting-input-focus-border: #595959;
+  --nexting-link: #9bbcf4;
+  --settings-focus: var(--nexting-focus-ring);
+  --settings-link: var(--nexting-link);
+  --floating-menu-shadow: 0 10px 32px rgb(0 0 0 / 0.46);
+  --nexting-composer-shadow: 0 2px 10px rgb(0 0 0 / 0.24);
+  --nexting-backdrop: rgb(0 0 0 / 0.54);
+  --ctl-hover-fill: #2e2e2e;
+  --ctl-press-fill: #383838;
+  --ctl-ring: rgb(255 255 255 / 0.12);
+  --rail-hover: #2e2e2e;
+  --rail-press: #383838;
+  --rail-selected: #313131;
+  --nexting-avatar-bg: rgb(224 108 72 / 0.18);
+  --nexting-avatar-fg: #f09a7e;
+  --nexting-avatar-ring: rgb(224 108 72 / 0.28);
+  --nexting-rail-cta-bg: #2c2c2c;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"]:not([data-effective-theme="light"]) {
+    color-scheme: dark;
+    --nexting-background: #242424;
+    --nexting-auth-brand: #2d2825;
+    --nexting-surface: #242424;
+    --nexting-surface-light: #181818;
+    --nexting-user-bubble: #2c2c2c;
+    --nexting-surface-hover: #2e2e2e;
+    --nexting-text: #ececec;
+    --nexting-text-secondary: #a6a6a6;
+    --nexting-text-tertiary: #9a9a9a;
+    --nexting-divider: #303030;
+    --nexting-border-subtle: #2a2a2a;
+    --nexting-error-surface: #342324;
+    --nexting-warning-surface: #322c20;
+    --nexting-info-surface: #232d3d;
+    --nexting-success-surface: #213027;
+    --nexting-error: #ffaaa2;
+    --nexting-warning: #e2bc75;
+    --nexting-success: #99caaa;
+    --nexting-control: #242424;
+    --settings-control: var(--nexting-control);
+    --nexting-subtle: #1f1f1f;
+    --settings-subtle: var(--nexting-subtle);
+    --settings-selected-hover: #3c3c3c;
+    --nexting-focus: #a4c2ff;
+    --nexting-focus-ring: rgb(236 236 236 / 0.45);
+    --nexting-input-focus-border: #595959;
+    --nexting-link: #9bbcf4;
+    --settings-focus: var(--nexting-focus-ring);
+    --settings-link: var(--nexting-link);
+    --floating-menu-shadow: 0 10px 32px rgb(0 0 0 / 0.46);
+    --nexting-composer-shadow: 0 2px 10px rgb(0 0 0 / 0.24);
+    --nexting-backdrop: rgb(0 0 0 / 0.54);
+    --ctl-hover-fill: #2e2e2e;
+    --ctl-press-fill: #383838;
+    --ctl-ring: rgb(255 255 255 / 0.12);
+    --rail-hover: #2e2e2e;
+    --rail-press: #383838;
+    --rail-selected: #313131;
+    --nexting-avatar-bg: rgb(224 108 72 / 0.18);
+    --nexting-avatar-fg: #f09a7e;
+    --nexting-avatar-ring: rgb(224 108 72 / 0.28);
+    --nexting-rail-cta-bg: #2c2c2c;
+  }
+}
+:root[data-theme="dark"]
+  img:is(
+    [data-engine="antigravity"],
+    [data-agent-brand="antigravity"],
+    [data-agent-id="antigravity"]
+  ),
+:root[data-theme="system"][data-effective-theme="dark"]
+  img:is(
+    [data-engine="antigravity"],
+    [data-agent-brand="antigravity"],
+    [data-agent-id="antigravity"]
+  ) {
+  filter: invert(1);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"]:not([data-effective-theme="light"])
+    img:is(
+      [data-engine="antigravity"],
+      [data-agent-brand="antigravity"],
+      [data-agent-id="antigravity"]
+    ) {
+    filter: invert(1);
+  }
+}

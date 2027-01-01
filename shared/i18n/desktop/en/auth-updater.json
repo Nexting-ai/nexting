@@ -1,0 +1,7 @@
+{
+  "auth-copy.cancel": "Cancel",
+  "text.password": "Password",
+  "text.passwordSignIn": "Sign in",
+  "text.updateNewTasksPaused": "Update before starting new tasks. You can still review work and reply.",
+  "auth-updater.login.working": "Working…"
+}

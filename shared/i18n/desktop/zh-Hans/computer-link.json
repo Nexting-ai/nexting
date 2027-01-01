@@ -1,0 +1,16 @@
+{
+  "network.chipFiles": "文件",
+  "network.disconnect": "断开",
+  "network.opsStop": "停止",
+  "network.opsStopped": "已停止",
+  "network.opsStopping": "正在停止…",
+  "network.opsUnknown": "状态未知",
+  "text.computerHarnessFolders": "授权文件夹",
+  "text.computerHarnessFullAccess": "完全权限",
+  "text.computerHarnessFullAccessConfirmBody": "完全权限会关掉沙箱。智能体可以读写这台 Mac 上你能碰到的文件，并直接跑命令，不再询问。只在你信任这场任务时打开。",
+  "text.computerLinkSend": "发送",
+  "text.computerLinkStopTask": "停止任务",
+  "computer-link.delegate.cancelled": "已取消",
+  "computer-link.delegate.listening": "正在监听",
+  "computer-link.observe.daysAgo": "{value} 天前"
+}

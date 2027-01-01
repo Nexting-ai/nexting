@@ -21,6 +21,31 @@ function artifact(file) {
 }
 const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
 const targets = {
+  mac() {
+    if (process.platform !== 'darwin') throw Error('Community for Mac requires macOS and Xcode');
+    const desktop = 'apps/nexting/desktop';
+    const swift = (dir, product) => {
+      const args = env.SWIFT_WRAPPER ? ['community-' + product] : [];
+      const command = env.SWIFT_WRAPPER || 'swift';
+      run(dir, command, ...args, 'build', '-c', 'release', '--jobs', '2', '--product', product);
+      return execFileSync(command, [...args, 'build', '-c', 'release', '--show-bin-path'],
+        {cwd:resolve(root,dir), encoding:'utf8'}).trim();
+    };
+    // Do not change system services, sign in or install the app.
+    for (const dir of ['packages/harness', 'packages/bridge/cc-bridge', 'packages/bridge/desktop-bridge',
+      'packages/relay', 'apps/web', desktop]) npm(dir,'ci','--ignore-scripts');
+    for (const dir of ['packages/bridge/cc-bridge', 'packages/bridge/desktop-bridge', 'packages/relay', 'apps/web']) {
+      npm(dir, 'run', 'build');
+    }
+    env.COMMUNITY_MAC_BUILD = swift('apps/nexting/mac', 'CommunityMac');
+    env.COMMUNITY_REMOTE_BUILD = swift('packages/remote-protocol', 'NextingRealtime');
+    run(desktop, process.execPath, 'node_modules/electron/install.js');
+    npm(desktop, 'run', 'typecheck');
+    npm(desktop, 'run', 'build');
+    npm(desktop, 'test');
+    npm(desktop, 'run', 'package:mac');
+    artifact(resolve(root,desktop,env.COMMUNITY_OUTPUT || 'release','Nexting Community.app/Contents/Resources/source.json'));
+  },
   computer() {
     npm('.', 'run', 'deps');
     npm('.', 'run', 'build');

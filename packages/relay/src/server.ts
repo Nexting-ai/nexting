@@ -545,6 +545,19 @@ export async function createRelayCore(options: RelayCoreOptions) {
       }
       response(res, 200, { ok: true }); return;
     }
+    if (url.pathname === "/selfhost/invitations/cancel" && req.method === "POST") {
+      requireThat(credential.role === "admin", 403, "admin_required");
+      const { code } = await jsonBody(req);
+      requireThat(typeof code === "string" && /^[A-Za-z0-9_-]{43}$/.test(code), 400, "invalid_invitation");
+      const id = tokenHash(code);
+      // Idempotent even when a scan won the race. Never disclose or change
+      // another computer's invitation, or remove a grant already issued.
+      if (invitations.get(id)?.tenantId === tenant.id) {
+        invitations.delete(id);
+        tenant.invitations = Math.max(0, tenant.invitations - 1);
+      }
+      response(res, 200, { ok: true }); return;
+    }
     if (["/selfhost/pair", "/selfhost/invitations"].includes(url.pathname) && req.method === "POST") {
       requireThat(credential.role === "admin", 403, "admin_required");
       const body = await jsonBody(req);

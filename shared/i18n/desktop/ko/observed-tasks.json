@@ -1,0 +1,5 @@
+{
+  "workspace.observedTasks.readOnly": "보기 전용이에요. 작업 전송과 승인은 대화에서 할 수 있어요.",
+  "workspace.observedTasks.unpin": "고정 해제",
+  "workspace.observedTasks.pinned": "고정됨"
+}

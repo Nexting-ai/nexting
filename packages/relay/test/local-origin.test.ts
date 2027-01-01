@@ -41,6 +41,22 @@ test("bridges use the loopback origin while phones use the public tunnel origin"
   assert.ok(invite.body.url.startsWith(PUBLIC + "/#invite="));
 });
 
+test("only an administrator can cancel an invitation, and only that invitation is invalidated", async t => {
+  const c = await computer(t);
+  const invite = async () => {
+    const reply = await c.call(c.localHost, "/selfhost/invitations", c.owner.adminToken, { label: "Phone", engines: ["cursor"] });
+    assert.equal(reply.status, 201);
+    return new URL(reply.body.url).hash.slice("#invite=".length);
+  };
+  const a = await invite(), b = await invite();
+  const cancel = (token: string) => c.call(c.localHost, "/selfhost/invitations/cancel", token, { code: a });
+  assert.equal((await cancel(c.owner.web.token)).status, 403);
+  assert.equal((await cancel(c.owner.adminToken)).status, 200);
+  assert.equal((await cancel(c.owner.adminToken)).status, 200);
+  assert.equal((await c.call(c.publicHost, "/selfhost/invitations/redeem", a, {})).status, 410);
+  assert.equal((await c.call(c.publicHost, "/selfhost/invitations/redeem", b, {})).status, 201);
+});
+
 test("media uploaded over loopback is addressed publicly and can be re-signed from either origin", async t => {
   const c = await computer(t);
   const bridge = c.owner.bridges.cursor;

@@ -1,0 +1,16 @@
+{
+  "network.chipFiles": "파일",
+  "network.disconnect": "연결 해제",
+  "network.opsStop": "중지",
+  "network.opsStopped": "중지됨",
+  "network.opsStopping": "중지 중…",
+  "network.opsUnknown": "상태를 알 수 없음",
+  "text.computerHarnessFolders": "접근을 허용한 폴더",
+  "text.computerHarnessFullAccess": "전체 접근 권한",
+  "text.computerHarnessFullAccessConfirmBody": "전체 접근 권한을 허용하면 샌드박스가 꺼져요. 에이전트가 Mac 사용자 계정으로 접근할 수 있는 파일을 읽고 쓰거나 권한 요청 없이 명령을 실행할 수 있어요. 신뢰하는 작업에만 사용하세요.",
+  "text.computerLinkSend": "보내기",
+  "text.computerLinkStopTask": "작업 중지",
+  "computer-link.delegate.cancelled": "취소됨",
+  "computer-link.delegate.listening": "상태 수신 중",
+  "computer-link.observe.daysAgo": "{value}일 전"
+}

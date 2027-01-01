@@ -1,0 +1,5 @@
+{
+  "workspace.observedTasks.readOnly": "Lecture seule. L’envoi et l’approbation se font dans la conversation.",
+  "workspace.observedTasks.unpin": "Désépingler",
+  "workspace.observedTasks.pinned": "Épinglé"
+}

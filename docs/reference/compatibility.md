@@ -14,6 +14,8 @@ Continuation results below apply within the [session ownership rules](architectu
 
 ## 2. Connect Bootstrap, Relay & Mobile Clients
 
+The [Mac Community target](../../apps/nexting/desktop/) has a separate local test. An Apple silicon Mac ran the desktop, native terminal and a separate Chromium phone viewport against the real loopback relay. QR redemption, encrypted scheduler state, reconnect and revocation were verified. This check does not establish phone hardware, live provider, microphone, or remote-control coverage.
+
 | Capability / Platform | Status | Recorded evidence | Remaining qualification |
 | --- | --- | --- | --- |
 | Connect bootstrap (`packages/connect`) | **Verified (edge + real tunnel)** | Automated Worker + edge filter + launcher tests (14/14); real Cloudflare Tunnel end-to-end smoke test over `cloudflared --protocol http2`: stable hostname, phone pairing, computer restart reconnect without re-scanning, anti-phishing HTML block & cookie strip | Physical iPhone cellular switch & live push wake-up over Connect |
