@@ -370,73 +370,133 @@ export function scanExportTree(root, { checkReceipt = true, privateTokens = PRIV
   return { checkedFiles, receiptVerified, findings };
 }
 
-function checkIdentityEmail(email, target, findings, allowedDomains) {
-  const trimmed = email.trim(), atIndex = trimmed.lastIndexOf('@');
-  const domain = atIndex > 0 ? trimmed.slice(atIndex + 1).toLowerCase() : '';
-  if (!domain) findings.push({ rule: 'history-unapproved-email', category: 'history', target, detail: 'Missing valid commit email domain' });
-  else if (PERSONAL_EMAIL_DOMAINS_RE.test(domain)) findings.push({ rule: 'history-personal-email', category: 'history', target, detail: `Personal email domain @${domain} is forbidden in public history` });
-  else if (!allowedDomains.has(domain)) findings.push({ rule: 'history-unapproved-email', category: 'history', target, detail: `Email domain @${domain} is not in allowed release domains` });
+function* addressesIn(text) {
+  if (!text.includes('@')) return;
+  const pattern = /<([^<>\s@]+@[^<>\s]+)>|[\p{L}\p{M}\p{N}_.%+@\[\]-]+@(?:[\p{L}\p{M}\p{N}_-]+\.)+\p{L}{2,}/gu;
+  for (const match of text.matchAll(pattern)) {
+    // Bare image names also occur in commit subjects. Keep bracketed identities strict.
+    if (!match[1] && /@\d+x\.(png|jpe?g|webp|gif|svg)$/i.test(match[0])) continue;
+    yield match[1] ?? match[0];
+  }
 }
 
-export function scanGitHistory(root, { revRange = 'HEAD', allowEmailDomains = [], privateTokens = PRIVATE_TOKENS } = {}) {
+export function containsPrivateLabel(label, privateTokens = PRIVATE_TOKENS) {
+  return !addressesIn(label).next().done || carriesPrivateToken(label, privateTokens);
+}
+
+function checkIdentityEmail(email, target, findings, allowedDomains) {
+  const domain = /^[^<>\s@]+@([a-z0-9.-]+)$/i.exec(email)?.[1].toLowerCase();
+  const personal = domain && PERSONAL_EMAIL_DOMAINS_RE.test(domain);
+  if (!domain || personal || !allowedDomains.has(domain)) {
+    findings.push({
+      rule: personal ? 'history-personal-email' : 'history-unapproved-email',
+      category: 'history', target, detail: 'Use a verified public noreply address',
+    });
+  }
+}
+
+// Parse raw objects. Formatting Git log through a mailmap can hide the stored identity.
+export function scanGitMetadata(raw, sha, kind, {
+  allowedDomains = new Set(DEFAULT_ALLOWED_EMAIL_DOMAINS), privateTokens = PRIVATE_TOKENS,
+} = {}) {
+  const findings = [], id = kind + ':' + sha.slice(0, 12);
+  const fail = (rule, field, detail, line) => findings.push({
+    rule: 'history-' + rule, category: 'history', target: id + ':' + field, detail, line,
+  });
+  if (raw.includes(0)) fail('nul-in-commit', 'message', 'Object contains a forbidden NUL byte');
+  const text = raw.toString('utf8').replace(/\0/g, '');
+  const end = text.indexOf('\n\n');
+  const headers = (end < 0 ? text : text.slice(0, end)).split('\n');
+  let botAuthor = false, serviceCommitter = false;
+  if (kind === 'tag' && headers.some(line => line.startsWith('tag ') && containsPrivateLabel(line.slice(4), privateTokens))) {
+    fail('private-label', 'tag', 'Use a public tag name');
+  }
+  // A signed tag merged into a branch is stored inside the commit as a
+  // folded header. Its tagger and message are published even without a tag ref.
+  if (kind === 'commit') {
+    for (let i = 0; i < headers.length; i++) {
+      if (!headers[i].startsWith('mergetag ')) continue;
+      const tag = [headers[i].slice('mergetag '.length)];
+      while (headers[i + 1]?.startsWith(' ')) tag.push(headers[++i].slice(1));
+      const nested = scanGitMetadata(Buffer.from(tag.join('\n')), sha, 'tag', { allowedDomains, privateTokens });
+      for (const finding of nested) findings.push({ ...finding, target: id + ':mergetag' });
+    }
+  }
+  const fields = kind === 'tag' ? ['tagger'] : ['author', 'committer'];
+  for (const field of fields) {
+    const lines = headers.filter(line => line.startsWith(field + ' '));
+    const match = lines.length === 1 && /^[a-z]+ ([^<>\r\n]+) <([^<>]*)> -?\d+ [+-]\d{4}$/.exec(lines[0]);
+    if (!match) {
+      fail('invalid-identity', field, 'Missing, duplicate or malformed identity');
+      continue;
+    }
+    const [, name, email] = match;
+    if (field === 'committer' && name === 'GitHub' && email === 'noreply@github.com') {
+      serviceCommitter = true;
+      continue;
+    }
+    if (field === 'author' && name === 'dependabot[bot]' && email === '49699333+dependabot[bot]@users.noreply.github.com') botAuthor = true;
+    checkIdentityEmail(email, id + ':' + field, findings, allowedDomains);
+    if (/\S@\S/.test(name)) fail('identity-address', field, 'Remove addresses from the display name');
+    if (carriesPrivateToken(name, privateTokens)) fail('private-team-token', 'identity', 'Use a public display name');
+  }
+
+  const lines = end < 0 ? [] : text.slice(end + 2).split('\n');
+  for (const [index, line] of lines.entries()) {
+    // A fixed vendor contact is public. This is a content exception only, never proof of authorship or approval.
+    if (botAuthor && serviceCommitter && line === 'Signed-off-by: dependabot[bot] <support@github.com>') continue;
+    const field = TRAILER_LINE_RE.test(line) ? 'trailer' : 'message';
+    // Apply the same address policy to prose, custom trailers and folded lines.
+    for (const address of addressesIn(line)) checkIdentityEmail(address, id + ':' + field, findings, allowedDomains);
+    if (carriesPrivateToken(line, privateTokens)) fail('private-team-token', 'message', 'Remove private names from the message', index + 1);
+    if (HISTORY_PR_REF_RE.test(line)) fail('internal-pr-reference', 'message', 'Remove internal references', index + 1);
+    if (scanLineSecrets(line, { allowInlineAssignment: true }).length) fail('secret', 'message', 'Remove credentials', index + 1);
+    if (matchCommercialDomain(line)) fail('commercial-domain', 'message', 'Remove commercial domains', index + 1);
+  }
+  return findings;
+}
+
+export function scanGitHistory(root, { revRange = 'HEAD', allowEmailDomains = [], privateTokens = PRIVATE_TOKENS, allowEmpty = false } = {}) {
   const resolvedRoot = path.resolve(root), findings = [];
   if (typeof revRange !== 'string' || !revRange || revRange.startsWith('-') || /[\s\x00-\x1f\x7f]/.test(revRange)) {
-    findings.push({ rule: 'history-invalid-range', category: 'history', target: String(revRange), detail: 'Invalid or option-like revision range' });
+    findings.push({ rule: 'history-invalid-range', category: 'history', target: 'history', detail: 'Invalid or option-like revision range' });
     return { checkedCommits: 0, findings };
   }
   const allowedDomains = new Set([...DEFAULT_ALLOWED_EMAIL_DOMAINS, ...allowEmailDomains].map(d => d.toLowerCase().trim()).filter(Boolean));
+  const readGit = (args, options) => execFileSync('git', ['--no-replace-objects', '-C', resolvedRoot, ...args], {
+    stdio: ['ignore', 'pipe', 'pipe'], ...options,
+  });
   let commits = [];
   try {
-    const parsedRevs = execFileSync('git', ['-C', resolvedRoot, 'rev-parse', '--revs-only', revRange], { encoding: 'utf8' }).trim().split('\n').filter(Boolean);
+    if (readGit(['rev-parse', '--is-shallow-repository'], { encoding: 'utf8' }).trim() !== 'false') {
+      throw new Error('Incomplete history');
+    }
+    const parsedRevs = readGit(['rev-parse', '--revs-only', revRange], { encoding: 'utf8' }).trim().split('\n').filter(Boolean);
     if (parsedRevs.length === 0) throw new Error('empty revision specification');
-    commits = execFileSync('git', ['-C', resolvedRoot, 'rev-list', revRange, '--'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).split('\n').filter(Boolean);
-  } catch (error) {
-    findings.push({ rule: 'history-invalid-range', category: 'history', target: revRange, detail: `git rev-list failed: ${error.message}` });
+    commits = readGit(['rev-list', revRange, '--'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).split('\n').filter(Boolean);
+  } catch {
+    findings.push({ rule: 'history-invalid-range', category: 'history', target: 'history', detail: 'Unable to read the requested revision range' });
     return { checkedCommits: 0, findings };
   }
 
+  if (!commits.length && !allowEmpty) {
+    findings.push({ rule: 'history-empty-range', category: 'history', target: 'history', detail: 'No commits in the requested range' });
+  }
   const seenBlobs = new Set();
   for (const sha of commits) {
     const shortSha = sha.slice(0, 12);
-    const rawCommit = execFileSync('git', ['-C', resolvedRoot, 'cat-file', 'commit', sha], { maxBuffer: 16 * 1024 * 1024 });
-    if (rawCommit.includes(0)) findings.push({ rule: 'history-nul-in-commit', category: 'history', target: `commit:${shortSha}:message`, detail: 'Commit object contains forbidden NUL byte' });
-    const commitText = rawCommit.toString('utf8').replace(/\0/g, '');
-    const sepIdx = commitText.indexOf('\n\n');
-    const headerBlock = sepIdx === -1 ? commitText : commitText.slice(0, sepIdx);
-    const body = sepIdx === -1 ? '' : commitText.slice(sepIdx + 2).replace(/\n$/, '');
+    const rawCommit = readGit(['cat-file', 'commit', sha], { maxBuffer: 16 * 1024 * 1024 });
+    findings.push(...scanGitMetadata(rawCommit, sha, 'commit', { allowedDomains, privateTokens }));
 
-    let authorName = '', authorEmail = '', committerName = '', committerEmail = '';
-    for (const hdr of headerBlock.split('\n')) {
-      const m = hdr.match(/^(author|committer) (.*) <([^<>]*)>(?: \d+ [+-]\d+)?$/);
-      if (m?.[1] === 'author') { authorName = m[2]; authorEmail = m[3]; }
-      else if (m?.[1] === 'committer') { committerName = m[2]; committerEmail = m[3]; }
-    }
-
-    checkIdentityEmail(authorEmail, `commit:${shortSha}:author`, findings, allowedDomains);
-    if (committerName !== 'GitHub' || committerEmail !== 'noreply@github.com') {
-      checkIdentityEmail(committerEmail, `commit:${shortSha}:committer`, findings, allowedDomains);
-    }
-    if (carriesPrivateToken(`${authorName}\n${committerName}`, privateTokens)) {
-      findings.push({ rule: 'history-private-team-token', category: 'history', target: `commit:${shortSha}:identity`, detail: 'Commit author or committer name matches a private team handle' });
-    }
-    const bodyLines = body.split('\n');
-    for (let idx = 0; idx < bodyLines.length; idx++) {
-      const line = bodyLines[idx], isTrailer = TRAILER_LINE_RE.test(line);
-      for (const match of line.matchAll(EMAIL_TOKEN_RE)) {
-        if (isTrailer) checkIdentityEmail(match[0], `commit:${shortSha}:trailer`, findings, allowedDomains);
-        else if (PERSONAL_EMAIL_DOMAINS_RE.test(match[1])) findings.push({ rule: 'history-personal-email', category: 'history', target: `commit:${shortSha}:message`, line: idx + 1, detail: `Personal email domain @${match[1].toLowerCase()} in commit message` });
-      }
-      if (carriesPrivateToken(line, privateTokens)) findings.push({ rule: 'history-private-team-token', category: 'history', target: `commit:${shortSha}:message`, line: idx + 1, detail: 'Commit message matches a private team token or slug' });
-      if (HISTORY_PR_REF_RE.test(line)) findings.push({ rule: 'history-internal-pr-reference', category: 'history', target: `commit:${shortSha}:message`, line: idx + 1, detail: 'Commit message cites an internal PR or private issue number' });
-      for (const hit of scanLineSecrets(line, { allowInlineAssignment: true })) findings.push({ rule: 'history-secret', category: 'history', target: `commit:${shortSha}:message`, line: idx + 1, detail: hit.detail });
-      if (matchCommercialDomain(line)) findings.push({ rule: 'history-commercial-domain', category: 'history', target: `commit:${shortSha}:message`, line: idx + 1, detail: 'Commit message cites an official commercial domain' });
-    }
-
-    for (const entry of execFileSync('git', ['-C', resolvedRoot, 'ls-tree', '-r', '-z', sha], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).split('\0').filter(Boolean)) {
+    for (const entry of readGit(['ls-tree', '-r', '-z', sha], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).split('\0').filter(Boolean)) {
       const tab = entry.indexOf('\t');
       if (tab === -1) continue;
       const [mode, , blobSha] = entry.slice(0, tab).split(' '), filePath = entry.slice(tab + 1);
       if (!blobSha || /^0+$/.test(blobSha)) continue;
+      if (containsPrivateLabel(filePath, privateTokens)) {
+        findings.push({ rule: 'history-private-label', category: 'history', target: 'commit:' + shortSha + ':path', detail: 'Use a public filename' });
+        continue;
+      }
       if (mode === '160000' || mode === '120000') {
         findings.push({ rule: mode === '160000' ? 'history-gitlink' : 'history-symlink', category: 'history', target: `commit:${shortSha}:blob:${filePath}`, detail: `Forbidden mode ${mode} in commit history` });
         continue;
@@ -444,7 +504,7 @@ export function scanGitHistory(root, { revRange = 'HEAD', allowEmailDomains = []
       const blobKey = `${filePath}\0${blobSha}`;
       if (seenBlobs.has(blobKey)) continue;
       seenBlobs.add(blobKey);
-      const blobBytes = execFileSync('git', ['-C', resolvedRoot, 'cat-file', 'blob', blobSha], { maxBuffer: 64 * 1024 * 1024 });
+      const blobBytes = readGit(['cat-file', 'blob', blobSha], { maxBuffer: 64 * 1024 * 1024 });
       for (const hit of scanFileContent(filePath, blobBytes, { privateTokens })) {
         findings.push({ rule: hit.category === 'secret' ? 'history-diff-secret' : `history-blob-${hit.rule}`, category: 'history', target: `commit:${shortSha}:diff:${filePath}`, line: hit.line, detail: hit.detail });
       }

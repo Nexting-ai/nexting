@@ -21,6 +21,10 @@ See the [self-build guide / 自助构建](docs/getting-started/self-build.md) fo
 | `devices/` | Open device SDK and wire protocol | `npm run check` in `devices/` |
 | `hardware-opensource/`, `plugin/` | DIY voice PIN and OpenClaw plugin | Reviewed by hand |
 
+## Before your first commit
+
+Enable both [GitHub email protection settings](https://docs.github.com/en/account-and-profile/how-tos/email-preferences/blocking-command-line-pushes-that-expose-your-personal-email-address). Use your verified GitHub noreply address for both Git identities and a name you want published. Follow the [local push guard instructions](docs/maintainers/release-and-export.md#public-git-identity) for each new clone. Review the whole outgoing history, including earlier revisions of files you later removed. Protect branch and tag names too. Drafts and fork branches can be public immediately.
+
 ## Run checks locally
 
 Requires Node.js 22.13+ (22 series) or Node.js 24+.
@@ -50,6 +54,8 @@ Use a clean clone of `https://github.com/Nexting-ai/nexting.git` or a fork. Star
 - no commercial service endpoints inside open-source code;
 - no symlinks or git submodules;
 - exact parity with `.github/export/EXPORT.json`.
+
+The required **Export receipt and gate** PR job also scans every incoming commit between the event's exact base and head, separately from the merged tree. A passing check does not retract a previous exposure or predict a future merge identity.
 
 For maintainers updating `.github/export/EXPORT.json` or auditing Git history before a public export, see [docs/maintainers/release-and-export.md](docs/maintainers/release-and-export.md).
 

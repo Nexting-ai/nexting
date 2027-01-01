@@ -10,6 +10,12 @@ This is the public source of truth for Nexting software. A contributor must be a
 - For a mixed feature, define the portable interface and a local or simulated implementation here. Keep operator services, production hardware, credentials, signing, real data and deployment details out. Use synthetic examples. Preserve access checks, revocation and account boundaries. Never require a commercial account, production endpoint or private package for a public build.
 - Migration needs explicit authority to publish the particular material, license and provenance review, clean history and an independent public build. Existing SDKs and reference hardware keep their own licenses. Follow `NOTICE.md` and `SECURITY.md`.
 
+## Public Git identity
+
+- Apply the same rules to people, assistants, forks and release tools. Before creating commits, verify the effective author and committer names and GitHub noreply addresses in this checkout. Check environment overrides. Use synthetic test identities. Never paste identities, secrets or raw findings into logs or discussions.
+- Before the first public push and every update, inspect every new commit, including both parents of a merge, signed tags, message trailers and deleted files. Use the [trusted local hook and exact range checks](docs/maintainers/release-and-export.md#public-git-identity). Stop if history is incomplete or the guard fails. CI runs after publication.
+- Keep GitHub email privacy on. Use an approved merge method with verified public metadata, avoiding server rebases. After merge, check the actual new commits against the saved base. Stop further publication on a mismatch. History repair and account changes require separate authority.
+
 ## Build and review
 
 1. Use the targeted local checks in `CONTRIBUTING.md`. For a new checkout run `npm run deps` and `npm run build`. Test the affected behavior, including failure and recovery. Check both old and new peers when changing a protocol.

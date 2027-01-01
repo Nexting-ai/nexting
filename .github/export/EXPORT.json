@@ -4,7 +4,7 @@
   "files": [
     {
       "target": ".claude/rules/software-development.md",
-      "sha256": "5664a7ab9b7eb572b643455932c9aa0269e803dc011843330a81ce5b1276c3eb"
+      "sha256": "9ead4a29409318627e18cf004a77e5e7d3cbd520bfa41190448312bd7abfd752"
     },
     {
       "target": ".github/CODEOWNERS",
@@ -15,8 +15,12 @@
       "sha256": "c8e2bbc4a99fc23a146db5ad9c9685a21adb294080a89750d0bb98b200822d45"
     },
     {
+      "target": ".github/export/check-push.mjs",
+      "sha256": "9a581ff89673d651680575c7e8759eb0ad79a330fdd4741193b4171c93cdb7e7"
+    },
+    {
       "target": ".github/export/export-gate.mjs",
-      "sha256": "62c95b0b8a123684e1d090d0471d152db950479f603c4a6d29226fe88b977de9"
+      "sha256": "2140d1c9e8090dff7ac4a3889a33963178ac01f6e7c65b11de999130e50f6a38"
     },
     {
       "target": ".github/export/regen-export.py",
@@ -48,7 +52,7 @@
     },
     {
       "target": ".github/pull_request_template.md",
-      "sha256": "532702704269f632f89ad4f6f705c103226c532aaa5d207cdcfa662774a05dcc"
+      "sha256": "cd533221065e47233f1d4bbea9a0dea046051a94e81ba60010ea4a4673f234b5"
     },
     {
       "target": ".github/review-policy.mjs",
@@ -64,7 +68,7 @@
     },
     {
       "target": ".github/workflows/ci.yml",
-      "sha256": "1eef30e7d9336c8f7d182ea26bb81ea71a2e50c0823a1f7fb9dbc62f1449c166"
+      "sha256": "03ba45c435f319e57e3d2932c07b6ec29dec36d1d2e92330ec40473bcdc4d311"
     },
     {
       "target": ".github/workflows/labeler.yml",
@@ -92,7 +96,7 @@
     },
     {
       "target": "AGENTS.md",
-      "sha256": "5664a7ab9b7eb572b643455932c9aa0269e803dc011843330a81ce5b1276c3eb"
+      "sha256": "9ead4a29409318627e18cf004a77e5e7d3cbd520bfa41190448312bd7abfd752"
     },
     {
       "target": "apps/android/build.gradle.kts",
@@ -2780,7 +2784,7 @@
     },
     {
       "target": "CONTRIBUTING.md",
-      "sha256": "9b4c7ce355ab18f10a5eb0e1a2ab51f573b46b0aa388a0e97e7ae2dd4551b8bf"
+      "sha256": "f7197325b853c8d75d47169b76a6492e60cabce7ffad79ffb9779ce3fe565a0d"
     },
     {
       "target": "deploy/Caddyfile",
@@ -2872,7 +2876,7 @@
     },
     {
       "target": "docs/maintainers/release-and-export.md",
-      "sha256": "959841d4173e1b65e8ab259cf0b64b7c5bc21f562bf442b3209cd9bb9866d9e2"
+      "sha256": "561f8eeac65093e988d13e8f32ac763a635cc61024a57fcdfe1c941bd88ff035"
     },
     {
       "target": "docs/README.md",
@@ -10237,6 +10241,10 @@
     {
       "target": "tests/test/protocol-vectors.test.mjs",
       "sha256": "20600a7065adeac9d4f90e8171d75fb8ae86d184fd4697916133b8290fbb9693"
+    },
+    {
+      "target": "tests/test/public-history.test.mjs",
+      "sha256": "4d9bf4010276ce9f6c273282ddebeddc7d653aaf6cf6c69752608a218cbc51ce"
     },
     {
       "target": "tests/test/source-map.test.mjs",

@@ -53,5 +53,6 @@ Closes #<issue-number>
 ## Open-source boundary checklist
 
 - [ ] Code and docs comply with the MIT License and `NOTICE.md` trademark boundaries
+- [ ] Checked all outgoing commits and ref names locally before publication, including author, committer and message trailers
 - [ ] No commercial service endpoints, proprietary paths, secrets, private keys, personal email addresses, or internal tracker references were introduced
 - [ ] Updated `docs/licenses/DEPENDENCIES.md` (and `NOTICE.md` if applicable) for any dependency changes
