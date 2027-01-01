@@ -12,7 +12,7 @@
     },
     {
       "target": ".github/dependabot.yml",
-      "sha256": "c2e6734192f237846974722feb32d3638e42b3e472a0d061083338c35253b7ed"
+      "sha256": "c8e2bbc4a99fc23a146db5ad9c9685a21adb294080a89750d0bb98b200822d45"
     },
     {
       "target": ".github/export/export-gate.mjs",
@@ -900,11 +900,11 @@
     },
     {
       "target": "apps/web/package-lock.json",
-      "sha256": "863c181747ec734bd6e15bf3394365bcf5e7937aaa19a0a89ec3fe73f91c3eea"
+      "sha256": "19636e5c68077f274d68e29369e463c97a6240478bbf65354be28a9123dd8251"
     },
     {
       "target": "apps/web/package.json",
-      "sha256": "2f56eb032fd699960401dabbae6198dcbcf481a208d5a7a40c0a435902f216f0"
+      "sha256": "acced4582fd3b6996910984817d6b714226e489911dc290f1c58d146dd0ec144"
     },
     {
       "target": "apps/web/README.md",
@@ -1264,7 +1264,7 @@
     },
     {
       "target": "docs/licenses/DEPENDENCIES.md",
-      "sha256": "81228cdee57c2eabf9d0a7ea0befdd40e61aff7cc947b8ffd2891c06a17ad930"
+      "sha256": "6623f7ad1dc979777cf94c07b92254cc7d5cc94eb6ceaefcd027167b900d37cc"
     },
     {
       "target": "docs/licenses/THIRD-PARTY-LUCIDE.txt",
@@ -1364,11 +1364,11 @@
     },
     {
       "target": "packages/bridge/cc-bridge/package-lock.json",
-      "sha256": "540d3f759a3484e7b045d59659392d3bef083fa329a1e4b3da0366d64f1bb283"
+      "sha256": "f6cdd5ed4c997ec4fff95ab150613dfa3ab42bfe8e48956353e6eaa1e44b209f"
     },
     {
       "target": "packages/bridge/cc-bridge/package.json",
-      "sha256": "9fe8a4f17f2912401724fb143e72458863c8bbf165fbee6a9d0ae35010bf5c58"
+      "sha256": "74494298a04fb65b092c80549b89b188798863db0f98738ee5164e5642930102"
     },
     {
       "target": "packages/bridge/cc-bridge/README.md",
@@ -3140,11 +3140,11 @@
     },
     {
       "target": "packages/bridge/desktop-bridge/package-lock.json",
-      "sha256": "421fcf58cac93777b61b477a517c43dfe9e35170d03ec8d7a27d4d53eb011139"
+      "sha256": "968508ac2375310200c819d061eab6dafa9cdb14cc072c7492bbf9dc19db6616"
     },
     {
       "target": "packages/bridge/desktop-bridge/package.json",
-      "sha256": "cb644c28d1c1163478bed5eae38f216a730ff667480790dfd3d427ea8234d88b"
+      "sha256": "dc1ff334cc29a95f834c56631b6c0cd750bfc325aeb87b12028762ee14967d8b"
     },
     {
       "target": "packages/bridge/desktop-bridge/src/platform/user-lock.ts",
@@ -3196,11 +3196,11 @@
     },
     {
       "target": "packages/connect/package-lock.json",
-      "sha256": "82708cc4ab3e33f100ba234078ad28e27faf12710634e59feb05ac6f9a368a4f"
+      "sha256": "1c32197e413358bacd9fd43325df95787021e53a25c331381f5c1e69c493b89a"
     },
     {
       "target": "packages/connect/package.json",
-      "sha256": "364edab01232e3464b9354c5f1bf32d1f304a4aec8602929063c6da05a4f1765"
+      "sha256": "a0c2581eeafee712dba14390dd7739689092589fcbd2afe1f7083c2b28869add"
     },
     {
       "target": "packages/connect/README.md",
@@ -3256,11 +3256,11 @@
     },
     {
       "target": "packages/harness/package-lock.json",
-      "sha256": "bfa65e9d8ee91b9986e22b493a9d3bb4d0dfd98ba6d5782487aa52ce33e0a49d"
+      "sha256": "cf9fa1bfdd4624df032afffcf1f4607029579b7263b68cb1fa852c4e96f54d40"
     },
     {
       "target": "packages/harness/package.json",
-      "sha256": "2ed48bd231b9733b2a9129549709f819f58d7bcc4da7f3397aca1d360525d373"
+      "sha256": "7bcf9c3a94c0f4a49735fed5980f0b81f0a34ffab75b0f58b41507faad9f0ad8"
     },
     {
       "target": "packages/harness/README.md",
@@ -4452,11 +4452,11 @@
     },
     {
       "target": "packages/mcp/package-lock.json",
-      "sha256": "6df4fe7ff1b169c34fd23c4de6bfceb2d94ebb929e8e142fa82c81df86d01644"
+      "sha256": "ca5f11b2a38a8c7022f330ebb9df0c09a0ca3e080fb9e2b47a95feb2196e474b"
     },
     {
       "target": "packages/mcp/package.json",
-      "sha256": "611af65f102f260ca29f8f3b60d267c944e307566f37f7081a1d4b16972d0b74"
+      "sha256": "5cc8b0a056f3bfe689bdfc7ca58458565f2c27b5c6fcccf914061bb6c13a4e87"
     },
     {
       "target": "packages/mcp/package.mjs",
@@ -4512,11 +4512,11 @@
     },
     {
       "target": "packages/push/package-lock.json",
-      "sha256": "12c31975036bd97099e9ad512955a24825805543f70f616252b699a660f06132"
+      "sha256": "9a33cf71fb66e875b110822b761683bf4d0dc4eb255f393f4f0d912b5afac04b"
     },
     {
       "target": "packages/push/package.json",
-      "sha256": "91ff8e8e2fa1fbe7aad36a68f4868b98fd38a600eebd8753eb171f50ad4e5ac3"
+      "sha256": "6af9b20adb37078a69785ed82d675fa003df6f0a91f68797bbe7f3c0c2f2722b"
     },
     {
       "target": "packages/push/README.md",
@@ -4592,11 +4592,11 @@
     },
     {
       "target": "packages/relay/package-lock.json",
-      "sha256": "19f07a3577a9ee539f4382356e8420ed159475f64a6783baa11e9705f13031fc"
+      "sha256": "dfe324f7579942961ef6ba726f937c89ae863e6fcc5486d2b9291e01100d6d97"
     },
     {
       "target": "packages/relay/package.json",
-      "sha256": "5cafb7c769771acac73ea21ab678209a0e5cd1af9fcb361c2bf28fe89f307b74"
+      "sha256": "fb549759429fe2877b942b67a171670abaafa9b661f0934daf84388679d563cf"
     },
     {
       "target": "packages/relay/README.md",
