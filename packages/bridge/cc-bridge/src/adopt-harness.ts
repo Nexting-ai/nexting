@@ -27,12 +27,16 @@ export function termInputToSessionSend(input: {
   data: string;
   requestId?: string;
   cwd?: string;
+  /** Not optional, so that a caller cannot forget it: a message that came
+   * through the local channel asks before Codex acts. */
+  localOrigin: string | undefined;
 }): {
   type: "cc_send";
   sessionId: string;
   content: string;
   requestId?: string;
   cwd?: string;
+  localOrigin?: string;
 } | null {
   if (!isOfficialHarnessTermId(input.termId)) return null;
   const sessionId = input.sessionId?.trim() ?? "";
@@ -45,6 +49,7 @@ export function termInputToSessionSend(input: {
     content,
     ...(input.requestId ? { requestId: input.requestId } : {}),
     ...(input.cwd ? { cwd: input.cwd } : {}),
+    ...(input.localOrigin ? { localOrigin: input.localOrigin } : {}),
   };
 }
 

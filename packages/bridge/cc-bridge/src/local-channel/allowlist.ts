@@ -25,7 +25,7 @@ export function sanitizeLocalCommand(
   // in this codebase (Codex: never + danger-full-access). Set the safe one:
   // Codex asks on request inside the workspace sandbox. CC cc_term_start is
   // resolved by the bridge from localOrigin.
-  if (cleaned.type === "cc_create_turn") cleaned.approvalMode = "on-request";
+  if (cleaned.type === "cc_create_turn" || cleaned.type === "cc_send") cleaned.approvalMode = "on-request";
   cleaned.localOrigin = "nexting-shell";
   return { ok: true, msg: cleaned };
 }

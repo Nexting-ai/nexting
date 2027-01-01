@@ -1376,7 +1376,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/adopt-harness.ts",
-      "sha256": "2f249d76fc4fbfd2b5621ffc125a9d9973c3a656803157bc9888c5dd6d3e49c8"
+      "sha256": "52db43dedb967d3fa5e8c14e3d6b3bd3409d58517774ba71d2b6d1abe4231e79"
     },
     {
       "target": "packages/bridge/cc-bridge/src/agent-text-images.ts",
@@ -1384,7 +1384,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/attach-manager.ts",
-      "sha256": "5e59fc2520c8cc3b2e3e859194d606b3f11bad9a302db80ceecfe8dfcd2debbc"
+      "sha256": "3093d8737af297e73df8f3b03ad502ecddd33e2157828b95a086ae9105b7e47e"
     },
     {
       "target": "packages/bridge/cc-bridge/src/boot-secrets.ts",
@@ -1436,7 +1436,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/bridge.ts",
-      "sha256": "bc32030f046160187fe96ae3cd3dbb01cbddcd325890a3ac736372e10529abce"
+      "sha256": "cd6874dac13a5e4443ae7641dae5d7e33f80dba66d7e4b6e7af72d5f5a6082d0"
     },
     {
       "target": "packages/bridge/cc-bridge/src/bus-relay.ts",
@@ -1616,7 +1616,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/codex-transcript.ts",
-      "sha256": "73b516285c06e6d35e12489cf300452b6d2d795e8e7923bae0cfd4b406a9f786"
+      "sha256": "8e3ca4b630d990d30a695b88b1c03b35b6315783e187a40b4f1e0bd0e0473bf5"
     },
     {
       "target": "packages/bridge/cc-bridge/src/codex-user-message.ts",
@@ -1964,7 +1964,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/engine/codex-item-projection.ts",
-      "sha256": "66b0d26b46366626b7f27f8c8d80e6cc0f107b190975d6c42ecec90d238c3a8d"
+      "sha256": "11c2200644c176e4d823f4f7fe07beaf88b04a76b4145d8e46c6ca976908ba8c"
     },
     {
       "target": "packages/bridge/cc-bridge/src/engine/codex-jsonl-reader.ts",
@@ -2069,6 +2069,10 @@
     {
       "target": "packages/bridge/cc-bridge/src/engine/codex-session-settings.ts",
       "sha256": "a81354d9cfcfcfd7609f76c98838cadecb65c42b7a8f2808b0dc1795c2458493"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/src/engine/codex-shell-command.ts",
+      "sha256": "3cadcebe315dc2880fb543be82be6c2e4d7296d887332867f5b5cd81c77a0904"
     },
     {
       "target": "packages/bridge/cc-bridge/src/engine/codex-source-locale.ts",
@@ -2344,7 +2348,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/local-channel/allowlist.ts",
-      "sha256": "d1615c2f356d9f0ef7961a4e698c2e1510a15071083d3e793d575839b7e20fe5"
+      "sha256": "205348f0b3fb2ab20d736afa932cf0d367c68bb5b652d21e872b7699e478a629"
     },
     {
       "target": "packages/bridge/cc-bridge/src/local-channel/flag.ts",
@@ -2791,6 +2795,10 @@
       "sha256": "ec99d1820f7aed2bcc1f62eddbe256b34889cdc15e7c3a330e9718cbcff39c98"
     },
     {
+      "target": "packages/bridge/cc-bridge/test/codex-item-projection.test.ts",
+      "sha256": "542051b1714f53178cafc28dfa5ba5833af9a0fe1fb3f4ae5f241ea9a9d361c1"
+    },
+    {
       "target": "packages/bridge/cc-bridge/test/codex-sidebar-unread.test.ts",
       "sha256": "34d22a17d0346331b0af0e49b7a29cf5234597a64c0ee4adf3bfd569e86a12b4"
     },
@@ -2853,6 +2861,14 @@
     {
       "target": "packages/bridge/cc-bridge/test/helpers/task-owned-service-lock.ts",
       "sha256": "69b9ab6ca524a13853f5552d68fbb0a1b32a65c5238d952c3a54edd8df6553c6"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/test/local-channel-allowlist.test.ts",
+      "sha256": "25305319900c4174b987e920f27c0be261545f9afca32b770622e77e641d67ed"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/test/local-send-approval.test.ts",
+      "sha256": "7b33b431740004b9fdd3a951fe9002d1d624f2395c56a71ff091ad1495acee82"
     },
     {
       "target": "packages/bridge/cc-bridge/test/managed-term.test.ts",
