@@ -9,6 +9,7 @@ import type { ChildLike, FrameSink } from "../src/session-runner.js";
 const cwd = process.cwd();
 const sessionId = "10000000-0000-4000-8000-000000000001";
 const asks = { approvalPolicy: "on-request", sandbox: "workspace-write" };
+const asksMore = { approvalPolicy: "untrusted", sandbox: "workspace-write" };
 const fullAccess = { approvalPolicy: "never", sandbox: "danger-full-access" };
 type Request = { id?: number; method?: string; params?: Record<string, unknown> };
 
@@ -25,10 +26,12 @@ const sanitized = (msg: Record<string, unknown>) => {
 function bridge() {
   const children: Array<{ requests: Request[]; stdout: EventEmitter }> = [];
   const sinks: FrameSink[] = [];
+  let desktopClosed = false;
   const manager = createAttachManager({
     engine: "codex",
     allowRemoteAttach: true,
     send: () => {},
+    desktopOwnerLost: () => desktopClosed,
     adapterFactory: (approvalMode) => {
       const adapter = createCodexAdapter({ approvalMode });
       return { ...adapter, setEventSink: (sink) => { sinks.push(sink); adapter.setEventSink?.(sink); } };
@@ -55,6 +58,8 @@ function bridge() {
   return {
     children, manager, params,
     local: (msg: Record<string, unknown>) => manager.handle(sanitized(msg)),
+    /** Codex Desktop had this conversation open and was closed. */
+    closeDesktop: () => { desktopClosed = true; },
     /** Codex Desktop answers that it does not have this conversation open. */
     desktopMiss: (requestId: string) => sinks.at(-1)!({
       type: "event", kind: "send_receipt", payload: { requestId, ok: false, error: "desktop_thread_not_open" },
@@ -90,6 +95,20 @@ describe("a local message to Codex", () => {
     f.manager.handle({ type: "cc_attach", sessionId, cwd, ...(mode ? { approvalMode: mode } : {}) });
     f.local({ type: "cc_send", sessionId, requestId: "local", content: "hello", cwd });
     f.desktopMiss("local");
+    expect(f.children).toHaveLength(2);
+    await f.ready();
+    expect(f.params("thread/resume")).toMatchObject(expected);
+  });
+
+  it.each([
+    ["on-failure", "local", asksMore], ["never", "local", asks],
+    ["on-failure", "phone", asksMore], ["on-request", "phone", asks], ["never", "phone", fullAccess],
+  ])("never asks less than the session's mode %s for a %s message after Codex Desktop closed", async (mode, from, expected) => {
+    const f = bridge();
+    f.manager.handle({ type: "cc_attach", sessionId, cwd, approvalMode: mode });
+    f.closeDesktop();
+    const message = { type: "cc_send", sessionId, requestId: from, content: "hello", cwd };
+    if (from === "local") f.local(message); else f.manager.handle(message);
     expect(f.children).toHaveLength(2);
     await f.ready();
     expect(f.params("thread/resume")).toMatchObject(expected);

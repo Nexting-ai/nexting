@@ -6,7 +6,8 @@
  * Every Antigravity process keeps a conversation it has loaded in memory and
  * writes that copy back on its next turn, without noticing what another
  * process added. The App also keeps conversations it is no longer showing. So
- * while the App runs, an App conversation is read here and never written. */
+ * while the App runs, an App conversation is read here and never written: the
+ * App itself writes the phone's messages (`antigravity-companion.ts`). */
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";

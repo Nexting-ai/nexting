@@ -880,7 +880,7 @@
     },
     {
       "target": "apps/web/native/session.js",
-      "sha256": "6bb5a5ce4ee8ae5db9a6f9435b945fdb7330a57a469ce0b864e71d5417b42b21"
+      "sha256": "e6cd66fff34b020c960258d19d52928bc7621c004bcdec630c85c44b90bf0902"
     },
     {
       "target": "apps/web/native/storage.js",
@@ -1160,7 +1160,7 @@
     },
     {
       "target": "CHANGELOG.md",
-      "sha256": "8151943be6a17559ef502d8531c754107aa296ce4bd88e1e559b79d7fe6a6eed"
+      "sha256": "1562124fa70698f516da8610028343f678b5a25f125d6e6eda14e3b6cdded403"
     },
     {
       "target": "CODE_OF_CONDUCT.md",
@@ -1304,7 +1304,7 @@
     },
     {
       "target": "docs/reference/compatibility.md",
-      "sha256": "9fb7bffb307a6c242c2dd9043b91efb7a9a25f55dbc6e47e6df472e8d0ed9787"
+      "sha256": "767b070ffc9c90532a7e96ebfccc48b3c2f0899d081e221f43a690a59cd917f2"
     },
     {
       "target": "docs/reference/operations.md",
@@ -1359,8 +1359,12 @@
       "sha256": "9ba7437a6a5a5d3c67440a00cec931eefe540b25d4a4a2df7a23ebb4b0cf96a2"
     },
     {
+      "target": "packages/bridge/cc-bridge/src/acp/antigravity-companion.ts",
+      "sha256": "f9ca384ecc8e274671cd6c900f295a8d06aa4bb01cd93b8bed98308f55928a3b"
+    },
+    {
       "target": "packages/bridge/cc-bridge/src/acp/antigravity-stores.ts",
-      "sha256": "a1d8c4393cac0e57f1edf75912dfda479d1caae370bafebccf882c3c3f4887cd"
+      "sha256": "8c52a28f5ac4cc9665e9be3223518c245446e3662a10c98de2cc355820153a18"
     },
     {
       "target": "packages/bridge/cc-bridge/src/acp/bounded-stream.ts",
@@ -1372,7 +1376,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/adopt-harness.ts",
-      "sha256": "b5159c788a4645c1c25d76a2993b83afa3d713db142a7cb838de9c33c0693031"
+      "sha256": "52db43dedb967d3fa5e8c14e3d6b3bd3409d58517774ba71d2b6d1abe4231e79"
     },
     {
       "target": "packages/bridge/cc-bridge/src/agent-text-images.ts",
@@ -1380,7 +1384,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/attach-manager.ts",
-      "sha256": "9971526c6fa2f6c911e4df45615dcd573e01510c7118fe5350fdf008e0fc5190"
+      "sha256": "3093d8737af297e73df8f3b03ad502ecddd33e2157828b95a086ae9105b7e47e"
     },
     {
       "target": "packages/bridge/cc-bridge/src/boot-secrets.ts",
@@ -2572,7 +2576,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/selfhost/acp-bridge.ts",
-      "sha256": "70546273c2739850ab4769395dbcab2a1f2c01576598bf93bab778be0f52046c"
+      "sha256": "6d92b284b7c5ab98f5601d0ff3641519f7ea1d9a48d993b0e1b69c432cf5462a"
     },
     {
       "target": "packages/bridge/cc-bridge/src/selfhost/acp-permissions.ts",
@@ -2580,7 +2584,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/selfhost/acp-sessions.ts",
-      "sha256": "25155a5c7c1d82571214d39fad628f6323bf937cadd465719b4382a66c2cd074"
+      "sha256": "ee070ff77d63a3832c09ab9536944a0550240ee5daa931b77bdd902f1920dcd6"
     },
     {
       "target": "packages/bridge/cc-bridge/src/selfhost/acp-transcript.ts",
@@ -2779,6 +2783,10 @@
       "sha256": "bbd267a5fa0559300d5ca49daf2210d406d78b06edeb6b9b432429d312730f15"
     },
     {
+      "target": "packages/bridge/cc-bridge/test/antigravity-companion.test.ts",
+      "sha256": "056ff08a46a8395b2eaf8c892ce985c5cfcabec03f90d49b133ed4b6e2ccb25a"
+    },
+    {
       "target": "packages/bridge/cc-bridge/test/antigravity-stores.test.ts",
       "sha256": "3aa8b3bbca282db967f44e439f702372c3af9f2da4806fa0e4638c6efa7487b1"
     },
@@ -2788,7 +2796,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/test/codex-item-projection.test.ts",
-      "sha256": "7560609823c926cad5533c1dc7afe1d9cb0ecdd24ab664b1e5d3a9c3a018e931"
+      "sha256": "542051b1714f53178cafc28dfa5ba5833af9a0fe1fb3f4ae5f241ea9a9d361c1"
     },
     {
       "target": "packages/bridge/cc-bridge/test/codex-sidebar-unread.test.ts",
@@ -2860,7 +2868,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/test/local-send-approval.test.ts",
-      "sha256": "d630fe38caf5b7e215320558e84218b0fce672328d5f451ca32c7b13ac7faf7e"
+      "sha256": "cc930a3160bc9d32705e47ab9ee700a122845417453261da9acdb6b0fa2294d7"
     },
     {
       "target": "packages/bridge/cc-bridge/test/managed-term.test.ts",

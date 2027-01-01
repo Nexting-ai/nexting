@@ -2219,9 +2219,12 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
   function sendThroughRunner(m: SendMsg, state = { sendKey: sendRequestKey(senderOf(m), m.sessionId, m.requestId), handedOff: false }): void | Promise<void> {
     const meta = sessionMeta.get(m.sessionId);
     const localMode = m.localOrigin === "nexting-shell" ? m.approvalMode ?? "on-request" : undefined;
+    // A Codex started here gets the mode chosen for the session. A local
+    // message asks first, unless that mode asks even more often.
+    const startMode = meta?.approvalMode === "on-failure" ? meta.approvalMode : localMode ?? meta?.approvalMode;
     // Without a mode Codex runs with full access, so a rescue that replaces
     // this session's runner must also know that a local message asks first.
-    const approvalMode = runners.has(m.sessionId) ? meta?.approvalMode ?? localMode : localMode ?? meta?.approvalMode;
+    const approvalMode = runners.has(m.sessionId) ? meta?.approvalMode ?? localMode : startMode;
     if (deps.engine === "codex" && m.requestId) {
       const pending = pendingCodexSendIds.get(m.sessionId) ?? new Set<string>();
       pending.add(m.requestId);
@@ -2262,7 +2265,7 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
       typeof attachCwd === "string" &&
       attachCwd.length > 0
     ) {
-      try { attachRefused = attach(m.sessionId, attachCwd, localMode); }
+      try { attachRefused = attach(m.sessionId, attachCwd, startMode); }
       catch (error) { return cleanupFailedLaunch(m, error); }
       r = runners.get(m.sessionId);
     }

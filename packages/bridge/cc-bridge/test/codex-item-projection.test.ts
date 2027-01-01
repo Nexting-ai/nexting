@@ -21,6 +21,7 @@ describe("Codex item projection", () => {
     ["the script given to cmd", ["cmd.exe", "/c", "dir"], "dir"],
     ["another program's own -c", ["git", "-c", "core.hooksPath=/dev/null", "push", "--force"], "git -c core.hooksPath=/dev/null push --force"],
     ["a count flag", ["rg", "-c", "TODO", "src"], "rg -c TODO src"],
+    ["a check flag before the last word", ["sort", "-c", "names.txt"], "sort -c names.txt"],
     ["a script file with its own -c", ["bash", "run.sh", "-c", "config.yml"], "bash run.sh -c config.yml"],
     ["values passed after the script", ["bash", "-c", "rm \"$1\"", "_", "/srv/data"], "bash -c 'rm \"$1\"' _ /srv/data"],
     ["an empty command", [], ""],
