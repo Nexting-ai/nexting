@@ -5,7 +5,7 @@
 import { execFile, execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
-import os from "node:os";
+import { postgresPrefix } from "../../../tests/postgres-socket.mjs";
 import path from "node:path";
 import { promisify } from "node:util";
 import pg from "pg";
@@ -26,17 +26,20 @@ async function start(): Promise<Cluster | null> {
   }
   const initdb = binary("initdb"), pgCtl = binary("pg_ctl");
   if (!initdb || !pgCtl) return null;
-  // Short path: Unix socket names are limited to about 100 bytes.
-  const root = await mkdtemp(path.join(os.platform() === "win32" ? os.tmpdir() : "/tmp", "nacpg-"));
+  const root = await mkdtemp(postgresPrefix());
   const data = path.join(root, "d");
   await run(initdb, ["-D", data, "-U", "postgres", "--auth=trust", "--no-locale", "-E", "UTF8"], { env: { ...process.env, LC_ALL: "C" } });
   const port = String(20000 + Math.floor(Math.random() * 20000));
   await run(pgCtl, ["-D", data, "-l", path.join(root, "log"), "-w", "-o", `-p ${port} -k ${root} -c listen_addresses='' -c fsync=off -c synchronous_commit=off -c full_page_writes=off`, "start"]);
+  const emergencyStop = () => {
+    try { execFileSync(pgCtl, ["-D", data, "-m", "immediate", "stop"], { stdio: "ignore" }); } catch { /* best effort */ }
+  };
   const stop = async () => {
     await run(pgCtl, ["-D", data, "-m", "immediate", "stop"]).catch(() => undefined);
+    process.off("exit", emergencyStop);
     await rm(root, { recursive: true, force: true });
   };
-  process.once("exit", () => { try { execFileSync(pgCtl, ["-D", data, "-m", "immediate", "stop"]); } catch { /* best effort */ } });
+  process.once("exit", emergencyStop);
   return { adminUrl: database => `postgresql://postgres@localhost/${database}?host=${encodeURIComponent(root)}&port=${port}`, stop };
 }
 

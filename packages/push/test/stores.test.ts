@@ -7,6 +7,7 @@ import { after, before, describe, test } from "node:test";
 import { PostgresStore } from "../src/postgres-store.js";
 import { FileStore, MemoryStore, type PushStore } from "../src/store.js";
 import { TOKEN_A, TOKEN_B } from "./helpers.js";
+import { postgresPrefix } from "../../../tests/postgres-socket.mjs";
 
 const input = (deviceId: string, token = TOKEN_A) => ({ deviceId, platform: "ios" as const, token, apnsEnvironment: "sandbox" as const });
 
@@ -100,17 +101,32 @@ const initdb = ["/opt/homebrew/bin/initdb", "/usr/local/bin/initdb", "/usr/lib/p
 let cluster: { dir: string; port: number; stop: () => Promise<void> } | undefined;
 before(async () => {
   if (!initdb) return;
-  const dir = await mkdtemp(path.join(os.tmpdir(), "nexting-push-pg-"));
+  const dir = await mkdtemp(postgresPrefix());
   const data = path.join(dir, "data");
-  if (spawnSync(initdb, ["-D", data, "-U", "push", "--auth=trust", "-E", "UTF8", "--no-locale"], { stdio: "ignore" }).status !== 0) return;
+  if (spawnSync(initdb, ["-D", data, "-U", "push", "--auth=trust", "-E", "UTF8", "--no-locale"], { stdio: "ignore" }).status !== 0) {
+    await rm(dir, { recursive: true, force: true });
+    throw Error("Could not initialize the disposable push database");
+  }
   const port = 20000 + Math.floor(Math.random() * 20000);
   const server = spawn(path.join(path.dirname(initdb), "postgres"), ["-D", data, "-p", String(port), "-k", dir, "-c", "listen_addresses="], { stdio: "ignore" });
+  let exited = false;
+  const done = new Promise<void>(resolve => {
+    const finish = () => { exited = true; resolve(); };
+    server.once("error", finish);
+    server.once("exit", finish);
+  });
+  cluster = { dir, port, stop: async () => {
+    if (!exited) server.kill("SIGTERM");
+    await done;
+    await rm(dir, { recursive: true, force: true });
+  } };
   const { default: pg } = await import("pg");
   for (let i = 0; i < 100; i++) {
+    if (exited) break;
     const client = new pg.Client({ host: dir, port, user: "push", database: "postgres" });
-    try { await client.connect(); await client.end(); break; } catch { await new Promise(resolve => setTimeout(resolve, 100)); }
+    try { await client.connect(); await client.end(); return; } catch { await new Promise(resolve => setTimeout(resolve, 100)); }
   }
-  cluster = { dir, port, stop: async () => { server.kill("SIGTERM"); await new Promise(resolve => server.once("exit", resolve)); await rm(dir, { recursive: true, force: true }); } };
+  throw Error("Disposable push database did not become ready");
 });
 after(async () => { await cluster?.stop(); });
 

@@ -11,6 +11,43 @@ import { BrowserPushRegistration, shouldRegisterPush } from "../../../../apps/we
 
 const TOKEN = "ab".repeat(32);
 
+test("only in-flight registrations retain one parent listener across engines", async () => {
+  const parent = Object.assign(new EventEmitter(), { connected: true, send: (_: unknown) => true });
+  const parentHandler = () => {};
+  parent.on("message", parentHandler);
+  const clients = Array.from({ length: 15 }, () => new PushIpc(parent));
+  expect(parent.listeners("message")).toEqual([parentHandler]);
+  const commands = clients.map((_, i) => ({ channel: PUSH_IPC_CHANNEL, type: "unregister", deviceId: "phone", requestId: "req-" + i, engine: "cc" } as const));
+  const pending = clients.map((client, i) => client.request(commands[i]!));
+  expect(parent.listenerCount("message")).toBe(2);
+  expect(await clients[1]!.request(commands[0]!)).toBe("unavailable");
+  parent.emit("message", { ...commands[0], type: "reply", state: "unexpected" });
+  for (const cmd of [...commands].reverse()) parent.emit("message", { ...cmd, type: "reply", state: "self_hosted" });
+  expect(await Promise.all(pending)).toEqual(clients.map(() => "self_hosted"));
+  expect(parent.listeners("message")).toEqual([parentHandler]);
+  expect(parent.listenerCount("disconnect")).toBe(0);
+});
+
+test("push parent disconnect, failed send, synchronous response and timeout leave no listener", async () => {
+  const command = { channel: PUSH_IPC_CHANNEL, type: "unregister", deviceId: "phone", requestId: "req", engine: "cc" } as const;
+  const parent = Object.assign(new EventEmitter(), { connected: true, send: (_: unknown) => true });
+  const client = new PushIpc(parent, 50);
+  const failed = client.request(command);
+  parent.emit("disconnect");
+  expect(await failed).toBe("unavailable");
+  expect(parent.listenerCount("message")).toBe(0);
+  parent.send = () => { throw new Error("closed"); };
+  expect(await client.request(command)).toBe("unavailable");
+  expect(parent.listenerCount("message")).toBe(0);
+  parent.send = () => parent.emit("message", { ...command, type: "reply", state: "self_hosted" });
+  expect(await client.request(command)).toBe("self_hosted");
+  expect(parent.listenerCount("message")).toBe(0);
+  parent.send = () => true;
+  expect(await client.request(command)).toBe("unavailable");
+  expect(parent.listenerCount("message")).toBe(0);
+  expect(parent.listenerCount("disconnect")).toBe(0);
+});
+
 /** Stands in for the guardian: records what the bridge sends up, answers. */
 class FakeParent extends EventEmitter {
   connected = true;

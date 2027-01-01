@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { openEnvelope, sealEnvelope, unwrapCEK, wrapCEK } from "../e2e/crypto.js";
 import type { SessionKeyStore } from "../e2e/key-store.js";
-import { OFFICIAL_PUSH_BUNDLE_ID, PUSH_EXCHANGE_TIMEOUT_MS, parsePushFrame, parsePushRegistration, parsePushUnregistration, pushAAD,
+import { OFFICIAL_PUSH_BUNDLE_ID, PUSH_EXCHANGE_TIMEOUT_MS, PUSH_RESULT_STATES, parsePushFrame, parsePushRegistration, parsePushUnregistration, pushAAD,
   pushFrame, pushScopeKey, type PushFrame, type PushRegistration, type PushResultState, type PushScope } from "./push-protocol.js";
 import { PushSignalTap, type PushSignal } from "./push-signals.js";
 import type { SequenceReceiverScope } from "./sequence-recovery.js";
@@ -20,18 +20,57 @@ export type PushIpcMessage =
   | { channel: typeof PUSH_IPC_CHANNEL; type: "revoked"; engine: string; deviceId: string }
   | { channel: typeof PUSH_IPC_CHANNEL; type: "reply"; requestId: string; state: PushResultState };
 
-type Parent = { send?: (message: unknown) => boolean; connected?: boolean; on(event: "message", listener: (message: unknown) => void): unknown };
+type Parent = {
+  send?: (message: unknown) => boolean;
+  connected?: boolean;
+  on(event: "message" | "disconnect", listener: (message: unknown) => void): unknown;
+  removeListener(event: "message" | "disconnect", listener: (message: unknown) => void): unknown;
+};
+
+// Engines may restart repeatedly under one launcher. Subscribe only while a
+// reply is due, sharing one dispatcher across engines attached to that parent.
+type Replies = Map<string, (state: PushResultState) => void>;
+const active = new WeakMap<Parent, { waiting: Replies; release: () => void }>();
+function waitForReply(parent: Parent, requestId: string, timeoutMs: number, send: () => void): Promise<PushResultState> {
+  let replies = active.get(parent);
+  if (replies?.waiting.has(requestId)) return Promise.resolve("unavailable");
+  if (!replies) {
+    const waiting: Replies = new Map();
+    const onMessage = (message: unknown) => {
+      const reply = message as Partial<PushIpcMessage>;
+      if (reply?.channel !== PUSH_IPC_CHANNEL || reply.type !== "reply" || typeof reply.requestId !== "string") return;
+      if (reply.state && PUSH_RESULT_STATES.includes(reply.state)) waiting.get(reply.requestId)?.(reply.state);
+    };
+    const onDisconnect = () => { for (const finish of waiting.values()) finish("unavailable"); };
+    parent.on("message", onMessage);
+    parent.on("disconnect", onDisconnect);
+    const release = () => {
+      parent.removeListener("message", onMessage);
+      parent.removeListener("disconnect", onDisconnect);
+      active.delete(parent);
+    };
+    replies = { waiting, release };
+    active.set(parent, replies);
+  }
+  const { waiting: queue, release } = replies;
+  return new Promise(resolve => {
+    const finish = (state: PushResultState) => {
+      if (queue.get(requestId) !== finish) return;
+      clearTimeout(timer);
+      queue.delete(requestId);
+      if (!queue.size) release();
+      resolve(state);
+    };
+    const timer = setTimeout(() => finish("unavailable"), timeoutMs);
+    timer.unref?.();
+    queue.set(requestId, finish);
+    try { send(); } catch { finish("unavailable"); }
+  });
+}
 
 /** Request/notify over the parent IPC channel. No parent: nothing leaves. */
 export class PushIpc {
-  private readonly waiting = new Map<string, (state: PushResultState) => void>();
-  constructor(private readonly parent: Parent | undefined = process as unknown as Parent, private readonly timeoutMs = 10_000) {
-    parent?.on("message", message => {
-      const reply = message as Partial<PushIpcMessage>;
-      if (reply?.channel !== PUSH_IPC_CHANNEL || reply.type !== "reply" || typeof reply.requestId !== "string") return;
-      this.waiting.get(reply.requestId)?.(reply.state as PushResultState);
-    });
-  }
+  constructor(private readonly parent: Parent | undefined = process as unknown as Parent, private readonly timeoutMs = 10_000) {}
   private connected(): boolean { return typeof this.parent?.send === "function" && this.parent.connected === true; }
   notify(message: Extract<PushIpcMessage, { type: "signal" | "revoked" }>): void {
     if (!this.connected()) return;
@@ -39,13 +78,7 @@ export class PushIpc {
   }
   request(message: Extract<PushIpcMessage, { type: "register" | "unregister" }>): Promise<PushResultState> {
     if (!this.connected()) return Promise.resolve("unavailable");
-    return new Promise(resolve => {
-      const timer = setTimeout(() => finish("unavailable"), this.timeoutMs);
-      timer.unref?.();
-      const finish = (state: PushResultState) => { clearTimeout(timer); this.waiting.delete(message.requestId); resolve(state); };
-      this.waiting.set(message.requestId, finish);
-      try { this.parent!.send!(message); } catch { finish("unavailable"); }
-    });
+    return waitForReply(this.parent!, message.requestId, this.timeoutMs, () => this.parent!.send!(message));
   }
 }
 

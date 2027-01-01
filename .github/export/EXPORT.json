@@ -4080,7 +4080,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/selfhost/push-endpoint.ts",
-      "sha256": "3d64343a68fe44b6a93bb9a585d35ab572e3ca78afb4576e3bcc4aef98ea4d9c"
+      "sha256": "f29158329e4c846a84459dcf1c75bffae21b4fdd7378d54408845df6fce6bf00"
     },
     {
       "target": "packages/bridge/cc-bridge/src/selfhost/push-protocol.ts",
@@ -4572,7 +4572,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/test/selfhost-push.test.ts",
-      "sha256": "606bd654a3241cd0767ec44c8fa5f8e790c6c963b9cada3ac170b13aca6ef985"
+      "sha256": "0b18b41177c922f0ae4bc2a0847b46e005d4579939a7eb4b3d00c73b21dab699"
     },
     {
       "target": "packages/bridge/cc-bridge/test/selfhost-runtime-ownership.test.ts",
@@ -6072,7 +6072,7 @@
     },
     {
       "target": "packages/push/test/stores.test.ts",
-      "sha256": "9b68a83ff781b1738f5710942ee85f46a97bb090567c121f64f713cb3bfdf7ce"
+      "sha256": "b13dfdf9c2ce28a35f256eaa96027dbdc5814986f27b49733e4a26dcab778324"
     },
     {
       "target": "packages/push/tsconfig.json",
@@ -6196,7 +6196,7 @@
     },
     {
       "target": "packages/relay/test/postgres-fixture.ts",
-      "sha256": "7846954f8665eb4f4a28e211d98609711eea6a5adf016ae7e044322e5b60ca86"
+      "sha256": "f290057062539625a78864215fb0db0fbb181f05e26e9a78ec53222f809437f9"
     },
     {
       "target": "packages/relay/test/scheduler-channel.test.ts",
@@ -10023,6 +10023,10 @@
       "sha256": "6a9ad3e154248079ed1ae8821372391d28d9ea39fa9fa08c760d9b008c97b0c3"
     },
     {
+      "target": "tests/postgres-socket.mjs",
+      "sha256": "b35aea05400a970e4b0e56ffa46e6e361e51a557362726442ed401aad97042b2"
+    },
+    {
       "target": "tests/test/agent-activity.test.mjs",
       "sha256": "762402dce716cb251639bacb19fc939a1fb6a31b68816e7e8264e8e02057ac41"
     },
@@ -10041,6 +10045,10 @@
     {
       "target": "tests/test/native-ios-session.test.mjs",
       "sha256": "337c4c3d184742356a7652804e7ecf35380a56655b18e1d5f6b2dd8fa381faef"
+    },
+    {
+      "target": "tests/test/postgres-socket.test.mjs",
+      "sha256": "c62743f63f61db4fb5f6aeb049fa1d144889ed0a1bd6edece96d2baf5e25e65e"
     },
     {
       "target": "tests/test/protocol-vectors.test.mjs",
