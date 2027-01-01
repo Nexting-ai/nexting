@@ -1,3 +1,2 @@
-# One independent approval covers the entire change, including the export receipt.
-# The three individual owners can review any path without joining the organization.
+# Route review requests. The Team review policy check enforces external approvals.
 * @Nexting-ai/maintainers @CN-Scars @Everydaaaaaaaaaaaaaaay @GuDong2003

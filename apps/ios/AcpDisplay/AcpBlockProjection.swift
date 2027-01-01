@@ -236,6 +236,9 @@ enum AcpBlockProjection {
         return [tool, .init(id: id + ":result", role: .activity, text: output.trimmingCharacters(in: .newlines), detail: state)]
     }
 
+    /// The computer sends the first 16 KB of each side of an edit (`ACP_JSON_MAX`).
+    private static let editTextLimit = 16 * 1024
+
     /// Antigravity paper: the Kimi rows, with the step worded as Antigravity's
     /// terminal does and an edit shown as its changed lines.
     private static func antigravityTool(_ block: AcpWireBlock, id: String) -> [ManagedAgentTranscriptItem] {
@@ -247,7 +250,7 @@ enum AcpBlockProjection {
                                                          input: input, status: status).text
         if rows.count > 1, let content = block.content, content.contains(where: { $0.type == "diff" }) {
             rows[1].text = content.map {
-                $0.type == "diff" ? AntigravityToolPresentation.diff(path: $0.path, old: $0.oldText, new: $0.newText) : contentText($0)
+                $0.type == "diff" ? AntigravityToolPresentation.diff(path: $0.path, old: $0.oldText, new: $0.newText, cutAt: editTextLimit, input: input) : contentText($0)
             }.filter { !$0.isEmpty }.joined(separator: "\n")
         }
         return rows

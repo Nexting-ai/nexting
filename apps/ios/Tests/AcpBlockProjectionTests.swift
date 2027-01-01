@@ -130,6 +130,24 @@ final class AcpBlockProjectionTests: XCTestCase {
     XCTAssertEqual(Step.diff(path: "a", old: "same", new: "same"), "@@ a +0 -0\n  same")
   }
 
+  /// The computer sends the first 16 KB of each side of an edit.
+  func testAntigravityEditInALargeFileShowsOnlyItsOwnChange() {
+    let file = (1...1000).map { "let value\($0) = 10\n" }.joined()
+    func sent(_ text: String) -> String { String(text.prefix(16 * 1024)) }
+    let near = file.replacingOccurrences(of: "value9 = 10\n", with: "value9 = 200\n")
+    let far = file.replacingOccurrences(of: "value999 = 10\n", with: "value999 = 200\n")
+    for (line, edited) in [(9, near), (999, far)] {
+      var edit = AcpWireBlock(seq: 0, kind: "tool", toolCallId: "e", title: "File a.swift", toolKind: "edit", status: "completed")
+      edit.input = #"{"Path":"/w/a.swift","Target":"let value\#(line) = 10","Replacement":"let value\#(line) = 200"}"#
+      edit.content = [AcpWireContent(type: "diff", path: "/w/a.swift", oldText: sent(file), newText: sent(edited))]
+      XCTAssertEqual(AcpBlockProjection.rows(lines: [self.line(edit)], engine: "antigravity").last?.text,
+                     "@@ a.swift +1 -1\n- let value\(line) = 10\n+ let value\(line) = 200")
+      edit.input = #"{"Path":"/w/a.swift"}"#
+      XCTAssertEqual(AcpBlockProjection.rows(lines: [self.line(edit)], engine: "antigravity").last?.text,
+                     "@@ a.swift\n" + (L10n.isZh ? "文件太大，无法在这里逐行比较" : "Too large to compare here"))
+    }
+  }
+
   func testOtherEnginesKeepTheirRows() {
     for engine in ["kimi", "opencode", "hermes"] {
       let rows = AcpBlockProjection.rows(lines: [line(tool)], engine: engine)

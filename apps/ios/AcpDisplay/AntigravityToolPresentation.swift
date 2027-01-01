@@ -51,8 +51,16 @@ enum AntigravityToolPresentation {
         path.split(whereSeparator: { $0 == "/" || $0 == "\\" }).last.map(String.init) ?? path
     }
 
-    /// The changed lines of an edit as a small diff, instead of raw JSON.
-    static func diff(path: String?, old: String?, new: String?) -> String {
+    /// The changed lines of an edit as a small diff, instead of raw JSON. `limit`
+    /// is where the sender cuts each side without saying so. Two cut sides end at
+    /// different places, so then use the texts the edit itself names.
+    static func diff(path: String?, old: String?, new: String?, cutAt limit: Int = .max, input: [String: Any]? = nil) -> String {
+        if let old, max(old.utf16.count, (new ?? "").utf16.count) >= limit {
+            guard let target = input?["Target"] as? String, let replacement = input?["Replacement"] as? String else {
+                return "@@ \(path.map(name) ?? "")\n" + (L10n.isZh ? "文件太大，无法在这里逐行比较" : "Too large to compare here")
+            }
+            return diff(path: path, old: target, new: replacement)
+        }
         func lines(_ text: String?) -> [String] {
             guard let text, !text.isEmpty else { return [] }
             var parts = text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")

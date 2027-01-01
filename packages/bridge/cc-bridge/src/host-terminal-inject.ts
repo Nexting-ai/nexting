@@ -438,6 +438,15 @@ function isOfficialQueueHint(text: string): boolean {
   return /^press up to edit queued messages$/i.test(text.trim());
 }
 
+/** Faint text Claude Code shows in an EMPTY composer after a reply fails: try
+ * again, fix the login, model or full context first, or go back. A plain-text
+ * dump drops the styling, so the hint must be all the composer holds: a draft
+ * that only starts this way is still a draft. */
+function isOfficialRetryHint(text: string, below: string[]): boolean {
+  return /^(?:(?:send a|resend your) message to try again|once fixed, (?:send a|resend your) message|run \/rewind to go back)$/i.test(text.trim())
+    && isOfficialTuiChrome(below.find((line) => line.trim()) ?? "");
+}
+
 function isOfficialTuiChrome(line: string): boolean {
   const t = line.trim();
   if (!t) return true;
@@ -472,6 +481,7 @@ export function officialTuiComposerDraft(text: string): string | null {
     if (isSubmittedTurnAfterPrompt(lines.slice(i + 1).join("\n"))) continue;
     const draft = m[1].trim();
     if (isOfficialQueueHint(draft)) continue;
+    if (isOfficialRetryHint(draft, lines.slice(i + 1))) return null;
     return draft.length > 0 ? draft : null;
   }
   return null;
@@ -485,6 +495,7 @@ function isOfficialTuiDirtyComposer(text: string): boolean {
     if (isSubmittedTurnAfterPrompt(lines.slice(i + 1).join("\n"))) continue;
     const draft = m[1].trim();
     if (isOfficialQueueHint(draft)) continue;
+    if (isOfficialRetryHint(draft, lines.slice(i + 1))) return false;
     return draft.length > 0;
   }
   return false;
