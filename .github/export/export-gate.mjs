@@ -17,6 +17,11 @@ const CODE_COMMENT_RE = /^\s*(?:\/\/|\/\*|\*|#(?![!\w(]))|\s\/\/\s|\/\*|<!--/;
 const DEFAULT_ALLOWED_EMAIL_DOMAINS = ['users.noreply.github.com'];
 // Parts of the repository with their own checks (device SDK, DIY hardware, the OpenClaw plugin, README assets).
 export const OUT_OF_SCOPE_RE = /^(?:devices|hardware-opensource|plugin)\/|^\.github\/(?:assets\/|workflows\/nexting-devices-)/;
+// Exact already published vendor links outside the self-hosted software snapshot.
+// A rename or any byte change needs a new review. No other rule is affected.
+const REVIEWED_PUBLIC_LINKS = new Map(Object.entries(JSON.parse(fs.readFileSync(
+  new URL('./reviewed-public-links.json', import.meta.url), 'utf8',
+))));
 // The front pages (root README and its translations under docs/readme/) link to the product site; source code must not name it.
 const FRONT_PAGE_RE = /^(?:docs\/readme\/)?README(?:\.[\w-]+)?\.md$/;
 
@@ -225,13 +230,12 @@ function listCandidateFiles(root) {
       const tab = record.indexOf('\t');
       if (tab === -1) continue;
       const mode = record.slice(0, tab).split(' ')[0], rel = record.slice(tab + 1);
-      if (OUT_OF_SCOPE_RE.test(rel)) continue;
       if (mode === '160000') findings.push({ rule: 'unexpected-gitlink', category: 'receipt', target: rel, detail: 'Git submodule/gitlink (mode 160000) is forbidden in export' });
       else if (mode === '120000') findings.push({ rule: 'unexpected-symlink', category: 'receipt', target: rel, detail: 'Tracked Git symlink (mode 120000) is forbidden in export' });
       else if (rel !== RECEIPT_PATH) candidates.add(rel);
     }
     for (const rel of execFileSync('git', ['-C', root, 'ls-files', '--others', '--exclude-standard', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean)) {
-      if (rel !== RECEIPT_PATH && !OUT_OF_SCOPE_RE.test(rel)) candidates.add(rel);
+      if (rel !== RECEIPT_PATH) candidates.add(rel);
     }
     for (const rel of [...candidates].sort(compareExportTargets)) {
       const check = inspectRelativeTarget(root, rel);
@@ -244,7 +248,6 @@ function listCandidateFiles(root) {
   const visit = dir => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const abs = path.join(dir, entry.name), rel = path.relative(root, abs).split(path.sep).join('/');
-      if (OUT_OF_SCOPE_RE.test(entry.isDirectory() ? `${rel}/` : rel)) continue;
       if (isForbiddenGitSegment(entry.name)) findings.push({ rule: 'unexpected-git-metadata', category: 'receipt', target: rel, detail: 'Exported snapshot must not contain .git metadata' });
       else if (entry.isSymbolicLink()) findings.push({ rule: 'unexpected-symlink', category: 'receipt', target: rel, detail: 'Exported snapshot must not contain symbolic links' });
       else if (entry.isDirectory()) {
@@ -272,6 +275,8 @@ export function scanFileContent(target, buffer, { privateTokens = PRIVATE_TOKENS
     : decoded.lines;
   const binary = decoded.binary && !TEXT_FILE_RE.test(target);
   const isProse = target.endsWith('.md');
+  const reviewedLinks = OUT_OF_SCOPE_RE.test(target) && REVIEWED_PUBLIC_LINKS.has(target)
+    && REVIEWED_PUBLIC_LINKS.get(target) === createHash('sha256').update(buffer).digest('hex');
   const checkTextTraces = !binary && (TEXT_FILE_RE.test(target) || buffer.includes(0)) && !isThirdParty && target !== BOUNDARY_TEST_SELF;
   const checkComments = checkTextTraces && !target.endsWith('.json') && !target.endsWith('.css') && !target.endsWith('.svg');
 
@@ -284,7 +289,7 @@ export function scanFileContent(target, buffer, { privateTokens = PRIVATE_TOKENS
       }
       if (!binary && carriesPrivateToken(line, privateTokens)) addFinding({ rule: 'private-team-token', category: 'provenance', target, ...loc, detail: 'Matched hashed team member handle or private repository slug' });
     }
-    if (!isTest && !isThirdParty && !isReceipt && !FRONT_PAGE_RE.test(target)) {
+    if (!isTest && !isThirdParty && !isReceipt && !FRONT_PAGE_RE.test(target) && !reviewedLinks) {
       const domain = matchCommercialDomain(line, target);
       if (domain) addFinding({ rule: 'official-commercial-domain', category: 'domain', target, ...loc, detail: `Commercial endpoint or identifier "${domain}"` });
     }
@@ -303,7 +308,7 @@ export function scanFileContent(target, buffer, { privateTokens = PRIVATE_TOKENS
 export function scanExportTree(root, { checkReceipt = true, privateTokens = PRIVATE_TOKENS } = {}) {
   const resolvedRoot = path.resolve(root);
   const { files: diskFiles, findings } = listCandidateFiles(resolvedRoot);
-  const diskSet = new Set(diskFiles);
+  const diskSet = new Set(diskFiles.filter(target => !OUT_OF_SCOPE_RE.test(target)));
   const receiptCheck = inspectRelativeTarget(resolvedRoot, RECEIPT_PATH);
   let receiptVerified = false;
   if (receiptCheck.state === 'symlink') findings.push({ rule: 'unexpected-symlink', category: 'receipt', target: RECEIPT_PATH, detail: `${RECEIPT_PATH} must not be a symbolic link` });
@@ -345,7 +350,7 @@ export function scanExportTree(root, { checkReceipt = true, privateTokens = PRIV
             failReceipt('export-receipt-mismatch', target, `File SHA-256 differs from ${RECEIPT_PATH}`);
           }
         }
-        for (const target of diskFiles) if (!receiptMap.has(target)) failReceipt('export-receipt-mismatch', target, `Present on disk but missing from ${RECEIPT_PATH}`);
+        for (const target of diskSet) if (!receiptMap.has(target)) failReceipt('export-receipt-mismatch', target, `Present on disk but missing from ${RECEIPT_PATH}`);
         receiptVerified = clean && findings.every(item => item.category !== 'receipt');
       }
     }
@@ -408,7 +413,9 @@ export function scanGitHistory(root, { revRange = 'HEAD', allowEmailDomains = []
     }
 
     checkIdentityEmail(authorEmail, `commit:${shortSha}:author`, findings, allowedDomains);
-    checkIdentityEmail(committerEmail, `commit:${shortSha}:committer`, findings, allowedDomains);
+    if (committerName !== 'GitHub' || committerEmail !== 'noreply@github.com') {
+      checkIdentityEmail(committerEmail, `commit:${shortSha}:committer`, findings, allowedDomains);
+    }
     if (carriesPrivateToken(`${authorName}\n${committerName}`, privateTokens)) {
       findings.push({ rule: 'history-private-team-token', category: 'history', target: `commit:${shortSha}:identity`, detail: 'Commit author or committer name matches a private team handle' });
     }

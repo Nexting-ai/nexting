@@ -4,7 +4,7 @@
   "description": "OpenClaw Pinclaw hardware voice interface channel plugin",
   "repository": {
     "type": "git",
-    "url": "https://github.com/ericshang98/pinclaw.git",
+    "url": "https://github.com/Nexting-ai/nexting.git",
     "directory": "plugin"
   },
   "homepage": "https://pinclaw.ai",

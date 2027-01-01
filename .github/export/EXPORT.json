@@ -16,11 +16,15 @@
     },
     {
       "target": ".github/export/export-gate.mjs",
-      "sha256": "f751ee7a955f55b6e477d068eae24b0acd90ab84a07276173e36f42028d01bd4"
+      "sha256": "62c95b0b8a123684e1d090d0471d152db950479f603c4a6d29226fe88b977de9"
     },
     {
       "target": ".github/export/regen-export.py",
       "sha256": "b4cae86c49bf4fd9a4704b3de1506f409d47d2f16c208bbd6a82e12543eadaac"
+    },
+    {
+      "target": ".github/export/reviewed-public-links.json",
+      "sha256": "a5b4dc9c7c280cabbc3273b6856de08b875733e018215efd60d0902a23db80a7"
     },
     {
       "target": ".github/export/sbom.sh",
@@ -1272,7 +1276,7 @@
     },
     {
       "target": "docs/maintainers/release-and-export.md",
-      "sha256": "d5abe3e91e979b57e7fede1a4426094f2dcd5e3808b9da7b3b7ca5991e129b6e"
+      "sha256": "fb246ce013002ec96ce36927adcfa884b4a1095839acaf989d7ada5a628de0ce"
     },
     {
       "target": "docs/README.md",
@@ -5800,11 +5804,11 @@
     },
     {
       "target": "shared/dictation/web-dictation.test.ts",
-      "sha256": "424117459c6e014675c8136548c6a46c6567428222843377902e7acb3deafcb0"
+      "sha256": "0106330c72cf8520c3f23b45c935ecd9de042592357797da3657a223abcdbd33"
     },
     {
       "target": "shared/dictation/web-dictation.ts",
-      "sha256": "d600f3b331c5ebccb843d2999fdae2b363cbf64d89319c159eb726946da15e21"
+      "sha256": "07f0d0c204ec3d284a7ee740d588e2b7bdf4c8c421c54d7fd7a35b4a09002981"
     },
     {
       "target": "shared/elastic-feed/controller.ts",
@@ -6304,7 +6308,7 @@
     },
     {
       "target": "tests/integration/continuation-reconnect-dedup.test.ts",
-      "sha256": "b81ffe3759203082210c37c262437a9d794e9594720b4b0afd9f14f4f1a1ad74"
+      "sha256": "7796cb412835ac576739dc4db095175fd14e0be991226b23d053025600688e4b"
     },
     {
       "target": "tests/integration/hosted-approval.test.ts",
@@ -6340,7 +6344,7 @@
     },
     {
       "target": "tests/test/export-gate.test.mjs",
-      "sha256": "0ea0873df5784217cc95fe1a5fa1169b596b5e9efb9695520ff687296f3c8c9f"
+      "sha256": "73fe8d6a18b3cb32498d6c387cecd7f54e4010376cf09aea17d5474f804a4590"
     },
     {
       "target": "tests/test/native-ios-session.test.mjs",

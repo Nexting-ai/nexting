@@ -5,7 +5,7 @@
  *
  * - `POST /api/v1/stt/transcribe?origin=app` returns `{ text }`.
  * - `POST /api/v1/dictation/polish` (optional, longer text) returns `{ text, changed }`.
- * - `POST /api/v1/voice-clips` stores the recording in the background. A failure is ignored.
+ * - `POST /api/v1/voice-clips` stores a recording only with explicit history permission.
  */
 
 export const WEB_DICTATION_SAMPLE_RATE = 16_000;
@@ -37,6 +37,8 @@ export type WebDictationOptions = {
   /** Origin of the speech service, for example "https://speech.example.test". There is no default. */
   apiBase: string;
   surface?: "mac_global" | "web_chat" | "windows_desktop";
+  /** Current account's explicit consent to retain audio and text. Off by default. */
+  allowVoiceHistory?: () => boolean;
   getAccessToken: () => Promise<string | null | undefined>;
   onStateChange: (state: WebDictationState) => void;
   onTranscript: (text: string) => void;
@@ -177,11 +179,12 @@ async function fetchWithTimeout(
   parentSignal?: AbortSignal,
 ): Promise<Response> {
   const controller = new AbortController();
+  parentSignal?.throwIfAborted();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   const onParentAbort = () => controller.abort();
   parentSignal?.addEventListener("abort", onParentAbort, { once: true });
   try {
-    return await fetchImpl(url, { ...init, signal: controller.signal });
+    return await fetchImpl(url, { ...init, redirect: "error", signal: controller.signal });
   } finally {
     clearTimeout(timer);
     parentSignal?.removeEventListener("abort", onParentAbort);
@@ -208,16 +211,28 @@ export function insertTextAtTextareaSelection(
 }
 
 export function createWebDictationController(options: WebDictationOptions): WebDictationController {
-  const apiBase = options.apiBase.replace(/\/+$/, "");
+  const endpoint = new URL(options.apiBase);
+  const local = ["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname);
+  if ((endpoint.protocol !== "https:" && !(local && endpoint.protocol === "http:"))
+      || endpoint.username || endpoint.password || /[?#]/.test(endpoint.href)) {
+    throw new TypeError("Dictation requires an HTTPS service or a loopback server");
+  }
+  const apiBase = endpoint.href.replace(/\/+$/, "");
   const fetchImpl = options.fetchImpl ?? ((input: RequestInfo | URL, init?: RequestInit) => globalThis.fetch(input, init));
   const surface = options.surface ?? "web_chat";
+  function historyAllowed() {
+    try { return options.allowVoiceHistory?.() === true; }
+    catch { return false; } // An unavailable preference cannot authorize storage.
+  }
 
   let currentState: WebDictationState = { ...IDLE_STATE };
   let disposed = false;
   let dismissTimer: ReturnType<typeof setTimeout> | null = null;
   let activeCapture: {
     id: string;
+    token: string;
     recordedAt: string;
+    historyAtStart: boolean;
     stream: MediaStream;
     context: AudioContext;
     source: MediaStreamAudioSourceNode;
@@ -228,6 +243,8 @@ export function createWebDictationController(options: WebDictationOptions): WebD
     stopping: boolean;
   } | null = null;
   let inflightAbort: AbortController | null = null;
+  let opening: AbortController | null = null;
+  const uploads = new Set<AbortController>();
   let levelEmitAt = 0;
 
   const clearDismiss = () => {
@@ -268,6 +285,8 @@ export function createWebDictationController(options: WebDictationOptions): WebD
   };
 
   const stop = async (): Promise<void> => {
+    opening?.abort();
+    opening = null;
     const capture = activeCapture;
     if (!capture || capture.stopping) return;
     capture.stopping = true;
@@ -284,9 +303,9 @@ export function createWebDictationController(options: WebDictationOptions): WebD
     inflightAbort = abort;
 
     try {
-      const token = await options.getAccessToken();
+      const token = await options.getAccessToken().catch(() => null);
       if (abort.signal.aborted || disposed) return;
-      if (!token) {
+      if (!token || token !== capture.token) {
         fail("signedOut");
         return;
       }
@@ -321,6 +340,7 @@ export function createWebDictationController(options: WebDictationOptions): WebD
       if (abort.signal.aborted || disposed) return;
       let parsed: unknown = null;
       try { parsed = await response.json(); } catch { parsed = null; }
+      if (abort.signal.aborted || disposed) return;
 
       if (response.status !== 200) {
         fail(classifyTranscribeError(response.status, parsed));
@@ -377,10 +397,18 @@ export function createWebDictationController(options: WebDictationOptions): WebD
       }
 
       if (abort.signal.aborted || disposed) return;
+      const currentToken = await options.getAccessToken().catch(() => null);
+      if (abort.signal.aborted || disposed) return;
+      if (currentToken !== token) {
+        fail("signedOut");
+        return;
+      }
       emit({ ...IDLE_STATE });
+      if (abort.signal.aborted || disposed) return;
       options.onTranscript(finalText);
 
-      // Background Voice History upload — best-effort, never blocks or fails insertion.
+      if (disposed || abort.signal.aborted || !capture.historyAtStart || !historyAllowed()) return;
+      // A storage failure must not undo the text that has already been inserted.
       const historyForm = new FormData();
       historyForm.set("id", capture.id);
       historyForm.set("recordedAt", capture.recordedAt);
@@ -388,8 +416,9 @@ export function createWebDictationController(options: WebDictationOptions): WebD
       historyForm.set("transcript", raw);
       historyForm.set("mode", "cloud");
       historyForm.set("source", "dictation");
-      historyForm.set("surface", surface === "web_chat" ? "mac_global" : "mac_global");
+      historyForm.set("surface", surface);
       historyForm.set("file", new Blob([wavBytes], { type: "audio/wav" }), `${capture.id}.wav`);
+      uploads.add(abort);
       void fetchWithTimeout(
         fetchImpl,
         `${apiBase}/api/v1/voice-clips`,
@@ -400,18 +429,16 @@ export function createWebDictationController(options: WebDictationOptions): WebD
           credentials: "omit",
         },
         UPLOAD_TIMEOUT_MS,
-      ).catch(() => undefined);
+        abort.signal,
+      ).catch(() => undefined).finally(() => uploads.delete(abort));
     } finally {
       if (inflightAbort === abort) inflightAbort = null;
     }
   };
 
-  const start = async (): Promise<void> => {
-    if (disposed || activeCapture || currentState.phase === "finishing") return;
-    clearDismiss();
-
+  const openMicrophone = async (signal: AbortSignal): Promise<void> => {
     const token = await options.getAccessToken().catch(() => null);
-    if (disposed) return;
+    if (signal.aborted) return;
     if (!token) {
       fail("signedOut");
       return;
@@ -433,6 +460,7 @@ export function createWebDictationController(options: WebDictationOptions): WebD
         },
       });
     } catch (firstError) {
+      if (signal.aborted) return;
       const classified = classifyMicrophoneError(firstError);
       if (classified === "microphoneDenied") {
         fail("microphoneDenied");
@@ -441,12 +469,12 @@ export function createWebDictationController(options: WebDictationOptions): WebD
       try {
         stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       } catch (secondError) {
-        fail(classifyMicrophoneError(secondError));
+        if (!signal.aborted) fail(classifyMicrophoneError(secondError));
         return;
       }
     }
 
-    if (disposed) {
+    if (signal.aborted) {
       for (const track of stream.getTracks()) track.stop();
       return;
     }
@@ -459,15 +487,15 @@ export function createWebDictationController(options: WebDictationOptions): WebD
       return;
     }
 
-    let context: AudioContext;
+    let context: AudioContext | undefined;
     try {
-      context = new AudioCtx({ sampleRate: WEB_DICTATION_SAMPLE_RATE });
-    } catch {
-      context = new AudioCtx();
-    }
-
-    try {
+      try {
+        context = new AudioCtx({ sampleRate: WEB_DICTATION_SAMPLE_RATE });
+      } catch {
+        context = new AudioCtx();
+      }
       if (context.state === "suspended") await context.resume();
+      signal.throwIfAborted();
       const source = context.createMediaStreamSource(stream);
       const processor = context.createScriptProcessor(2048, 1, 1);
       const sink = context.createGain();
@@ -475,7 +503,9 @@ export function createWebDictationController(options: WebDictationOptions): WebD
 
       const capture = {
         id: randomTakeId(),
+        token,
         recordedAt: new Date().toISOString(),
+        historyAtStart: historyAllowed(),
         stream,
         context,
         source,
@@ -490,7 +520,7 @@ export function createWebDictationController(options: WebDictationOptions): WebD
       processor.onaudioprocess = (event: AudioProcessingEvent) => {
         if (activeCapture !== capture || capture.stopping || disposed) return;
         const channel = event.inputBuffer.getChannelData(0);
-        const samples = resampleToInt16Mono(channel, context.sampleRate, WEB_DICTATION_SAMPLE_RATE);
+        const samples = resampleToInt16Mono(channel, capture.context.sampleRate, WEB_DICTATION_SAMPLE_RATE);
         if (!samples.length) return;
         const rawBytes = new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength);
         const remaining = WEB_DICTATION_MAX_PCM_BYTES - capture.totalBytes;
@@ -519,14 +549,30 @@ export function createWebDictationController(options: WebDictationOptions): WebD
       sink.connect(context.destination);
       emit({ phase: "recording", level: 0, failure: null });
     } catch {
-      for (const track of stream.getTracks()) track.stop();
-      void context.close().catch(() => undefined);
-      fail("microphoneUnavailable");
+      if (activeCapture?.stream === stream) teardownCapture();
+      else {
+        for (const track of stream.getTracks()) track.stop();
+        void context?.close().catch(() => undefined);
+      }
+      if (!signal.aborted) fail("microphoneUnavailable");
     }
+  };
+
+  const start = async (): Promise<void> => {
+    if (disposed || opening || activeCapture || currentState.phase === "finishing") return;
+    clearDismiss();
+    const request = new AbortController();
+    opening = request;
+    try { await openMicrophone(request.signal); }
+    finally { if (opening === request) opening = null; }
   };
 
   const cancel = () => {
     clearDismiss();
+    opening?.abort();
+    opening = null;
+    for (const upload of uploads) upload.abort();
+    uploads.clear();
     teardownCapture();
     inflightAbort?.abort();
     inflightAbort = null;
@@ -536,7 +582,7 @@ export function createWebDictationController(options: WebDictationOptions): WebD
   return {
     state: () => currentState,
     async toggle() {
-      if (activeCapture) await stop();
+      if (activeCapture || opening) await stop();
       else await start();
     },
     start,

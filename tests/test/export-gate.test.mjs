@@ -7,7 +7,7 @@ import { join, relative, sep } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { isValidExportPath, RECEIPT_PATH, scanFileContent } from '../../.github/export/export-gate.mjs';
+import { isValidExportPath, RECEIPT_PATH, scanFileContent, scanGitHistory, scanExportTree } from '../../.github/export/export-gate.mjs';
 
 const run = promisify(execFile);
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
@@ -197,6 +197,54 @@ test('export gate blocks injected secret, commercial domain, and personal email 
   assert.equal(cleanHistoryRes.code, 0, cleanHistoryRes.stderr || cleanHistoryRes.stdout);
   const finalReport = JSON.parse(cleanHistoryRes.stdout);
   assert.deepEqual([finalReport.ok, finalReport.receiptVerified, finalReport.checkedCommits, finalReport.privateFindings], [true, true, 1, 0]);
+});
+
+test('independently published files are scanned without adding them to the software snapshot', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'export-independent-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await run('git', ['init', '-b', 'main', root]);
+  await mkdir(join(root, 'plugin'));
+  const target = 'plugin/README.md';
+  // Standalone snapshots omit the independent packages.
+  const approved = await readFile(join(repoRoot, target)).catch(error => {
+    if (error.code !== 'ENOENT') throw error;
+    return Buffer.from('Example\n');
+  });
+  const domain = f => f.rule === 'official-commercial-domain';
+  assert.equal(scanFileContent(target, approved).some(domain), false);
+  const example = Buffer.from('https://nexting.ai');
+  const links = approved.includes(example) ? approved : example;
+  assert.equal(scanFileContent('plugin/other.md', links).some(domain), true);
+  assert.equal(scanFileContent(target, Buffer.concat([links, Buffer.from('\n')])).some(domain), true);
+  await writeFile(join(root, target), approved);
+  await run('git', ['-C', root, 'add', '--', target]);
+  await writeFile(join(root, 'README.md'), '# Example\n');
+  await run('python3', [regenScript, '--root', root]);
+  const manifest = JSON.parse(await readFile(join(root, RECEIPT_PATH)));
+  assert.deepEqual(manifest.files.map(f => f.target), ['README.md']);
+  assert.deepEqual(scanExportTree(root).findings, []);
+  await writeFile(join(root, target), Buffer.concat([approved, Buffer.from('ghp_' + 'a'.repeat(36))]));
+  await writeFile(join(root, 'plugin/new.md'), 'https://nexting.ai');
+  const res = scanExportTree(root);
+  assert.ok(res.findings.some(f => f.target === target && f.category === 'secret'));
+  assert.ok(res.findings.some(f => f.target === 'plugin/new.md' && domain(f)));
+});
+
+test('only the GitHub service committer pair may use its service email', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'export-identity-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await run('git', ['init', '-b', 'main', root]);
+  const check = async (name, email, author = 'dev@users.noreply.github.com') => {
+    await run('git', ['-C', root, 'commit', '--allow-empty', '-m', 'Update usage'], {
+      env: { ...process.env, GIT_AUTHOR_NAME: 'Dev', GIT_AUTHOR_EMAIL: author, GIT_COMMITTER_NAME: name, GIT_COMMITTER_EMAIL: email },
+    });
+    return scanGitHistory(root, { revRange: 'HEAD^!' }).findings;
+  };
+  const service = 'noreply@github.com';
+  assert.deepEqual(await check('GitHub', service), []);
+  assert.ok((await check('Other', service)).some(f => f.target.endsWith(':committer')));
+  assert.ok((await check('GitHub', 'other@github.com')).some(f => f.target.endsWith(':committer')));
+  assert.ok((await check('GitHub', service, service)).some(f => f.target.endsWith(':author')));
 });
 
 test('front pages and their translations may link the product site; other docs and source may not', () => {
