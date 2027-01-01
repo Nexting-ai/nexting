@@ -2304,7 +2304,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/host-terminal-inject.ts",
-      "sha256": "3f1889dae95793046323234fd4ce2addb906238bf41418b2be776773df024460"
+      "sha256": "95f1efd8e566db1f91e40dac6ca14730493a39c1e8c6ff7f294ac5268b6dac60"
     },
     {
       "target": "packages/bridge/cc-bridge/src/host-terminal-question.ts",
@@ -2861,6 +2861,10 @@
     {
       "target": "packages/bridge/cc-bridge/test/helpers/task-owned-service-lock.ts",
       "sha256": "69b9ab6ca524a13853f5552d68fbb0a1b32a65c5238d952c3a54edd8df6553c6"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/test/host-terminal-retry-hint.test.ts",
+      "sha256": "4338605b849c03a1885e49365adce9ab462ee9a68819e90e3ad2570d94a05a75"
     },
     {
       "target": "packages/bridge/cc-bridge/test/local-channel-allowlist.test.ts",
