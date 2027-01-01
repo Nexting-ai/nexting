@@ -2336,6 +2336,7 @@ function assertMetadataEventTypes(frame: JsonRecord): void {
     "request_in_flight",
     "already_queued",
     // Self-hosted: another local process (terminal / official bridge) runs it.
+    "external_session_unavailable",
     "cc_session_active_elsewhere",
     "grok_session_active_elsewhere",
     "codex_account_changed", "codex_account_unverified", "codex_login_required", "codex_account_syncing",

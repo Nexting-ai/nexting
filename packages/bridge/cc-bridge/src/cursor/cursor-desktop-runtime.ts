@@ -40,9 +40,6 @@ import {
 import {
   cursorWritableTwinStorePath,
   loadCursorWritableTwinStore,
-  rememberWritableTwin,
-  resolveWritableTwin,
-  saveCursorWritableTwinStore,
 } from "./cursor-writable-twin.js";
 import {
   cursorCreatedTerminalStorePath,
@@ -54,7 +51,6 @@ import {
   cursorDesktopUnsupportedCapabilities,
   type CursorDesktopCapabilitySnapshot,
 } from "./cursor-bridge-contract.js";
-import { defaultInjectCursorTui } from "./cursor-host-tui.js";
 import { createCursorAcpClient } from "./acp-client.js";
 import {
   egressGatedSpawn,
@@ -62,7 +58,6 @@ import {
   type EngineEgressResolver,
 } from "../engine-egress.js";
 import { homedir } from "node:os";
-import { stripMarkdownImageMarkup } from "../image-refs.js";
 import {
   emptyCursorSidebarState,
   projectCursorSidebar,
@@ -156,14 +151,6 @@ export type CursorDesktopRuntimeDependencies = {
     force: boolean,
   ) => Promise<CursorDesktopSendResult>;
   launchCursor: (workspace?: string) => Promise<void>;
-  injectPrompt: (input: {
-    threadId: string;
-    text: string;
-    workspace?: string;
-    model?: string;
-    images?: Array<{ data: string; mimeType: string }>;
-    onHandoff?: () => void;
-  }) => Promise<{ ok: boolean; error?: string; text?: string }>;
   createSession: (input: {
     cwd: string;
     text: string;
@@ -172,13 +159,6 @@ export type CursorDesktopRuntimeDependencies = {
     beforePrompt?: (sessionId: string) => Promise<boolean>;
     onHandoff?: () => void;
   }) => Promise<{ ok: boolean; error?: string; sessionId?: string }>;
-  injectTui: (input: {
-    threadId: string;
-    text: string;
-    workspace?: string;
-    model?: string;
-    transcriptPath?: string;
-  }) => Promise<{ ok: boolean; typed?: boolean }>;
   sleep: (milliseconds: number) => Promise<void>;
   realpath: (value: string) => Promise<string>;
   statDirectory: (value: string) => Promise<boolean>;
@@ -290,42 +270,6 @@ async function promptUntilHandoff(
 
 type CursorAgentSpawn = ReturnType<typeof egressGatedSpawn>;
 
-async function defaultInjectPrompt(input: {
-  threadId: string;
-  text: string;
-  workspace?: string;
-  model?: string;
-  images?: Array<{ data: string; mimeType: string }>;
-  onHandoff?: () => void;
-}, spawn?: CursorAgentSpawn): Promise<{ ok: boolean; error?: string; text?: string }> {
-  const agent = await cursorAgentPath();
-  if (!agent) return { ok: false, error: "cursor_agent_missing" };
-  const cwd = await assertWorkspace(input.workspace);
-  if (!cwd) return { ok: false, error: "cursor_desktop_workspace_invalid" };
-  const blocks = acpPromptBlocks(input.text, input.images);
-  if (!blocks.length) return { ok: false, error: "cursor_desktop_prompt_invalid" };
-  const client = createCursorAcpClient({
-    args: ["acp"],
-    cwd,
-    spawn,
-  });
-  try {
-    await client.initialize();
-    try {
-      await client.resumeSession({ sessionId: input.threadId, cwd });
-    } catch {
-      await client.loadSession({ sessionId: input.threadId, cwd });
-    }
-    await promptUntilHandoff(client, input.threadId, blocks, input.onHandoff);
-    return { ok: true };
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    return { ok: false, error: message.slice(0, 4_096) };
-  } finally {
-    await client.stop("cursor desktop acp send complete").catch(() => undefined);
-  }
-}
-
 async function defaultCreateSession(input: {
   cwd: string;
   text: string;
@@ -383,7 +327,6 @@ export class CursorDesktopRuntime {
   private readonly intentCache = new Map<string, Promise<CursorDesktopOperationResult>>();
   private lastInstances: CursorDesktopInstance[] = [];
   private createTail: Promise<void> = Promise.resolve();
-  private readonly sendTails = new Map<string, Promise<void>>();
   private readonly follows = new Map<string, CursorDesktopFollow>();
   private readonly nativeHistorySessions = new Set<string>();
   private readonly lastFollowCursors = new Map<string, CursorDesktopHistoryCursor>();
@@ -430,10 +373,7 @@ export class CursorDesktopRuntime {
       readSidebarState: () => readCursorDesktopSidebarState(),
       sendMessage: sendCursorDesktopMessage,
       launchCursor,
-      injectPrompt: (input) => defaultInjectPrompt(input, agentSpawn),
       createSession: (input) => defaultCreateSession(input, agentSpawn),
-      injectTui: (input) =>
-        defaultInjectCursorTui({ ...input, egress: options.egress }),
       sleep: defaultSleep,
       realpath: fsp.realpath,
       statDirectory: async (value) => (await fsp.stat(value)).isDirectory(),
@@ -617,7 +557,7 @@ export class CursorDesktopRuntime {
       connected,
       supported,
       canList: connected || this.sessions.size > 0,
-      canSend: connected || configured || this.sessions.size > 0,
+      canSend: [...this.sessions.values()].some(session => session.desktopCanSend),
       canCreate: this.createVerified,
       ...(version ? { desktopVersion: version } : {}),
       capabilityRevision: CURSOR_DESKTOP_CAPABILITY_REVISION,
@@ -915,52 +855,20 @@ export class CursorDesktopRuntime {
         session = this.sessions.get(sessionId);
       }
       if (!session) return result(false, "cursor_desktop_thread_unknown", true);
-      const resolved = resolveWritableTwin({
-        surface: session.surface,
-        nativeThreadId: session.nativeThreadId,
-        twinNativeId: this.writableTwins[session.nativeThreadId],
-      });
-      if (resolved.action === "spawn") {
-        if (!session.cwd) {
-          return result(false, "cursor_desktop_workspace_invalid", true);
-        }
-        const created = await this.dependencies.createSession({
-          cwd: session.cwd,
-          text,
-          ...(model ? { model } : {}),
-          ...(images?.length ? { images } : {}),
-        });
-        if (!created.ok || !created.sessionId) {
-          return result(false, "cursor_desktop_create_unavailable", true);
-        }
-        this.writableTwins = rememberWritableTwin(
-          this.writableTwins,
-          session.nativeThreadId,
-          created.sessionId,
-        );
-        saveCursorWritableTwinStore(this.writableTwinStorePath, this.writableTwins);
-        this.markCreateVerified();
-        try {
-          await this.refresh();
-        } catch {
-          /* catalog refresh is best-effort; the ACP id is the write proof */
-        }
-        return {
-          ...result(true, "cursor_desktop_injected", false),
-          sessionId: canonicalCursorDesktopSessionId(
-            this.options.sourceDeviceId,
-            created.sessionId,
-          ),
-        };
-      }
-      return this.sendThroughAcp(
-        resolved.nativeThreadId,
-        text,
-        session.transcriptPath,
-        model,
-        session.cwd,
-        images,
-      );
+      // Desktop traffic is forwarded to the exact native thread only.
+      // The Desktop wire cannot express model overrides or image blocks.
+      const thread = this.threads.get(session.nativeThreadId);
+      if (!thread || !session.desktopCanSend || model || images?.length)
+        return result(false, "cursor_desktop_thread_not_sendable", true);
+      const reply = await this.dependencies.sendMessage(thread, text, false);
+      if ((reply.status === "submitted" || reply.status === "queued") &&
+          reply.threadId === thread.id && reply.windowId === thread.windowId)
+        return result(true, "cursor_desktop_injected", false, sessionId);
+      // Unreachable: Cursor closed before the request left, so nothing was delivered.
+      if (reply.status === "unknown-thread" || reply.status === "not-sendable" ||
+          (reply.status === "error" && reply.message === "cursor_desktop_unreachable"))
+        return result(false, "cursor_desktop_thread_not_sendable", true);
+      return result(false, "cursor_desktop_delivery_unknown", false);
     });
   }
 
@@ -1044,7 +952,7 @@ export class CursorDesktopRuntime {
     const liveSendable = thread?.source === "local" || thread?.source === "cloud";
     const composer = this.lastUsableSidebarState?.composers[nativeThreadId];
     const created = this.createdTerminals[nativeThreadId];
-    const canSend = liveSendable || Boolean(transcript) || configured || Boolean(composer) || Boolean(created);
+    const canSend = liveSendable;
     const transcriptTimestamp = transcript ? Date.parse(transcript.updatedAt) : 0;
     const cwd = composer?.cwd || transcript?.cwd || created?.cwd;
     return {
@@ -1072,109 +980,9 @@ export class CursorDesktopRuntime {
       desktopCanList: canList,
       desktopCanSend: canSend,
       desktopCanCreate: this.createVerified,
-      desktopCanCancel: true,
+      desktopCanCancel: false,
       ...cursorDesktopUnsupportedCapabilities,
     };
-  }
-
-  private async sendThroughAcp(
-    threadId: string,
-    text: string,
-    transcriptPath?: string,
-    model?: string,
-    workspace?: string,
-    images?: Array<{ data: string; mimeType: string }>,
-  ): Promise<CursorDesktopOperationResult> {
-    const previous = this.sendTails.get(threadId) ?? Promise.resolve();
-    let finished: Promise<void> = Promise.resolve();
-    const receipt = previous.then(
-      () => {
-        const run = this.startAcpSend(
-          threadId,
-          text,
-          transcriptPath,
-          model,
-          workspace,
-          images,
-        );
-        finished = run.finished;
-        return run.receipt;
-      },
-      () => {
-        const run = this.startAcpSend(
-          threadId,
-          text,
-          transcriptPath,
-          model,
-          workspace,
-          images,
-        );
-        finished = run.finished;
-        return run.receipt;
-      },
-    );
-    this.sendTails.set(
-      threadId,
-      receipt.then(
-        () => finished,
-        () => finished,
-      ).then(
-        () => undefined,
-        () => undefined,
-      ),
-    );
-    return receipt;
-  }
-
-  private startAcpSend(
-    threadId: string,
-    text: string,
-    _transcriptPath?: string,
-    model?: string,
-    workspace?: string,
-    images?: Array<{ data: string; mimeType: string }>,
-  ): {
-    receipt: Promise<CursorDesktopOperationResult>;
-    finished: Promise<void>;
-  } {
-    let settled = false;
-    let settle!: (value: CursorDesktopOperationResult) => void;
-    const receipt = new Promise<CursorDesktopOperationResult>((resolve) => {
-      settle = (value) => {
-        if (settled) return;
-        settled = true;
-        resolve(value);
-      };
-    });
-    const acpText = images?.length ? stripMarkdownImageMarkup(text) : text;
-    const finished = this.dependencies
-      .injectPrompt({
-        threadId,
-        text: acpText,
-        ...(workspace ? { workspace } : {}),
-        ...(model ? { model } : {}),
-        ...(images?.length ? { images } : {}),
-        onHandoff: () => {
-          settle(result(true, "cursor_desktop_injected", false));
-        },
-      })
-      .then((injected) => {
-        if (injected.ok) {
-          settle({
-            ...result(true, "cursor_desktop_injected", false),
-            ...(injected.text ? { replyText: injected.text } : {}),
-          });
-          return;
-        }
-        settle(result(false, "cursor_desktop_thread_not_sendable", true));
-      })
-      .then(
-        () => undefined,
-        () => {
-          settle(result(false, "cursor_desktop_thread_not_sendable", true));
-        },
-      );
-    return { receipt, finished };
   }
 
   private markCreateVerified(): void {

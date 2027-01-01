@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SessionUpdate } from "@agentclientprotocol/sdk";
 import {
   AntigravityReplayMirror, antigravityAppRunning, antigravityConversationRevision, antigravityConversationSource,
-  antigravityProjects, claimAntigravityAppConversation,
+  antigravityProjects,
 } from "../src/acp/antigravity-stores.js";
 import { createAcpSessions } from "../src/selfhost/acp-sessions.js";
 
@@ -15,7 +15,6 @@ const appFile = (id: string) => path.join(home, ".gemini", "antigravity", "conve
 beforeEach(() => {
   home = fs.mkdtempSync(path.join(os.tmpdir(), "agy-stores-"));
   fs.mkdirSync(path.dirname(appFile(APP)), { recursive: true });
-  fs.mkdirSync(path.join(home, ".gemini", "antigravity", "presence"));
   fs.writeFileSync(appFile(APP), "one");
 });
 afterEach(() => { vi.unstubAllEnvs(); fs.rmSync(home, { recursive: true, force: true }); });
@@ -23,8 +22,6 @@ afterEach(() => { vi.unstubAllEnvs(); fs.rmSync(home, { recursive: true, force: 
 const text = (sessionUpdate: string, value: string, messageId?: string) =>
   ({ sessionUpdate, content: { type: "text", text: value }, ...(messageId ? { messageId } : {}) }) as unknown as SessionUpdate;
 const tool = (toolCallId: string, status: string) => ({ sessionUpdate: "tool_call", toolCallId, status, title: "Read" }) as unknown as SessionUpdate;
-const closed = async () => [] as string[];
-const lockable = process.platform === "darwin" || process.platform === "linux";
 
 describe("Antigravity's two stores", () => {
   it("routes a conversation by the store that holds it and never by a path-like id", () => {
@@ -43,36 +40,14 @@ describe("Antigravity's two stores", () => {
   });
 
   it("recognizes the App and its server, not the CLI, and treats an unreadable process list as running", async () => {
-    const running = (line: string) => antigravityAppRunning({ processes: async () => [line] });
+    const running = (line: string) => antigravityAppRunning({ platform: "darwin", processes: async () => [line] });
     expect(await running("/Applications/Antigravity.app/Contents/MacOS/Antigravity")).toBe(true);
     expect(await running("/x/bin/language_server --standalone --app_data_dir antigravity --y")).toBe(true);
     expect(await running("/x/bin/language_server --app_data_dir antigravity-ide")).toBe(false);
     expect(await running("/Users/a/.local/bin/agy acp --app-data-dir antigravity")).toBe(false);
-    expect(await antigravityAppRunning({ processes: async () => { throw new Error("denied"); } })).toBe(true);
-  });
-
-  it("refuses a write while the App runs, or starts during the claim", async () => {
-    const app = ["/Applications/Antigravity.app/Contents/MacOS/Antigravity"];
-    expect(await claimAntigravityAppConversation(APP, { home, processes: async () => app })).toEqual({ ok: false, code: "antigravity_app_in_use" });
-    if (!lockable) return;
-    let calls = 0;
-    expect(await claimAntigravityAppConversation(APP, { home, processes: async () => calls++ ? app : [] })).toEqual({ ok: false, code: "antigravity_app_in_use" });
-    const after = await claimAntigravityAppConversation(APP, { home, processes: closed });
-    expect(after.ok).toBe(true);
-    if (after.ok) await after.release();
-  });
-
-  it("refuses where the presence lock cannot be taken", async () => {
-    expect(await claimAntigravityAppConversation(APP, { home, platform: "win32", processes: closed })).toEqual({ ok: false, code: "antigravity_app_write_unsupported" });
-  });
-
-  it.runIf(lockable)("lets one writer hold a conversation at a time", async () => {
-    const first = await claimAntigravityAppConversation(APP, { home, processes: closed });
-    expect(await claimAntigravityAppConversation(APP, { home, processes: closed })).toEqual({ ok: false, code: "antigravity_session_open_elsewhere" });
-    if (first.ok) await first.release();
-    const next = await claimAntigravityAppConversation(APP, { home, processes: closed });
-    expect(next.ok).toBe(true);
-    if (next.ok) await next.release();
+    expect(await antigravityAppRunning({ platform: "darwin", processes: async () => { throw new Error("denied"); } })).toBe(true);
+    // No sidecar there, so the advice is always to use the App itself.
+    expect(await antigravityAppRunning({ platform: "win32", processes: async () => { throw new Error("no ps"); } })).toBe(false);
   });
 
   it("reads project names and the App's own project order", () => {
@@ -144,34 +119,19 @@ readline.createInterface({ input: process.stdin }).on("line", line => {
     return () => fs.readFileSync(log, "utf8");
   }
 
-  it("lists the App first, keeps its last rows through a failure, and reads from the right store", async () => {
+  it("lists the App first, keeps its last rows through a failure, and loads neither store for a row it only listed", async () => {
     const calls = fakeAgy(), events: Array<Record<string, any>> = [];
-    const sessions = createAcpSessions("antigravity", frame => events.push(frame));
+    const sessions = createAcpSessions("antigravity", frame => events.push(frame), () => {}, { store: { home, processes: async () => [] } });
     try {
       const rows = [{ sessionId: APP, store: "app" }, { sessionId: CLI, store: "cli" }];
       expect(await sessions.list()).toMatchObject(rows);
       fs.writeFileSync(path.join(home, "fail"), "");
       expect(await sessions.list()).toMatchObject(rows);
-      await sessions.dispatch({ type: "gb_history", sessionId: APP, requestId: "h" });
-      expect(events.at(-1)).toMatchObject({ kind: "history_snapshot", payload: { outcome: "complete" } });
-      expect(calls()).toContain("app session/load");
-      expect(calls()).not.toContain("cli session/load");
+      for (const sessionId of [APP, CLI]) for (const type of ["gb_history", "gb_prompt"]) {
+        await sessions.dispatch({ type, sessionId, requestId: `${type}-${sessionId}`, content: "hello" });
+        expect(events.at(-1)).toMatchObject({ sessionId, payload: { ok: false, error: "external_session_unavailable" } });
+      }
+      expect(calls()).not.toMatch(/session\/(?:load|prompt|new)/);
     } finally { sessions.stop(); }
-  });
-
-  it.runIf(lockable)("does not hand over a message while someone else holds the App conversation", async () => {
-    const calls = fakeAgy(), events: Array<Record<string, any>> = [];
-    // Whether or not the real App runs on this computer, a held lock refuses.
-    const { acquireCodexFileCacheLock } = await import("../src/codex-file-cache-lock.js");
-    const release = await acquireCodexFileCacheLock(path.join(home, ".gemini", "antigravity", "presence", `${APP}.lock`));
-    const sessions = createAcpSessions("antigravity", frame => events.push(frame));
-    try {
-      await sessions.list();
-      await sessions.dispatch({ type: "gb_prompt", sessionId: APP, requestId: "p", content: "hello" });
-      expect(events.at(-1)).toMatchObject({ kind: "send_receipt", payload: { ok: false, safeToRetry: true, error: "acp_app_in_use" } });
-      await sessions.dispatch({ type: "gb_prompt", sessionId: CLI, requestId: "q", content: "hello" });
-      expect(events.some(event => event.kind === "turn_completed" && event.sessionId === CLI)).toBe(true);
-      expect(calls()).not.toContain("app session/prompt");
-    } finally { sessions.stop(); await release?.(); }
   });
 });

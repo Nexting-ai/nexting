@@ -1,9 +1,9 @@
-/** Lets the phone continue a conversation while the Antigravity App is open.
+/** Lets the phone read and continue a conversation through the open Antigravity App.
  *
  * The App keeps every conversation it has loaded in memory and overwrites what
- * another process adds (`antigravity-stores.ts`), so while it runs only the App
- * itself may write. Google's supported way in is a sidecar: a small program the
- * App starts, and to which it gives a restricted token
+ * another process adds (`antigravity-stores.ts`), so only the App itself may
+ * run its conversations. Google's supported way in is a sidecar: a small
+ * program the App starts, and to which it gives a restricted token
  * (https://antigravity.google/docs/sidecars/). `agentapi send-message --as-user`,
  * available only to sidecars, continues a conversation as the user.
  *
@@ -14,14 +14,15 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import type { SessionUpdate } from "@agentclientprotocol/sdk";
 import { antigravityAppStoreExists } from "./antigravity-stores.js";
 
-const SIDECAR = "nexting", VERSION = 1;
+const SIDECAR = "nexting", VERSION = 2;
 const CONVERSATION_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const sidecarDirectory = (home: string) => path.join(home, ".gemini", "config", "sidecars", SIDECAR);
 const socketPath = (home: string) => path.join(home, ".nexting", "antigravity-app", "s.sock");
 
-/** Runs inside the App, with the App's Node. It accepts four fixed requests
+/** Runs inside the App, with the App's Node. It accepts five fixed requests
  * over a socket only this user can open, and keeps no message text. */
 const PROGRAM = String.raw`// Written by Nexting. Changes are replaced.
 import { spawn } from "node:child_process";
@@ -73,6 +74,31 @@ async function look({ id, from }) {
   }
   return { running: conversation.state?.runState !== "RUN_STATE_IDLE", next: from + steps.length, inputs, waiting };
 }
+// The conversation in the form ACP agents report one. A step keeps its number,
+// so a later read names the same items.
+const STATUS = { DONE: "completed", RUNNING: "in_progress", ERROR: "failed", CANCELED: "failed", CLEARED: "failed", INTERRUPTED: "failed", INVALID: "failed" };
+async function read({ id }) {
+  const updates = [], end = Date.now() + 25000;
+  const say = (sessionUpdate, value, messageId) => { if (text(value)) updates.push({ sessionUpdate, ...(messageId ? { messageId } : {}), content: { type: "text", text: value } }); };
+  for (let from = 0; ;) {
+    const { steps = [] } = await call(SERVER + "GetCascadeTrajectorySteps", { cascadeId: id, stepOffset: from });
+    if (!steps.length) return { updates };
+    if (Date.now() > end) throw new Error("timeout");
+    for (const [offset, step] of steps.entries()) {
+      const messageId = "step-" + (from + offset), tool = step.metadata?.toolCall;
+      say("user_message_chunk", step.userInput?.userResponse);
+      say("agent_thought_chunk", step.plannerResponse?.thinking, messageId);
+      say("agent_message_chunk", step.plannerResponse?.response || step.plannerResponse?.modifiedResponse || step.notifyUser?.notificationContent, messageId);
+      if (!tool || step.notifyUser) continue;
+      let rawInput = {};
+      try { rawInput = JSON.parse(tool.argumentsJson, (_, value) => typeof value === "string" ? value.slice(0, 16384) : value); } catch {}
+      updates.push({ sessionUpdate: "tool_call", toolCallId: text(tool.id) || messageId, title: text(step.metadata.toolSummary) || text(step.metadata.toolAction) || text(tool.name), rawInput,
+        kind: step.runCommand ? "execute" : step.viewFile ? "read" : step.codeAction || step.writeToFile ? "edit" : "other",
+        status: STATUS[text(step.status).replace("CORTEX_STEP_STATUS_", "")] ?? "pending" });
+    }
+    from += steps.length;
+  }
+}
 async function answer({ id, trajectoryId, stepIndex, reply }) {
   // The App fails on an empty interaction, so only two complete shapes pass.
   const permission = typeof reply?.allow === "boolean" ? { allow: reply.allow, ...(reply.allow ? { scope: "PERMISSION_SCOPE_ONCE" } : {}) } : undefined;
@@ -83,7 +109,7 @@ async function answer({ id, trajectoryId, stepIndex, reply }) {
     return { accepted: true };
   } catch (error) { if (error.status) return { accepted: false }; throw error; }
 }
-const METHODS = { send, look, answer, cancel: async ({ id }) => { await call(SERVER + "CancelCascadeInvocation", { cascadeId: id }); return {}; } };
+const METHODS = { send, look, read, answer, cancel: async ({ id }) => { await call(SERVER + "CancelCascadeInvocation", { cascadeId: id }); return {}; } };
 
 const server = net.createServer(socket => {
   let input = "";
@@ -116,7 +142,7 @@ setInterval(() => { if (process.ppid !== parent) leave(); }, 1000);
 `;
 const MANIFEST = JSON.stringify({
   command: "node", args: ["main.mjs"], restart_policy: "always", display_name: "Nexting",
-  description: "Lets your phone continue the conversations in this app. Messages you send from the phone appear here.",
+  description: "Lets your phone read and continue the conversations in this app. Messages you send from the phone appear here.",
   env: { NEXTING_COMPANION_VERSION: String(VERSION) },
 }, null, 2) + "\n";
 
@@ -202,6 +228,10 @@ export function createAntigravityCompanion(options: AntigravityCompanionOptions 
     },
     async look(id: string, from = 0): Promise<AntigravityAppView> {
       valid(id); return await request({ method: "look", id, from }, 12_000) as unknown as AntigravityAppView;
+    },
+    /** The whole conversation, as the App has it now. */
+    async read(id: string): Promise<SessionUpdate[]> {
+      valid(id); return (await request({ method: "read", id }, 30_000)).updates as SessionUpdate[];
     },
     /** False when the App no longer waits for it: answered on the computer, or ended. */
     async answer(id: string, at: Pick<Place, "trajectoryId" | "stepIndex">, reply: AntigravityAppReply): Promise<boolean> {

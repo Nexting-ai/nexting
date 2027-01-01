@@ -220,6 +220,21 @@ function controls() {
     canStop: !!working && !!client?.canSend && !restricted && !capability.stop.blocksAction
       && !observed?.stopBlocked && !(engine === "codex" && codexControl.pending(selected.sessionId)) };
 }
+// A conversation this computer only lists: why it stops here and what to do.
+// Chinese is the key; SessionUI.strings holds the English.
+const CURSOR_CLOSED = "电脑上的 Cursor 没有打开这条会话。请在 Cursor 里打开后刷新，或新建一条会话。";
+const REFUSALS = {
+  external_session_unavailable: "Nexting 没有这条会话的新建记录，不能在这里继续。请在电脑上的原应用或终端里继续，或新建一条会话。",
+  acp_app_in_use: "电脑上的 Antigravity 还没有启用 Nexting。请打开它的 Automations 页，启用 Nexting，然后再试。只需一次。",
+  cursor_desktop_thread_not_sendable: CURSOR_CLOSED,
+  cursor_desktop_thread_unknown: CURSOR_CLOSED,
+};
+/** Nexting has no record of starting it: it never continues from here. */
+const outside = row => row.controlDisabledReason === "external_session_unavailable"
+  || engine === "cursor" && row.runtimeKind === "legacy_acp" && row.controllable === false;
+const blockedText = () => outside(selected) ? REFUSALS.external_session_unavailable
+  : engine === "cursor" && selected.runtimeKind === "desktop" ? CURSOR_CLOSED
+  : "请在电脑上继续这条会话，或新建一条会话。";
 const emit = (name, value) => invoke("event", name, value);
 const same = (left, right) =>
   left &&
@@ -230,19 +245,20 @@ function publish() {
   saveOutbox();
   // A message written while the phone or the computer is briefly offline
   // waits on the phone and is sent once the connection returns.
+  const blocked = !!selected && sessionCapabilities({
+    engine,
+    session: selected,
+    terminalReady: termReady,
+  }).continue.blocksAction;
   const editable =
     !!selected &&
     !!client &&
     ["ready", "connecting", "offline"].includes(state) &&
     !restricted &&
-    !sessionCapabilities({
-      engine,
-      session: selected,
-      terminalReady: termReady,
-    }).continue.blocksAction;
+    !blocked;
   emit("view", {
     state,
-    detail,
+    detail: detail || (blocked ? blockedText() : ""),
     engine: engine ?? "",
     engines: Object.keys(pairing.web.bridges),
     bridgeGrants: pairing.web.bridges,
@@ -595,7 +611,7 @@ function receive(f) {
       history.legacyRead(messages);
       detail = "";
     } else {
-      if (r?.error && id !== passiveRequest) { detail = r.error; publish(); }
+      if (r?.error && id !== passiveRequest) { detail = REFUSALS[p.failure?.code ?? p.error] ?? r.error; publish(); }
       // Cursor Desktop follows the open conversation with whole windows; a
       // window no read of this phone asked for still updates the paper.
       else if (!r && engine === "cursor" && f.kind === "history_reconcile") {
@@ -621,9 +637,7 @@ function receive(f) {
     if (!line) return;
     line.state = receiptState(line.state, p);
     if (line.state === "unknown") detail = "电脑尚未确认。请核对会话后再发送。";
-    if (line.state === "refused") detail = p.error === "acp_app_in_use"
-      ? "消息没有发送。请在电脑的 Antigravity 里打开 Automations 页，启用 Nexting，然后再发。只需一次。"
-      : "电脑未接受这条消息，请检查会话。";
+    if (line.state === "refused") detail = REFUSALS[p.error] ?? "电脑未接受这条消息，请检查会话。";
     publish();
     return;
   }
@@ -733,7 +747,7 @@ function receiveCursor(f) {
     const next = line && cursorDeliveryState(line.state, p.state);
     if (line && next && next !== line.state) {
       line.state = next;
-      if (next === "refused") detail = "电脑未接受这条消息，请检查会话。";
+      if (next === "refused") detail = REFUSALS[p.code] ?? "电脑未接受这条消息，请检查会话。";
     }
   }
   messages = cursorSettle(cursorApply(messages, f) ?? messages, cursorSettled);
@@ -1324,6 +1338,8 @@ async function flushOutbox() {
         publish();
         continue;
       }
+      // No promise to send it later: the text can go back to the composer.
+      if (outside(row)) { line.state = "refused"; publish(); continue; }
       if (sessionCapabilities({ engine, session: row, terminalReady: termReady }).continue.blocksAction) break;
       if (engine === "cc" && !termReady) {
         try { await openClaudeTerminal(c, row); }

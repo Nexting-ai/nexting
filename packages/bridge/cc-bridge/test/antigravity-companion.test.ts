@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { SessionUpdate } from "@agentclientprotocol/sdk";
 import {
   createAntigravityCompanion, installAntigravityCompanion, removeAntigravityCompanion, runAntigravityAppTurn, type AntigravityAppView,
 } from "../src/acp/antigravity-companion.js";
@@ -101,6 +102,33 @@ describe.runIf(posix)("the sidecar the App runs", () => {
     } finally { await running.close(); }
   }, 30_000);
 
+  it("reads the conversation as updates that keep their names", async () => {
+    const tool = (id: string, status: string, step: unknown, metadata = {}, args: unknown = {}) => ({ status: `CORTEX_STEP_STATUS_${status}`, ...step as object,
+      metadata: { ...metadata, toolCall: { id, name: "native_name", argumentsJson: JSON.stringify(args) } } });
+    const steps: unknown[] = [user("Fix it"), { ephemeralMessage: { content: "internal" } }, { status: "CORTEX_STEP_STATUS_DONE", plannerResponse: { thinking: "Look first", response: "I will", modifiedResponse: "other" } },
+      tool("c1", "DONE", { runCommand: {} }, { toolSummary: "Run tests" }, { CommandLine: "npm test", Content: "x".repeat(20_000) }), tool("c2", "ERROR", { viewFile: {} }), tool("c3", "WAITING", { codeAction: {} }),
+      tool("c4", "DONE", { notifyUser: { notificationContent: "Done" } })];
+    const running = await app({ steps, running: false });
+    try {
+      const updates = await running.companion.read(ID) as Array<Record<string, any>>;
+      expect(updates).toMatchObject([
+        { sessionUpdate: "user_message_chunk", content: { type: "text", text: "Fix it" } },
+        { sessionUpdate: "agent_thought_chunk", messageId: "step-2", content: { text: "Look first" } },
+        { sessionUpdate: "agent_message_chunk", messageId: "step-2", content: { text: "I will" } },
+        { sessionUpdate: "tool_call", toolCallId: "c1", title: "Run tests", kind: "execute", status: "completed", rawInput: { CommandLine: "npm test" } },
+        { sessionUpdate: "tool_call", toolCallId: "c2", title: "native_name", kind: "read", status: "failed" },
+        { sessionUpdate: "tool_call", toolCallId: "c3", kind: "edit", status: "pending" },
+        { sessionUpdate: "agent_message_chunk", messageId: "step-6", content: { text: "Done" } },
+      ]);
+      expect(updates).toHaveLength(7);
+      expect(updates[3].rawInput.Content).toHaveLength(16_384);
+      expect(running.calls.at(-1)).toMatchObject({ method: "GetCascadeTrajectorySteps", token: "scoped", body: { cascadeId: ID, stepOffset: steps.length } });
+      steps.push(user("Again"));
+      expect((await running.companion.read(ID)).slice(0, 7)).toEqual(updates);
+    } finally { await running.close(); }
+    await expect(running.companion.read(ID)).rejects.toMatchObject({ code: "antigravity_app_unreachable" });
+  }, 30_000);
+
   it("leaves with the App, even when the App crashes", async () => {
     const running = await app({ steps: [], running: false });
     await running.close();
@@ -132,13 +160,13 @@ describe("one message through the App", () => {
   });
 });
 
-describe.runIf(process.platform === "darwin")("self-hosted sessions while the App is open", () => {
-  it("runs the turn in the App, shows its approval, and never opens a second writer", async () => {
-    const file = path.join(home, ".gemini", "antigravity", "conversations", `${ID}.db`), bin = path.join(home, "agy.mjs"), log = path.join(home, "calls");
-    const store = (turns: unknown[]) => fs.writeFileSync(file, JSON.stringify(turns));
-    const user = (text: string) => ({ sessionUpdate: "user_message_chunk", content: { type: "text", text } });
-    const agent = (text: string, messageId: string) => ({ sessionUpdate: "agent_message_chunk", messageId, content: { type: "text", text } });
-    store([user("before"), agent("ok", "step-1")]);
+describe.runIf(process.platform === "darwin")("self-hosted sessions of the App", () => {
+  const text = (sessionUpdate: string, value: string, messageId?: string) => ({ sessionUpdate, ...(messageId ? { messageId } : {}), content: { type: "text", text: value } }) as SessionUpdate;
+  const before = [text("user_message_chunk", "before"), text("agent_message_chunk", "ok", "step-1")];
+  const APP_PROCESS = "/Applications/Antigravity.app/Contents/MacOS/Antigravity";
+  /** Every request any `agy` process receives. Only listing is allowed. */
+  function agy() {
+    const bin = path.join(home, "agy.mjs"), log = path.join(home, "calls");
     fs.writeFileSync(bin, `#!/usr/bin/env node
 import fs from "node:fs"; import readline from "node:readline";
 if (process.argv.includes("--version")) { console.log("1.6.7"); process.exit(0); }
@@ -147,16 +175,38 @@ const app = process.argv.includes("--app-data-dir"), send = m => process.stdout.
 readline.createInterface({ input: process.stdin }).on("line", line => { const m = JSON.parse(line); fs.appendFileSync(${JSON.stringify(log)}, m.method + "\\n");
   if (m.method === "initialize") send({ id: m.id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true, sessionCapabilities: { list: {} } } } });
   if (m.method === "session/list") send({ id: m.id, result: { sessions: app ? [{ sessionId: "${ID}", cwd: "/work" }] : [] } });
-  if (m.method === "session/load") { for (const update of JSON.parse(fs.readFileSync(${JSON.stringify(file)}, "utf8"))) send({ method: "session/update", params: { sessionId: "${ID}", update } }); send({ id: m.id, result: {} }); }
 });`, { mode: 0o755 });
     vi.stubEnv("HOME", home); vi.stubEnv("NEXTING_ANTIGRAVITY_BIN", bin);
-    const events: Array<Record<string, any>> = [], answers: unknown[] = [];
-    let now: AntigravityAppView = { running: false, next: 2, inputs: [], waiting: [] };
-    const companion = { ready: async () => true, look: async () => now, cancel: async () => {},
-      send: async () => { store([user("before"), agent("ok", "step-1"), user("go")]);
-        now = { ...now, running: true, inputs: [{ index: 2, text: "go", done: true }], waiting: [{ kind: "permission", trajectoryId: "t", stepIndex: 3, toolCallId: "c", title: "Run", action: "command", target: "ls", reason: "" }] }; return "yes" as const; },
-      answer: async (_id: string, _at: unknown, reply: unknown) => { answers.push(reply); store([user("before"), agent("ok", "step-1"), user("go"), agent("done", "step-4")]); now = { ...now, running: false, waiting: [] }; return true; } };
-    const sessions = createAcpSessions("antigravity", frame => events.push(frame), () => {}, { companion, log: () => {}, store: { home, processes: async () => ["/Applications/Antigravity.app/Contents/MacOS/Antigravity"] } });
+    return () => [...new Set(fs.readFileSync(log, "utf8").trim().split("\n"))].sort();
+  }
+  /** The App: `stored` is its conversation, `now` what it is doing. */
+  function openApp() {
+    const state = { ready: true, stored: before, now: { running: false, next: 2, inputs: [], waiting: [] } as AntigravityAppView, sent: [] as string[], answers: [] as unknown[] };
+    const store = (updates: SessionUpdate[]) => { state.stored = updates; fs.writeFileSync(path.join(home, ".gemini", "antigravity", "conversations", `${ID}.db`), JSON.stringify(updates)); };
+    const gone = () => { if (!state.ready) throw new Error("gone"); };
+    store(before);
+    return Object.assign(state, { store, companion: { ready: async () => state.ready, cancel: async () => {},
+      look: async () => { gone(); return state.now; }, read: async () => { gone(); return state.stored; },
+      send: async (_id: string, text: string) => { state.sent.push(text); return "yes" as const; },
+      answer: async (_id: string, _at: unknown, reply: unknown) => { state.answers.push(reply); return true; } } });
+  }
+  function start(app: ReturnType<typeof openApp>, processes: string[]) {
+    const events: Array<Record<string, any>> = [];
+    return { events, sessions: createAcpSessions("antigravity", frame => events.push(frame), () => {}, { companion: app.companion, log: () => {}, store: { home, processes: async () => processes } }) };
+  }
+
+  it("runs the turn in the App, shows its approval, and reads its answer there", async () => {
+    const calls = agy(), app = openApp(), { events, sessions } = start(app, [APP_PROCESS]);
+    const after = [...before, text("user_message_chunk", "go")], send = app.companion.send, answer = app.companion.answer;
+    app.companion.send = async (id, value) => { app.store(after);
+      app.now = { ...app.now, running: true, inputs: [{ index: 2, text: "go", done: true }], waiting: [{ kind: "permission", trajectoryId: "t", stepIndex: 3, toolCallId: "c", title: "Run", action: "command", target: "ls", reason: "" }] };
+      return send(id, value); };
+    app.companion.answer = async (id, at, reply) => { app.store([...after, text("agent_message_chunk", "do", "step-4")]);
+      app.now = { ...app.now, running: false, waiting: [] };
+      // The last words come after its file was read, and do not change it again.
+      const read = app.companion.read;
+      app.companion.read = async () => { const now = await read(); app.stored = [...after, text("agent_message_chunk", "done", "step-4")]; return now; };
+      return answer(id, at, reply); };
     try {
       await sessions.list();
       const turn = sessions.dispatch({ type: "gb_prompt", sessionId: ID, requestId: "p", content: "go" });
@@ -164,11 +214,48 @@ readline.createInterface({ input: process.stdin }).on("line", line => { const m 
       expect(request.payload.payload).toMatchObject({ toolCall: { title: "Run", rawInput: { command: "ls" } }, options: [{ kind: "allow_once" }, { kind: "reject_once" }] });
       await sessions.dispatch({ type: "gb_control_response", sessionId: ID, promptId: request.payload.promptId, allow: true, payload: { optionId: "once" } });
       await turn;
-      expect(answers).toEqual([{ allow: true }]);
-      expect(events.filter(event => event.kind === "text").map(event => event.payload.text)).toEqual(["done"]);
+      expect(app.sent).toEqual(["go"]); expect(app.answers).toEqual([{ allow: true }]);
+      expect(events.filter(event => event.kind === "text").map(event => event.payload.text).join("")).toBe("done");
       expect(events.filter(event => event.kind === "acp_record").map(event => event.payload.acp.kind)).toEqual(["user"]);
       expect(events.at(-1)).toMatchObject({ kind: "turn_completed", payload: { requestId: "p", outcome: "end_turn" } });
-      expect(fs.readFileSync(log, "utf8")).not.toContain("session/prompt");
+      await sessions.dispatch({ type: "gb_history", sessionId: ID, requestId: "h" });
+      expect(events.at(-1)).toMatchObject({ kind: "history_snapshot", payload: { requestId: "h", outcome: "complete",
+        turns: [{ role: "user", text: "before" }, { role: "assistant", text: "ok" }, { role: "user", text: "go" }, { role: "assistant", text: "done" }] } });
+      expect(calls()).toEqual(["initialize", "session/list"]);
+    } finally { sessions.stop(); }
+  }, 30_000);
+
+  it.each([["closed", [], "external_session_unavailable"], ["open without Nexting", [APP_PROCESS], "acp_app_in_use"]])("starts nothing while the App is %s", async (_state, processes, error) => {
+    const calls = agy(), app = openApp(), { events, sessions } = start(app, processes);
+    app.ready = false;
+    try {
+      await sessions.list();
+      await sessions.dispatch({ type: "gb_history", sessionId: ID, requestId: "h" });
+      expect(events.at(-1)).toMatchObject({ kind: "history_snapshot", payload: { ok: false, outcome: "unavailable", failure: { code: error } } });
+      await sessions.dispatch({ type: "gb_prompt", sessionId: ID, requestId: "p", content: "go" });
+      expect(events.at(-1)).toMatchObject({ kind: "send_receipt", payload: { requestId: "p", ok: false, safeToRetry: true, error } });
+      expect(events).toHaveLength(2); expect(app.sent).toEqual([]);
+      // The same request is delivered once the App is there.
+      app.ready = true; app.now = { ...app.now, inputs: [{ index: 2, text: "go", done: true }] };
+      await sessions.dispatch({ type: "gb_prompt", sessionId: ID, requestId: "p", content: "go" });
+      expect(app.sent).toEqual(["go"]); expect(events.at(-1)).toMatchObject({ kind: "turn_completed" });
+      expect(calls()).toEqual(["initialize", "session/list"]);
+    } finally { sessions.stop(); }
+  }, 30_000);
+
+  it("never delivers twice when the App closes during delivery", async () => {
+    const calls = agy(), app = openApp(), { events, sessions } = start(app, []);
+    const send = app.companion.send;
+    app.companion.send = async (id, value) => { await send(id, value); app.ready = false; return "unknown" as never; };
+    try {
+      await sessions.list();
+      const prompt = { type: "gb_prompt", sessionId: ID, requestId: "p", content: "go" };
+      await sessions.dispatch(prompt);
+      expect(events.find(event => event.kind === "send_receipt")).toMatchObject({ payload: { requestId: "p", ok: false, state: "unknown", safeToRetry: false } });
+      app.ready = true;
+      await sessions.dispatch(prompt);
+      expect(events.at(-1)).toMatchObject({ kind: "send_receipt", payload: { requestId: "p", ok: false, state: "unknown", duplicate: true } });
+      expect(app.sent).toEqual(["go"]); expect(calls()).toEqual(["initialize", "session/list"]);
     } finally { sessions.stop(); }
   }, 30_000);
 });

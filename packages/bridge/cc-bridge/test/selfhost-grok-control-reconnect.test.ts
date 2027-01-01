@@ -1,3 +1,4 @@
+import { sessionOwnership } from "../src/session-ownership.js";
 // Real service, Grok runtime/channel, ACP client and browser crypto. Only the
 // native process transport is synthetic; no installed engine or model runs.
 import fs from "node:fs";
@@ -105,7 +106,7 @@ const permission = (promptId = "permission-one", options = [
 } });
 const wait = (check: () => unknown | Promise<unknown>) => vi.waitFor(check, { timeout: 2500, interval: 10 });
 
-async function fixture(closeAfterInitialize = false, externalSessionId?: string) {
+async function fixture(closeAfterInitialize = false, externalSessionId?: string, created = true) {
   vi.resetModules(); native.calls = []; native.transports = []; native.responses = [];
   native.closeAfterInitialize = closeAfterInitialize;
   root = fs.mkdtempSync(path.join(os.tmpdir(), "selfhost-grok-control-"));
@@ -144,6 +145,7 @@ async function fixture(closeAfterInitialize = false, externalSessionId?: string)
   const connection = { ...owner.bridges.grok, serverUrl: origin, accountScope: owner.accountScope };
   const profile = path.join(root, "profile"); fs.mkdirSync(profile, { mode: 0o700 });
   configureSelfHostedEnvironment(connection, profile, process.env);
+  if (created) sessionOwnership("grok", connection.accountScope, connection.bridgeId, profile).created(sessionId);
   async function register(web = owner.web) {
     const identity = await createIdentity();
     const response = await fetch(`${origin}/api/v1/grok/device-keys`, {
@@ -255,6 +257,19 @@ test("connecting a self-hosted Grok receiver schedules no usage-history scans", 
   await fixture();
   expect(vi.mocked(setTimeout).mock.calls.map(([, delay]) => delay)).not.toContain(10_000);
   expect(intervals.mock.calls.map(([, delay]) => delay)).not.toContain(20 * 60_000);
+});
+
+test("an idle external Grok row cannot be loaded, prompted or stopped", async () => {
+  const f = await fixture(false, undefined, false);
+  for (const type of ["gb_prompt", "gb_session_cancel"]) {
+    await f.first.send({ type, sessionId, requestId: type, content: "not delivered" });
+    await wait(async () => {
+      await f.first.drain();
+      expect(f.first.received).toContainEqual(expect.objectContaining({ kind: "send_receipt",
+        payload: expect.objectContaining({ requestId: type, ok: false, error: "external_session_unavailable" }) }));
+    });
+  }
+  expect(native.calls.some(call => ["session/load", "session/prompt", "session/cancel"].includes(call.method))).toBe(false);
 });
 
 test("an external Grok holder stays readable without probing the shared leader or its terminal", async () => {

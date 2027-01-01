@@ -30,13 +30,15 @@ const sanitized = (msg: Record<string, unknown>) => {
 
 /** The real send path and Codex adapter. Only the Codex process is a stand-in. */
 function bridge() {
+  const sent: unknown[] = [];
   const children: Array<{ requests: Request[]; stdout: EventEmitter }> = [];
   const sinks: FrameSink[] = [];
   let desktopClosed = false;
   const manager = createAttachManager({
     engine: "codex",
     allowRemoteAttach: true,
-    send: () => {},
+    ownership: { owns: () => true, created: () => {} },
+    send: (frame) => { sent.push(frame); },
     desktopOwnerLost: () => desktopClosed,
     adapterFactory: (approvalMode) => {
       const adapter = createCodexAdapter({ approvalMode });
@@ -62,7 +64,7 @@ function bridge() {
   };
   const params = (method: string) => children.at(-1)!.requests.findLast((r) => r.method === method)?.params;
   return {
-    children, manager, params,
+    children, manager, params, sent,
     local: (msg: Record<string, unknown>) => manager.handle(sanitized(msg)),
     /** Codex Desktop had this conversation open and was closed. */
     closeDesktop: () => { desktopClosed = true; },
@@ -96,14 +98,14 @@ describe("a local message to Codex", () => {
     expect(f.params("thread/resume")).toMatchObject(fullAccess);
   });
 
-  it.each([[undefined, asks], ["never", fullAccess]])("moves from Codex Desktop to a new Codex with the session's mode %s, or asks", async (mode, expected) => {
+  it("starts no second Codex when Codex Desktop does not have the conversation open", () => {
     const f = bridge();
-    f.manager.handle({ type: "cc_attach", sessionId, cwd, ...(mode ? { approvalMode: mode } : {}) });
+    f.manager.handle({ type: "cc_attach", sessionId, cwd });
     f.local({ type: "cc_send", sessionId, requestId: "local", content: "hello", cwd });
     f.desktopMiss("local");
-    expect(f.children).toHaveLength(2);
-    await f.ready();
-    expect(f.params("thread/resume")).toMatchObject(expected);
+    expect(f.children).toHaveLength(1);
+    expect(f.sent).toContainEqual(expect.objectContaining({ sessionId, kind: "send_receipt",
+      payload: { requestId: "local", ok: false, error: "desktop_thread_not_open" } }));
   });
 
   it.each([

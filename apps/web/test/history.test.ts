@@ -82,6 +82,7 @@ test('workspace history budget applies across conversations and resets only expl
 
 test('known read failures give an actionable remedy without a retry loop or raw error text', () => {
   assert.match(historyFailureMessage('cursor_selfhost_history_unavailable'), /Read it in Cursor on your computer/);
+  assert.match(historyFailureMessage('external_session_unavailable'), /history is not available here.*or start a new conversation/);
   assert.match(historyFailureMessage('history_source_changed'), /Refresh to open its latest window/);
   assert.match(historyFailureMessage('history_record_too_large'), /Read it on your computer/);
   assert.doesNotMatch(historyFailureMessage('secret body with spaces'), /secret/);

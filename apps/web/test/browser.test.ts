@@ -219,6 +219,7 @@ async function fixture(t: TestContext, engine: Engine = 'codex', holdCreation = 
   let snapshotCount = 0;
   let holdHistory = false;
   let manualCursorHistory = false;
+  let terminalRefusal = '';
   let historyText = HISTORY;
   let service: Awaited<ReturnType<typeof createAgentControlService>> | undefined;
   t.after(async () => {
@@ -342,7 +343,10 @@ async function fixture(t: TestContext, engine: Engine = 'codex', holdCreation = 
                 ...(engine === 'cursor' ? { provisionalSessionId: provisional, capabilityRevision: 'synthetic-caps' } : {}),
               } });
           }
-          if (command.type === 'cc_term_start') send({ type: 'cc_term_hello', sessionId: command.sessionId, termId: command.termId,
+          if (command.type === 'cc_term_start' && terminalRefusal) {
+            send({ type: 'cc_event', sessionId: command.sessionId, kind: 'result_error', payload: { errors: [terminalRefusal] } });
+            send({ type: 'cc_term_bye', termId: command.termId });
+          } else if (command.type === 'cc_term_start') send({ type: 'cc_term_hello', sessionId: command.sessionId, termId: command.termId,
             cwd: command.cwd ?? '/synthetic/project', title: TITLE, cols: 100, rows: 30 });
           if (command.type === 'cursor_load_history' && !manualCursorHistory) send({ type: 'cursor_event', sessionId: command.sessionId, sourceDeviceId: bridge.bridgeId, kind: 'history_reconcile', payload: { requestIds: [command.requestId], source: 'bridge_native_events', events: [
             { kind: 'content', block: { id: 'synthetic-cursor-history', sessionUpdate: 'agent_message_chunk', historical: true, content: { type: 'text', text: HISTORY } } },
@@ -382,6 +386,7 @@ async function fixture(t: TestContext, engine: Engine = 'codex', holdCreation = 
     completeCreation(receipt: Frame) { creationReceipt = receipt; releaseCreation(); },
     holdNextHistory(text: string) { historyText = text; holdHistory = true; },
     manualCursorHistory() { manualCursorHistory = true; },
+    refuseTerminal(reason: string) { terminalRefusal = reason; },
     releaseHistory: () => releaseHistory(),
     closedBrowserSockets: () => closedBrowserSockets,
     pendingPrompt(promptId: string | undefined, title: string) {
@@ -2097,12 +2102,14 @@ test('real browser: capability explanations distinguish local-only continuation 
   await loaded(page, '#session-capabilities', 'Conversation history was returned');
   assert.equal(await page.locator('#send').isDisabled(), false, 'Unknown capability must preserve the existing send route');
   f.sessionCapabilities({ runtimeKind: 'desktop', protocol: 'desktop_bridge', desktopCanSend: false, desktopCanCancel: false });
-  await loaded(page, '#session-capabilities', 'Check Cursor CLI');
+  await loaded(page, '#session-capabilities', 'Open this conversation in Cursor');
   assert.equal(await page.locator('#send').isDisabled(), true);
   assert.equal(await page.locator('#stop').isDisabled(), true);
   f.sessionCapabilities({ desktopCanSend: true });
-  await loaded(page, '#session-capabilities', 'Desktop conversation stays separate');
+  await loaded(page, '#session-capabilities', 'same conversation in Cursor');
   assert.equal(await page.locator('#send').isDisabled(), false);
+  f.send({ type: 'cursor_event', sessionId: SESSION, sourceDeviceId: f.bridgeId, kind: 'request_error', payload: { error: 'cursor_desktop_thread_not_sendable' } });
+  await loaded(page, '#notice', 'Open it in Cursor on your computer and try again');
   await page.locator('#draft').fill('Synthetic draft during disconnect');
   await f.disconnectBridge();
   await eventually(async () => await page.locator('#send').isDisabled(), 'transport loss blocks mutation independently of capability');
@@ -2110,6 +2117,42 @@ test('real browser: capability explanations distinguish local-only continuation 
   assert.equal(await page.locator('#conversation-connection').isVisible(), true, 'Mobile conversation keeps transport state visible');
   await loaded(page, '#messages', HISTORY);
   assert.equal(await page.locator('#draft').inputValue(), 'Synthetic draft during disconnect');
+  assert.deepEqual(f.failures, []); assert.deepEqual(f.pageErrors, []);
+});
+
+test('real browser: a refused Claude terminal leaves its reason and the draft on screen', { timeout: 90_000 }, async t => {
+  const f = await fixture(t, 'cc'); const { page } = f;
+  f.refuseTerminal('Synthetic reason and next step.');
+  await page.goto(f.origin);
+  await page.locator('#pairing-file').setInputFiles({ name: 'synthetic-web-bundle.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(f.pairing)) });
+  await page.getByRole('button', { name: 'Claude Code', exact: true }).click();
+  await loaded(page, '#connection', 'end-to-end encrypted');
+  await page.locator('#sessions .session').click(); await loaded(page, '#messages', HISTORY);
+  await page.locator('#draft').fill('Synthetic refused draft'); await page.locator('#send').click();
+  await loaded(page, '#notice', 'Synthetic reason and next step. Your draft is kept.');
+  assert.equal(await page.locator('#draft').inputValue(), 'Synthetic refused draft');
+  assert.deepEqual(f.failures, []); assert.deepEqual(f.pageErrors, []);
+});
+
+test('real browser: a conversation Nexting did not start says what to do and keeps the typed text', { timeout: 90_000 }, async t => {
+  const f = await fixture(t, 'grok'); const { page } = f;
+  await page.goto(f.origin);
+  await page.locator('#pairing-file').setInputFiles({ name: 'synthetic-web-bundle.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(f.pairing)) });
+  await loaded(page, '#connection', 'end-to-end encrypted');
+  await page.locator('#sessions .session').click(); await loaded(page, '#messages', HISTORY);
+  await page.locator('#draft').fill('Synthetic refused message'); await page.locator('#send').click();
+  await eventually(() => f.commands.some(frame => frame.type === 'gb_prompt'), 'prompt reached the computer');
+  const { requestId } = f.commands.find(frame => frame.type === 'gb_prompt')!;
+  f.send({ type: 'gb_event', sessionId: SESSION, kind: 'send_receipt', payload: { requestId, ok: false, error: 'external_session_unavailable' } });
+  await loaded(page, '#notice', 'or start a new conversation');
+  await loaded(page, '#messages', 'Synthetic refused message');
+  f.send({ type: 'gb_event', sessionId: SESSION, kind: 'history_snapshot', payload: { requestId: 'synthetic-refused-read', ok: false, outcome: 'unavailable', error: 'external_session_unavailable', failure: { code: 'external_session_unavailable' } } });
+  await page.locator('#draft').fill('Synthetic kept draft');
+  f.sessionCapabilities({ controlDisabledReason: 'external_session_unavailable' });
+  await eventually(async () => (await page.locator('#capability-summary').innerText()).includes('or start a new conversation'), 'the next step is visible without opening the panel');
+  assert.equal(await page.locator('#send').isDisabled(), true);
+  assert.equal(await page.locator('#draft').inputValue(), 'Synthetic kept draft');
+  assert.doesNotMatch(await page.locator('body').innerText(), /external_session/);
   assert.deepEqual(f.failures, []); assert.deepEqual(f.pageErrors, []);
 });
 

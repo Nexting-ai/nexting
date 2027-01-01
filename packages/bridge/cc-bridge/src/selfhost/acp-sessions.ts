@@ -1,3 +1,4 @@
+import { RELAY_UNAVAILABLE, type SessionOwnership } from "../session-ownership.js";
 import { client, methods, PROTOCOL_VERSION, type RequestPermissionRequest, type RequestPermissionResponse, type SessionNotification, type SessionUpdate } from "@agentclientprotocol/sdk";
 import { isAbsolute } from "node:path";
 import { createBoundedNdjsonStream } from "../acp/bounded-stream.js";
@@ -8,7 +9,7 @@ import type { AcpEngine } from "./agent-engines.js";
 import { AcpFold, legacyTurn, type AcpChange } from "./acp-transcript.js";
 import { AcpPermissions } from "./acp-permissions.js";
 import { confinedReadFilePreview } from "../file-preview.js";
-import { ANTIGRAVITY_ACP_ARGS, AntigravityReplayMirror, antigravityAppStoreExists, antigravityConversationRevision, claimAntigravityAppConversation, type AntigravitySource, type AntigravityStoreOptions } from "../acp/antigravity-stores.js";
+import { ANTIGRAVITY_ACP_ARGS, AntigravityReplayMirror, antigravityAppRunning, antigravityAppStoreExists, antigravityConversationRevision, type AntigravitySource, type AntigravityStoreOptions } from "../acp/antigravity-stores.js";
 import { createAntigravityCompanion, runAntigravityAppTurn, type AntigravityCompanion } from "../acp/antigravity-companion.js";
 
 type Frame = Record<string, unknown>;
@@ -56,12 +57,11 @@ function sessionProcess(engine: AcpEngine, update: (value: SessionNotification) 
       child.once("exit", () => { clearTimeout(term); clearTimeout(kill); });
     }
   }
-  const exited = new Promise<void>(resolve => { child.once("exit", () => resolve()); child.once("error", () => resolve()); });
   child.on("error", () => connection.close());
   const agent = connection.agent;
   const initialize = agent.request(methods.agent.initialize, { protocolVersion: PROTOCOL_VERSION,
     clientInfo: { name: "nexting-agent-control", version: "1" }, clientCapabilities: {} });
-  return { stop, agent, initialize, exited };
+  return { stop, agent, initialize };
 }
 
 /** Status lines pi-acp speaks as agent text: its startup prelude and its
@@ -91,7 +91,7 @@ function errorCode(error: unknown): string {
 /** `changed`: a session's pending permission request changed (its catalog
  * row carries it). */
 export function createAcpSessions(engine: AcpEngine, emit: (frame: Frame) => void, changed: () => void = () => {},
-  options: { turnTimeoutMs?: number; log?: (line: string) => void; companion?: AntigravityCompanion; store?: AntigravityStoreOptions } = {}) {
+  options: { ownership?: SessionOwnership; turnTimeoutMs?: number; log?: (line: string) => void; companion?: AntigravityCompanion; store?: AntigravityStoreOptions } = {}) {
   const companion = options.companion ?? createAntigravityCompanion();
   // A phone turn's time cap; it also ends a permission request still waiting.
   const turnTimeout = options.turnTimeoutMs ?? 10 * 60_000;
@@ -107,6 +107,8 @@ export function createAcpSessions(engine: AcpEngine, emit: (frame: Frame) => voi
   const liveTurns = new Map<string, LiveTurn>();
   type Process = ReturnType<typeof sessionProcess>;
   type Update = (value: SessionNotification) => void;
+  const createdHere = new Set<string>();
+  const owns = (id: string) => createdHere.has(id) || options.ownership?.owns(id) === true;
   const fresh = new Map<string, { row: Row; process: Process; listen: (fn: Update, permission: Permission) => void; timer: NodeJS.Timeout }>();
   let rows = new Map<string, Row>();
   let listing: Promise<Row[]> | undefined;
@@ -114,9 +116,9 @@ export function createAcpSessions(engine: AcpEngine, emit: (frame: Frame) => voi
   let appRows: Row[] = [];
   let closed = false;
   async function run<T>(update: (value: SessionNotification) => void, permission: Permission,
-    operation: (process: ReturnType<typeof sessionProcess>, caps: Awaited<ReturnType<typeof sessionProcess>["initialize"]>) => Promise<T>, timeout = 30_000, store?: AntigravitySource) {
+    operation: (process: ReturnType<typeof sessionProcess>, caps: Awaited<ReturnType<typeof sessionProcess>["initialize"]>) => Promise<T>, timeout = 30_000) {
     if (closed || processes.size >= 8) throw new Error("acp_busy");
-    const process = sessionProcess(engine, update, permission, store);
+    const process = sessionProcess(engine, update, permission);
     processes.add(process);
     let timer: NodeJS.Timeout | undefined;
     try {
@@ -125,8 +127,6 @@ export function createAcpSessions(engine: AcpEngine, emit: (frame: Frame) => voi
       })]);
     } finally {
       clearTimeout(timer); processes.delete(process); process.stop();
-      // It may still be flushing: an App conversation is released only after it is gone.
-      if (store === "app") await process.exited;
     }
   }
   function list(): Promise<Row[]> {
@@ -186,6 +186,14 @@ export function createAcpSessions(engine: AcpEngine, emit: (frame: Frame) => voi
     return listing;
   }
   const event = (sessionId: string, kind: string, payload: Frame) => emit({ type: "gb_event", sessionId, kind, payload });
+  function historySnapshot(sessionId: string, requestId: string, fold: AcpFold) {
+    const page = fold.snapshot(maxHistoryBytes);
+    event(sessionId, "history_snapshot", { requestId, turns: page.records.map(record => ({ ...legacyTurn(record), acp: record })),
+      startIndex: page.startIndex, outcome: page.omitted ? "partial" : "complete" });
+  }
+  /** Why the Antigravity App cannot take a request for one of its conversations. */
+  const appRefusal = async () => await companion.ready() ? undefined
+    : await antigravityAppRunning(options.store) ? "acp_app_in_use" : RELAY_UNAVAILABLE;
   const permissions = new AcpPermissions(event, changed, options.log);
   type PromptOutcome = "accepted" | "unknown" | "retryable";
   type PromptEntry = { at: number; state: "pending" | "accepted" | "unknown"; outcome: Promise<PromptOutcome> };
@@ -228,7 +236,13 @@ export function createAcpSessions(engine: AcpEngine, emit: (frame: Frame) => voi
         let created;
         try {
           await process.initialize;
+          // The catalog may list the new session before its own answer arrives.
+          const existing = new Set(rows.keys());
           created = await process.agent.request(methods.agent.session.new, { cwd, mcpServers: [] });
+          if (closed || !processes.has(process) || !created.sessionId?.trim() || existing.has(created.sessionId))
+            throw new Error("acp_creation_unconfirmed");
+          options.ownership?.created(created.sessionId);
+          createdHere.add(created.sessionId);
         } catch (error) { clearTimeout(timer); expire(); throw error; }
         sessionId = created.sessionId;
         const row: Row = { sessionId, cwd, ...(engine === "antigravity" ? { store: "cli" as const } : {}) };
@@ -286,6 +300,20 @@ export function createAcpSessions(engine: AcpEngine, emit: (frame: Frame) => voi
         resolveOutcome(next);
       };
     }
+    // ACP session/load also attaches an execution client. Never call it
+    // merely to view a conversation found by session/list. An App conversation
+    // is read and run by the open App itself, or not at all.
+    if (!rows.has(id)) await listing?.catch(() => {}); // the first listing after a start
+    const inApp = rows.get(id)?.store === "app";
+    const refusal = inApp ? await appRefusal() : owns(id) ? undefined : RELAY_UNAVAILABLE;
+    if (refusal) {
+      settlePrompt?.("retryable");
+      event(id, history ? "history_snapshot" : "send_receipt", {
+        requestId, ok: false, error: refusal,
+        ...(history ? { outcome: "unavailable", failure: { code: refusal } } : { safeToRetry: true }),
+      });
+      return;
+    }
     // Opening a row and submitting its first draft can overlap. Wait for
     // that read to release the native session before delivering this prompt.
     if (!history && reading.has(id)) await reading.get(id);
@@ -302,9 +330,7 @@ export function createAcpSessions(engine: AcpEngine, emit: (frame: Frame) => voi
       const turn = liveTurns.get(id)!;
       await Promise.race([turn.ready, new Promise(resolve => setTimeout(resolve, 30_000).unref())]);
       if (turn.indexed && liveTurns.get(id) === turn) {
-        const page = turn.fold.snapshot(maxHistoryBytes);
-        event(id, "history_snapshot", { requestId, turns: page.records.map(record => ({ ...legacyTurn(record), acp: record })),
-          startIndex: page.startIndex, outcome: page.omitted ? "partial" : "complete" });
+        historySnapshot(id, requestId, turn.fold);
         event(id, "activity_status", { active: true, requestId: turn.requestId });
         return;
       }
@@ -321,19 +347,6 @@ export function createAcpSessions(engine: AcpEngine, emit: (frame: Frame) => voi
       event(id, "send_receipt", { requestId, ok: false, error: "acp_invalid_text" }); return;
     }
     busy.add(id);
-    // An App conversation is the App's to write while it runs: the message goes
-    // through the App itself, or nowhere.
-    let release: (() => Promise<void>) | undefined, throughApp = false;
-    if (!history && row.store === "app") {
-      const claim = await claimAntigravityAppConversation(id, options.store);
-      throughApp = !claim.ok && claim.code === "antigravity_app_in_use" && await companion.ready();
-      if (!claim.ok && !throughApp) {
-        busy.delete(id); settlePrompt?.("retryable");
-        event(id, "send_receipt", { requestId, ok: false, state: "rejected", safeToRetry: true, error: "acp_app_in_use" });
-        return;
-      }
-      if (claim.ok) release = claim.release;
-    }
     let finishRead: (() => void) | undefined;
     if (history) reading.set(id, new Promise(resolve => { finishRead = resolve; }));
     // The conversation folded into records (acp-transcript.ts). A history read
@@ -392,18 +405,15 @@ export function createAcpSessions(engine: AcpEngine, emit: (frame: Frame) => voi
         if (change) live(change);
       });
     };
-    /** One turn run by the open App. Its stored conversation is replayed for the records. */
-    const appTurn = async (row: Row) => {
+    /** One turn run by the open App, which also reads out the conversation for the records. */
+    const appTurn = async () => {
       const prompt = String(frame.content), mirror = new AntigravityReplayMirror();
       let revision: string | undefined, stopped = false, echoed = false;
       const refresh = async () => {
         const now = antigravityConversationRevision(id);
         if (now !== undefined && now === revision) return;
-        const updates: SessionUpdate[] = [];
-        await run(value => { if (value.sessionId === id) updates.push(value.update); }, refuse, ({ agent }) =>
-          agent.request(methods.agent.session.load, { sessionId: id, cwd: row.cwd, mcpServers: [] }), 30_000, "app");
+        const next = mirror.apply(await companion.read(id));
         revision = now;
-        const next = mirror.apply(updates);
         // Something earlier was undone on the computer: the phone re-reads when the turn ends.
         if (next.replaced) { indexed = false; return; }
         for (const update of next.updates) {
@@ -439,12 +449,19 @@ export function createAcpSessions(engine: AcpEngine, emit: (frame: Frame) => voi
         } });
       for (const controller of asked.values()) controller.abort();
       if (outcome !== "completed") { handedOff = outcome !== "rejected"; throw new Error("acp_app_turn"); }
+      // The App may record the end of its answer a moment after giving it.
+      revision = undefined; await refresh().catch(() => {});
       settlePrompt?.("accepted");
       event(id, "send_receipt", { requestId, ok: true });
       event(id, "turn_completed", { requestId, outcome: stopped ? "cancelled" : "end_turn" });
     };
     try {
-      if (throughApp) { await appTurn(row); return; }
+      if (inApp) {
+        if (!history) { await appTurn(); return; }
+        for (const update of await companion.read(id)) fold.apply(update);
+        historySnapshot(id, requestId, fold);
+        return;
+      }
       const exchange = async ({ agent }: Process, caps: Awaited<Process["initialize"]>) => {
         const target = { sessionId: id, cwd: row.cwd, mcpServers: [] };
         if (!freshSession) {
@@ -455,9 +472,7 @@ export function createAcpSessions(engine: AcpEngine, emit: (frame: Frame) => voi
         replaying = false;
         if (turn) { turn.indexed = indexed; turn.settle(); }
         if (history) {
-          const page = fold.snapshot(maxHistoryBytes);
-          event(id, "history_snapshot", { requestId, turns: page.records.map(record => ({ ...legacyTurn(record), acp: record })),
-            startIndex: page.startIndex, outcome: page.omitted ? "partial" : "complete" });
+          historySnapshot(id, requestId, fold);
           return;
         }
         // The ACP prompt runs in the exact loaded native session. Never open
@@ -483,7 +498,7 @@ export function createAcpSessions(engine: AcpEngine, emit: (frame: Frame) => voi
         const timeout = setTimeout(() => freshSession.process.stop(), turnTimeout);
         try { await exchange(freshSession.process, await freshSession.process.initialize); }
         finally { clearTimeout(timeout); processes.delete(freshSession.process); freshSession.process.stop(); }
-      } else await run(updateText, permission, exchange, history ? 30_000 : turnTimeout, row.store);
+      } else await run(updateText, permission, exchange, history ? 30_000 : turnTimeout);
       if (needsAnswer) {
         // Some ACP providers finish without emitting a final text chunk.
         // Only recover an answer following this exact input in native history.
@@ -492,7 +507,7 @@ export function createAcpSessions(engine: AcpEngine, emit: (frame: Frame) => voi
         try {
           await run(({ sessionId, update }) => { if (sessionId === id) reread.apply(update); }, refuse, async ({ agent }, caps) => {
             if (caps.agentCapabilities?.loadSession) await agent.request(methods.agent.session.load, { sessionId: id, cwd: row.cwd, mcpServers: [] });
-          }, 30_000, row.store);
+          });
           answer = reread.answerAfter(String(frame.content));
         } catch {
           // A failed history read cannot retract the accepted send or prove
@@ -517,9 +532,8 @@ export function createAcpSessions(engine: AcpEngine, emit: (frame: Frame) => voi
       // A request still open when its turn or process ends is cancelled.
       if (!history) permissions.cancelSession(id, "ended");
       if (turn) { turn.settle(); if (liveTurns.get(id) === turn) liveTurns.delete(id); }
-      await release?.().catch(() => {});
       active.delete(id); busy.delete(id); if (finishRead) { reading.delete(id); finishRead(); } }
   }
-  return { list, dispatch, pendingFor: (sessionId: string) => permissions.pendingFor(sessionId), replayPermissions: () => permissions.replay(),
+  return { list, dispatch, owns, pendingFor: (sessionId: string) => permissions.pendingFor(sessionId), replayPermissions: () => permissions.replay(),
     stop() { closed = true; permissions.stop(); catalog?.stop(); appCatalog?.stop(); for (const entry of fresh.values()) clearTimeout(entry.timer); fresh.clear(); for (const process of processes) process.stop(); } };
 }

@@ -50,7 +50,7 @@ export type SessionInfo = {
    * can share live control of it (compose), not just read it. */
   controllable?: boolean;
   /** Explicit route restriction; readable history remains available. */
-  controlDisabledReason?: "codex_desktop_control_disabled_for_selfhost" | "cc_session_active_elsewhere";
+  controlDisabledReason?: "external_session_unavailable" | "codex_desktop_control_disabled_for_selfhost" | "cc_session_active_elsewhere";
   /** Where the title came from; undefined/null = old bridge or no title →
    * client should treat it conservatively (as "user-text"). */
   nameSource?: TitleSource | null;

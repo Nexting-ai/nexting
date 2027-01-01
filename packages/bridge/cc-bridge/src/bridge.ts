@@ -1,3 +1,4 @@
+import { allowCliResume, RELAY_MESSAGE, RELAY_UNAVAILABLE, sessionOwnership } from "./session-ownership.js";
 import { createAdmissionConsumer } from "./admission-consumer.js";
 import { SessionSnapshotService, updateSidebarObservation } from "./session-snapshot/index.js";
 import { approvedPeers, bootstrapAllowed } from "./selfhost/phone-approvals.js";
@@ -510,6 +511,7 @@ import {
   CLAUDE_SESSION_ACTIVE_ELSEWHERE,
   claudeSelfhostProfile,
   claudeSessionsActiveElsewhere,
+  claudeTranscriptExists,
   refuseSelfhostClaudeMutation,
 } from "./claude-execution-policy.js";
 import { lookupSessionFlags, recordSessionFlags } from "./session-flags.js";
@@ -3824,6 +3826,8 @@ function startClaudeOrCodexBridge(opts: BridgeOptions): BridgeHandle {
   let lastSidebarAccountScope: string | undefined;
   const codexSidebarChangedAtMs = new Map<string, number>();
   const snapshotAccount = mediaAccountUid ? mediaAccountScope : createHash("sha256").update(opts.token).digest("hex");
+  const ownership = sessionOwnership(engine, process.env.NEXTING_SELF_HOSTED_ACCOUNT_SCOPE || snapshotAccount,
+    networkAccountDeviceId ?? opts.bridgeId ?? "local", bridgeStateDir(opts.home));
   const sessionSnapshotService = () => snapshots ??= new SessionSnapshotService({
     dbPath: path.join(bridgeStateDir(opts.home), "snapshots.sqlite"),
     computerId: networkAccountDeviceId ?? opts.bridgeId ?? "local",
@@ -5333,9 +5337,8 @@ function startClaudeOrCodexBridge(opts: BridgeOptions): BridgeHandle {
   // running (its IPC socket exists + handshake done), phone turns run LIVE in the
   // desktop GUI over the local IPC bus instead of a spawned shadow app-server.
   // null for claude. Availability is re-checked per session at attach time; when
-  // the desktop is closed the runtime reports unavailable. New/unhosted work
-  // requires proof of the current official account before independent execution;
-  // a failed Desktop dispatch cannot bypass that account boundary.
+  // the desktop is closed the runtime reports unavailable. Independent execution
+  // requires both current account proof and a new or proven CLI session.
   const codexSourceLocale = isCodex ? resolveCodexSourceLocale() : undefined;
   const codexAccountAdmissionMessage = codexSourceLocale === "zh"
     ? CODEX_ACCOUNT_UNVERIFIED_MESSAGE
@@ -5412,7 +5415,7 @@ function startClaudeOrCodexBridge(opts: BridgeOptions): BridgeHandle {
   // app-server child. The orchestrator also keeps an existing managed thread on
   // managed until an explicit checked handoff.
   // Phone send uses Desktop IPC when that thread is already hosted.
-  // New/unhosted sessions require current-account proof before managed work.
+  // Managed resume requires both creation provenance and current-account proof.
   // A running Desktop turn is queued until the jsonl probe is idle.
   // Do not open -g to make the App catch a turn.
   const legacyClaudeCredentialEnv = isCodex ? {} : readLegacyClaudeCredentialEnv();
@@ -5432,8 +5435,7 @@ function startClaudeOrCodexBridge(opts: BridgeOptions): BridgeHandle {
         canUseManagedAccount: canUseManagedCodexAccount,
         connectionEpoch: () => desktopRouteSnapshot().connectionEpoch,
         desktopRuntimeId: () => desktopRouteSnapshot().runtimeId,
-        threadOrigin: (threadId) =>
-          phoneCreatedCodexThreads.has(threadId) ? "bridge" : null,
+        ownership,
         isThreadHosted: (threadId) =>
           codexDesktop.isThreadHosted(threadId),
         makeDesktopAdapter: () => codexDesktop.makeAdapter(),
@@ -5865,6 +5867,10 @@ function startClaudeOrCodexBridge(opts: BridgeOptions): BridgeHandle {
     claudeElsewhereCache = { at: now, ids };
     return ids;
   }
+  // A requested id or a PTY hello is not a creation receipt. Only a new
+  // --session-id child reporting that id can establish ownership. A later
+  // in-terminal /resume is relay-only and cannot confer rights on another id.
+  const pendingCliCreates = new Map<string, string>();
   function reconcileHubPtySessions(): Array<{ termId: string; sessionId?: string }> {
     const current = hub;
     if (!current || isCodex) return [];
@@ -5876,6 +5882,14 @@ function startClaudeOrCodexBridge(opts: BridgeOptions): BridgeHandle {
       ),
       parentOf: processParentLookup(),
       rebind: (termId, sessionId) => {
+        const requested = pendingCliCreates.get(termId);
+        if (requested) {
+          pendingCliCreates.delete(termId);
+          if (requested === sessionId && managedTermProcessFences.get(termId)?.()) {
+            try { ownership.created(sessionId); }
+            catch { log("Could not record CLI creation. Future resume disabled."); }
+          }
+        }
         if (current.rebindTermSession(termId, sessionId)) {
           log(`pty session moved: ${termId} → ${sessionId.slice(0, 8)}`);
         }
@@ -5887,6 +5901,8 @@ function startClaudeOrCodexBridge(opts: BridgeOptions): BridgeHandle {
     void notifySnapshotProcessExited(id).catch(() => log("snapshot exit unavailable"));
   };
   const attachMgr = createAttachManager({
+    ownership,
+    canForward: (id) => codexDesktop?.isThreadHosted(id) === true,
     getTrustedAdmissionState: opts.getTrustedAdmissionState,
     consumeAdmission: opts.consumeAdmission ?? createAdmissionConsumer(bridgeStateDir(opts.home ?? os.homedir())),
     send: (frame) => {
@@ -6014,18 +6030,10 @@ function startClaudeOrCodexBridge(opts: BridgeOptions): BridgeHandle {
           return "stdio";
         }
       : undefined,
-    forceManagedRuntime: isCodex
-      ? (threadId) => {
-          const decision = codexRouteSelect?.forceManaged(threadId);
-          log(
-            `codex failover thread=${threadId.slice(0, 8)} route=${decision?.route ?? "none"} reason=${decision?.reasonCode ?? "no-select"}`,
-          );
-        }
-      : undefined,
     desktopOwnerLost: isCodex
       ? (threadId) => {
           const lost = codexRouteSelect?.desktopOwnerLost(threadId) === true;
-          if (lost) log(`codex reroute thread=${threadId.slice(0, 8)} reason=desktop_owner_lost`);
+          if (lost) log(`codex relay disconnected thread=${threadId.slice(0, 8)} reason=desktop_owner_lost`);
           return lost;
         }
       : undefined,
@@ -6524,7 +6532,7 @@ function startClaudeOrCodexBridge(opts: BridgeOptions): BridgeHandle {
       void triggerSnapshotLiveReconcile(local, observedAt, runningIds, perSessionObservedAt, runtimeCatalogIds, listedTimes).catch(() => log("snapshot reconcile unavailable"));
     }
     projectedUnread = await readDesktopUnread?.();
-    const sessions = isCodex
+    const available = isCodex
       ? stampCodexControlAvailability(
           titleRevisionTracker.stamp(
             projectCodexUnread(
@@ -6540,6 +6548,15 @@ function startClaudeOrCodexBridge(opts: BridgeOptions): BridgeHandle {
       : stampClaudeControlAvailability(projectedSessions, claudeSelfhostProfile(opts.engineEnv)
         ? ((elsewhere) => (sessionId: string) => elsewhere.has(sessionId))(claudeActiveElsewhereNow(1_000))
         : null);
+    // Self-hosted profiles have no external Desktop control channel. Keep
+    // existing live terminals usable, and stop advertising cold takeovers.
+    const selfHosted = selfHostedProfileEnabled() || selfHostedProfileEnabled(opts.engineEnv);
+    const terminals = new Set(termSessionIds.values());
+    const sessions = !selfHosted ? available : available.map((row): SessionInfo => {
+      if (row.controlDisabledReason || row.controllable || terminals.has(row.sessionId) ||
+          allowCliResume(ownership, row.sessionId)) return row;
+      return { ...row, controlDisabledReason: RELAY_UNAVAILABLE };
+    });
     if (discoverSessionNetworks) {
       discoverSessionNetworks();
       for (const session of sessions) {
@@ -7482,6 +7499,15 @@ function startClaudeOrCodexBridge(opts: BridgeOptions): BridgeHandle {
         typeof msg.termId === "string" && msg.termId
           ? msg.termId
           : `phone-${randomUUID()}`;
+      const owned = allowCliResume(ownership, requestedSessionId);
+      if (msg.announceAsNew === true
+        ? !isCodex && !owned && claudeTranscriptExists(requestedSessionId, projectsDir())
+        : !owned || codexDesktop?.isThreadHosted(requestedSessionId)) {
+        sendLiveFrame({ type: "cc_event", sessionId: requestedSessionId,
+          kind: "result_error", payload: { errors: [RELAY_MESSAGE] } });
+        safeSend({ type: "cc_term_bye", termId });
+        return;
+      }
       // Resource bound: every phone-started
       // term is a live engine PTY on this Mac. managedTerms was unbounded —
       // a retry loop / stuck client could stack PTYs until the host ran out
@@ -7744,6 +7770,7 @@ function startClaudeOrCodexBridge(opts: BridgeOptions): BridgeHandle {
             void notifySnapshotProcessExited(sessionId).catch(() => log("snapshot exit unavailable"));
             forgetTermOwner?.();
             managedTerms.delete(termId);
+            pendingCliCreates.delete(termId);
             managedTermSessions.delete(termId);
             managedTermProcessFences.delete(termId);
             // Remove the per-session MCP config (file for claude, toml block
@@ -7770,6 +7797,7 @@ function startClaudeOrCodexBridge(opts: BridgeOptions): BridgeHandle {
             term.stop();
           },
         });
+        if (!isCodex && msg.announceAsNew === true) pendingCliCreates.set(termId, sessionId);
         managedTermSessions.set(termId, sessionId);
         managedTermProcessFences.set(termId, () => isCurrentPtyProcess());
         if (msg.announceAsNew === true) {

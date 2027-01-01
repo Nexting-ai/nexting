@@ -1,3 +1,4 @@
+import { sessionOwnership } from "../src/session-ownership.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -185,7 +186,9 @@ async function until(check: () => boolean, ms = 8000) {
 
 test("a live turn's records keep the positions a later history read gives them", async () => {
   const frames: U[] = [];
-  const sessions = createAcpSessions("kimi", frame => frames.push(frame));
+  const ownership = sessionOwnership("kimi", "test", "test", root);
+  ownership.created("s1");
+  const sessions = createAcpSessions("kimi", frame => frames.push(frame), undefined, { ownership });
   try {
     await sessions.list();
     const history = async (requestId: string) => {

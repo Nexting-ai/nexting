@@ -1,13 +1,14 @@
 /** Google Antigravity keeps two conversation stores on one computer: the
  * desktop App's (`~/.gemini/antigravity`) and the CLI's
- * (`~/.gemini/antigravity-cli`). The official `agy acp` server serves either
+ * (`~/.gemini/antigravity-cli`). The official `agy acp` server lists either
  * one, and App listings come back in the App sidebar's own order.
  *
  * Every Antigravity process keeps a conversation it has loaded in memory and
  * writes that copy back on its next turn, without noticing what another
  * process added. The App also keeps conversations it is no longer showing. So
- * while the App runs, an App conversation is read here and never written: the
- * App itself writes the phone's messages (`antigravity-companion.ts`). */
+ * an App conversation is only listed here. The open App itself reads it and
+ * runs the phone's messages (`antigravity-companion.ts`), and while the App is
+ * closed nothing else loads it. */
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -15,7 +16,6 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { SessionUpdate } from "@agentclientprotocol/sdk";
-import { acquireCodexFileCacheLock } from "../codex-file-cache-lock.js";
 
 export type AntigravitySource = "app" | "cli";
 export const ANTIGRAVITY_ACP_ARGS: Record<AntigravitySource, readonly string[]> = {
@@ -55,32 +55,14 @@ const APP_PROCESS = [
   /\/Antigravity\.app\/Contents\/MacOS\/Antigravity(?:\s|$)/,
   /\/language_server\S*\s.*--app_data_dir[= ]antigravity(?:\s|$)/,
 ];
-/** Unknown counts as running: a wrong "closed" loses the person's messages. */
+/** Only words the refusal: whether to open the App, or to turn Nexting on in it.
+ * Unknown counts as running. */
 export async function antigravityAppRunning(options: AntigravityStoreOptions = {}): Promise<boolean> {
+  const platform = options.platform ?? process.platform;
+  if (platform !== "darwin" && platform !== "linux") return false;
   try {
     return (await (options.processes ?? processList)()).some(line => APP_PROCESS.some(pattern => pattern.test(line)));
   } catch { return true; }
-}
-
-export type AntigravityWriteClaim =
-  | { ok: true; release: () => Promise<void> }
-  | { ok: false; code: "antigravity_app_in_use" | "antigravity_session_open_elsewhere" | "antigravity_app_write_unsupported" };
-
-/** Claims one App conversation for a turn. The claim is Antigravity's own
- * presence lock, so the App and `agy` show their "open elsewhere" notice for as
- * long as it is held. */
-export async function claimAntigravityAppConversation(id: string, options: AntigravityStoreOptions = {}): Promise<AntigravityWriteClaim> {
-  const platform = options.platform ?? process.platform;
-  if (!CONVERSATION_ID.test(id) || (platform !== "darwin" && platform !== "linux"))
-    return { ok: false, code: "antigravity_app_write_unsupported" };
-  if (await antigravityAppRunning(options)) return { ok: false, code: "antigravity_app_in_use" };
-  let release: (() => Promise<void>) | null;
-  try { release = await acquireCodexFileCacheLock(path.join(appRoot(options.home), "presence", `${id}.lock`)); }
-  catch { return { ok: false, code: "antigravity_app_write_unsupported" }; }
-  if (!release) return { ok: false, code: "antigravity_session_open_elsewhere" };
-  // The App may have started between the check and the lock.
-  if (await antigravityAppRunning(options)) { await release(); return { ok: false, code: "antigravity_app_in_use" }; }
-  return { ok: true, release };
 }
 
 export type AntigravityProject = { name: string; position?: number };
