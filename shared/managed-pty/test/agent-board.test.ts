@@ -10,6 +10,8 @@ import {
   isBoardHubTargetHandle,
   MANAGED_PTY_CAPABILITIES,
   ManagedPtyError,
+  resolveAgentLaunchSpec,
+  sanitizeBoardDisplayText,
   validateBoardHandle,
   validateBoardLeaderHandoverInput,
   validateBoardLeaderStatusInput,
@@ -20,10 +22,15 @@ import {
   validateBoardPeerRpcRequest,
   validateBoardPostInput,
   validateBoardReadInput,
+  validateBoardReadSessionInput,
   validateBoardRegisterMemberInput,
+  validateBoardResolveInput,
   validateBoardScopeId,
   validateBoardStatusInput,
+  validateBoardSyncSessionDirectoryInput,
   validateBoardWaitInput,
+  validateBoardWakeSessionInput,
+  BOARD_WAKE_SESSION_BLOCKED_REASONS,
   type BoardMemberCursors,
 } from "../src/index.js";
 import * as clientEntry from "../src/client.js";
@@ -434,5 +441,280 @@ test("distributed consensus types, expectedTerm, error codes, and peer RPC valid
         payloadRef: "../leader.json",
       }),
     (err: unknown) => err instanceof ManagedPtyError && err.code === "invalid_board_artifact_ref",
+  );
+});
+
+test("session_title_discovery protocol validators enforce metadata sanitization, bounds, and clamping", () => {
+  assert.ok(MANAGED_PTY_CAPABILITIES.includes("session_title_discovery"));
+  assert.equal(typeof clientEntry.validateBoardSyncSessionDirectoryInput, "function");
+  assert.equal(typeof clientEntry.validateBoardResolveInput, "function");
+  assert.equal(typeof clientEntry.validateBoardReadSessionInput, "function");
+
+  // sanitizeBoardDisplayText strips control chars and caps length
+  assert.equal(sanitizeBoardDisplayText("  hello\x00\x07\n\tworld  "), "hello world");
+  assert.equal(sanitizeBoardDisplayText("a".repeat(250), 200)?.length, 200);
+  assert.equal(sanitizeBoardDisplayText("   \x00\x07  "), undefined);
+
+  // Extended BoardRegisterMemberInput fields
+  const reg = validateBoardRegisterMemberInput({
+    scopeId: "ws:bench-1",
+    handle: "codex-1",
+    binding: { transport: "managed_pty", engine: "codex", ptyId: "pty_1" },
+    displayTitle: "  1\t\x07  ",
+    conversationId: "nc-1",
+    workspaceName: "nexting-e2e-ws",
+    workspaceRoot: "/tmp/ws",
+    sidebarOrder: 0,
+    sessionKind: "top_level_user",
+  });
+  assert.equal(reg.displayTitle, "1");
+  assert.equal(reg.conversationId, "nc-1");
+  assert.equal(reg.workspaceName, "nexting-e2e-ws");
+  assert.equal(reg.workspaceRoot, "/tmp/ws");
+  assert.equal(reg.sidebarOrder, 0);
+  assert.equal(reg.sessionKind, "top_level_user");
+
+  assert.throws(
+    () =>
+      validateBoardRegisterMemberInput({
+        scopeId: "ws:bench-1",
+        handle: "codex-1",
+        binding: { transport: "managed_pty" },
+        sidebarOrder: -1,
+      }),
+    (err: unknown) => err instanceof ManagedPtyError && err.code === "invalid_board_member",
+  );
+  assert.throws(
+    () =>
+      validateBoardRegisterMemberInput({
+        scopeId: "ws:bench-1",
+        handle: "codex-1",
+        binding: { transport: "managed_pty" },
+        sessionKind: "invalid_kind",
+      }),
+    (err: unknown) => err instanceof ManagedPtyError && err.code === "invalid_board_member",
+  );
+
+  // BoardStatusInput includeHistory
+  assert.deepEqual(validateBoardStatusInput({ scopeId: "ws:bench-1", includeHistory: true }), {
+    scopeId: "ws:bench-1",
+    includeHistory: true,
+  });
+  assert.throws(
+    () => validateBoardStatusInput({ scopeId: "ws:bench-1", includeHistory: "yes" }),
+    (err: unknown) => err instanceof ManagedPtyError && err.code === "invalid_board_status",
+  );
+
+  // BoardSyncSessionDirectoryInput bounds & sanitization
+  const synced = validateBoardSyncSessionDirectoryInput({
+    scopeId: "ws:bench-1",
+    syncedAt: 1700000000000,
+    entries: [
+      {
+        conversationId: "nc-3",
+        engine: "pi",
+        nativeSessionId: "01a2c107-d645-7079-a096-69c6d11098f4",
+        displayTitle: "3\x00\n",
+        sidebarOrder: 0,
+        workspaceName: "nexting-e2e-ws",
+        workspaceRoot: "/tmp/ws",
+        sessionKind: "top_level_user",
+        resumable: true,
+      },
+    ],
+  });
+  assert.equal(synced.entries.length, 1);
+  assert.equal(synced.entries[0]!.displayTitle, "3");
+
+  // Reject empty entry without identifier
+  assert.throws(
+    () =>
+      validateBoardSyncSessionDirectoryInput({
+        scopeId: "ws:bench-1",
+        entries: [{ displayTitle: "orphan" }],
+      }),
+    (err: unknown) => err instanceof ManagedPtyError && err.code === "invalid_session_directory",
+  );
+
+  // Reject > 500 entries
+  assert.throws(
+    () =>
+      validateBoardSyncSessionDirectoryInput({
+        scopeId: "ws:bench-1",
+        entries: Array.from({ length: AGENT_BOARD_LIMITS.maxSessionDirectoryEntries + 1 }, (_, i) => ({
+          conversationId: `nc-${i}`,
+        })),
+      }),
+    (err: unknown) => err instanceof ManagedPtyError && err.code === "invalid_session_directory",
+  );
+
+  // Reject > 512 KiB serialized directory
+  assert.throws(
+    () =>
+      validateBoardSyncSessionDirectoryInput({
+        scopeId: "ws:bench-1",
+        entries: Array.from({ length: 480 }, (_, i) => ({
+          conversationId: `nc-${i}-${"a".repeat(120)}`,
+          nativeSessionId: "b".repeat(200),
+          displayTitle: "c".repeat(200),
+          workspaceName: "d".repeat(200),
+          workspaceRoot: `/${"e".repeat(900)}`,
+        })),
+      }),
+    (err: unknown) => err instanceof ManagedPtyError && err.code === "session_directory_too_large",
+  );
+
+  // BoardResolveInput
+  const resInput = validateBoardResolveInput({
+    scopeId: "ws:bench-1",
+    title: "  3\t ",
+    engine: "pi",
+    state: "paused",
+    includeHistory: false,
+  });
+  assert.equal(resInput.title, "3");
+  assert.equal(resInput.state, "paused");
+  assert.throws(
+    () => validateBoardResolveInput({ scopeId: "ws:bench-1", title: "   " }),
+    (err: unknown) => err instanceof ManagedPtyError && err.code === "invalid_board_resolve",
+  );
+  assert.throws(
+    () => validateBoardResolveInput({ scopeId: "ws:bench-1", title: "3", state: "unknown" }),
+    (err: unknown) => err instanceof ManagedPtyError && err.code === "invalid_board_resolve",
+  );
+
+  // BoardReadSessionInput clamping & validation
+  const readSessDefault = validateBoardReadSessionInput({ scopeId: "ws:bench-1", title: "3" });
+  assert.equal(readSessDefault.lines, 80);
+  assert.equal(readSessDefault.maxBytes, 16384);
+  assert.equal(readSessDefault.state, "all");
+
+  const readSessClamped = validateBoardReadSessionInput({
+    scopeId: "ws:bench-1",
+    target: "pi-123",
+    lines: 999,
+    maxBytes: 999999,
+  });
+  assert.equal(readSessClamped.lines, 200);
+  assert.equal(readSessClamped.maxBytes, 16384);
+
+  const readSessMinClamped = validateBoardReadSessionInput({
+    scopeId: "ws:bench-1",
+    target: "pi-123",
+    lines: 0,
+    maxBytes: -5,
+  });
+  assert.equal(readSessMinClamped.lines, 1);
+  assert.equal(readSessMinClamped.maxBytes, 1);
+
+  assert.throws(
+    () => validateBoardReadSessionInput({ scopeId: "ws:bench-1" }),
+    (err: unknown) => err instanceof ManagedPtyError && err.code === "invalid_board_read_session",
+  );
+
+  // resolveAgentLaunchSpec forwards displayTitle / conversationId / workspaceName / workspaceRoot / sidebarOrder
+  const spec = resolveAgentLaunchSpec({
+    engine: "codex",
+    cwd: "/tmp/ws",
+    metadata: {
+      label: "1",
+      displayTitle: "1",
+      conversationId: "nc-1",
+      workspaceName: "nexting-e2e-ws",
+      workspaceRoot: "/tmp/ws",
+      sidebarOrder: 0,
+      workspaceId: "bench-1",
+    },
+  });
+  assert.equal(spec.metadata.displayTitle, "1");
+  assert.equal(spec.metadata.conversationId, "nc-1");
+  assert.equal(spec.metadata.workspaceName, "nexting-e2e-ws");
+  assert.equal(spec.metadata.workspaceRoot, "/tmp/ws");
+  assert.equal(spec.metadata.sidebarOrder, 0);
+});
+
+test("session_sibling_wake capability and validateBoardWakeSessionInput enforce bounds and exports", () => {
+  assert.ok(MANAGED_PTY_CAPABILITIES.includes("session_sibling_wake"));
+  assert.equal(typeof clientEntry.validateBoardWakeSessionInput, "function");
+  assert.deepEqual([...BOARD_WAKE_SESSION_BLOCKED_REASONS], [
+    "external_occupied",
+    "dual_conflict",
+    "occupancy_probe_failed",
+    "not_resumable",
+    "unsupported_engine",
+    "human_intervened",
+  ]);
+
+  const okTitle = validateBoardWakeSessionInput({
+    scopeId: "ws:bench-1",
+    title: "  3\t ",
+    engine: "pi",
+    prompt: "  Run tests\nwith details  ",
+    kind: "brief",
+    refs: ["#1", " #2 "],
+    idempotencyKey: "wake-1",
+    reuseIfRunning: true,
+  });
+  assert.equal(okTitle.title, "3");
+  assert.equal(okTitle.engine, "pi");
+  assert.equal(okTitle.prompt, "Run tests\nwith details");
+  assert.equal(okTitle.kind, "brief");
+  assert.deepEqual(okTitle.refs, ["#1", "#2"]);
+  assert.equal(okTitle.idempotencyKey, "wake-1");
+  assert.equal(okTitle.reuseIfRunning, true);
+
+  const okTarget = validateBoardWakeSessionInput({
+    scopeId: "ws:bench-1",
+    target: "pi-123",
+  });
+  assert.equal(okTarget.target, "pi-123");
+  assert.equal(okTarget.prompt, undefined);
+
+  // Reject missing title and target
+  assert.throws(
+    () => validateBoardWakeSessionInput({ scopeId: "ws:bench-1" }),
+    (err: unknown) => err instanceof ManagedPtyError && err.code === "invalid_board_wake_session",
+  );
+  // Reject empty prompt or oversized prompt (> 64 KiB) or NUL in prompt
+  assert.throws(
+    () => validateBoardWakeSessionInput({ scopeId: "ws:bench-1", title: "3", prompt: "   " }),
+    (err: unknown) => err instanceof ManagedPtyError && err.code === "invalid_board_wake_session",
+  );
+  assert.throws(
+    () =>
+      validateBoardWakeSessionInput({
+        scopeId: "ws:bench-1",
+        title: "3",
+        prompt: "a".repeat(AGENT_BOARD_LIMITS.maxWakePromptBytes + 1),
+      }),
+    (err: unknown) => err instanceof ManagedPtyError && err.code === "invalid_board_wake_session",
+  );
+  assert.throws(
+    () =>
+      validateBoardWakeSessionInput({
+        scopeId: "ws:bench-1",
+        title: "3",
+        prompt: "hello\0world",
+      }),
+    (err: unknown) => err instanceof ManagedPtyError && err.code === "invalid_board_wake_session",
+  );
+  // Reject invalid kind or reuseIfRunning
+  assert.throws(
+    () =>
+      validateBoardWakeSessionInput({
+        scopeId: "ws:bench-1",
+        title: "3",
+        kind: "system_fact",
+      }),
+    (err: unknown) => err instanceof ManagedPtyError && err.code === "invalid_board_wake_session",
+  );
+  assert.throws(
+    () =>
+      validateBoardWakeSessionInput({
+        scopeId: "ws:bench-1",
+        title: "3",
+        reuseIfRunning: "yes",
+      }),
+    (err: unknown) => err instanceof ManagedPtyError && err.code === "invalid_board_wake_session",
   );
 });

@@ -4,11 +4,15 @@ import {
   actionCleanup,
   actionPost,
   actionRead,
+  actionReadSession,
+  actionResolve,
+  actionSend,
   actionSpawn,
   actionStatus,
   actionStop,
   actionTree,
   actionWait,
+  actionWake,
 } from "./actions.js";
 import type { AgentEnvConfig } from "./env.js";
 
@@ -136,9 +140,10 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
   },
   {
     name: "nexting_read",
-    description: "Read events from the AOF+seq board by sequence cursor or explicit seq list.",
+    description:
+      "Read events from the AOF+seq board by sequence cursor/seqs, or read a bounded tail of a visible session's live screen / paused transcript by `title` or `target`.",
     annotations: {
-      title: "Read Board Events",
+      title: "Read Board Events or Session Tail",
       readOnlyHint: true,
       destructiveHint: false,
       idempotentHint: true,
@@ -152,6 +157,72 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
         seqs: { type: "array", items: { type: "integer", minimum: 1 } },
         includeArtifacts: { type: "boolean" },
         limit: { type: "integer", minimum: 1, maximum: 500 },
+        title: {
+          type: "string",
+          description: "Sidebar display title of a visible session to read read-only.",
+        },
+        target: {
+          type: "string",
+          description: "Member handle or ptyId of a visible session to read read-only.",
+        },
+        engine: {
+          type: "string",
+          description: "Optional engine filter (e.g. codex, claude, pi) when reading a session.",
+        },
+        state: {
+          type: "string",
+          enum: ["active", "paused", "all"],
+          description: "Optional session state filter when reading a session (default: all).",
+        },
+        lines: {
+          type: "integer",
+          minimum: 1,
+          maximum: 200,
+          description: "Max tail lines to return when reading a session (default: 80, max: 200).",
+        },
+        maxBytes: {
+          type: "integer",
+          minimum: 1,
+          maximum: 16384,
+          description: "Max UTF-8 byte budget when reading a session (default/max: 16384).",
+        },
+        scope: { type: "string" },
+      },
+    },
+  },
+  {
+    name: "nexting_resolve",
+    description:
+      "Deterministically resolve a visible workspace session by sidebar display title (fail-closed: returns ambiguous on multiple or fuzzy-only matches).",
+    annotations: {
+      title: "Resolve Session by Title",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["title"],
+      properties: {
+        title: {
+          type: "string",
+          description: "Human-readable sidebar display title to resolve.",
+        },
+        engine: {
+          type: "string",
+          description: "Optional engine filter (e.g. codex, claude, pi).",
+        },
+        state: {
+          type: "string",
+          enum: ["active", "paused", "all"],
+          description: "Optional state filter (default: all).",
+        },
+        includeHistory: {
+          type: "boolean",
+          description: "Include uncoalesced historical member records when true.",
+        },
         scope: { type: "string" },
       },
     },
@@ -194,7 +265,8 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
   },
   {
     name: "nexting_status",
-    description: "Inspect board scope status, roster, delivery/read/post cursors, and stalled flags.",
+    description:
+      "Inspect board scope status, coalesced visible sessions (with display titles & sidebar order), roster, cursors, and stalled flags.",
     annotations: {
       title: "Inspect Board Status",
       readOnlyHint: true,
@@ -206,6 +278,110 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
       type: "object",
       additionalProperties: false,
       properties: {
+        scope: { type: "string" },
+        includeHistory: { type: "boolean" },
+      },
+    },
+  },
+  {
+    name: "nexting_wake",
+    description:
+      "Safely wake a paused sibling or descendant session by sidebar title or target handle/ptyId (runs fail-closed occupancy check, reuses logical handle with a freshly minted token, and optionally sends an initial prompt).",
+    annotations: {
+      title: "Wake Paused Session",
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+    },
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        title: {
+          type: "string",
+          description: "Sidebar display title of the target session to wake.",
+        },
+        target: {
+          type: "string",
+          description: "Member handle or ptyId of the target session to wake.",
+        },
+        engine: {
+          type: "string",
+          description: "Optional engine filter (e.g. codex, claude, pi).",
+        },
+        prompt: {
+          type: "string",
+          description: "Optional initial instruction to post & deliver after waking.",
+        },
+        kind: {
+          type: "string",
+          enum: ["brief", "msg"],
+          description: "Optional board event kind when prompt is provided (default: msg).",
+        },
+        refs: {
+          type: "array",
+          items: { type: "string" },
+          description: "Optional prior board event refs such as ['#1', '#4'].",
+        },
+        idempotencyKey: {
+          type: "string",
+          description: "Optional deduplication key for retried wake/send requests.",
+        },
+        reuseIfRunning: {
+          type: "boolean",
+          description: "When true (default), reuses the session if it is already running.",
+        },
+        scope: { type: "string" },
+      },
+    },
+  },
+  {
+    name: "nexting_send",
+    description:
+      "Send an instruction to an active or paused sibling/descendant session by sidebar title or target handle/ptyId (reuses running session or safely wakes paused session after occupancy check; respects human_intervened).",
+    annotations: {
+      title: "Send Instruction to Session",
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+    },
+    inputSchema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["prompt"],
+      properties: {
+        title: {
+          type: "string",
+          description: "Sidebar display title of the target session.",
+        },
+        target: {
+          type: "string",
+          description: "Member handle or ptyId of the target session.",
+        },
+        engine: {
+          type: "string",
+          description: "Optional engine filter (e.g. codex, claude, pi).",
+        },
+        prompt: {
+          type: "string",
+          description: "Instruction to post to the board and deliver to the target session.",
+        },
+        kind: {
+          type: "string",
+          enum: ["brief", "msg"],
+          description: "Optional board event kind (default: msg).",
+        },
+        refs: {
+          type: "array",
+          items: { type: "string" },
+          description: "Optional prior board event refs such as ['#1', '#4'].",
+        },
+        idempotencyKey: {
+          type: "string",
+          description: "Optional deduplication key for retried sends.",
+        },
         scope: { type: "string" },
       },
     },
@@ -392,11 +568,46 @@ async function dispatchMcpTool(
     }
 
     case "nexting_read": {
+      const title = asOptionalString(args, "title");
+      const target = asOptionalString(args, "target");
+      const since = asOptionalInt(args, "since");
+      const seqs = asOptionalIntArray(args, "seqs");
+      if (title !== undefined || target !== undefined) {
+        if (since !== undefined || seqs !== undefined) {
+          throw new ManagedPtyError(
+            "invalid_args",
+            "title/target cannot be combined with since/seqs",
+          );
+        }
+        return actionReadSession(envConfig, {
+          title,
+          target,
+          engine: asOptionalString(args, "engine"),
+          state: asOptionalString(args, "state") as "active" | "paused" | "all" | undefined,
+          lines: asOptionalInt(args, "lines"),
+          maxBytes: asOptionalInt(args, "maxBytes"),
+          scope: asOptionalString(args, "scope"),
+        });
+      }
       return actionRead(envConfig, {
-        since: asOptionalInt(args, "since"),
-        seqs: asOptionalIntArray(args, "seqs"),
+        since,
+        seqs,
         includeArtifacts: asOptionalBoolean(args, "includeArtifacts"),
         limit: asOptionalInt(args, "limit"),
+        scope: asOptionalString(args, "scope"),
+      });
+    }
+
+    case "nexting_resolve": {
+      const title = asOptionalString(args, "title");
+      if (!title) {
+        throw new ManagedPtyError("missing_args", "title is required");
+      }
+      return actionResolve(envConfig, {
+        title,
+        engine: asOptionalString(args, "engine"),
+        state: asOptionalString(args, "state") as "active" | "paused" | "all" | undefined,
+        includeHistory: asOptionalBoolean(args, "includeHistory"),
         scope: asOptionalString(args, "scope"),
       });
     }
@@ -417,6 +628,48 @@ async function dispatchMcpTool(
 
     case "nexting_status": {
       return actionStatus(envConfig, {
+        scope: asOptionalString(args, "scope"),
+        includeHistory: asOptionalBoolean(args, "includeHistory"),
+      });
+    }
+
+    case "nexting_wake": {
+      const title = asOptionalString(args, "title");
+      const target = asOptionalString(args, "target");
+      if (!title && !target) {
+        throw new ManagedPtyError("missing_args", "title or target is required");
+      }
+      return actionWake(envConfig, {
+        title,
+        target,
+        engine: asOptionalString(args, "engine"),
+        prompt: asOptionalString(args, "prompt"),
+        kind: asOptionalString(args, "kind") as "brief" | "msg" | undefined,
+        refs: asOptionalStringArray(args, "refs"),
+        idempotencyKey: asOptionalString(args, "idempotencyKey"),
+        reuseIfRunning: asOptionalBoolean(args, "reuseIfRunning"),
+        scope: asOptionalString(args, "scope"),
+      });
+    }
+
+    case "nexting_send": {
+      const title = asOptionalString(args, "title");
+      const target = asOptionalString(args, "target");
+      const prompt = asOptionalString(args, "prompt");
+      if (!title && !target) {
+        throw new ManagedPtyError("missing_args", "title or target is required");
+      }
+      if (!prompt) {
+        throw new ManagedPtyError("missing_args", "prompt is required");
+      }
+      return actionSend(envConfig, {
+        title,
+        target,
+        engine: asOptionalString(args, "engine"),
+        prompt,
+        kind: asOptionalString(args, "kind") as "brief" | "msg" | undefined,
+        refs: asOptionalStringArray(args, "refs"),
+        idempotencyKey: asOptionalString(args, "idempotencyKey"),
         scope: asOptionalString(args, "scope"),
       });
     }

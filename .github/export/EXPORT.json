@@ -4164,7 +4164,7 @@
     },
     {
       "target": "packages/managed-pty-host/README.md",
-      "sha256": "c9096b851e5a2f8f0e5f69592c0e94eba7faedafbd436b0841e545c0db5e2750"
+      "sha256": "e225a01bdbf8cf4c5c15683209ecf46276292dd9d17b3d865f313cedc9b1e851"
     },
     {
       "target": "packages/managed-pty-host/scripts/mark-cli-executable.mjs",
@@ -4176,15 +4176,15 @@
     },
     {
       "target": "packages/managed-pty-host/skills/nexting-agent-collab/SKILL.md",
-      "sha256": "dda20f2f3ea2e038822bd0ad122e964f1fdde3cf33ef665ebe378be02e80e8e9"
+      "sha256": "daee51aac40efea3ae878cd9f14679392e187a8890ba4b1047a7fe58c1f753f3"
     },
     {
       "target": "packages/managed-pty-host/src/agent-board/board-service.ts",
-      "sha256": "8c52b2669d25b9e26e28b68cb3e37ee29c3da0e94c28cd47c055c62fd9b61c48"
+      "sha256": "692bef00ae5dcb60a88d82f4387b0b9758b497bf6dec178dc0f5a44879b90491"
     },
     {
       "target": "packages/managed-pty-host/src/agent-board/board-store.ts",
-      "sha256": "c635526fb61e9b28141e4915f039a609a64cefad65bc58b3a62423b270cef95e"
+      "sha256": "690fbc0424ad17dbfdc79ffaf38da54561ff21c042d07c3a2ddf7e0d6b03d3fc"
     },
     {
       "target": "packages/managed-pty-host/src/agent-board/distributed-coordinator.ts",
@@ -4196,19 +4196,27 @@
     },
     {
       "target": "packages/managed-pty-host/src/agent-board/index.ts",
-      "sha256": "367fc4c34e4c81fd77ca2b0c738045f72fb2069becff775fb40b1a48c44dfd9a"
+      "sha256": "de73fdcb5a441abfc18c982941fe70a6ee970303927f3d8b35e338da69f8c914"
     },
     {
       "target": "packages/managed-pty-host/src/agent-board/peer-node.ts",
       "sha256": "3bd5cefbb7be1ff0cef1317a98067fec957477912536a0e4228103d41adc2304"
     },
     {
+      "target": "packages/managed-pty-host/src/agent-board/session-discovery.ts",
+      "sha256": "f62900fb38fd9e7df5df0bbbc32a2e97b0b7621b4e9c9c75f2fbcfa4b542d628"
+    },
+    {
+      "target": "packages/managed-pty-host/src/agent-board/session-reader.ts",
+      "sha256": "781ea0c195fd677f711e24e244a7a6ec5959e988ed49aeca70085a5a01ad7528"
+    },
+    {
       "target": "packages/managed-pty-host/src/agent-cli/actions.ts",
-      "sha256": "3563db5265679052e8b12f8ebe82e13f94e11b79599e5893d3fae3dfdd95997d"
+      "sha256": "6d8f823dd713744e0a3bef8035204c5ddfdc15124999ef156ae0a21869d12e12"
     },
     {
       "target": "packages/managed-pty-host/src/agent-cli/args.ts",
-      "sha256": "56802915ca90b90a365945ef887131827e82aabfcf38860c8df6fa8aa7d8f978"
+      "sha256": "c94df8349656b4f323077d8a4153b698458e80d1b3de3b44e6ead87d1da26982"
     },
     {
       "target": "packages/managed-pty-host/src/agent-cli/bin.ts",
@@ -4220,19 +4228,19 @@
     },
     {
       "target": "packages/managed-pty-host/src/agent-cli/format.ts",
-      "sha256": "6f7518d55f47b5de37e0b537adeff0a22148e1d62be06b06a9ce453ea5669a8b"
+      "sha256": "b89596618f79563d336746eae43ccfba9872bd666ded95ad134818c9bbc8145b"
     },
     {
       "target": "packages/managed-pty-host/src/agent-cli/index.ts",
-      "sha256": "a6edc6bd5be28becbc2471f78c88864e9aca948a57dfcc00eb7098c4dc4e0314"
+      "sha256": "906c6d08dbbaaf0f35f68161c526ca2c6b8a70b85ab5b0936d158b4934ea6644"
     },
     {
       "target": "packages/managed-pty-host/src/agent-cli/mcp-server.ts",
-      "sha256": "3713381b75b920eef90a9712d3fff58ea6a0ff0ed60aaa39db341d275fe5bdf6"
+      "sha256": "bca4c25abbaf74a447f2bbbc6f34f4a5775e222ba513fbbc1a9b47f5d9427387"
     },
     {
       "target": "packages/managed-pty-host/src/agent-cli/rpc-client.ts",
-      "sha256": "452251eeca29744ad67f6fe56c680570f3067eaee4a5c606531bf8b1cb1d227f"
+      "sha256": "7520bc7e8846b26646bd32622b648d5fe3754c2829d2fce17ca23d3c7518f766"
     },
     {
       "target": "packages/managed-pty-host/src/attachment-store.ts",
@@ -4252,7 +4260,7 @@
     },
     {
       "target": "packages/managed-pty-host/src/daemon.ts",
-      "sha256": "43221072247636470ae958599b3b684560bc31f5a05f97366e2c51cd8a93e081"
+      "sha256": "fe87d0d04633d570d561f632adec57833608d1605fd79715fde3a889b6bdd6c5"
     },
     {
       "target": "packages/managed-pty-host/src/endpoint.ts",
@@ -4264,11 +4272,11 @@
     },
     {
       "target": "packages/managed-pty-host/src/index.ts",
-      "sha256": "f30e587c8888a4e7707180a04d189d43cda7c610c824d2a12993403259fe5857"
+      "sha256": "67c3b77d69f1fe61bdb1bb1dd610dd1b5b100a3a02578cc449f8decf48cb9a79"
     },
     {
       "target": "packages/managed-pty-host/src/ipc-client.ts",
-      "sha256": "a12c17d52e67f69fc5156f765f095e07ef565380c0f612c07db8dc5588de0337"
+      "sha256": "36a6263faf6e5912413be0b553ceb28c3de269c97531bd1edb20b63f13a0a33c"
     },
     {
       "target": "packages/managed-pty-host/src/mac-terminal-appearance.ts",
@@ -4276,7 +4284,7 @@
     },
     {
       "target": "packages/managed-pty-host/src/ownership-auth.ts",
-      "sha256": "ccb596ef4fd6a9b442f9b7c1be3b8b51e717fc0f7e3d54f54cce2bf2c63ed776"
+      "sha256": "3f1d4dce3e3e6a10953fa83b259f67199d3e97017f7651dd1a4f4694a9db7d0a"
     },
     {
       "target": "packages/managed-pty-host/src/pty-backend.ts",
@@ -4287,6 +4295,10 @@
       "sha256": "7f297829fcfa1080ec461a6baf3aa7c965527926938f82a11b9e97c1cf3a3338"
     },
     {
+      "target": "packages/managed-pty-host/src/session-directory-client.ts",
+      "sha256": "5d0f5a56ba64a5712516e603321aead66c8fbf1da52881b52976bed8adbbf99c"
+    },
+    {
       "target": "packages/managed-pty-host/src/session-occupancy.ts",
       "sha256": "32e4c93211b53f622b3b045d86cdaf9408f96c7bb155ba9b65807dbd33ac8ca6"
     },
@@ -4295,8 +4307,12 @@
       "sha256": "97a1d1f4330586a9fbbd976c3e031f8ebb4860b54ff4a4e3e49d02ea947c3596"
     },
     {
+      "target": "packages/managed-pty-host/src/session-title-resolver.ts",
+      "sha256": "1fdde26c22d8a8d7f96f43ee22d8adfcd19b3b4a94aeb97d428c0440add409a7"
+    },
+    {
       "target": "packages/managed-pty-host/src/skill-core.ts",
-      "sha256": "7c57df755416568dfcfc81334bd5bb1dc021eaaef8d85f43e4a7042b73eff510"
+      "sha256": "6d7fb592de0aeff34dfe38ad2c12b72648b16364a22e38d1a4d85950d5c364e7"
     },
     {
       "target": "packages/managed-pty-host/src/skill-installer.ts",
@@ -4312,7 +4328,7 @@
     },
     {
       "target": "packages/managed-pty-host/test/agent-board-service.test.ts",
-      "sha256": "c9665827f0360aa6bb8d419daebb89a5d3e78ed0f7084c73d223883a120ef486"
+      "sha256": "27f5beacd950612a3f16c395c55972f47a133259679b7f24544cc72d6730d9b0"
     },
     {
       "target": "packages/managed-pty-host/test/agent-board-store.test.ts",
@@ -4320,7 +4336,7 @@
     },
     {
       "target": "packages/managed-pty-host/test/agent-cli.test.ts",
-      "sha256": "d51a3636e509f3d68c487ede3307321857652c1f83a16e059c00fe5e882965c6"
+      "sha256": "4e60cad41da72f605236486ee8555544f453f2110eb54f2ec5dd6208d8f45e29"
     },
     {
       "target": "packages/managed-pty-host/test/attachment-store.test.ts",
@@ -4367,6 +4383,10 @@
       "sha256": "01e51b4c0415020f300051b43d6273718336f3943bcd2257e9dadb06217fbafe"
     },
     {
+      "target": "packages/managed-pty-host/test/session-directory-client.test.ts",
+      "sha256": "0b600fdd060c3a6cca43e19e2c1deca86484214251e1ea1499d3c31bd956e2a8"
+    },
+    {
       "target": "packages/managed-pty-host/test/session-occupancy.test.ts",
       "sha256": "5a086952675fef7f2b3e3d5405ed2fd29fc765c333c97bd661054c615072d040"
     },
@@ -4375,12 +4395,28 @@
       "sha256": "f28f3a2671cfb72fe06e817b88c163879db334b56bae4d611f5974a6d4fa01cb"
     },
     {
+      "target": "packages/managed-pty-host/test/session-title-discovery.test.ts",
+      "sha256": "5534aa683b9c3437ada78a71557fa53e74bc1fd8b4026463a63abf541ed19283"
+    },
+    {
+      "target": "packages/managed-pty-host/test/session-title-resolver.test.ts",
+      "sha256": "18b22a27d811fcc809a433993c9ec60ba9da5fffcaf892f8978fe898da679833"
+    },
+    {
+      "target": "packages/managed-pty-host/test/sibling-approval-boundary.test.ts",
+      "sha256": "8ef8a8906a961bd75bcb3802473e1fcb62eb6aea7b14cb08a9877a425a389fdc"
+    },
+    {
+      "target": "packages/managed-pty-host/test/sibling-wake-and-collab.test.ts",
+      "sha256": "da1e5c8fc4a947692876c056feb0d6dd9f4891bf931cedb2bf3286b100bef564"
+    },
+    {
       "target": "packages/managed-pty-host/test/skill-installer.test.ts",
       "sha256": "47f8e4324a0651df295893802f91ac68f337f1394e339a875fddab4f10ec4e60"
     },
     {
       "target": "packages/managed-pty-host/test/unified-runtime-primitives.test.ts",
-      "sha256": "6600859317f8a61ad370eb32b967da09ca6c78d8ae4660e9ff68f32755573474"
+      "sha256": "eb0411eb445d5fba7a4f915f276400986be10c6637a902a8d84eb687d0a5d9bb"
     },
     {
       "target": "packages/managed-pty-host/test/win32-probes.test.ts",
@@ -5876,7 +5912,7 @@
     },
     {
       "target": "shared/managed-pty/src/agent-board.ts",
-      "sha256": "55333a75421b6e21f8e3908d792e85a36cfd779cf06abcfca70c447733dea590"
+      "sha256": "c32f712de5b10ed0bc6504d186e91a214bebb88d371f6a2480eb8764047bfb95"
     },
     {
       "target": "shared/managed-pty/src/client-session.ts",
@@ -5892,7 +5928,7 @@
     },
     {
       "target": "shared/managed-pty/src/engine-profiles.ts",
-      "sha256": "6f8b955fc967c7a15044150a8ff33a797e614f2f88f3960836158cb3224b43a5"
+      "sha256": "805bee1ac302977a5addab439ff008504563205f1823137ac94d06466814341e"
     },
     {
       "target": "shared/managed-pty/src/host.ts",
@@ -5908,7 +5944,7 @@
     },
     {
       "target": "shared/managed-pty/src/protocol.ts",
-      "sha256": "de4b039fcfe974ebe43046768553afb1244cae2e37d886985b55682aafb713f4"
+      "sha256": "b42d3dffe7bc71e87c2728e5975309aedf83a5981936a78bdeb5566dc95fa716"
     },
     {
       "target": "shared/managed-pty/src/query-filter.ts",
@@ -5916,7 +5952,7 @@
     },
     {
       "target": "shared/managed-pty/src/session-manager.ts",
-      "sha256": "60010f928dc6a66f7c52fd1a54ed97db0625a7e0c8bca93a1ceda234d8388207"
+      "sha256": "690e6af26a62152646f8ca9eac4984c54b93c8a8c5e9142eb1b9bf9e970e5d95"
     },
     {
       "target": "shared/managed-pty/src/submit-guard.ts",
@@ -5940,7 +5976,7 @@
     },
     {
       "target": "shared/managed-pty/test/agent-board.test.ts",
-      "sha256": "4b1c71191f122153474303bc37c0e8ac75b22bcdc45d3c145402d65cea3b52e0"
+      "sha256": "568aa75205fcbd2e7cc34659e105a184ba82de0f3be7cca4a624a145e3469c33"
     },
     {
       "target": "shared/managed-pty/test/engine-profiles.test.ts",

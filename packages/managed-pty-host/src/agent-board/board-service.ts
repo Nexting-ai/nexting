@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import {
   AGENT_BOARD_LIMITS,
+  canGrantAccessProfile,
   isBoardCoordinatorHandle,
   isBoardHubTargetHandle,
   ManagedPtyError,
@@ -9,6 +10,7 @@ import {
   validateBoardReadInput,
   validateBoardRegisterMemberInput,
   validateBoardStatusInput,
+  validateBoardSyncSessionDirectoryInput,
   validateBoardWaitInput,
   type AgentOscState,
   type BoardEvent,
@@ -30,6 +32,8 @@ import {
   type BoardRegisterMemberResult,
   type BoardStatusInput,
   type BoardStatusResult,
+  type BoardSyncSessionDirectoryInput,
+  type BoardSyncSessionDirectoryResult,
   type BoardWaitInput,
   type BoardWaitResult,
 } from "@nexting/managed-pty";
@@ -39,6 +43,10 @@ import {
   packBoardEventsWithinBudget,
   type LoadedBoardScope,
 } from "./board-store.js";
+import {
+  isSessionArchivedInDirectory,
+  normalizeCanonicalWorkspaceRoot,
+} from "./session-discovery.js";
 
 export interface BoardDeliveryContext {
   accountKey?: string;
@@ -47,6 +55,8 @@ export interface BoardDeliveryContext {
   events: BoardEvent[];
   latestSeq: number;
   doorbellText: string;
+  /** Only sessions the user opened side by side wrote here: nobody who leads or owns this member. */
+  fromSibling?: boolean;
 }
 
 export interface BoardDeliveryResult {
@@ -117,6 +127,8 @@ export interface AgentBoardServiceOptions {
   nudgeSettleMs?: number;
   initialDeliverySettleMs?: number;
   maxResponseBytes?: number;
+  /** Extra check before one top-level session may instruct another; `false` refuses. */
+  canInstruct?: (authorPtyId: string | undefined, targetPtyId: string | undefined) => boolean;
 }
 
 interface ActiveWaiter {
@@ -194,7 +206,10 @@ export class AgentBoardService {
   private stallTimer?: ReturnType<typeof setInterval>;
   private disposed = false;
 
+  private readonly canInstruct: AgentBoardServiceOptions["canInstruct"];
+
   constructor(options: AgentBoardServiceOptions) {
+    this.canInstruct = options.canInstruct;
     this.clock = options.clock ?? (() => Date.now());
     this.store = new BoardStore({
       stateDir: options.stateDir,
@@ -920,6 +935,44 @@ export class AgentBoardService {
     return result;
   }
 
+  async syncSessionDirectory(
+    input: BoardSyncSessionDirectoryInput,
+  ): Promise<BoardSyncSessionDirectoryResult> {
+    const validated = validateBoardSyncSessionDirectoryInput(input);
+    return this.store.withScopeLock(validated.accountKey, validated.scopeId, () =>
+      this.store.syncSessionDirectory(validated),
+    );
+  }
+
+  reconcileGhostManagedPtyMembers(
+    accountKey: string | undefined,
+    scopeId: string,
+    isPtyRunning: (ptyId: string) => boolean,
+  ): number {
+    return this.store.reconcileGhostManagedPtyMembers(accountKey, scopeId, isPtyRunning);
+  }
+
+  reconcileGhostManagedPtyMembersAllAccounts(
+    isPtyRunning: (ptyId: string) => boolean,
+  ): number {
+    return this.store.reconcileGhostManagedPtyMembersAllAccounts(isPtyRunning);
+  }
+
+  /** Returns recent board events authored by or targeting `handle` up to visible commit head. */
+  getRecentEventsForMember(
+    scopeId: string,
+    handle: string,
+    accountKey?: string,
+  ): BoardEvent[] {
+    const scope = this.store.loadScopeSync(accountKey, scopeId);
+    const headSeq = this.visibleHead(scope);
+    return scope.events.filter(
+      (ev) =>
+        ev.seq <= headSeq &&
+        (ev.author.handle === handle || ev.to.includes(handle)),
+    );
+  }
+
   listScopes(input?: BoardListScopesInput): BoardListScopesResult {
     const validated = validateBoardListScopesInput(input);
     const index = this.store.listScopes(validated.accountKey);
@@ -1313,6 +1366,9 @@ export class AgentBoardService {
             events,
             latestSeq: targetSeq,
             doorbellText,
+            fromSibling: events
+              .filter((ev) => ev.kind !== "nudge" && matchesWaiter(ev, member.handle, true))
+              .every((ev) => this.isSiblingRoute(scope, ev.author.handle, member.handle)),
           });
         } catch {
           result = { delivered: false, error: "delivery_threw" };
@@ -1374,6 +1430,84 @@ export class AgentBoardService {
     return false;
   }
 
+  private isHierarchyRoute(
+    scope: LoadedBoardScope,
+    authorHandle: string,
+    target: string,
+    electedLeaderHandle?: string,
+  ): boolean {
+    if (isBoardCoordinatorHandle(authorHandle) || isBoardHubTargetHandle(target)) return true;
+    if (
+      electedLeaderHandle !== undefined &&
+      (authorHandle === electedLeaderHandle || target === electedLeaderHandle)
+    ) {
+      return true;
+    }
+    return (
+      scope.members.get(authorHandle)?.ownerHandle === target ||
+      this.isOwnedDescendantHandle(scope, target, authorHandle)
+    );
+  }
+
+  /** Neither side leads or owns the other: two sessions the user opened side by side. */
+  isSiblingRoute(scope: LoadedBoardScope, authorHandle: string, target: string): boolean {
+    if (authorHandle === target) return false;
+    const leader = this.coordinator
+      ? this.coordinator.getLeadershipState(scope.scopeId, scope.accountKey)
+      : this.store.readLeaderState(scope.scopeId, scope.accountKey);
+    return !this.isHierarchyRoute(scope, authorHandle, target, leader?.leaderHandle);
+  }
+
+  private isTopLevelSameWorkspaceSibling(
+    scope: LoadedBoardScope,
+    authorHandle: string,
+    targetHandle: string,
+  ): boolean {
+    if (targetHandle === "all" || targetHandle === authorHandle) return false;
+    const authorMember = scope.members.get(authorHandle);
+    const targetMember = scope.members.get(targetHandle);
+    if (!authorMember || !targetMember) return false;
+    if (targetMember.state === "killed") return false;
+    // Only non-read_only top_level_user members may route directly to top_level_user siblings.
+    if (
+      authorMember.ownerHandle ||
+      authorMember.sessionKind === "subagent" ||
+      authorMember.accessProfile === "read_only"
+    ) {
+      return false;
+    }
+    if (targetMember.ownerHandle || targetMember.sessionKind === "subagent") {
+      return false;
+    }
+    const authorProfile = authorMember.accessProfile ?? "workspace_write";
+    const targetProfile = targetMember.accessProfile ?? "workspace_write";
+    if (!canGrantAccessProfile(authorProfile, targetProfile)) {
+      return false;
+    }
+    if (this.canInstruct?.(authorMember.binding.ptyId, targetMember.binding.ptyId) === false) {
+      return false;
+    }
+    const authorWs = normalizeCanonicalWorkspaceRoot(authorMember.workspaceRoot);
+    const targetWs = normalizeCanonicalWorkspaceRoot(targetMember.workspaceRoot);
+    if (!authorWs || !targetWs || authorWs !== targetWs) {
+      return false;
+    }
+    if (
+      isSessionArchivedInDirectory(scope.sessionDirectory, {
+        handle: targetMember.handle,
+        ptyId: targetMember.binding.ptyId,
+        conversationId: targetMember.conversationId,
+        engine: targetMember.binding.engine,
+        nativeSessionId: targetMember.binding.nativeSessionId,
+        workspaceRoot: targetWs,
+        isSubagent: false,
+      })
+    ) {
+      return false;
+    }
+    return true;
+  }
+
   private assertRoutingPolicy(
     scope: LoadedBoardScope,
     authorHandle: string,
@@ -1381,18 +1515,10 @@ export class AgentBoardService {
     electedLeaderHandle?: string,
   ): void {
     if (scope.routingPolicy === "peer_mesh") return;
-    if (isBoardCoordinatorHandle(authorHandle)) return;
-    if (electedLeaderHandle !== undefined && authorHandle === electedLeaderHandle) return;
-
-    const authorMember = scope.members.get(authorHandle);
-    const ownerHandle = authorMember?.ownerHandle;
-
     for (const target of to) {
       const allowed =
-        isBoardHubTargetHandle(target) ||
-        (electedLeaderHandle !== undefined && target === electedLeaderHandle) ||
-        (ownerHandle !== undefined && target === ownerHandle) ||
-        this.isOwnedDescendantHandle(scope, target, authorHandle);
+        this.isHierarchyRoute(scope, authorHandle, target, electedLeaderHandle) ||
+        this.isTopLevelSameWorkspaceSibling(scope, authorHandle, target);
       if (!allowed) {
         throw new ManagedPtyError(
           "board_routing_policy_denied",
@@ -1898,6 +2024,8 @@ export class AgentBoardService {
           Boolean(toDeliver.member.binding.ptyId))
       ) {
         try {
+          const scope = this.store.loadScopeSync(accountKey, scopeId);
+          const reminded = scope.events.find((ev) => ev.seq === expectedDeliveredSeq);
           await deliverer.deliver({
             ...(accountKey ? { accountKey } : {}),
             scopeId,
@@ -1905,6 +2033,8 @@ export class AgentBoardService {
             events: [toDeliver.nudgeEvent],
             latestSeq: toDeliver.nudgeEvent.seq,
             doorbellText: toDeliver.doorbellText,
+            fromSibling:
+              reminded !== undefined && this.isSiblingRoute(scope, reminded.author.handle, handle),
           });
         } catch {
           // Best-effort doorbell delivery; board nudge event and 1x cap are already committed.

@@ -79,6 +79,7 @@ export interface ManagedPtyManagerOptions {
   clock?: () => number;
   onOscStatusReported?: (ptyId: string, status: OscProgramStatus) => void;
   onOscResumeReported?: (ptyId: string, resume: OscResumeSpec) => void;
+  onMetadataUpdated?: (summary: PtySummary) => void;
   onBeforePtyExited?: (ptyId: string, exit: PtyProcessExit) => void | Promise<void>;
   onPtyExited?: (ptyId: string, exit: PtyProcessExit) => void;
 }
@@ -217,6 +218,7 @@ export class ManagedPtyManager {
   private readonly clock: () => number;
   private readonly onOscStatusReported?: (ptyId: string, status: OscProgramStatus) => void;
   private readonly onOscResumeReported?: (ptyId: string, resume: OscResumeSpec) => void;
+  private readonly onMetadataUpdated?: (summary: PtySummary) => void;
   private readonly onBeforePtyExited?: (ptyId: string, exit: PtyProcessExit) => void | Promise<void>;
   private readonly onPtyExited?: (ptyId: string, exit: PtyProcessExit) => void;
 
@@ -242,6 +244,7 @@ export class ManagedPtyManager {
     this.clock = options.clock ?? (() => Date.now());
     this.onOscStatusReported = options.onOscStatusReported;
     this.onOscResumeReported = options.onOscResumeReported;
+    this.onMetadataUpdated = options.onMetadataUpdated;
     this.onBeforePtyExited = options.onBeforePtyExited;
     this.onPtyExited = options.onPtyExited;
   }
@@ -258,7 +261,18 @@ export class ManagedPtyManager {
     scrollback?: number;
     metadata?: Pick<
       PtyMetadata,
-      "engine" | "label" | "workspaceId" | "matterId" | "nativeSessionId" | "workspaceIsolation" | "ownership"
+      | "engine"
+      | "label"
+      | "displayTitle"
+      | "conversationId"
+      | "workspaceName"
+      | "workspaceRoot"
+      | "sidebarOrder"
+      | "workspaceId"
+      | "matterId"
+      | "nativeSessionId"
+      | "workspaceIsolation"
+      | "ownership"
     >;
   }): Promise<PtySummary> {
     if (this.disposed) throw new ManagedPtyError("manager_disposed");
@@ -421,6 +435,15 @@ export class ManagedPtyManager {
         ...(terminalAppearance && { terminalAppearance }),
         ...(opts.metadata?.engine ? { engine: opts.metadata.engine } : {}),
         ...(opts.metadata?.label ? { label: opts.metadata.label } : {}),
+        ...(opts.metadata?.displayTitle ? { displayTitle: opts.metadata.displayTitle } : {}),
+        ...(opts.metadata?.conversationId ? { conversationId: opts.metadata.conversationId } : {}),
+        ...(opts.metadata?.workspaceName ? { workspaceName: opts.metadata.workspaceName } : {}),
+        ...(opts.metadata?.workspaceRoot ? { workspaceRoot: opts.metadata.workspaceRoot } : {}),
+        ...(typeof opts.metadata?.sidebarOrder === "number" &&
+        Number.isSafeInteger(opts.metadata.sidebarOrder) &&
+        opts.metadata.sidebarOrder >= 0
+          ? { sidebarOrder: opts.metadata.sidebarOrder }
+          : {}),
         ...(opts.metadata?.workspaceId ? { workspaceId: opts.metadata.workspaceId } : {}),
         ...(opts.metadata?.matterId ? { matterId: opts.metadata.matterId } : {}),
         ...(opts.metadata?.nativeSessionId
@@ -1099,6 +1122,11 @@ export class ManagedPtyManager {
         PtyMetadata,
         | "engine"
         | "label"
+        | "displayTitle"
+        | "conversationId"
+        | "workspaceName"
+        | "workspaceRoot"
+        | "sidebarOrder"
         | "workspaceId"
         | "matterId"
         | "nativeSessionId"
@@ -1115,6 +1143,11 @@ export class ManagedPtyManager {
     for (const key of [
       "engine",
       "label",
+      "displayTitle",
+      "conversationId",
+      "workspaceName",
+      "workspaceRoot",
+      "sidebarOrder",
       "workspaceId",
       "matterId",
       "nativeSessionId",
@@ -1144,11 +1177,19 @@ export class ManagedPtyManager {
       }
     }
 
+    const summary = this.summaryOf(session);
     if (changed) {
       session.metadata = next;
+      const updatedSummary = this.summaryOf(session);
       this.broadcastMeta(session);
+      try {
+        this.onMetadataUpdated?.(updatedSummary);
+      } catch {
+        // Isolate external observer hook errors
+      }
+      return updatedSummary;
     }
-    return this.summaryOf(session);
+    return summary;
   }
 
   /**

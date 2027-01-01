@@ -4,13 +4,17 @@ import {
   actionCleanup,
   actionPost,
   actionRead,
+  actionReadSession,
+  actionResolve,
   actionScopes,
+  actionSend,
   actionSkill,
   actionSpawn,
   actionStatus,
   actionStop,
   actionTree,
   actionWait,
+  actionWake,
 } from "./actions.js";
 import {
   getBoolFlag,
@@ -26,6 +30,8 @@ import {
   formatCleanupResult,
   formatPostResult,
   formatReadResult,
+  formatReadSessionResult,
+  formatResolveResult,
   formatScopesResult,
   formatSkillResult,
   formatSpawnResult,
@@ -33,6 +39,7 @@ import {
   formatStopResult,
   formatTreeResult,
   formatWaitResult,
+  formatWakeSessionResult,
 } from "./format.js";
 import { serveMcpStdio } from "./mcp-server.js";
 
@@ -66,10 +73,19 @@ export function formatAgentCliUsage(): string {
     "        [--body <text> | --body-file <path>] [--refs <#1,#2>] [--idempotency-key <key>]",
     "        [--scope <scopeId>] [--handle <name>] [--json]",
     "  read  [--since <seq>] [--seqs <1,2,3>] [--include-artifacts] [--limit <n>]",
-    "        [--scope <scopeId>] [--json]",
+    "        [--title <title> | --target <handle|ptyId>] [--engine <eng>] [--state active|paused|all]",
+    "        [--lines <n>] [--max-bytes <n>] [--scope <scopeId>] [--json]",
+    "  resolve --title <title> [--engine <eng>] [--state active|paused|all]",
+    "        [--include-history] [--scope <scopeId>] [--json]",
+    "  wake  (--title <title> | --target <handle|ptyId>) [--engine <eng>]",
+    "        [--prompt <text>] [--kind brief|msg] [--refs <#1,#2>]",
+    "        [--idempotency-key <key>] [--scope <scopeId>] [--json]",
+    "  send  (--title <title> | --target <handle|ptyId>) --prompt <text>",
+    "        [--engine <eng>] [--kind brief|msg] [--refs <#1,#2>]",
+    "        [--idempotency-key <key>] [--scope <scopeId>] [--json]",
     "  wait  --since <seq> [--mentions-only true|false] [--timeout <ms>]",
     "        [--scope <scopeId>] [--handle <name>] [--json]",
-    "  status [--scope <scopeId>] [--json]",
+    "  status [--include-history] [--scope <scopeId>] [--json]",
     "  tree   [--workspace-id <id>] [--json]",
     "  scopes [--account <key>] [--json]                                  (root only)",
     "  stop   <ptyId-or-handle> [--cleanup-workspace] [--force] [--signal <sig>] [--scope <scopeId>] [--json]",
@@ -194,9 +210,33 @@ export async function runAgentCli(
       }
 
       case "read": {
+        const title = getStringFlag(parsed.flags, "title");
+        const target = getStringFlag(parsed.flags, "target");
         const rawSince = getStringFlag(parsed.flags, "since");
         const rawSeqs = getStringFlag(parsed.flags, "seqs");
         const rawLimit = getStringFlag(parsed.flags, "limit");
+        if (title !== undefined || target !== undefined) {
+          if (rawSince !== undefined || rawSeqs !== undefined) {
+            throw new ManagedPtyError(
+              "invalid_args",
+              "--title/--target cannot be combined with board event flags --since/--seqs",
+            );
+          }
+          const rawLines = getStringFlag(parsed.flags, "lines");
+          const rawMaxBytes = getStringFlag(parsed.flags, "max-bytes");
+          const res = await actionReadSession(envConfig, {
+            title,
+            target,
+            engine: getStringFlag(parsed.flags, "engine"),
+            state: getStringFlag(parsed.flags, "state") as "active" | "paused" | "all" | undefined,
+            lines: rawLines !== undefined ? parsePositiveInt(rawLines, "--lines") : undefined,
+            maxBytes:
+              rawMaxBytes !== undefined ? parsePositiveInt(rawMaxBytes, "--max-bytes") : undefined,
+            scope: getStringFlag(parsed.flags, "scope"),
+          });
+          emit(res, () => formatReadSessionResult(res));
+          return 0;
+        }
         const res = await actionRead(envConfig, {
           since: rawSince !== undefined ? parseNonNegativeInt(rawSince, "--since") : undefined,
           seqs: rawSeqs !== undefined ? parseSeqList(rawSeqs) : undefined,
@@ -205,6 +245,76 @@ export async function runAgentCli(
           scope: getStringFlag(parsed.flags, "scope"),
         });
         emit(res, () => formatReadResult(res));
+        return 0;
+      }
+
+      case "resolve": {
+        const title = getStringFlag(parsed.flags, "title");
+        if (!title) {
+          throw new ManagedPtyError("missing_args", "--title <title> is required for resolve");
+        }
+        const res = await actionResolve(envConfig, {
+          title,
+          engine: getStringFlag(parsed.flags, "engine"),
+          state: getStringFlag(parsed.flags, "state") as "active" | "paused" | "all" | undefined,
+          includeHistory: getBoolFlag(parsed.flags, "include-history"),
+          scope: getStringFlag(parsed.flags, "scope"),
+        });
+        emit(res, () => formatResolveResult(res));
+        return 0;
+      }
+
+      case "wake": {
+        const title = getStringFlag(parsed.flags, "title");
+        const target = getStringFlag(parsed.flags, "target");
+        if (!title && !target) {
+          throw new ManagedPtyError(
+            "missing_args",
+            "--title <title> or --target <handle|ptyId> is required for wake",
+          );
+        }
+        const rawRefs = getStringFlag(parsed.flags, "refs");
+        const refs = rawRefs !== undefined ? parseCsvList(rawRefs) : undefined;
+        const res = await actionWake(envConfig, {
+          title,
+          target,
+          engine: getStringFlag(parsed.flags, "engine"),
+          prompt: getStringFlag(parsed.flags, "prompt"),
+          kind: getStringFlag(parsed.flags, "kind") as "brief" | "msg" | undefined,
+          refs,
+          idempotencyKey: getStringFlag(parsed.flags, "idempotency-key"),
+          scope: getStringFlag(parsed.flags, "scope"),
+        });
+        emit(res, () => formatWakeSessionResult(res));
+        return 0;
+      }
+
+      case "send": {
+        const title = getStringFlag(parsed.flags, "title");
+        const target = getStringFlag(parsed.flags, "target");
+        const prompt = getStringFlag(parsed.flags, "prompt");
+        if (!title && !target) {
+          throw new ManagedPtyError(
+            "missing_args",
+            "--title <title> or --target <handle|ptyId> is required for send",
+          );
+        }
+        if (!prompt) {
+          throw new ManagedPtyError("missing_args", "--prompt <text> is required for send");
+        }
+        const rawRefs = getStringFlag(parsed.flags, "refs");
+        const refs = rawRefs !== undefined ? parseCsvList(rawRefs) : undefined;
+        const res = await actionSend(envConfig, {
+          title,
+          target,
+          engine: getStringFlag(parsed.flags, "engine"),
+          prompt,
+          kind: getStringFlag(parsed.flags, "kind") as "brief" | "msg" | undefined,
+          refs,
+          idempotencyKey: getStringFlag(parsed.flags, "idempotency-key"),
+          scope: getStringFlag(parsed.flags, "scope"),
+        });
+        emit(res, () => formatWakeSessionResult(res));
         return 0;
       }
 
@@ -232,6 +342,7 @@ export async function runAgentCli(
       case "status": {
         const res = await actionStatus(envConfig, {
           scope: getStringFlag(parsed.flags, "scope"),
+          includeHistory: getBoolFlag(parsed.flags, "include-history"),
         });
         emit(res, () => formatStatusResult(res));
         return 0;

@@ -13,12 +13,18 @@ import {
   type BoardPrincipalContext,
   type BoardReadInput,
   type BoardReadResult,
+  type BoardReadSessionInput,
+  type BoardReadSessionResult,
   type BoardRegisterMemberInput,
   type BoardRegisterMemberResult,
+  type BoardResolveInput,
+  type BoardResolveResult,
   type BoardStatusInput,
   type BoardStatusResult,
   type BoardWaitInput,
   type BoardWaitResult,
+  type BoardWakeSessionInput,
+  type BoardWakeSessionResult,
   type LaunchPermissionMode,
   type LaunchSessionMode,
   type LaunchSessionResult,
@@ -442,6 +448,28 @@ export class AgentRpcClient {
     return this.sendRequest<BoardStatusResult>(
       "board.status",
       input as unknown as Record<string, unknown>,
+    );
+  }
+
+  async boardResolve(input: BoardResolveInput): Promise<BoardResolveResult> {
+    return this.sendRequest<BoardResolveResult>(
+      "board.resolve",
+      input as unknown as Record<string, unknown>,
+    );
+  }
+
+  async boardReadSession(input: BoardReadSessionInput): Promise<BoardReadSessionResult> {
+    return this.sendRequest<BoardReadSessionResult>(
+      "board.read_session",
+      input as unknown as Record<string, unknown>,
+    );
+  }
+
+  async boardWakeSession(input: BoardWakeSessionInput): Promise<BoardWakeSessionResult> {
+    return this.sendRequest<BoardWakeSessionResult>(
+      "board.wake_session",
+      input as unknown as Record<string, unknown>,
+      Math.max(this.requestTimeoutMs, 25_000),
     );
   }
 

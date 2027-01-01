@@ -1,4 +1,8 @@
-import { ManagedPtyError } from "./protocol.js";
+import {
+  ManagedPtyError,
+  type ManagedAccessProfile,
+  type OscProgramStatus,
+} from "./protocol.js";
 
 export const BOARD_ROUTING_POLICIES = ["hub_and_spoke", "peer_mesh"] as const;
 export type BoardRoutingPolicy = (typeof BOARD_ROUTING_POLICIES)[number];
@@ -30,6 +34,40 @@ export const BOARD_MEMBER_STATES = [
   "killed",
 ] as const;
 export type BoardMemberState = (typeof BOARD_MEMBER_STATES)[number];
+
+export const BOARD_SESSION_KINDS = ["top_level_user", "subagent"] as const;
+export type BoardSessionKind = (typeof BOARD_SESSION_KINDS)[number];
+
+export const BOARD_SESSION_DISCOVERY_STATES = [
+  ...BOARD_MEMBER_STATES,
+  "parked_historical",
+] as const;
+export type BoardSessionDiscoveryState = BoardMemberState | "parked_historical";
+
+export const BOARD_RESOLVE_STATE_FILTERS = ["active", "paused", "all"] as const;
+export type BoardResolveStateFilter = (typeof BOARD_RESOLVE_STATE_FILTERS)[number];
+
+export const BOARD_READ_SESSION_SOURCES = [
+  "live_screen",
+  "native_transcript",
+  "board_history",
+  "unavailable",
+] as const;
+export type BoardReadSessionSource = (typeof BOARD_READ_SESSION_SOURCES)[number];
+
+export const BOARD_WAKE_SESSION_BLOCKED_REASONS = [
+  "external_occupied",
+  "dual_conflict",
+  "occupancy_probe_failed",
+  "not_resumable",
+  "unsupported_engine",
+  "human_intervened",
+] as const;
+export type BoardWakeSessionBlockedReason =
+  (typeof BOARD_WAKE_SESSION_BLOCKED_REASONS)[number];
+
+export const BOARD_WAKE_PROMPT_KINDS = ["brief", "msg"] as const;
+export type BoardWakePromptKind = (typeof BOARD_WAKE_PROMPT_KINDS)[number];
 
 export const BOARD_ACCESS_PROFILES = [
   "read_only",
@@ -132,7 +170,158 @@ export interface BoardMemberRecord {
   state: BoardMemberState;
   pendingWakeSeq?: number;
   updatedAt: number;
+  displayTitle?: string;
+  conversationId?: string;
+  workspaceName?: string;
+  workspaceRoot?: string;
+  sidebarOrder?: number;
+  sessionKind?: BoardSessionKind;
+  isSelf?: boolean;
+  resumable?: boolean;
 }
+
+export interface BoardSessionView {
+  handle: string | null;
+  memberId?: string;
+  engine?: string;
+  displayTitle?: string;
+  sidebarOrder?: number;
+  conversationId?: string;
+  workspaceName?: string;
+  workspaceRoot?: string;
+  sessionKind: BoardSessionKind;
+  isSelf: boolean;
+  state: BoardSessionDiscoveryState;
+  resumable: boolean;
+  ptyId?: string;
+  nativeSessionId?: string;
+  ownerHandle?: string;
+  accessProfile?: ManagedAccessProfile;
+  lastActivityAt?: number;
+}
+
+export interface SessionDirectoryEntry {
+  conversationId?: string;
+  engine?: string;
+  nativeSessionId?: string;
+  ptyId?: string;
+  handle?: string;
+  displayTitle?: string;
+  sidebarOrder?: number;
+  workspaceName?: string;
+  workspaceRoot?: string;
+  sessionKind?: BoardSessionKind;
+  archived?: boolean;
+  resumable?: boolean;
+  lastActivityAt?: number;
+}
+
+export interface BoardSyncSessionDirectoryInput {
+  scopeId: string;
+  accountKey?: string;
+  entries: SessionDirectoryEntry[];
+  syncedAt?: number;
+}
+
+export interface BoardSyncSessionDirectoryResult {
+  scopeId: string;
+  count: number;
+  updatedAt: number;
+}
+
+export interface BoardResolveInput {
+  scopeId: string;
+  accountKey?: string;
+  title: string;
+  engine?: string;
+  state?: BoardResolveStateFilter;
+  includeHistory?: boolean;
+}
+
+export type BoardResolveResult =
+  | { status: "resolved"; target: BoardSessionView }
+  | {
+      status: "ambiguous";
+      reason: "multiple_matches" | "fuzzy_only";
+      candidates: BoardSessionView[];
+    }
+  | { status: "not_found" };
+
+export interface BoardReadSessionInput {
+  scopeId: string;
+  accountKey?: string;
+  title?: string;
+  target?: string;
+  engine?: string;
+  state?: BoardResolveStateFilter;
+  lines?: number;
+  maxBytes?: number;
+}
+
+export interface ValidatedBoardReadSessionInput {
+  scopeId: string;
+  accountKey?: string;
+  title?: string;
+  target?: string;
+  engine?: string;
+  state: BoardResolveStateFilter;
+  lines: number;
+  maxBytes: number;
+}
+
+export type BoardReadSessionResult =
+  | {
+      status: "ok";
+      target: BoardSessionView;
+      source: BoardReadSessionSource;
+      lines: string[];
+      oscStatus?: OscProgramStatus;
+      truncated: boolean;
+      note?: string;
+    }
+  | {
+      status: "ambiguous";
+      reason: "multiple_matches" | "fuzzy_only";
+      candidates: BoardSessionView[];
+    }
+  | { status: "not_found" };
+
+export interface BoardWakeSessionInput {
+  scopeId: string;
+  accountKey?: string;
+  title?: string;
+  target?: string;
+  engine?: string;
+  prompt?: string;
+  kind?: BoardWakePromptKind;
+  refs?: string[];
+  idempotencyKey?: string;
+  reuseIfRunning?: boolean;
+}
+
+export type BoardWakeSessionResult =
+  | {
+      status: "woken" | "already_running";
+      target: BoardSessionView;
+      ptyId: string;
+      handle: string;
+      delivered: boolean;
+      seq?: number;
+      pendingWakeSeq?: number;
+      note?: string;
+    }
+  | {
+      status: "ambiguous";
+      reason: "multiple_matches" | "fuzzy_only";
+      candidates: BoardSessionView[];
+    }
+  | { status: "not_found" }
+  | {
+      status: "blocked";
+      reason: BoardWakeSessionBlockedReason;
+      target: BoardSessionView;
+      note?: string;
+    };
 
 export interface BoardEventAuthor {
   memberId?: string;
@@ -197,6 +386,12 @@ export interface BoardRegisterMemberInput {
   binding: BoardMemberBinding;
   state?: BoardMemberState;
   scopeMeta?: BoardScopeMetaInput;
+  displayTitle?: string;
+  conversationId?: string;
+  workspaceName?: string;
+  workspaceRoot?: string;
+  sidebarOrder?: number;
+  sessionKind?: BoardSessionKind;
 }
 
 export interface BoardRegisterMemberResult {
@@ -278,11 +473,13 @@ export interface BoardWaitResult {
 export interface BoardStatusInput {
   scopeId: string;
   accountKey?: string;
+  includeHistory?: boolean;
 }
 
 export interface BoardStatusResult {
   scope: BoardScopeSummary;
   members: BoardMemberRecord[];
+  sessions?: BoardSessionView[];
 }
 
 export interface BoardListScopesInput {
@@ -499,6 +696,26 @@ export interface BoardListScopesRequest extends BoardListScopesInput {
   requestId: string;
 }
 
+export interface BoardSyncSessionDirectoryRequest extends BoardSyncSessionDirectoryInput {
+  type: "board.sync_session_directory";
+  requestId: string;
+}
+
+export interface BoardResolveRequest extends BoardResolveInput {
+  type: "board.resolve";
+  requestId: string;
+}
+
+export interface BoardReadSessionRequest extends BoardReadSessionInput {
+  type: "board.read_session";
+  requestId: string;
+}
+
+export interface BoardWakeSessionRequest extends BoardWakeSessionInput {
+  type: "board.wake_session";
+  requestId: string;
+}
+
 export type BoardClientMessage =
   | BoardRegisterMemberRequest
   | BoardPostRequest
@@ -506,6 +723,10 @@ export type BoardClientMessage =
   | BoardWaitRequest
   | BoardStatusRequest
   | BoardListScopesRequest
+  | BoardSyncSessionDirectoryRequest
+  | BoardResolveRequest
+  | BoardReadSessionRequest
+  | BoardWakeSessionRequest
   | BoardLeaderStatusRequest
   | BoardLeaderHandoverRequest
   | BoardLeaderStepDownRequest
@@ -532,6 +753,17 @@ export const AGENT_BOARD_LIMITS = Object.freeze({
   maxTitleLength: 200,
   maxProjectRootLength: 1024,
   maxIdentifierLength: 128,
+  maxSessionDirectoryEntries: 500,
+  maxSessionDirectoryBytes: 512 * 1024,
+  maxConversationIdLength: 160,
+  maxNativeSessionIdLength: 256,
+  maxEngineNameLength: 64,
+  maxSidebarOrder: 1_000_000,
+  defaultSessionReadLines: 80,
+  maxSessionReadLines: 200,
+  defaultSessionReadBytes: 16 * 1024,
+  maxSessionReadBytes: 16 * 1024,
+  maxWakePromptBytes: 64 * 1024,
 });
 
 export const BOARD_COORDINATOR_HANDLES: ReadonlySet<string> = new Set([
@@ -562,6 +794,9 @@ const TRANSPORT_SET: ReadonlySet<string> = new Set(BOARD_MEMBER_TRANSPORTS);
 const MEMBER_STATE_SET: ReadonlySet<string> = new Set(BOARD_MEMBER_STATES);
 const ACCESS_PROFILE_SET: ReadonlySet<string> = new Set(BOARD_ACCESS_PROFILES);
 const NODE_ROLE_SET: ReadonlySet<string> = new Set(BOARD_NODE_ROLES);
+const SESSION_KIND_SET: ReadonlySet<string> = new Set(BOARD_SESSION_KINDS);
+const RESOLVE_STATE_FILTER_SET: ReadonlySet<string> = new Set(BOARD_RESOLVE_STATE_FILTERS);
+const WAKE_PROMPT_KIND_SET: ReadonlySet<string> = new Set(BOARD_WAKE_PROMPT_KINDS);
 
 // Strict identifiers: disallow path separators, traversal (".."), whitespace, and control chars.
 const SCOPE_ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$/;
@@ -574,6 +809,43 @@ const utf8Encoder = new TextEncoder();
 
 function utf8ByteLength(text: string): number {
   return utf8Encoder.encode(text).length;
+}
+
+/**
+ * Strips ASCII control characters (turning tabs/newlines into single spaces),
+ * trims surrounding whitespace, and caps length for human-readable metadata fields.
+ */
+export function sanitizeBoardDisplayText(
+  raw: unknown,
+  maxLength: number = AGENT_BOARD_LIMITS.maxTitleLength,
+): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const cleaned = raw
+    .replace(/[\r\n\t]+/g, " ")
+    .replace(/[\x00-\x1f\x7f]/g, "")
+    .trim();
+  if (!cleaned) return undefined;
+  return cleaned.length > maxLength ? cleaned.slice(0, maxLength).trimEnd() || undefined : cleaned;
+}
+
+function sanitizeOptionalPathText(
+  raw: unknown,
+  maxLength = AGENT_BOARD_LIMITS.maxProjectRootLength,
+): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const cleaned = raw.replace(/[\x00-\x1f\x7f]/g, "").trim();
+  if (!cleaned) return undefined;
+  return cleaned.length > maxLength ? cleaned.slice(0, maxLength) : cleaned;
+}
+
+function sanitizeOptionalIdText(
+  raw: unknown,
+  maxLength: number,
+): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const cleaned = raw.replace(/[\x00-\x1f\x7f]/g, "").trim();
+  if (!cleaned) return undefined;
+  return cleaned.length > maxLength ? cleaned.slice(0, maxLength) : cleaned;
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -788,6 +1060,73 @@ export function validateBoardRegisterMemberInput(input: unknown): BoardRegisterM
     scopeMeta = meta;
   }
 
+  const displayTitle =
+    input.displayTitle !== undefined
+      ? (() => {
+          if (typeof input.displayTitle !== "string") {
+            throw new ManagedPtyError("invalid_board_member", "displayTitle must be a string");
+          }
+          return sanitizeBoardDisplayText(input.displayTitle, AGENT_BOARD_LIMITS.maxTitleLength);
+        })()
+      : undefined;
+  const conversationId =
+    input.conversationId !== undefined
+      ? (() => {
+          if (typeof input.conversationId !== "string") {
+            throw new ManagedPtyError("invalid_board_member", "conversationId must be a string");
+          }
+          return sanitizeOptionalIdText(
+            input.conversationId,
+            AGENT_BOARD_LIMITS.maxConversationIdLength,
+          );
+        })()
+      : undefined;
+  const workspaceName =
+    input.workspaceName !== undefined
+      ? (() => {
+          if (typeof input.workspaceName !== "string") {
+            throw new ManagedPtyError("invalid_board_member", "workspaceName must be a string");
+          }
+          return sanitizeBoardDisplayText(input.workspaceName, AGENT_BOARD_LIMITS.maxTitleLength);
+        })()
+      : undefined;
+  const workspaceRoot =
+    input.workspaceRoot !== undefined
+      ? (() => {
+          if (typeof input.workspaceRoot !== "string") {
+            throw new ManagedPtyError("invalid_board_member", "workspaceRoot must be a string");
+          }
+          return sanitizeOptionalPathText(
+            input.workspaceRoot,
+            AGENT_BOARD_LIMITS.maxProjectRootLength,
+          );
+        })()
+      : undefined;
+
+  let sidebarOrder: number | undefined;
+  if (input.sidebarOrder !== undefined) {
+    if (
+      typeof input.sidebarOrder !== "number" ||
+      !Number.isSafeInteger(input.sidebarOrder) ||
+      input.sidebarOrder < 0 ||
+      input.sidebarOrder > AGENT_BOARD_LIMITS.maxSidebarOrder
+    ) {
+      throw new ManagedPtyError(
+        "invalid_board_member",
+        `sidebarOrder must be an integer between 0 and ${AGENT_BOARD_LIMITS.maxSidebarOrder}`,
+      );
+    }
+    sidebarOrder = input.sidebarOrder;
+  }
+
+  let sessionKind: BoardSessionKind | undefined;
+  if (input.sessionKind !== undefined) {
+    if (typeof input.sessionKind !== "string" || !SESSION_KIND_SET.has(input.sessionKind)) {
+      throw new ManagedPtyError("invalid_board_member", "Invalid sessionKind");
+    }
+    sessionKind = input.sessionKind as BoardSessionKind;
+  }
+
   return {
     scopeId,
     ...(accountKey ? { accountKey } : {}),
@@ -798,6 +1137,12 @@ export function validateBoardRegisterMemberInput(input: unknown): BoardRegisterM
     binding,
     ...(state ? { state } : {}),
     ...(scopeMeta ? { scopeMeta } : {}),
+    ...(displayTitle ? { displayTitle } : {}),
+    ...(conversationId ? { conversationId } : {}),
+    ...(workspaceName ? { workspaceName } : {}),
+    ...(workspaceRoot ? { workspaceRoot } : {}),
+    ...(sidebarOrder !== undefined ? { sidebarOrder } : {}),
+    ...(sessionKind ? { sessionKind } : {}),
   };
 }
 
@@ -1090,9 +1435,488 @@ export function validateBoardStatusInput(input: unknown): BoardStatusInput {
   }
   const scopeId = validateBoardScopeId(input.scopeId);
   const accountKey = validateBoardAccountKey(input.accountKey);
+  let includeHistory: boolean | undefined;
+  if (input.includeHistory !== undefined) {
+    if (typeof input.includeHistory !== "boolean") {
+      throw new ManagedPtyError("invalid_board_status", "includeHistory must be a boolean");
+    }
+    includeHistory = input.includeHistory;
+  }
   return {
     scopeId,
     ...(accountKey ? { accountKey } : {}),
+    ...(includeHistory !== undefined ? { includeHistory } : {}),
+  };
+}
+
+export function validateSessionDirectoryEntry(raw: unknown): SessionDirectoryEntry {
+  if (!isPlainObject(raw)) {
+    throw new ManagedPtyError(
+      "invalid_session_directory",
+      "Each session directory entry must be an object",
+    );
+  }
+
+  const checkOptString = (val: unknown, field: string): string | undefined => {
+    if (val === undefined || val === null) return undefined;
+    if (typeof val !== "string") {
+      throw new ManagedPtyError("invalid_session_directory", `${field} must be a string`);
+    }
+    return val;
+  };
+
+  const rawConversationId = checkOptString(raw.conversationId, "entry.conversationId");
+  const rawEngine = checkOptString(raw.engine, "entry.engine");
+  const rawNativeSessionId = checkOptString(raw.nativeSessionId, "entry.nativeSessionId");
+  const rawPtyId = checkOptString(raw.ptyId, "entry.ptyId");
+  const rawHandle = checkOptString(raw.handle, "entry.handle");
+  const rawDisplayTitle = checkOptString(raw.displayTitle, "entry.displayTitle");
+  const rawWorkspaceName = checkOptString(raw.workspaceName, "entry.workspaceName");
+  const rawWorkspaceRoot = checkOptString(raw.workspaceRoot, "entry.workspaceRoot");
+
+  const conversationId = sanitizeOptionalIdText(
+    rawConversationId,
+    AGENT_BOARD_LIMITS.maxConversationIdLength,
+  );
+  const engine = sanitizeOptionalIdText(rawEngine, AGENT_BOARD_LIMITS.maxEngineNameLength);
+  const nativeSessionId = sanitizeOptionalIdText(
+    rawNativeSessionId,
+    AGENT_BOARD_LIMITS.maxNativeSessionIdLength,
+  );
+  const ptyId = sanitizeOptionalIdText(rawPtyId, AGENT_BOARD_LIMITS.maxIdentifierLength);
+  const handle =
+    rawHandle !== undefined && rawHandle.trim().length > 0
+      ? validateBoardHandle(rawHandle.trim(), { allowBroadcast: false })
+      : undefined;
+  const displayTitle = sanitizeBoardDisplayText(
+    rawDisplayTitle,
+    AGENT_BOARD_LIMITS.maxTitleLength,
+  );
+  const workspaceName = sanitizeBoardDisplayText(
+    rawWorkspaceName,
+    AGENT_BOARD_LIMITS.maxTitleLength,
+  );
+  const workspaceRoot = sanitizeOptionalPathText(
+    rawWorkspaceRoot,
+    AGENT_BOARD_LIMITS.maxProjectRootLength,
+  );
+
+  if (!conversationId && !nativeSessionId && !ptyId && !handle) {
+    throw new ManagedPtyError(
+      "invalid_session_directory",
+      "Session directory entry must specify at least one of conversationId, nativeSessionId, ptyId, or handle",
+    );
+  }
+
+  let sidebarOrder: number | undefined;
+  if (raw.sidebarOrder !== undefined && raw.sidebarOrder !== null) {
+    if (
+      typeof raw.sidebarOrder !== "number" ||
+      !Number.isSafeInteger(raw.sidebarOrder) ||
+      raw.sidebarOrder < 0 ||
+      raw.sidebarOrder > AGENT_BOARD_LIMITS.maxSidebarOrder
+    ) {
+      throw new ManagedPtyError(
+        "invalid_session_directory",
+        `entry.sidebarOrder must be an integer between 0 and ${AGENT_BOARD_LIMITS.maxSidebarOrder}`,
+      );
+    }
+    sidebarOrder = raw.sidebarOrder;
+  }
+
+  let sessionKind: BoardSessionKind | undefined;
+  if (raw.sessionKind !== undefined && raw.sessionKind !== null) {
+    if (typeof raw.sessionKind !== "string" || !SESSION_KIND_SET.has(raw.sessionKind)) {
+      throw new ManagedPtyError("invalid_session_directory", "Invalid entry.sessionKind");
+    }
+    sessionKind = raw.sessionKind as BoardSessionKind;
+  }
+
+  let archived: boolean | undefined;
+  if (raw.archived !== undefined) {
+    if (typeof raw.archived !== "boolean") {
+      throw new ManagedPtyError("invalid_session_directory", "entry.archived must be a boolean");
+    }
+    archived = raw.archived;
+  }
+
+  let resumable: boolean | undefined;
+  if (raw.resumable !== undefined) {
+    if (typeof raw.resumable !== "boolean") {
+      throw new ManagedPtyError("invalid_session_directory", "entry.resumable must be a boolean");
+    }
+    resumable = raw.resumable;
+  }
+
+  let lastActivityAt: number | undefined;
+  if (raw.lastActivityAt !== undefined && raw.lastActivityAt !== null) {
+    if (
+      typeof raw.lastActivityAt !== "number" ||
+      !Number.isFinite(raw.lastActivityAt) ||
+      raw.lastActivityAt < 0
+    ) {
+      throw new ManagedPtyError(
+        "invalid_session_directory",
+        "entry.lastActivityAt must be a finite non-negative number",
+      );
+    }
+    lastActivityAt = raw.lastActivityAt;
+  }
+
+  return {
+    ...(conversationId ? { conversationId } : {}),
+    ...(engine ? { engine } : {}),
+    ...(nativeSessionId ? { nativeSessionId } : {}),
+    ...(ptyId ? { ptyId } : {}),
+    ...(handle ? { handle } : {}),
+    ...(displayTitle ? { displayTitle } : {}),
+    ...(sidebarOrder !== undefined ? { sidebarOrder } : {}),
+    ...(workspaceName ? { workspaceName } : {}),
+    ...(workspaceRoot ? { workspaceRoot } : {}),
+    ...(sessionKind ? { sessionKind } : {}),
+    ...(archived !== undefined ? { archived } : {}),
+    ...(resumable !== undefined ? { resumable } : {}),
+    ...(lastActivityAt !== undefined ? { lastActivityAt } : {}),
+  };
+}
+
+/**
+ * Measures the exact compact UTF-8 byte length of the persisted `session-directory.json`
+ * envelope (`{ version: 1, scopeId, syncedAt, updatedAt, entries }\n`).
+ * Reserves a 13-digit timestamp placeholder when timestamps are omitted so any directory
+ * accepted by desktop sanitization or protocol validation is guaranteed to fit on disk.
+ */
+export function measureSessionDirectoryPersistedBytes(
+  scopeId: string,
+  entries: readonly SessionDirectoryEntry[],
+  timestamps?: { syncedAt?: number; updatedAt?: number },
+): number {
+  const syncedAt = timestamps?.syncedAt ?? 9_999_999_999_999;
+  const updatedAt = timestamps?.updatedAt ?? 9_999_999_999_999;
+  return utf8ByteLength(
+    `${JSON.stringify({ version: 1, scopeId, syncedAt, updatedAt, entries })}\n`,
+  );
+}
+
+export function validateBoardSyncSessionDirectoryInput(
+  input: unknown,
+): BoardSyncSessionDirectoryInput {
+  if (!isPlainObject(input)) {
+    throw new ManagedPtyError(
+      "invalid_session_directory",
+      "board.sync_session_directory payload must be an object",
+    );
+  }
+  const scopeId = validateBoardScopeId(input.scopeId);
+  const accountKey = validateBoardAccountKey(input.accountKey);
+  if (!Array.isArray(input.entries)) {
+    throw new ManagedPtyError("invalid_session_directory", "entries must be an array");
+  }
+  if (input.entries.length > AGENT_BOARD_LIMITS.maxSessionDirectoryEntries) {
+    throw new ManagedPtyError(
+      "invalid_session_directory",
+      `entries exceeds maximum ${AGENT_BOARD_LIMITS.maxSessionDirectoryEntries}`,
+    );
+  }
+
+  let syncedAt: number | undefined;
+  if (input.syncedAt !== undefined) {
+    if (
+      typeof input.syncedAt !== "number" ||
+      !Number.isFinite(input.syncedAt) ||
+      input.syncedAt < 0
+    ) {
+      throw new ManagedPtyError(
+        "invalid_session_directory",
+        "syncedAt must be a finite non-negative number",
+      );
+    }
+    syncedAt = input.syncedAt;
+  }
+
+  const entries = input.entries.map((entry) => validateSessionDirectoryEntry(entry));
+  const serializedBytes = measureSessionDirectoryPersistedBytes(scopeId, entries, { syncedAt });
+  if (serializedBytes > AGENT_BOARD_LIMITS.maxSessionDirectoryBytes) {
+    throw new ManagedPtyError(
+      "session_directory_too_large",
+      `Session directory exceeds maximum ${AGENT_BOARD_LIMITS.maxSessionDirectoryBytes} bytes`,
+    );
+  }
+
+  return {
+    scopeId,
+    ...(accountKey ? { accountKey } : {}),
+    entries,
+    ...(syncedAt !== undefined ? { syncedAt } : {}),
+  };
+}
+
+export function validateBoardResolveInput(input: unknown): BoardResolveInput {
+  if (!isPlainObject(input)) {
+    throw new ManagedPtyError("invalid_board_resolve", "board.resolve payload must be an object");
+  }
+  const scopeId = validateBoardScopeId(input.scopeId);
+  const accountKey = validateBoardAccountKey(input.accountKey);
+  if (typeof input.title !== "string") {
+    throw new ManagedPtyError("invalid_board_resolve", "title must be a non-empty string");
+  }
+  const title = sanitizeBoardDisplayText(input.title, AGENT_BOARD_LIMITS.maxTitleLength);
+  if (!title) {
+    throw new ManagedPtyError("invalid_board_resolve", "title must be a non-empty string");
+  }
+  const engine = validateOptionalShortString(
+    input.engine,
+    "engine",
+    AGENT_BOARD_LIMITS.maxEngineNameLength,
+    "invalid_board_resolve",
+  );
+  let state: BoardResolveStateFilter | undefined;
+  if (input.state !== undefined) {
+    if (typeof input.state !== "string" || !RESOLVE_STATE_FILTER_SET.has(input.state)) {
+      throw new ManagedPtyError(
+        "invalid_board_resolve",
+        `Invalid state: ${String(input.state)} (expected active, paused, or all)`,
+      );
+    }
+    state = input.state as BoardResolveStateFilter;
+  }
+  let includeHistory: boolean | undefined;
+  if (input.includeHistory !== undefined) {
+    if (typeof input.includeHistory !== "boolean") {
+      throw new ManagedPtyError("invalid_board_resolve", "includeHistory must be a boolean");
+    }
+    includeHistory = input.includeHistory;
+  }
+  return {
+    scopeId,
+    ...(accountKey ? { accountKey } : {}),
+    title,
+    ...(engine ? { engine } : {}),
+    ...(state ? { state } : {}),
+    ...(includeHistory !== undefined ? { includeHistory } : {}),
+  };
+}
+
+export function validateBoardReadSessionInput(input: unknown): ValidatedBoardReadSessionInput {
+  if (!isPlainObject(input)) {
+    throw new ManagedPtyError(
+      "invalid_board_read_session",
+      "board.read_session payload must be an object",
+    );
+  }
+  const scopeId = validateBoardScopeId(input.scopeId);
+  const accountKey = validateBoardAccountKey(input.accountKey);
+
+  let title: string | undefined;
+  if (input.title !== undefined) {
+    if (typeof input.title !== "string") {
+      throw new ManagedPtyError("invalid_board_read_session", "title must be a string");
+    }
+    title = sanitizeBoardDisplayText(input.title, AGENT_BOARD_LIMITS.maxTitleLength);
+    if (!title) {
+      throw new ManagedPtyError("invalid_board_read_session", "title must not be empty");
+    }
+  }
+
+  const target = validateOptionalShortString(
+    input.target,
+    "target",
+    AGENT_BOARD_LIMITS.maxIdentifierLength,
+    "invalid_board_read_session",
+  );
+
+  if (!title && !target) {
+    throw new ManagedPtyError(
+      "invalid_board_read_session",
+      "board.read_session requires title or target",
+    );
+  }
+
+  const engine = validateOptionalShortString(
+    input.engine,
+    "engine",
+    AGENT_BOARD_LIMITS.maxEngineNameLength,
+    "invalid_board_read_session",
+  );
+
+  let state: BoardResolveStateFilter = "all";
+  if (input.state !== undefined) {
+    if (typeof input.state !== "string" || !RESOLVE_STATE_FILTER_SET.has(input.state)) {
+      throw new ManagedPtyError(
+        "invalid_board_read_session",
+        `Invalid state: ${String(input.state)} (expected active, paused, or all)`,
+      );
+    }
+    state = input.state as BoardResolveStateFilter;
+  }
+
+  let lines: number = AGENT_BOARD_LIMITS.defaultSessionReadLines;
+  if (input.lines !== undefined) {
+    if (typeof input.lines !== "number" || !Number.isFinite(input.lines)) {
+      throw new ManagedPtyError("invalid_board_read_session", "lines must be a finite number");
+    }
+    lines = Math.max(
+      1,
+      Math.min(AGENT_BOARD_LIMITS.maxSessionReadLines, Math.floor(input.lines)),
+    );
+  }
+
+  let maxBytes: number = AGENT_BOARD_LIMITS.defaultSessionReadBytes;
+  if (input.maxBytes !== undefined) {
+    if (typeof input.maxBytes !== "number" || !Number.isFinite(input.maxBytes)) {
+      throw new ManagedPtyError("invalid_board_read_session", "maxBytes must be a finite number");
+    }
+    maxBytes = Math.max(
+      1,
+      Math.min(AGENT_BOARD_LIMITS.maxSessionReadBytes, Math.floor(input.maxBytes)),
+    );
+  }
+
+  return {
+    scopeId,
+    ...(accountKey ? { accountKey } : {}),
+    ...(title ? { title } : {}),
+    ...(target ? { target } : {}),
+    ...(engine ? { engine } : {}),
+    state,
+    lines,
+    maxBytes,
+  };
+}
+
+export function validateBoardWakeSessionInput(input: unknown): BoardWakeSessionInput {
+  if (!isPlainObject(input)) {
+    throw new ManagedPtyError(
+      "invalid_board_wake_session",
+      "board.wake_session payload must be an object",
+    );
+  }
+  const scopeId = validateBoardScopeId(input.scopeId);
+  const accountKey = validateBoardAccountKey(input.accountKey);
+
+  let title: string | undefined;
+  if (input.title !== undefined) {
+    if (typeof input.title !== "string") {
+      throw new ManagedPtyError("invalid_board_wake_session", "title must be a string");
+    }
+    title = sanitizeBoardDisplayText(input.title, AGENT_BOARD_LIMITS.maxTitleLength);
+    if (!title) {
+      throw new ManagedPtyError("invalid_board_wake_session", "title must not be empty");
+    }
+  }
+
+  const target = validateOptionalShortString(
+    input.target,
+    "target",
+    AGENT_BOARD_LIMITS.maxIdentifierLength,
+    "invalid_board_wake_session",
+  );
+
+  if (!title && !target) {
+    throw new ManagedPtyError(
+      "invalid_board_wake_session",
+      "board.wake_session requires title or target",
+    );
+  }
+
+  const engine = validateOptionalShortString(
+    input.engine,
+    "engine",
+    AGENT_BOARD_LIMITS.maxEngineNameLength,
+    "invalid_board_wake_session",
+  );
+
+  let prompt: string | undefined;
+  if (input.prompt !== undefined) {
+    if (typeof input.prompt !== "string") {
+      throw new ManagedPtyError("invalid_board_wake_session", "prompt must be a string");
+    }
+    if (input.prompt.includes("\0")) {
+      throw new ManagedPtyError("invalid_board_wake_session", "prompt must not contain NUL bytes");
+    }
+    if (utf8ByteLength(input.prompt) > AGENT_BOARD_LIMITS.maxWakePromptBytes) {
+      throw new ManagedPtyError(
+        "invalid_board_wake_session",
+        `prompt exceeds maximum ${AGENT_BOARD_LIMITS.maxWakePromptBytes} bytes`,
+      );
+    }
+    const trimmedPrompt = input.prompt.trim();
+    if (!trimmedPrompt || !sanitizeBoardDisplayText(trimmedPrompt)) {
+      throw new ManagedPtyError("invalid_board_wake_session", "prompt must not be empty");
+    }
+    prompt = trimmedPrompt;
+  }
+
+  let kind: BoardWakePromptKind | undefined;
+  if (input.kind !== undefined) {
+    if (typeof input.kind !== "string" || !WAKE_PROMPT_KIND_SET.has(input.kind)) {
+      throw new ManagedPtyError(
+        "invalid_board_wake_session",
+        `Invalid kind: ${String(input.kind)} (expected brief or msg)`,
+      );
+    }
+    kind = input.kind as BoardWakePromptKind;
+  }
+
+  let refs: string[] | undefined;
+  if (input.refs !== undefined) {
+    if (!Array.isArray(input.refs)) {
+      throw new ManagedPtyError("invalid_board_wake_session", "refs must be an array of strings");
+    }
+    if (input.refs.length > AGENT_BOARD_LIMITS.maxRefs) {
+      throw new ManagedPtyError(
+        "invalid_board_wake_session",
+        `refs exceeds maximum ${AGENT_BOARD_LIMITS.maxRefs} entries`,
+      );
+    }
+    refs = [];
+    for (const rawRef of input.refs) {
+      if (typeof rawRef !== "string") {
+        throw new ManagedPtyError("invalid_board_wake_session", "each ref must be a string");
+      }
+      const trimmedRef = rawRef.trim();
+      if (!trimmedRef || trimmedRef.length > AGENT_BOARD_LIMITS.maxRefLength) {
+        throw new ManagedPtyError(
+          "invalid_board_wake_session",
+          `ref must be 1..${AGENT_BOARD_LIMITS.maxRefLength} characters`,
+        );
+      }
+      if (ANY_CONTROL_CHAR_RE.test(trimmedRef)) {
+        throw new ManagedPtyError(
+          "invalid_board_wake_session",
+          "ref must not contain control characters",
+        );
+      }
+      refs.push(trimmedRef);
+    }
+  }
+
+  const idempotencyKey = validateOptionalShortString(
+    input.idempotencyKey,
+    "idempotencyKey",
+    AGENT_BOARD_LIMITS.maxIdempotencyKeyLength,
+    "invalid_board_wake_session",
+  );
+
+  let reuseIfRunning: boolean | undefined;
+  if (input.reuseIfRunning !== undefined) {
+    if (typeof input.reuseIfRunning !== "boolean") {
+      throw new ManagedPtyError("invalid_board_wake_session", "reuseIfRunning must be a boolean");
+    }
+    reuseIfRunning = input.reuseIfRunning;
+  }
+
+  return {
+    scopeId,
+    ...(accountKey ? { accountKey } : {}),
+    ...(title ? { title } : {}),
+    ...(target ? { target } : {}),
+    ...(engine ? { engine } : {}),
+    ...(prompt !== undefined ? { prompt } : {}),
+    ...(kind ? { kind } : {}),
+    ...(refs ? { refs } : {}),
+    ...(idempotencyKey ? { idempotencyKey } : {}),
+    ...(reuseIfRunning !== undefined ? { reuseIfRunning } : {}),
   };
 }
 

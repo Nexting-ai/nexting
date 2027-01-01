@@ -26,12 +26,20 @@ import {
   type BoardPrincipalContext,
   type BoardReadInput,
   type BoardReadResult,
+  type BoardReadSessionInput,
+  type BoardReadSessionResult,
   type BoardRegisterMemberInput,
   type BoardRegisterMemberResult,
+  type BoardResolveInput,
+  type BoardResolveResult,
   type BoardStatusInput,
   type BoardStatusResult,
+  type BoardSyncSessionDirectoryInput,
+  type BoardSyncSessionDirectoryResult,
   type BoardWaitInput,
   type BoardWaitResult,
+  type BoardWakeSessionInput,
+  type BoardWakeSessionResult,
   type CleanupWorkspaceResult,
   type ClientKind,
   type ClientMessage,
@@ -411,7 +419,16 @@ export class ManagedPtyClient {
     workspaceIsolation?: WorkspaceIsolationRequest;
     metadata?: Pick<
       PtyMetadata,
-      "engine" | "label" | "workspaceId" | "matterId" | "nativeSessionId"
+      | "engine"
+      | "label"
+      | "displayTitle"
+      | "conversationId"
+      | "workspaceName"
+      | "workspaceRoot"
+      | "sidebarOrder"
+      | "workspaceId"
+      | "matterId"
+      | "nativeSessionId"
     >;
     ownership?: PtyOwnershipInput;
   }): Promise<PtySummary> {
@@ -448,7 +465,17 @@ export class ManagedPtyClient {
     reuseExisting?: boolean;
     checkOccupancy?: boolean;
     workspaceIsolation?: WorkspaceIsolationRequest;
-    metadata?: Pick<PtyMetadata, "label" | "workspaceId" | "matterId">;
+    metadata?: Pick<
+      PtyMetadata,
+      | "label"
+      | "displayTitle"
+      | "conversationId"
+      | "workspaceName"
+      | "workspaceRoot"
+      | "sidebarOrder"
+      | "workspaceId"
+      | "matterId"
+    >;
     ownership?: PtyOwnershipInput;
   }): Promise<LaunchSessionResult> {
     const timeoutMs =
@@ -730,6 +757,11 @@ export class ManagedPtyClient {
         PtyMetadata,
         | "engine"
         | "label"
+        | "displayTitle"
+        | "conversationId"
+        | "workspaceName"
+        | "workspaceRoot"
+        | "sidebarOrder"
         | "workspaceId"
         | "matterId"
         | "nativeSessionId"
@@ -827,6 +859,51 @@ export class ManagedPtyClient {
     });
     if (reply.type !== "ok") throw new ManagedPtyError("unexpected_reply");
     return reply.data as BoardStatusResult;
+  }
+
+  async boardSyncSessionDirectory(
+    input: BoardSyncSessionDirectoryInput,
+  ): Promise<BoardSyncSessionDirectoryResult> {
+    const reply = await this.request({
+      type: "board.sync_session_directory",
+      requestId: randomUUID(),
+      ...input,
+    });
+    if (reply.type !== "ok") throw new ManagedPtyError("unexpected_reply");
+    return reply.data as BoardSyncSessionDirectoryResult;
+  }
+
+  async boardResolve(input: BoardResolveInput): Promise<BoardResolveResult> {
+    const reply = await this.request({
+      type: "board.resolve",
+      requestId: randomUUID(),
+      ...input,
+    });
+    if (reply.type !== "ok") throw new ManagedPtyError("unexpected_reply");
+    return reply.data as BoardResolveResult;
+  }
+
+  async boardReadSession(input: BoardReadSessionInput): Promise<BoardReadSessionResult> {
+    const reply = await this.request({
+      type: "board.read_session",
+      requestId: randomUUID(),
+      ...input,
+    });
+    if (reply.type !== "ok") throw new ManagedPtyError("unexpected_reply");
+    return reply.data as BoardReadSessionResult;
+  }
+
+  async boardWakeSession(input: BoardWakeSessionInput): Promise<BoardWakeSessionResult> {
+    const reply = await this.request(
+      {
+        type: "board.wake_session",
+        requestId: randomUUID(),
+        ...input,
+      },
+      Math.max(this.requestTimeoutMs, 25_000),
+    );
+    if (reply.type !== "ok") throw new ManagedPtyError("unexpected_reply");
+    return reply.data as BoardWakeSessionResult;
   }
 
   async boardListScopes(input?: BoardListScopesInput): Promise<BoardListScopesResult> {

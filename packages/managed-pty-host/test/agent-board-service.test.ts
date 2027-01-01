@@ -117,7 +117,15 @@ test("atomic board.wait(since) has zero race window when headSeq is already ahea
 
 test("routing policy defaults to hub_and_spoke (rejecting peer-to-peer) and allows opt-in peer_mesh", async () => {
   const stateDir = makeTempStateDir("routing");
-  const svc = new AgentBoardService({ stateDir, stallCheckIntervalMs: 0 });
+  const typed: Array<{ author: string; fromSibling?: boolean }> = [];
+  const svc = new AgentBoardService({
+    stateDir,
+    stallCheckIntervalMs: 0,
+    deliverToPty: async (_ptyId, _text, context) => {
+      typed.push({ author: context.events.at(-1)!.author.handle, fromSibling: context.fromSibling });
+      return { ok: true };
+    },
+  });
 
   try {
     await svc.registerMember({
@@ -194,6 +202,28 @@ test("routing policy defaults to hub_and_spoke (rejecting peer-to-peer) and allo
       summary: "Peer ping in mesh",
     });
     assert.equal(peerRes.event.seq, 1);
+
+    // The mesh decides who may write, not that a message may press Enter on an open approval.
+    await svc.registerMember({
+      scopeId: "ws:mesh",
+      handle: "worker-c",
+      binding: { transport: "managed_pty", ptyId: "pty-worker-c" },
+      state: "idle_alive",
+    });
+    for (const author of ["worker-a", "next"]) {
+      await svc.post({
+        scopeId: "ws:mesh",
+        author: { handle: author },
+        to: ["worker-c"],
+        kind: "msg",
+        summary: `From ${author}`,
+      });
+      await tick();
+    }
+    assert.deepEqual(typed, [
+      { author: "worker-a", fromSibling: true },
+      { author: "next", fromSibling: false },
+    ]);
   } finally {
     svc.dispose();
     rmSync(stateDir, { recursive: true, force: true });

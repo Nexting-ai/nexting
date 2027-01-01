@@ -10,8 +10,13 @@ import {
   type BoardListScopesResult,
   type BoardPostResult,
   type BoardReadResult,
+  type BoardReadSessionResult,
+  type BoardResolveResult,
+  type BoardResolveStateFilter,
   type BoardStatusResult,
   type BoardWaitResult,
+  type BoardWakePromptKind,
+  type BoardWakeSessionResult,
   type ManagedAgentEngine,
 } from "@nexting/managed-pty";
 import {
@@ -103,6 +108,41 @@ export interface WaitActionInput {
 
 export interface StatusActionInput {
   scope?: string;
+  includeHistory?: boolean;
+}
+
+export interface ResolveActionInput {
+  title: string;
+  engine?: string;
+  state?: BoardResolveStateFilter;
+  includeHistory?: boolean;
+  scope?: string;
+}
+
+export interface ReadSessionActionInput {
+  title?: string;
+  target?: string;
+  engine?: string;
+  state?: BoardResolveStateFilter;
+  lines?: number;
+  maxBytes?: number;
+  scope?: string;
+}
+
+export interface WakeSessionActionInput {
+  title?: string;
+  target?: string;
+  engine?: string;
+  prompt?: string;
+  kind?: BoardWakePromptKind;
+  refs?: string[];
+  idempotencyKey?: string;
+  reuseIfRunning?: boolean;
+  scope?: string;
+}
+
+export interface SendSessionActionInput extends Omit<WakeSessionActionInput, "prompt" | "reuseIfRunning"> {
+  prompt: string;
 }
 
 export interface TreeActionInput {
@@ -497,8 +537,108 @@ export async function actionStatus(
 ): Promise<BoardStatusResult> {
   const scopeId = resolveDefaultScope(envConfig, input.scope);
   return withAgentRpcClient(envConfig, async (client) =>
-    client.boardStatus({ scopeId }),
+    client.boardStatus({
+      scopeId,
+      ...(input.includeHistory !== undefined ? { includeHistory: input.includeHistory } : {}),
+    }),
   );
+}
+
+export async function actionResolve(
+  envConfig: AgentEnvConfig,
+  input: ResolveActionInput,
+): Promise<BoardResolveResult> {
+  const title = input.title?.trim();
+  if (!title) {
+    throw new ManagedPtyError("missing_args", "--title <title> is required for resolve");
+  }
+  const scopeId = resolveDefaultScope(envConfig, input.scope);
+  return withAgentRpcClient(envConfig, async (client) =>
+    client.boardResolve({
+      scopeId,
+      title,
+      ...(input.engine ? { engine: input.engine } : {}),
+      ...(input.state ? { state: input.state } : {}),
+      ...(input.includeHistory !== undefined ? { includeHistory: input.includeHistory } : {}),
+    }),
+  );
+}
+
+export async function actionReadSession(
+  envConfig: AgentEnvConfig,
+  input: ReadSessionActionInput,
+): Promise<BoardReadSessionResult> {
+  const title = input.title?.trim();
+  const target = input.target?.trim();
+  if (!title && !target) {
+    throw new ManagedPtyError(
+      "missing_args",
+      "--title <title> or --target <handle|ptyId> is required for session read",
+    );
+  }
+  const scopeId = resolveDefaultScope(envConfig, input.scope);
+  return withAgentRpcClient(envConfig, async (client) =>
+    client.boardReadSession({
+      scopeId,
+      ...(title ? { title } : {}),
+      ...(target ? { target } : {}),
+      ...(input.engine ? { engine: input.engine } : {}),
+      ...(input.state ? { state: input.state } : {}),
+      ...(input.lines !== undefined ? { lines: input.lines } : {}),
+      ...(input.maxBytes !== undefined ? { maxBytes: input.maxBytes } : {}),
+    }),
+  );
+}
+
+export async function actionWake(
+  envConfig: AgentEnvConfig,
+  input: WakeSessionActionInput,
+): Promise<BoardWakeSessionResult> {
+  const title = input.title?.trim();
+  const target = input.target?.trim();
+  if (!title && !target) {
+    throw new ManagedPtyError(
+      "missing_args",
+      "--title <title> or --target <handle|ptyId> is required for wake",
+    );
+  }
+  if (input.kind !== undefined && input.kind !== "brief" && input.kind !== "msg") {
+    throw new ManagedPtyError(
+      "invalid_args",
+      `Invalid kind "${String(input.kind)}". Expected one of: brief, msg`,
+    );
+  }
+  if (input.prompt !== undefined && !input.prompt.trim()) {
+    throw new ManagedPtyError("invalid_args", "--prompt must not be empty");
+  }
+  const scopeId = resolveDefaultScope(envConfig, input.scope);
+  return withAgentRpcClient(envConfig, async (client) =>
+    client.boardWakeSession({
+      scopeId,
+      ...(title ? { title } : {}),
+      ...(target ? { target } : {}),
+      ...(input.engine ? { engine: input.engine } : {}),
+      ...(input.prompt !== undefined ? { prompt: input.prompt } : {}),
+      ...(input.kind ? { kind: input.kind } : {}),
+      ...(input.refs && input.refs.length > 0 ? { refs: input.refs } : {}),
+      ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
+      ...(input.reuseIfRunning !== undefined ? { reuseIfRunning: input.reuseIfRunning } : {}),
+    }),
+  );
+}
+
+export async function actionSend(
+  envConfig: AgentEnvConfig,
+  input: SendSessionActionInput,
+): Promise<BoardWakeSessionResult> {
+  if (!input.prompt || !input.prompt.trim()) {
+    throw new ManagedPtyError("missing_args", "--prompt <text> is required for send");
+  }
+  return actionWake(envConfig, {
+    ...input,
+    prompt: input.prompt,
+    reuseIfRunning: true,
+  });
 }
 
 export async function actionTree(

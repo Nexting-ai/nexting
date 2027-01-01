@@ -65,6 +65,22 @@ export interface PreparedSpawn {
   readonly envOverrides?: Record<string, string>;
 }
 
+/**
+ * Daemon-internal resume-wake spawn parameters.
+ * NEVER construct directly from untrusted client `ownership` RPC payloads.
+ */
+export interface ResumeWakeSpawnInput {
+  readonly handle?: string;
+  readonly rootWorkspaceId?: string;
+  readonly ownerPtyId?: string;
+  readonly ownerHandle?: string;
+  readonly accessProfile: ManagedAccessProfile;
+  readonly canSpawnHelpers: boolean;
+  readonly ptyId?: string;
+  readonly envOverrides?: Record<string, string>;
+  readonly createdAt?: number;
+}
+
 export const PROTECTED_OWNERSHIP_ENV_KEYS = [
   "NEXTING_MANAGED_PTY_ID",
   "NEXTING_MEMBER_TOKEN",
@@ -146,6 +162,10 @@ export class OwnershipAuthManager {
   private readonly activeTokensByHash = new Map<string, MemberPrincipal>();
   private readonly tokenHashByPtyId = new Map<string, string>();
   private readonly revokedTokenHashes = new Set<string>();
+  private readonly reboundRetiredHandlesByPtyId = new Map<
+    string,
+    { bucket: string; handle: string }
+  >();
 
   allocatePtyId(): string {
     return `pty_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
@@ -595,6 +615,150 @@ export class OwnershipAuthManager {
     };
   }
 
+  /**
+   * Daemon-internal narrow path for authorized `board.wake_session` resume:
+   * - Refuses if the handle is currently active (`ownership_handle_in_use`).
+   * - Lifts ONLY this exact canonical handle from `retiredHandlesByWorkspace`.
+   * - NEVER touches `revokedTokenHashes`: previously exited PTY tokens remain
+   *   permanently revoked and a brand-new 64-hex token is minted for the new PTY.
+   * - Preserves `top_level_user` peer identity when `ownerPtyId`/`ownerHandle` are omitted.
+   */
+  prepareResumeWakeSpawn(input: ResumeWakeSpawnInput): PreparedSpawn {
+    if (!isManagedAccessProfile(input.accessProfile)) {
+      throw new ManagedPtyError(
+        "invalid_access_profile",
+        `Unsupported access profile: ${String(input.accessProfile)}`,
+      );
+    }
+
+    const rootWorkspaceId =
+      input.rootWorkspaceId !== undefined
+        ? validateExplicitWorkspaceId(input.rootWorkspaceId)
+        : undefined;
+
+    let ownerPtyId: string | undefined;
+    let ownerHandle: string | undefined;
+    if (input.ownerPtyId !== undefined) {
+      const ownerRecord = this.recordsByPtyId.get(input.ownerPtyId);
+      if (!ownerRecord || ownerRecord.state !== "running") {
+        throw new ManagedPtyError(
+          "auth_token_revoked",
+          `Owner PTY '${input.ownerPtyId}' is no longer running`,
+        );
+      }
+      if (
+        ownerRecord.rootWorkspaceId !== undefined &&
+        rootWorkspaceId !== undefined &&
+        ownerRecord.rootWorkspaceId !== rootWorkspaceId
+      ) {
+        throw new ManagedPtyError(
+          "ownership_cross_workspace_denied",
+          "Child rootWorkspaceId must match ownerPtyId workspace",
+        );
+      }
+      ownerPtyId = ownerRecord.ptyId;
+      ownerHandle = input.ownerHandle ?? ownerRecord.handle;
+    } else if (input.ownerHandle !== undefined) {
+      ownerHandle = input.ownerHandle;
+    }
+
+    const handle =
+      input.handle !== undefined ? validateOwnershipHandle(input.handle) : undefined;
+    const bucket = workspaceBucket(rootWorkspaceId);
+
+    if (handle !== undefined && this.activeHandlesByWorkspace.get(bucket)?.has(handle)) {
+      throw new ManagedPtyError(
+        "ownership_handle_in_use",
+        `Ownership handle '${handle}' is already active in this workspace`,
+      );
+    }
+
+    const ptyId = input.ptyId ?? this.allocatePtyId();
+    if (this.recordsByPtyId.has(ptyId)) {
+      throw new ManagedPtyError("pty_id_conflict", `PTY ID already registered: ${ptyId}`);
+    }
+
+    let wasRetiredHandle = false;
+    if (handle !== undefined) {
+      const retired = this.retiredHandlesByWorkspace.get(bucket);
+      if (retired?.has(handle)) {
+        retired.delete(handle);
+        if (retired.size === 0) {
+          this.retiredHandlesByWorkspace.delete(bucket);
+        }
+        wasRetiredHandle = true;
+      }
+    }
+
+    const createdAt = input.createdAt ?? Date.now();
+    const canSpawnHelpers = input.canSpawnHelpers === true;
+    const record: OwnershipRecord = {
+      ptyId,
+      ...(handle ? { handle } : {}),
+      ...(ownerPtyId ? { ownerPtyId } : {}),
+      ...(ownerHandle ? { ownerHandle } : {}),
+      ...(rootWorkspaceId !== undefined ? { rootWorkspaceId } : {}),
+      accessProfile: input.accessProfile,
+      canSpawnHelpers,
+      createdAt,
+      hasExplicitOwnership: true,
+      state: "running",
+    };
+
+    this.recordsByPtyId.set(ptyId, record);
+
+    if (handle !== undefined) {
+      let active = this.activeHandlesByWorkspace.get(bucket);
+      if (!active) {
+        active = new Map<string, string>();
+        this.activeHandlesByWorkspace.set(bucket, active);
+      }
+      active.set(handle, ptyId);
+      if (wasRetiredHandle) {
+        this.reboundRetiredHandlesByPtyId.set(ptyId, { bucket, handle });
+      }
+    }
+
+    // Mint a brand-new 64-hex scoped token; NEVER remove anything from revokedTokenHashes.
+    const scopedToken = randomBytes(32).toString("hex");
+    const tokenHash = sha256Hex(scopedToken);
+    const principal: MemberPrincipal = {
+      role: "member",
+      actorPtyId: ptyId,
+      ...(handle ? { actorHandle: handle } : {}),
+      ...(rootWorkspaceId !== undefined ? { rootWorkspaceId } : {}),
+      accessProfile: input.accessProfile,
+      canSpawnHelpers,
+      tokenHash,
+    };
+    this.activeTokensByHash.set(tokenHash, principal);
+    this.tokenHashByPtyId.set(ptyId, tokenHash);
+
+    const injectedEnv: Record<string, string> = {
+      NEXTING_MANAGED_PTY_ID: ptyId,
+      NEXTING_MEMBER_TOKEN: scopedToken,
+      NEXTING_ACCESS_PROFILE: input.accessProfile,
+      ...(rootWorkspaceId !== undefined ? { NEXTING_WORKSPACE_ID: rootWorkspaceId } : {}),
+      ...(handle ? { NEXTING_MEMBER_HANDLE: handle } : {}),
+    };
+
+    const ownershipState: PtyOwnershipState = {
+      ...(handle ? { handle } : {}),
+      ...(ownerPtyId ? { ownerPtyId } : {}),
+      ...(ownerHandle ? { ownerHandle } : {}),
+      ...(rootWorkspaceId !== undefined ? { rootWorkspaceId } : {}),
+      accessProfile: input.accessProfile,
+      canSpawnHelpers,
+      createdAt,
+    };
+
+    return {
+      ptyId,
+      ownershipState,
+      envOverrides: sanitizeEnvOverrides(input.envOverrides, injectedEnv),
+    };
+  }
+
   rollbackSpawn(ptyId: string): void {
     const record = this.recordsByPtyId.get(ptyId);
     if (!record) return;
@@ -609,10 +773,21 @@ export class OwnershipAuthManager {
         }
       }
     }
+    const rebound = this.reboundRetiredHandlesByPtyId.get(ptyId);
+    if (rebound) {
+      this.reboundRetiredHandlesByPtyId.delete(ptyId);
+      let retired = this.retiredHandlesByWorkspace.get(rebound.bucket);
+      if (!retired) {
+        retired = new Set<string>();
+        this.retiredHandlesByWorkspace.set(rebound.bucket, retired);
+      }
+      retired.add(rebound.handle);
+    }
     this.revokeTokenForPty(ptyId);
   }
 
   markPtyExited(ptyId: string): void {
+    this.reboundRetiredHandlesByPtyId.delete(ptyId);
     const record = this.recordsByPtyId.get(ptyId);
     if (record) {
       record.state = "exited";

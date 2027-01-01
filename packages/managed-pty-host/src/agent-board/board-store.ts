@@ -23,10 +23,14 @@ import {
   BOARD_MEMBER_STATES,
   BOARD_MEMBER_TRANSPORTS,
   BOARD_ROUTING_POLICIES,
+  BOARD_SESSION_KINDS,
   ManagedPtyError,
+  sanitizeBoardDisplayText,
   validateBoardAccountKey,
   validateBoardHandle,
   validateBoardScopeId,
+  validateBoardSyncSessionDirectoryInput,
+  validateSessionDirectoryEntry,
   type BoardEvent,
   type BoardEventAuthor,
   type BoardEventKind,
@@ -39,14 +43,28 @@ import {
   type BoardScopeIndex,
   type BoardScopeMetaInput,
   type BoardScopeSummary,
+  type BoardSessionKind,
+  type BoardSyncSessionDirectoryInput,
+  type BoardSyncSessionDirectoryResult,
+  type SessionDirectoryEntry,
 } from "@nexting/managed-pty";
 import { ensurePrivateDirectory, safeUnlink } from "../endpoint.js";
+import { normalizeCanonicalWorkspaceRoot } from "./session-discovery.js";
 
 const ARTIFACT_REF_RE = /^artifacts\/([1-9][0-9]*)\.md$/;
 const ROUTING_POLICY_SET = new Set<string>(BOARD_ROUTING_POLICIES);
 const EVENT_KIND_SET = new Set<string>(BOARD_EVENT_KINDS);
 const MEMBER_STATE_SET = new Set<string>(BOARD_MEMBER_STATES);
 const TRANSPORT_SET = new Set<string>(BOARD_MEMBER_TRANSPORTS);
+const SESSION_KIND_SET = new Set<string>(BOARD_SESSION_KINDS);
+
+interface PersistedSessionDirectoryFile {
+  version: 1;
+  scopeId: string;
+  syncedAt: number;
+  updatedAt: number;
+  entries: SessionDirectoryEntry[];
+}
 
 interface PersistedMembersFile {
   version: 1;
@@ -104,6 +122,7 @@ export interface LoadedBoardScope {
   scopeDir: string;
   boardPath: string;
   membersPath: string;
+  sessionDirectoryPath: string;
   leaderPath: string;
   artifactsDir: string;
   deviceId?: string;
@@ -113,6 +132,8 @@ export interface LoadedBoardScope {
   headSeq: number;
   lastActivityAt: number;
   members: Map<string, BoardMemberRecord>;
+  sessionDirectory: SessionDirectoryEntry[];
+  sessionDirectoryUpdatedAt: number;
   stalledHandles: Set<string>;
   events: BoardEvent[];
   idempotencyMap: Map<string, BoardEvent>;
@@ -350,7 +371,19 @@ function cloneMember(member: BoardMemberRecord): BoardMemberRecord {
     state: member.state,
     ...(member.pendingWakeSeq !== undefined ? { pendingWakeSeq: member.pendingWakeSeq } : {}),
     updatedAt: member.updatedAt,
+    ...(member.displayTitle !== undefined ? { displayTitle: member.displayTitle } : {}),
+    ...(member.conversationId !== undefined ? { conversationId: member.conversationId } : {}),
+    ...(member.workspaceName !== undefined ? { workspaceName: member.workspaceName } : {}),
+    ...(member.workspaceRoot !== undefined ? { workspaceRoot: member.workspaceRoot } : {}),
+    ...(member.sidebarOrder !== undefined ? { sidebarOrder: member.sidebarOrder } : {}),
+    ...(member.sessionKind !== undefined ? { sessionKind: member.sessionKind } : {}),
+    ...(member.isSelf !== undefined ? { isSelf: member.isSelf } : {}),
+    ...(member.resumable !== undefined ? { resumable: member.resumable } : {}),
   };
+}
+
+function cloneSessionDirectoryEntry(entry: SessionDirectoryEntry): SessionDirectoryEntry {
+  return { ...entry };
 }
 
 function cloneScopeSummary(summary: BoardScopeSummary): BoardScopeSummary {
@@ -498,6 +531,34 @@ function parsePersistedMember(raw: unknown): BoardMemberRecord | null {
     ...(lastNudgedSeq !== undefined ? { lastNudgedSeq } : {}),
   };
 
+  const displayTitle = sanitizeBoardDisplayText(obj.displayTitle, AGENT_BOARD_LIMITS.maxTitleLength);
+  const conversationId =
+    typeof obj.conversationId === "string" && obj.conversationId.trim()
+      ? obj.conversationId.trim().slice(0, AGENT_BOARD_LIMITS.maxConversationIdLength)
+      : undefined;
+  const workspaceName = sanitizeBoardDisplayText(
+    obj.workspaceName,
+    AGENT_BOARD_LIMITS.maxTitleLength,
+  );
+  const workspaceRoot =
+    typeof obj.workspaceRoot === "string" && obj.workspaceRoot.trim()
+      ? obj.workspaceRoot
+          .replace(/[\x00-\x1f\x7f]/g, "")
+          .trim()
+          .slice(0, AGENT_BOARD_LIMITS.maxProjectRootLength)
+      : undefined;
+  const sidebarOrder =
+    typeof obj.sidebarOrder === "number" &&
+    Number.isSafeInteger(obj.sidebarOrder) &&
+    obj.sidebarOrder >= 0 &&
+    obj.sidebarOrder <= AGENT_BOARD_LIMITS.maxSidebarOrder
+      ? obj.sidebarOrder
+      : undefined;
+  const sessionKind =
+    typeof obj.sessionKind === "string" && SESSION_KIND_SET.has(obj.sessionKind)
+      ? (obj.sessionKind as BoardSessionKind)
+      : undefined;
+
   return {
     memberId: obj.memberId,
     handle: obj.handle,
@@ -516,6 +577,12 @@ function parsePersistedMember(raw: unknown): BoardMemberRecord | null {
       ? { pendingWakeSeq: obj.pendingWakeSeq }
       : {}),
     updatedAt: obj.updatedAt,
+    ...(displayTitle ? { displayTitle } : {}),
+    ...(conversationId ? { conversationId } : {}),
+    ...(workspaceName ? { workspaceName } : {}),
+    ...(workspaceRoot ? { workspaceRoot } : {}),
+    ...(sidebarOrder !== undefined ? { sidebarOrder } : {}),
+    ...(sessionKind ? { sessionKind } : {}),
   };
 }
 
@@ -645,6 +712,7 @@ export class BoardStore {
     const scopeDir = path.join(accountDir, deriveBoardScopeDirName(validatedScopeId));
     const boardPath = path.join(scopeDir, "board.jsonl");
     const membersPath = path.join(scopeDir, "members.json");
+    const sessionDirectoryPath = path.join(scopeDir, "session-directory.json");
     const leaderPath = path.join(scopeDir, "leader.json");
     const artifactsDir = path.join(scopeDir, "artifacts");
 
@@ -655,12 +723,15 @@ export class BoardStore {
       scopeDir,
       boardPath,
       membersPath,
+      sessionDirectoryPath,
       leaderPath,
       artifactsDir,
       routingPolicy: "hub_and_spoke",
       headSeq: 0,
       lastActivityAt: 0,
       members: new Map(),
+      sessionDirectory: [],
+      sessionDirectoryUpdatedAt: 0,
       stalledHandles: new Set(),
       events: [],
       idempotencyMap: new Map(),
@@ -762,10 +833,346 @@ export class BoardStore {
           truncateSync(boardPath, validEndOffset);
         }
       }
+
+      // 3. Load session-directory.json if present (fail-safe on corrupt file)
+      if (pathExistsNoFollow(sessionDirectoryPath)) {
+        assertSafeTargetFile(sessionDirectoryPath, scopeReal);
+        try {
+          const rawDirText = readFileSync(sessionDirectoryPath, "utf8");
+          if (Buffer.byteLength(rawDirText, "utf8") <= AGENT_BOARD_LIMITS.maxSessionDirectoryBytes) {
+            const parsed = JSON.parse(rawDirText) as Record<string, unknown>;
+            if (
+              parsed &&
+              typeof parsed === "object" &&
+              parsed.version === 1 &&
+              Array.isArray(parsed.entries)
+            ) {
+              const entries: SessionDirectoryEntry[] = [];
+              for (const rawEntry of parsed.entries.slice(
+                0,
+                AGENT_BOARD_LIMITS.maxSessionDirectoryEntries,
+              )) {
+                try {
+                  entries.push(validateSessionDirectoryEntry(rawEntry));
+                } catch {
+                  // Skip malformed persisted entry
+                }
+              }
+              loaded.sessionDirectory = entries;
+              if (typeof parsed.updatedAt === "number" && Number.isFinite(parsed.updatedAt)) {
+                loaded.sessionDirectoryUpdatedAt = parsed.updatedAt;
+              }
+            }
+          }
+        } catch {
+          // Ignore corrupt session-directory.json
+        }
+      }
     }
 
     this.loadedScopes.set(mapKey, loaded);
     return loaded;
+  }
+
+  /** Persists the authoritative desktop sidebar session directory atomically (0600, bounded). */
+  syncSessionDirectory(input: BoardSyncSessionDirectoryInput): BoardSyncSessionDirectoryResult {
+    const validated = validateBoardSyncSessionDirectoryInput(input);
+    const scope = this.loadScopeSync(validated.accountKey, validated.scopeId);
+    const { scopeReal } = this.ensureScopeDir(scope.accountHash, scope.scopeId);
+    const now = this.clock();
+    const payload: PersistedSessionDirectoryFile = {
+      version: 1,
+      scopeId: scope.scopeId,
+      syncedAt: validated.syncedAt ?? now,
+      updatedAt: now,
+      entries: validated.entries.map(cloneSessionDirectoryEntry),
+    };
+    const serialized = `${JSON.stringify(payload)}\n`;
+    if (Buffer.byteLength(serialized, "utf8") > AGENT_BOARD_LIMITS.maxSessionDirectoryBytes) {
+      throw new ManagedPtyError(
+        "session_directory_too_large",
+        `Session directory exceeds maximum ${AGENT_BOARD_LIMITS.maxSessionDirectoryBytes} bytes`,
+      );
+    }
+    writeTextAtomicPrivate(scope.sessionDirectoryPath, serialized, scopeReal);
+    scope.sessionDirectory = validated.entries.map(cloneSessionDirectoryEntry);
+    scope.sessionDirectoryUpdatedAt = now;
+    return {
+      scopeId: scope.scopeId,
+      count: scope.sessionDirectory.length,
+      updatedAt: now,
+    };
+  }
+
+  getSessionDirectory(
+    accountKey: string | undefined,
+    scopeId: string,
+  ): { entries: SessionDirectoryEntry[]; updatedAt: number } {
+    const scope = this.loadScopeSync(accountKey, scopeId);
+    return {
+      entries: scope.sessionDirectory.map(cloneSessionDirectoryEntry),
+      updatedAt: scope.sessionDirectoryUpdatedAt,
+    };
+  }
+
+  /**
+   * Reconciles persisted `managed_pty` members in a loaded scope whose state is
+   * active (`idle_alive` | `working` | `blocked`) even though their `binding.ptyId`
+   * is no longer running in the live `ManagedPtyManager`, demoting them to `parked_retired`.
+   */
+  reconcileGhostManagedPtyMembers(
+    accountKey: string | undefined,
+    scopeId: string,
+    isPtyRunning: (ptyId: string) => boolean,
+  ): number {
+    const scope = this.loadScopeSync(accountKey, scopeId);
+    const now = this.clock();
+    let demoted = 0;
+    for (const member of scope.members.values()) {
+      if (member.binding.transport !== "managed_pty") continue;
+      if (
+        member.state !== "idle_alive" &&
+        member.state !== "working" &&
+        member.state !== "blocked"
+      ) {
+        continue;
+      }
+      const ptyId = member.binding.ptyId;
+      if (ptyId && isPtyRunning(ptyId)) continue;
+      member.state = "parked_retired";
+      member.updatedAt = now;
+      scope.stalledHandles.delete(member.handle);
+      demoted += 1;
+    }
+    if (demoted > 0) {
+      this.persistMembers(scope);
+      this.refreshScopeIndex(scope);
+    }
+    return demoted;
+  }
+
+  /**
+   * Startup reconciliation across all persisted `<boardsDir>/<accountHash>/<scopeDir>/members.json`
+   * files so dead PTYs from prior daemon runs never remain stuck in `idle_alive`/`working`/`blocked`.
+   */
+  reconcileGhostManagedPtyMembersAllAccounts(
+    isPtyRunning: (ptyId: string) => boolean,
+  ): number {
+    if (!pathExistsNoFollow(this.boardsDir)) return 0;
+    let totalDemoted = 0;
+    const now = this.clock();
+
+    try {
+      const stateReal = realpathSync.native(this.stateDir);
+      const boardsReal = ensureConfinedPrivateDir(this.boardsDir, stateReal);
+
+      for (const acctEntry of readdirSync(this.boardsDir, { withFileTypes: true })) {
+        if (!acctEntry.isDirectory() || acctEntry.isSymbolicLink() || acctEntry.name.startsWith(".")) {
+          continue;
+        }
+        const accountHash = acctEntry.name;
+        const accountDir = path.join(this.boardsDir, accountHash);
+        let accountReal: string;
+        try {
+          accountReal = ensureConfinedPrivateDir(accountDir, boardsReal);
+        } catch {
+          continue;
+        }
+
+        let accountTouched = false;
+        for (const scopeEntry of readdirSync(accountDir, { withFileTypes: true })) {
+          if (
+            !scopeEntry.isDirectory() ||
+            scopeEntry.isSymbolicLink() ||
+            scopeEntry.name.startsWith(".")
+          ) {
+            continue;
+          }
+          const scopeDir = path.join(accountDir, scopeEntry.name);
+          const membersPath = path.join(scopeDir, "members.json");
+          if (!pathExistsNoFollow(membersPath)) continue;
+
+          try {
+            const scopeReal = ensureConfinedPrivateDir(scopeDir, accountReal);
+            assertSafeTargetFile(membersPath, scopeReal);
+            const parsed = JSON.parse(readFileSync(membersPath, "utf8")) as Record<string, unknown>;
+            if (
+              !parsed ||
+              typeof parsed !== "object" ||
+              parsed.version !== 1 ||
+              typeof parsed.scopeId !== "string" ||
+              !Array.isArray(parsed.members)
+            ) {
+              continue;
+            }
+            const scopeId = parsed.scopeId;
+            const cached = this.loadedScopes.get(this.scopeMapKey(accountHash, scopeId));
+            if (cached) {
+              let cachedDemoted = 0;
+              for (const member of cached.members.values()) {
+                if (member.binding.transport !== "managed_pty") continue;
+                if (
+                  member.state !== "idle_alive" &&
+                  member.state !== "working" &&
+                  member.state !== "blocked"
+                ) {
+                  continue;
+                }
+                if (member.binding.ptyId && isPtyRunning(member.binding.ptyId)) continue;
+                member.state = "parked_retired";
+                member.updatedAt = now;
+                cached.stalledHandles.delete(member.handle);
+                cachedDemoted += 1;
+              }
+              if (cachedDemoted > 0) {
+                this.persistMembers(cached);
+                this.refreshScopeIndex(cached);
+                totalDemoted += cachedDemoted;
+              }
+              continue;
+            }
+
+            const stalledSet = new Set<string>(
+              Array.isArray(parsed.stalledHandles)
+                ? parsed.stalledHandles.filter((h): h is string => typeof h === "string")
+                : [],
+            );
+            let scopeDemoted = 0;
+            const nextMembers: BoardMemberRecord[] = [];
+            for (const rawMember of parsed.members) {
+              const member = parsePersistedMember(rawMember);
+              if (!member) continue;
+              if (
+                member.binding.transport === "managed_pty" &&
+                (member.state === "idle_alive" ||
+                  member.state === "working" ||
+                  member.state === "blocked") &&
+                (!member.binding.ptyId || !isPtyRunning(member.binding.ptyId))
+              ) {
+                member.state = "parked_retired";
+                member.updatedAt = now;
+                stalledSet.delete(member.handle);
+                scopeDemoted += 1;
+              }
+              nextMembers.push(member);
+            }
+
+            if (scopeDemoted > 0) {
+              const nextPayload: PersistedMembersFile = {
+                version: 1,
+                scopeId,
+                ...(typeof parsed.deviceId === "string" && parsed.deviceId.trim()
+                  ? { deviceId: parsed.deviceId.trim() }
+                  : {}),
+                ...(typeof parsed.title === "string" && parsed.title.trim()
+                  ? { title: parsed.title.trim() }
+                  : {}),
+                ...(typeof parsed.projectRoot === "string" && parsed.projectRoot.trim()
+                  ? { projectRoot: parsed.projectRoot.trim() }
+                  : {}),
+                routingPolicy:
+                  typeof parsed.routingPolicy === "string" &&
+                  ROUTING_POLICY_SET.has(parsed.routingPolicy)
+                    ? (parsed.routingPolicy as BoardRoutingPolicy)
+                    : "hub_and_spoke",
+                ...(stalledSet.size > 0 ? { stalledHandles: [...stalledSet].sort() } : {}),
+                updatedAt: now,
+                members: nextMembers.sort((a, b) => a.handle.localeCompare(b.handle)),
+              };
+              writeTextAtomicPrivate(
+                membersPath,
+                `${JSON.stringify(nextPayload, null, 2)}\n`,
+                scopeReal,
+              );
+              totalDemoted += scopeDemoted;
+              accountTouched = true;
+            }
+          } catch {
+            // Skip unreadable or malformed scope
+          }
+        }
+
+        // Invalidate stale cached/persisted scope-index counts for this account if mutated on disk.
+        if (accountTouched) {
+          this.accountIndexes.delete(accountHash);
+          const indexPath = path.join(accountDir, "scope-index.json");
+          if (pathExistsNoFollow(indexPath)) {
+            try {
+              assertSafeTargetFile(indexPath, accountReal);
+              const rawIdx = JSON.parse(readFileSync(indexPath, "utf8")) as Record<string, unknown>;
+              if (rawIdx && typeof rawIdx === "object" && rawIdx.version === 1 && Array.isArray(rawIdx.scopes)) {
+                const updatedScopes: BoardScopeSummary[] = [];
+                for (const rawScope of rawIdx.scopes) {
+                  if (!rawScope || typeof rawScope !== "object") continue;
+                  const s = rawScope as Record<string, unknown>;
+                  if (typeof s.scopeId !== "string" || !s.scopeId) continue;
+                  const mPath = path.join(
+                    accountDir,
+                    deriveBoardScopeDirName(s.scopeId),
+                    "members.json",
+                  );
+                  if (pathExistsNoFollow(mPath)) {
+                    try {
+                      const mp = JSON.parse(readFileSync(mPath, "utf8")) as Record<string, unknown>;
+                      if (Array.isArray(mp.members)) {
+                        let activeMembers = 0;
+                        let blockedCount = 0;
+                        for (const rm of mp.members) {
+                          const m = parsePersistedMember(rm);
+                          if (!m) continue;
+                          if (
+                            m.state === "working" ||
+                            m.state === "idle_alive" ||
+                            m.state === "blocked"
+                          ) {
+                            activeMembers += 1;
+                          }
+                          if (m.state === "blocked") blockedCount += 1;
+                        }
+                        const stalledHandles = Array.isArray(mp.stalledHandles)
+                          ? mp.stalledHandles.filter((h): h is string => typeof h === "string").sort()
+                          : [];
+                        updatedScopes.push({
+                          ...(s as unknown as BoardScopeSummary),
+                          activeMembers,
+                          blockedCount,
+                          stalledHandles,
+                        });
+                        continue;
+                      }
+                    } catch {
+                      // Fall through to keep existing entry
+                    }
+                  }
+                  updatedScopes.push(s as unknown as BoardScopeSummary);
+                }
+                const nextIdx: BoardScopeIndex = {
+                  version: 1,
+                  indexRevision:
+                    typeof rawIdx.indexRevision === "number" &&
+                    Number.isSafeInteger(rawIdx.indexRevision)
+                      ? rawIdx.indexRevision + 1
+                      : 1,
+                  updatedAt: now,
+                  scopes: updatedScopes,
+                };
+                writeTextAtomicPrivate(
+                  indexPath,
+                  `${JSON.stringify(nextIdx, null, 2)}\n`,
+                  accountReal,
+                );
+                this.accountIndexes.set(accountHash, nextIdx);
+              }
+            } catch {
+              // Best-effort index count refresh
+            }
+          }
+        }
+      }
+    } catch {
+      // Best-effort startup reconciliation
+    }
+    return totalDemoted;
   }
 
   /** Upserts a member and optional scope metadata, persisting `members.json` and `scope-index.json`. */
@@ -779,13 +1186,31 @@ export class BoardStore {
     binding: BoardMemberBinding;
     state?: BoardMemberState;
     scopeMeta?: BoardScopeMetaInput;
+    displayTitle?: string;
+    conversationId?: string;
+    workspaceName?: string;
+    workspaceRoot?: string;
+    sidebarOrder?: number;
+    sessionKind?: BoardSessionKind;
   }): { member: BoardMemberRecord; scope: BoardScopeSummary } {
     const scope = this.loadScopeSync(opts.accountKey, opts.scopeId);
     const now = this.clock();
 
     if (opts.scopeMeta) {
+      if (opts.scopeMeta.projectRoot !== undefined) {
+        const prevCanon = normalizeCanonicalWorkspaceRoot(scope.projectRoot);
+        const nextCanon = normalizeCanonicalWorkspaceRoot(opts.scopeMeta.projectRoot);
+        if (
+          prevCanon !== undefined &&
+          nextCanon !== undefined &&
+          prevCanon !== nextCanon &&
+          opts.scopeMeta.title === undefined
+        ) {
+          delete scope.title;
+        }
+        scope.projectRoot = opts.scopeMeta.projectRoot;
+      }
       if (opts.scopeMeta.title !== undefined) scope.title = opts.scopeMeta.title;
-      if (opts.scopeMeta.projectRoot !== undefined) scope.projectRoot = opts.scopeMeta.projectRoot;
       if (opts.scopeMeta.deviceId !== undefined) scope.deviceId = opts.scopeMeta.deviceId;
       if (opts.scopeMeta.routingPolicy !== undefined) {
         scope.routingPolicy = opts.scopeMeta.routingPolicy;
@@ -800,6 +1225,12 @@ export class BoardStore {
           ...(opts.memberId !== undefined ? { memberId: opts.memberId } : {}),
           ...(opts.ownerHandle !== undefined ? { ownerHandle: opts.ownerHandle } : {}),
           ...(opts.accessProfile !== undefined ? { accessProfile: opts.accessProfile } : {}),
+          ...(opts.displayTitle !== undefined ? { displayTitle: opts.displayTitle } : {}),
+          ...(opts.conversationId !== undefined ? { conversationId: opts.conversationId } : {}),
+          ...(opts.workspaceName !== undefined ? { workspaceName: opts.workspaceName } : {}),
+          ...(opts.workspaceRoot !== undefined ? { workspaceRoot: opts.workspaceRoot } : {}),
+          ...(opts.sidebarOrder !== undefined ? { sidebarOrder: opts.sidebarOrder } : {}),
+          ...(opts.sessionKind !== undefined ? { sessionKind: opts.sessionKind } : {}),
           binding: { ...opts.binding },
           state: opts.state ?? existing.state,
           cursors: {
@@ -813,6 +1244,12 @@ export class BoardStore {
           handle,
           ...(opts.ownerHandle !== undefined ? { ownerHandle: opts.ownerHandle } : {}),
           ...(opts.accessProfile !== undefined ? { accessProfile: opts.accessProfile } : {}),
+          ...(opts.displayTitle !== undefined ? { displayTitle: opts.displayTitle } : {}),
+          ...(opts.conversationId !== undefined ? { conversationId: opts.conversationId } : {}),
+          ...(opts.workspaceName !== undefined ? { workspaceName: opts.workspaceName } : {}),
+          ...(opts.workspaceRoot !== undefined ? { workspaceRoot: opts.workspaceRoot } : {}),
+          ...(opts.sidebarOrder !== undefined ? { sidebarOrder: opts.sidebarOrder } : {}),
+          ...(opts.sessionKind !== undefined ? { sessionKind: opts.sessionKind } : {}),
           binding: { ...opts.binding },
           cursors: {
             lastDeliveredSeq: 0,
