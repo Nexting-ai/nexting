@@ -28,6 +28,7 @@ The commercial product consumes the open-source core **one-way** as a version-pi
 | --- | --- | --- |
 | Scheduler core & harness | [packages/harness/](../../packages/harness/) | Standalone scheduling kernel, pledges, portable decision/fact calculators, session snapshots, token ledger, BYOK, and benchmark runner |
 | Skill & MCP server | [skills/nexting/](../../skills/nexting/) · [packages/mcp/](../../packages/mcp/) | Drop-in MCP tools and skill instructions for Claude Code, Codex, and other MCP clients |
+| Session collaboration skill | [skills/nexting-agent-collab/](../../skills/nexting-agent-collab/) · [packages/managed-pty-host/](../../packages/managed-pty-host/) | Lets agents started by the local terminal host find, read and message sessions in the same workspace |
 | Open specifications | [spec/](../../spec/) | Wire and record specs for pledges ([pledge.md](../../spec/pledge.md)) and the local control socket ([local-door.md](../../spec/local-door.md)) |
 | Computer bridge & adapters | [packages/bridge/](../../packages/bridge/) | Native & ACP engine adapters, headless scheduler step runners, local control door, process supervisor, and E2EE pairing protocol |
 | Connect bootstrap Worker | [packages/connect/](../../packages/connect/) | Cloudflare Worker giving computers without a VPS a stable HTTPS tunnel hostname with edge anti-phishing & cookie stripping |

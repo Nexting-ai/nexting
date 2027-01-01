@@ -84,7 +84,7 @@
     },
     {
       "target": ".gitignore",
-      "sha256": "3d7ee02e2941831518f6e7d645772a0f2e13d0d859f72ee6a2868ca759241f46"
+      "sha256": "297bff15e6c731609dc0ea9332b3cef103c7d40800b0fb9c7d7021677453c199"
     },
     {
       "target": "AGENTS.md",
@@ -1248,7 +1248,7 @@
     },
     {
       "target": "docs/concepts/open-vs-closed.md",
-      "sha256": "3519be7dcc789bb5f672ee253579ee9015c26c47e125ac4346b1b31ec3c053e7"
+      "sha256": "2e1f259ca75cb618be5902a3d95b1fd5f90c0bc0d628d46b5f450398f044c0d5"
     },
     {
       "target": "docs/getting-started/connect-phone.md",
@@ -1264,7 +1264,7 @@
     },
     {
       "target": "docs/licenses/DEPENDENCIES.md",
-      "sha256": "6623f7ad1dc979777cf94c07b92254cc7d5cc94eb6ceaefcd027167b900d37cc"
+      "sha256": "45a804b4791184d93a08398c2318868adab0f076cc5ef8c2d24a4e12eb492e1a"
     },
     {
       "target": "docs/licenses/THIRD-PARTY-LUCIDE.txt",
@@ -1340,7 +1340,7 @@
     },
     {
       "target": "docs/zh/open-vs-closed.md",
-      "sha256": "7c31741a0543b46a36789fdf7e1694c1b6e4a30be5a3ea652bcceaa04c8813ad"
+      "sha256": "2feac5b86c9ccb7dd5d65d06960fce9c503398b427e18e878d1d62cfeff5dfc5"
     },
     {
       "target": "docs/zh/quickstart-scheduler.md",
@@ -1356,11 +1356,11 @@
     },
     {
       "target": "NOTICE.md",
-      "sha256": "31c607d7ad0bc9323442d8f252603b90b1ef2fe65d3feb3f068b0c0c85605e7c"
+      "sha256": "1aafb075a512001d380b92dce471b5c64be4bf3e85cb248c05679bff30633456"
     },
     {
       "target": "package.json",
-      "sha256": "968077a38a5087a44f8094416151d463a46da51bcab1a073bc4152b64fc468ea"
+      "sha256": "373c0a1f98a6083905c44cbef7a588d8247b450a3398df78e1a1f81314d56a82"
     },
     {
       "target": "packages/bridge/cc-bridge/package-lock.json",
@@ -4164,7 +4164,7 @@
     },
     {
       "target": "packages/managed-pty-host/README.md",
-      "sha256": "32bfc52bd8ac5471af6019bdf6445ec0623f0bde231371aa20cff7389c8d9cdb"
+      "sha256": "7e7653fe03f1255063ff5cc5991c8ac06d02d4cda2913eb2439f73b94da04513"
     },
     {
       "target": "packages/managed-pty-host/scripts/mark-cli-executable.mjs",
@@ -4173,10 +4173,6 @@
     {
       "target": "packages/managed-pty-host/scripts/prepare-pty.mjs",
       "sha256": "38b3e817094f1c7a41006ac958dd14d5b6ad99b15b830491b124618836dc3134"
-    },
-    {
-      "target": "packages/managed-pty-host/skills/nexting-agent-collab/SKILL.md",
-      "sha256": "cc5c2d6c15341df4aa72c356c7794e67b69fd648e992b4675d8392055265b614"
     },
     {
       "target": "packages/managed-pty-host/src/agent-board/board-service.ts",
@@ -4316,11 +4312,11 @@
     },
     {
       "target": "packages/managed-pty-host/src/skill-core.ts",
-      "sha256": "47b42b74ee2f6e4030038ee72ab1f010aa593f9e2069f117d15ff3e2171a1a6c"
+      "sha256": "7ab86ed98f3935c56c967f502150bf6f17993ab0bc51b9a6bd469cf93613bf5b"
     },
     {
       "target": "packages/managed-pty-host/src/skill-installer.ts",
-      "sha256": "d7ec0857e1e30f5feb0398301a59cc1da43f8450114654a588975fd40c899f25"
+      "sha256": "67bd925aa23f3d56cf263a9844165632243bb45a64fff169e603dd96c7a26bb2"
     },
     {
       "target": "packages/managed-pty-host/src/win32-probes.ts",
@@ -5731,8 +5727,20 @@
       "sha256": "c651c6bda47212a8859354b7984d5406ecd66bf1334dfd39b85992e52ee1b526"
     },
     {
+      "target": "scripts/ui-icons/desktop-generate-icons.py",
+      "sha256": "d0d584e2b2d727facb95663f12dcd3174ab4edf45fccafda93d5b6a4af8275a0"
+    },
+    {
+      "target": "scripts/ui-icons/prepare-source.py",
+      "sha256": "c1adb303fbf5749901d03052c5df275cbe986f5c52272e4a0b1287c412e31600"
+    },
+    {
       "target": "SECURITY.md",
       "sha256": "67f85f22ab81ea678e06a0787ccff7f60607b4caa5bd10186c74016c82b687a7"
+    },
+    {
+      "target": "shared/agent-activity-fixtures.json",
+      "sha256": "b10e8bf669bf76455a8a376fb61d6472c2c9372a90fb5db5d44f03d62dd973b1"
     },
     {
       "target": "shared/agent-display/preferences.ts",
@@ -5779,12 +5787,24 @@
       "sha256": "076dc028616b22002e458b1dd633de778de36089934c5bca9732e6e4370f7541"
     },
     {
+      "target": "shared/chat-markdown/README.md",
+      "sha256": "8325e970ad7cb66ed76b3479f5072f6c06811b79a26d0a8dfb7c9280f1561385"
+    },
+    {
       "target": "shared/chat-markdown/typography.css",
       "sha256": "8656e9f87a9fa726be4cc497f18f8db237989b7c547924fcd2891899d6abbfb4"
     },
     {
       "target": "shared/composer-menu/index.ts",
       "sha256": "09def3e377cfb0c4540e344e8e6571cc0b0758618dc221b95988c900c12e75cf"
+    },
+    {
+      "target": "shared/dictation/web-dictation.test.ts",
+      "sha256": "424117459c6e014675c8136548c6a46c6567428222843377902e7acb3deafcb0"
+    },
+    {
+      "target": "shared/dictation/web-dictation.ts",
+      "sha256": "d600f3b331c5ebccb843d2999fdae2b363cbf64d89319c159eb726946da15e21"
     },
     {
       "target": "shared/elastic-feed/controller.ts",
@@ -5840,7 +5860,7 @@
     },
     {
       "target": "shared/i18n/config.json",
-      "sha256": "8982defe5c4ea57aa1a559b7fdbd8f52ab3bf1d2330d19988382038abdd3e3a8"
+      "sha256": "2e6cb97034f03c2458785b6798b6073c6742f36b499984572aa8baa9c0524ede"
     },
     {
       "target": "shared/i18n/locale.ts",
@@ -5897,6 +5917,30 @@
     {
       "target": "shared/i18n/scripts/generate-desktop-i18n.mjs",
       "sha256": "519c525936fead699e66c6bb75c9435859331717cdeabf54d85aadc2671cd592"
+    },
+    {
+      "target": "shared/i18n/scripts/validate-i18n.mjs",
+      "sha256": "bbf0b7cffa5921b7820a2d422e37bec2818d0eefe5cdac4dbe699a5a36dbaea2"
+    },
+    {
+      "target": "shared/i18n/scripts/validate-i18n.test.mjs",
+      "sha256": "45a7b3a8cfda1d42ab195419b6418e985d415fc1c8a2ef53923561cf91772ebe"
+    },
+    {
+      "target": "shared/lucide/icons.ts",
+      "sha256": "e09fc16b5ca908845c299953bbdb18aa3efcc0141c31ad42eafbbc77d853070d"
+    },
+    {
+      "target": "shared/lucide/LICENSE",
+      "sha256": "668dcc52803480e0a026b31140a4cae668772663cd764e5991d252eef03f98db"
+    },
+    {
+      "target": "shared/lucide/README.md",
+      "sha256": "ac7567e8ac8a15cd8fd896536f6bc10626ba70314d72823fd231ed9b1934f806"
+    },
+    {
+      "target": "shared/lucide/source.json",
+      "sha256": "ef83686775b834c8fe9b58ca5be76e6f809161f5b3c61698c4c57e748cc152f5"
     },
     {
       "target": "shared/managed-pty/.gitignore",
@@ -6025,6 +6069,10 @@
     {
       "target": "shared/presentation.test.ts",
       "sha256": "91bcb85fb1bb85e6b1f19793cd3fd1b4af1984a76ccbdebc4f213f6e4f88ef8a"
+    },
+    {
+      "target": "shared/README.md",
+      "sha256": "6a059280b3347a0a979ddeda042435aeb07a45c10bf5318fc35898de0d453258"
     },
     {
       "target": "shared/remote-terminal/.gitignore",
@@ -6196,7 +6244,7 @@
     },
     {
       "target": "shared/tsconfig.json",
-      "sha256": "b15c3d4c67358e92101660efaff55d3210a9ade1eb4191b17bdb46ae78d9deae"
+      "sha256": "cdeb5a72cf6ef9f9a07679407a02a86df371827de464c3c2032e1c72555075ec"
     },
     {
       "target": "shared/turn-rail/index.ts",
@@ -6209,6 +6257,10 @@
     {
       "target": "shared/voice-route.ts",
       "sha256": "d0340411605e3f0e1ecf83db56fd81418f9e5e5292b80b7c95fae6171c8e813e"
+    },
+    {
+      "target": "skills/nexting-agent-collab/SKILL.md",
+      "sha256": "7a454dd1eaf811687250de7e50f0ee5bfc7ad594f5852f332dddec7a20c801d1"
     },
     {
       "target": "skills/nexting/install.sh",
@@ -6275,6 +6327,10 @@
       "sha256": "6a9ad3e154248079ed1ae8821372391d28d9ea39fa9fa08c760d9b008c97b0c3"
     },
     {
+      "target": "tests/test/agent-activity.test.mjs",
+      "sha256": "762402dce716cb251639bacb19fc939a1fb6a31b68816e7e8264e8e02057ac41"
+    },
+    {
       "target": "tests/test/computer-launcher.test.mjs",
       "sha256": "93f518adeea6490b072f250d83fc2fb35371eb633af964be29c02aa040cf34ec"
     },
@@ -6301,6 +6357,10 @@
     {
       "target": "tests/test/standalone-boundary.test.mjs",
       "sha256": "8e8dcd743268244d1b8766010275ba8ec67e35db999368041bf8c792d61af40c"
+    },
+    {
+      "target": "tests/test/swift/main.swift",
+      "sha256": "ab77840eb858b2f8fd8c63c504851e9112a6852f48e7eba0d11511f2a35eddd2"
     },
     {
       "target": "tests/test/team-review.test.mjs",

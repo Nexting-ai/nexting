@@ -39,7 +39,7 @@ The app shows small marks so you can tell which Agent or model provider a conver
 
 ## Third-party software
 
-- **Lucide** icons (`Lucide-*.symbolset`), ISC License, including work derived from Feather (MIT). The license text is in [docs/licenses/THIRD-PARTY-LUCIDE.txt](docs/licenses/THIRD-PARTY-LUCIDE.txt), which the iOS app also carries in its bundle.
+- **Lucide** icons (`Lucide-*.symbolset`), ISC License, including work derived from Feather (MIT). The license text is in [docs/licenses/THIRD-PARTY-LUCIDE.txt](docs/licenses/THIRD-PARTY-LUCIDE.txt), which the iOS app also carries in its bundle. The icon paths in `shared/lucide` come from `lucide-static` with the notice in [shared/lucide/LICENSE](shared/lucide/LICENSE).
 - **Highlightr** (MIT, bundling highlight.js under BSD-3-Clause) and **SwiftMath** (MIT, bundling math fonts under their own licenses) are resolved by Xcode as Swift packages. Their license files are in those packages.
 - **Android**: AndroidX Browser and ZXing Android Embedded (which depends on ZXing core), all Apache-2.0.
 - **JavaScript** packages resolve through the checked-in lockfiles. [docs/licenses/DEPENDENCIES.md](docs/licenses/DEPENDENCIES.md) lists runtime dependencies and their licenses. Each package keeps its upstream copyright notices.
