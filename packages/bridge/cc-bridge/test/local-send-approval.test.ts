@@ -1,10 +1,16 @@
 import { EventEmitter } from "node:events";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { termInputToSessionSend } from "../src/adopt-harness.js";
 import { createAttachManager } from "../src/attach-manager.js";
 import { createCodexAdapter } from "../src/engine/codex-adapter.js";
 import { sanitizeLocalCommand } from "../src/local-channel/allowlist.js";
 import type { ChildLike, FrameSink } from "../src/session-runner.js";
+
+// The adapter resolves the installed CLI; CI machines have none.
+vi.mock("../src/cli-paths.js", async original => ({
+  ...await original<typeof import("../src/cli-paths.js")>(),
+  resolveCliForLaunch: () => "/synthetic/codex",
+}));
 
 const cwd = process.cwd();
 const sessionId = "10000000-0000-4000-8000-000000000001";

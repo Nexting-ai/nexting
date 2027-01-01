@@ -2868,7 +2868,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/test/local-send-approval.test.ts",
-      "sha256": "cc930a3160bc9d32705e47ab9ee700a122845417453261da9acdb6b0fa2294d7"
+      "sha256": "7b33b431740004b9fdd3a951fe9002d1d624f2395c56a71ff091ad1495acee82"
     },
     {
       "target": "packages/bridge/cc-bridge/test/managed-term.test.ts",
