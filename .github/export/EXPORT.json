@@ -108,11 +108,19 @@
     },
     {
       "target": "apps/ios/AcpDisplay/AcpBlockProjection.swift",
-      "sha256": "e5f5d44ca1fd276b37b21f81b81a6331b8e7f0ef0468de5869eb14b4af993141"
+      "sha256": "b894f888615395fc7d83c9d021fca81cd0cfcb801779a154776e4002fc6c12e4"
     },
     {
       "target": "apps/ios/AcpDisplay/AgentTranscriptMessageCell.swift",
-      "sha256": "83a7599bf4d69b7e9056c8ea15d9e74314ec3755a89c1bdaad6952d79368effe"
+      "sha256": "9c0847ed54c2a069f3c46edb1bf1817905d2a12f5b282974fbf1f85820eeff4e"
+    },
+    {
+      "target": "apps/ios/AcpDisplay/AntigravityToolPresentation.swift",
+      "sha256": "18471d4c1c4642bc54f956cd333d557ae3d034cb5a3fed0bf5e47c6bd340d80f"
+    },
+    {
+      "target": "apps/ios/AcpDisplay/AntigravityTranscriptCells.swift",
+      "sha256": "6c0ac6ec2753f059171e4ba2babee7fa4fd925c36a4a97edd3898427e694fa39"
     },
     {
       "target": "apps/ios/AcpDisplay/ManagedAgentTranscript.swift",
@@ -212,7 +220,7 @@
     },
     {
       "target": "apps/ios/CCDisplay/CCTranscriptCells.swift",
-      "sha256": "5496d81a5e58c429bfad2cafe098b4a6c68faa1362aaca0e5db70a0685640343"
+      "sha256": "f498defd592c194109bf4092fe6d5d73201be0d55399fec480917f8c63ffcd6a"
     },
     {
       "target": "apps/ios/CCDisplay/CCTranscriptCollectionView.swift",
@@ -420,7 +428,7 @@
     },
     {
       "target": "apps/ios/Lite/AcpPaperFixture.swift",
-      "sha256": "2791807c6322e6102708c323b38e51aa9dc805fefcbf88f641a04e6f17ee01dd"
+      "sha256": "ce02be3a6ec55710cb116aa45922ca3c31d591fcdfe2c82efcd3847ed8df0596"
     },
     {
       "target": "apps/ios/Lite/AcpSessionPaper.swift",
@@ -804,7 +812,7 @@
     },
     {
       "target": "apps/ios/Tests/AcpBlockProjectionTests.swift",
-      "sha256": "92de55d889549c9edc53df1c00b2e819610e0b9607705228eff61ea8293b2d69"
+      "sha256": "0aa447872fe0e85a26bfab3f92f195f2c424d1bd45e6d54f0fbdc2759bd819bf"
     },
     {
       "target": "apps/ios/Tests/CCBlockProjectionTests.swift",
