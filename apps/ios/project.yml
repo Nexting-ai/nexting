@@ -29,14 +29,7 @@ targetTemplates:
       - package: SwiftMath
     postBuildScripts:
       - name: Bundle signed native session protocol
-        script: |
-          set -eu
-          WEB="$SRCROOT/../web"
-          [ -f "$WEB/build-native.mjs" ] || WEB="$SRCROOT/../../web"
-          cd "$WEB"
-          export COMMUNITY_MOBILE=0
-          if [ "$TARGET_NAME" = NextingCommunity ]; then export COMMUNITY_MOBILE=1; fi
-          node build-native.mjs "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/SessionProtocol.js"
+        script: /bin/sh "$SRCROOT/Config/bundle-session.sh"
         basedOnDependencyAnalysis: false
     settings:
       base:

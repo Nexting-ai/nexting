@@ -25,7 +25,11 @@ npm run computer -- check
 
 Both iOS simulator targets use local ad hoc signing so they can save and replace pairing credentials in the Keychain. No developer team is needed. Keep signing enabled if you run the simulator tests from Xcode.
 
+If Xcode cannot find Node.js, run `node -p process.execPath` in your terminal. In Xcode, add a user-defined build setting called `NODE_BINARY` with that full path. The build phase checks this setting first, then the shell path and standard Homebrew and local install directories. An invalid override stops the build.
+
 两个 iOS 模拟器版本都用本地临时签名，才能在钥匙串里保存和更新配对凭证。模拟器无需选择开发团队。在 Xcode 中运行测试时请保留签名设置。
+
+如果 Xcode 找不到 Node.js，在终端运行 `node -p process.execPath`。将输出的完整路径填入 Xcode「Build Settings」里新增的自定义设置 `NODE_BINARY`。未指定时，脚本先找当前环境，再找常用安装目录。指定的路径无效时，构建会停下并提示修正。
 
 ## Install on your own test device · 在自己的测试设备上安装
 

@@ -379,6 +379,10 @@
       "sha256": "c837b1cb4b770860f3905516ca03e9628477ad1d4c0990143e080a6ce6435a91"
     },
     {
+      "target": "apps/ios/Config/bundle-session.sh",
+      "sha256": "20d78dd91249a1b46c3816783f40ef62cac4ee9542ff4df6ab3b89d1cac18f48"
+    },
+    {
       "target": "apps/ios/Config/Community-Info.plist",
       "sha256": "f9d05861756c778b02942af5725d403e021b860b8000b8063620fd854ef0ffcd"
     },
@@ -800,7 +804,7 @@
     },
     {
       "target": "apps/ios/project.yml",
-      "sha256": "8d7609e8ecc983ae0b3edc1660e1e6b285783da9a8608ae70bd39d3e3f1903a7"
+      "sha256": "a5883d21371fc09fc44028b0079d2f042422c27e535ee015f86c4689b0ea7000"
     },
     {
       "target": "apps/ios/Shared/AgentSessionSwitcherChrome.swift",
@@ -2856,7 +2860,7 @@
     },
     {
       "target": "docs/getting-started/self-build.md",
-      "sha256": "69aa46203d07f7eb331b60120eba430793f3471ab089af35d9860a35352de6a4"
+      "sha256": "4219556a59759e584330b2c6961fb0dd4fc474b37ea518b032deecde1f1cc869"
     },
     {
       "target": "docs/licenses/DEPENDENCIES.md",
@@ -10217,6 +10221,10 @@
     {
       "target": "tests/test/export-gate.test.mjs",
       "sha256": "73fe8d6a18b3cb32498d6c387cecd7f54e4010376cf09aea17d5474f804a4590"
+    },
+    {
+      "target": "tests/test/native-ios-build.test.mjs",
+      "sha256": "8aeb098395878a3d879612ef477f1229f9271a129a450da5b5e231de598dc447"
     },
     {
       "target": "tests/test/native-ios-session.test.mjs",
