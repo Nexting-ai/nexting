@@ -134,7 +134,7 @@ Nexting can launch agents from the CLI, **read your existing sessions and contin
 <summary>Platform support</summary>
 
 - **Desktop** · Verified on macOS. Linux and Windows support is in progress.
-- **Companion clients** · You can build the web and iOS clients. Android is experimental.
+- **Companion clients** · Build the Web, iPhone and Android clients. See [test coverage](docs/reference/compatibility.md) before using a phone.
 - **[Nexting Ring](https://nexting.ai/ring)** · In development — Talk to your agent without taking out your phone.
 
 </details>
@@ -143,6 +143,7 @@ Nexting can launch agents from the CLI, **read your existing sessions and contin
 
 Build [Nexting Community for Mac](apps/nexting/desktop/) with `npm run self-build -- mac`. It keeps a separate workspace, bridge and pairing list.
 Build [Community for iPhone](apps/nexting/ios/) with `npm run self-build -- ios-community` to use native sessions and tasks with your own relay.
+Build [Community for Android](apps/nexting/android/) with `npm run self-build -- android-community` for native chat, task approvals and reports over HTTPS or forwarded USB.
 
 | Area | Paths | What it does |
 | --- | --- | --- |

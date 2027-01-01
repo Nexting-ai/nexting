@@ -134,7 +134,7 @@ Nexting 既能通过 CLI 启动 Agent，也能**读取已有会话，并接着�
 <summary>平台支持</summary>
 
 - **桌面端** · macOS 已验证，Linux 和 Windows 支持仍在完善。
-- **随身客户端** · Web 和 iOS 版可自行构建，Android 版处于实验阶段。
+- **随身客户端** · Web、iPhone 和安卓均可自行构建。[兼容性说明](docs/reference/compatibility.md)列出了已验证的范围。
 - **[Nexting Ring](https://nexting.ai/ring)** · 开发中 — 不用掏出手机，就能和 Agent 对话。
 
 </details>
@@ -143,6 +143,7 @@ Nexting 既能通过 CLI 启动 Agent，也能**读取已有会话，并接着�
 
 在 Mac 上执行 `npm run self-build -- mac` 可构建 [Nexting 社区版](apps/nexting/desktop/)。它使用独立的项目目录、电脑桥和手机授权列表。
 执行 `npm run self-build -- ios-community` 可构建 [iPhone 社区版](apps/nexting/ios/)，通过自己的中转查看会话、发起任务和处理审批。
+执行 `npm run self-build -- android-community` 可构建[安卓社区版](apps/nexting/android/)，通过 HTTPS 或 USB 转发连接电脑，查看会话、处理任务和审批。
 
 | 模块 | 路径 | 作用 |
 | --- | --- | --- |

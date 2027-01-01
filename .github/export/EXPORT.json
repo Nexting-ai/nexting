@@ -88,7 +88,7 @@
     },
     {
       "target": ".gitignore",
-      "sha256": "c3508ddf7ba02cd3fa65a1b702acd2991315163a3970d25074e0dc17fb794dd2"
+      "sha256": "451db34ba3d8d940bb560af644c236e33e147e47608b91427d757a574cd09bd4"
     },
     {
       "target": "AGENTS.md",
@@ -800,7 +800,7 @@
     },
     {
       "target": "apps/ios/project.yml",
-      "sha256": "5c3d0c09cc406ce29d309b6a6d6e547185a11cc50fc8ba4492ab6dfc2e13d184"
+      "sha256": "8d7609e8ecc983ae0b3edc1660e1e6b285783da9a8608ae70bd39d3e3f1903a7"
     },
     {
       "target": "apps/ios/Shared/AgentSessionSwitcherChrome.swift",
@@ -869,6 +869,94 @@
     {
       "target": "apps/ios/Tests/SessionLinkStatusTests.swift",
       "sha256": "1a4c7984406ebed00708962f577593227880dd71a42f37343da35d8bd280bede"
+    },
+    {
+      "target": "apps/nexting/android/build.gradle.kts",
+      "sha256": "47ccb264e1aea6f600673ed4367dae2d3d22b3c85e91ed16241b6b27ca212314"
+    },
+    {
+      "target": "apps/nexting/android/gradle.properties",
+      "sha256": "559f7c4cdb2db9dc340474d16227215869250b38e4cbce0e2b910dc2e1b7ec2f"
+    },
+    {
+      "target": "apps/nexting/android/README.md",
+      "sha256": "87b7e1fb3970fdeb95e5a8365deb6bade6f1721c399480942b872dcf18b8fff2"
+    },
+    {
+      "target": "apps/nexting/android/settings.gradle.kts",
+      "sha256": "7ed773a0077e79a884e2cba48332c1ee64101a88416c29953958dfe7177e6084"
+    },
+    {
+      "target": "apps/nexting/android/src/main/AndroidManifest.xml",
+      "sha256": "2261aef8e94fa4c84920275dc4ca77e832f6b56c11bece4ba41278a2e9536f8c"
+    },
+    {
+      "target": "apps/nexting/android/src/main/kotlin/org/nexting/community/CommunityActivity.kt",
+      "sha256": "04e9bdb1806a73d6c7ff3d8914d13fd1cd1b67833473139f3435df7f22fbb27c"
+    },
+    {
+      "target": "apps/nexting/android/src/main/kotlin/org/nexting/community/CommunityModel.kt",
+      "sha256": "2bd02475a67eef5e6f593aa56fdc4ece57f9debceb830dbbd0d8fe84d30fafa9"
+    },
+    {
+      "target": "apps/nexting/android/src/main/kotlin/org/nexting/community/GrantStore.kt",
+      "sha256": "6b0f1c74b6fef53054b5765db74701a430165d690272152615d2026ca13028e9"
+    },
+    {
+      "target": "apps/nexting/android/src/main/kotlin/org/nexting/community/Pairing.kt",
+      "sha256": "14ca56b4a0cb41842e771a34968983551a3b1b8ac22b57a867c0c652fb5cb4de"
+    },
+    {
+      "target": "apps/nexting/android/src/main/kotlin/org/nexting/community/PhoneProtocol.kt",
+      "sha256": "d550007e55add9214bad6199b7660c1d23345ee16705ed9565b9b8110dd1432b"
+    },
+    {
+      "target": "apps/nexting/android/src/main/kotlin/org/nexting/community/Sessions.kt",
+      "sha256": "6284bb98b920726f2da82f4fa64b7d0b073b903c49321886dd29d1303edaecfd"
+    },
+    {
+      "target": "apps/nexting/android/src/main/kotlin/org/nexting/community/TaskBoard.kt",
+      "sha256": "a8675b6b52955f1613318b0c26fe958c7cf43be11692b8afafb64673f9d25a6b"
+    },
+    {
+      "target": "apps/nexting/android/src/main/kotlin/org/nexting/community/Workspace.kt",
+      "sha256": "8ce342982b6b7c9b203ec30db73a59c3d2aa4e73647d9e446903e91f94530218"
+    },
+    {
+      "target": "apps/nexting/android/src/main/res/drawable/chat.xml",
+      "sha256": "fb1fc9e9d9b9ff9ebc56ed39bd9fd876efaeae277913edb4131d4108c9af0bf7"
+    },
+    {
+      "target": "apps/nexting/android/src/main/res/drawable/checklist.xml",
+      "sha256": "c8b67a540ec66533fe75ade396f84fdb0f3d2488fcdbb5ea49a470d6cbcdbed9"
+    },
+    {
+      "target": "apps/nexting/android/src/main/res/drawable/scan.xml",
+      "sha256": "c440fbcc3c2066eefac8df2f4577537d178c5dde5996d1d6d6d73b5aa86f56ab"
+    },
+    {
+      "target": "apps/nexting/android/src/main/res/drawable/stop.xml",
+      "sha256": "2f80eea67f97ffd9d5f1d4d8c51500e2a2de54e5bab559e4043b7ff231003a38"
+    },
+    {
+      "target": "apps/nexting/android/src/main/res/mipmap-anydpi/launcher.xml",
+      "sha256": "f91d1f35cb8810053521b26390b602bb0aa190d355f4297dfa321c3a92d520f6"
+    },
+    {
+      "target": "apps/nexting/android/src/main/res/xml/data_extraction_rules.xml",
+      "sha256": "fae06345d9da27121a7a4dd19f2cf9dececd0874ac8a495d496c9d5204ed96b7"
+    },
+    {
+      "target": "apps/nexting/android/src/main/res/xml/network_security_config.xml",
+      "sha256": "29c1e9a7ca3dc792a1a0d1f02ba0830afdb9cd588d075f2187dd8f727116bfff"
+    },
+    {
+      "target": "apps/nexting/android/src/test/kotlin/org/nexting/community/PairingTest.kt",
+      "sha256": "6d2ee814404a199552a42f6ccb02509e3da7e4e6d1128923b8d643b65bd322df"
+    },
+    {
+      "target": "apps/nexting/android/src/test/kotlin/org/nexting/community/WorkspaceTest.kt",
+      "sha256": "14f01c243d17b581b336f24c631b1bf347aadd3b1fb3a10e90a00bdecbd0992b"
     },
     {
       "target": "apps/nexting/clients/hermes-bridge/.gitignore",
@@ -1684,7 +1772,7 @@
     },
     {
       "target": "apps/nexting/desktop/README.md",
-      "sha256": "cc3061670b9f57d5b3ad57538eebea0c46e502a2601e4daaf49487af8960a803"
+      "sha256": "a54ead400a02d67931f82935c168dc5f43f14ed034ae662179bf163109e34aef"
     },
     {
       "target": "apps/nexting/desktop/scripts/build.mjs",
@@ -2324,7 +2412,7 @@
     },
     {
       "target": "apps/nexting/README.md",
-      "sha256": "14b7776a0ece83802cd5cc9733cc12debf01f6a138d42d1795a54c77d2bbf47b"
+      "sha256": "060faafc9a4fc8303337c5e194134d9a46007f8422e3f36333e58fd81a5e821f"
     },
     {
       "target": "apps/nexting/windows/NextingMicDriver/include/NextingMicIoctl.h",
@@ -2332,7 +2420,11 @@
     },
     {
       "target": "apps/README.md",
-      "sha256": "986cf87fd3da45418903d97d1790e63d462716db286bb910f0e9f99d1e9d3811"
+      "sha256": "16eade419bea4c859ae938f794578f6ab8aac1442aa3a3e791ca607705a416c0"
+    },
+    {
+      "target": "apps/web/build-android.mjs",
+      "sha256": "cccb58c2130c511bcfb3e55ecd45106a95a33f1bbb5b65dc14b17eb3f7a64c31"
     },
     {
       "target": "apps/web/build-native.mjs",
@@ -2345,6 +2437,14 @@
     {
       "target": "apps/web/index.html",
       "sha256": "430bd18ae9f6df7c7fe35745fcb310b2fc6822281bd828d458ad51d87eaae01b"
+    },
+    {
+      "target": "apps/web/native/android-host.js",
+      "sha256": "916d26f7ea2a22a7d5a2b65c6fe6a12fee74c3822ccd21e21124efd6c9ccf8e3"
+    },
+    {
+      "target": "apps/web/native/android.js",
+      "sha256": "ad6521d43907f58fb3eafd63d233b4b6a6e3cab5130044b04d8ef61ae69de509"
     },
     {
       "target": "apps/web/native/approval.js",
@@ -2507,12 +2607,16 @@
       "sha256": "fd973998a01a27043cc2523a0a0884c4ea280ea4acd5a4dc9a94ba968a8ce05b"
     },
     {
+      "target": "apps/web/test/android-phone.browser.test.ts",
+      "sha256": "a5c31b1f6d7fa441eee57fa8b9f8f75e74c371a9bf8e0341794edb333b3972c9"
+    },
+    {
       "target": "apps/web/test/approval-summary.test.ts",
       "sha256": "683180988dba09342cc468fd4de4ab713ec8dec6ac03d7642e452270dc8d04b9"
     },
     {
       "target": "apps/web/test/browser.test.ts",
-      "sha256": "5c04ee8b08fd0d6a3f600484c1abf782e53f6d4b09f1f9b32c2ebcb55e04964d"
+      "sha256": "cf0337756d066a59600dc9043d3acde8189df9afb2208c0af4e77745e14307ca"
     },
     {
       "target": "apps/web/test/cc-transcript.test.ts",
@@ -2577,6 +2681,14 @@
     {
       "target": "apps/web/test/grok.test.ts",
       "sha256": "4328d3b8b03fc5bf9c3a295c39463c2030512baf75736fbbec6c0459ad7b8f23"
+    },
+    {
+      "target": "apps/web/test/helpers/android-asset.ts",
+      "sha256": "2d14f61ffbd27b8576d80d7210687c88e0d5c99776d4786a562a7f98d9904f03"
+    },
+    {
+      "target": "apps/web/test/helpers/phone-workspace.ts",
+      "sha256": "c7b63e2bb29c917fac4d1d9cee77c6c4f30b032421cce10c024a463a5dcda5b8"
     },
     {
       "target": "apps/web/test/history-browser-fixture.ts",
@@ -2728,11 +2840,11 @@
     },
     {
       "target": "docs/concepts/open-vs-closed.md",
-      "sha256": "9d60a6a645ac1db8e67614bf16543fc36973b4fdb5e2108c7dc44384c4d04eaf"
+      "sha256": "9e143b2e758ebb9cf64cb7324f213c471e31ee0422ae9becd7435e91fd93b6ee"
     },
     {
       "target": "docs/getting-started/connect-phone.md",
-      "sha256": "38ceced32e76b9b6bf76556c2803c2fe7db9413e586d370b7aca7adcc63a72cd"
+      "sha256": "8899beafc48574ab516ee043f98c927f7b9c1a574486686ce462285d44f6e79f"
     },
     {
       "target": "docs/getting-started/quickstart-scheduler.md",
@@ -2740,11 +2852,11 @@
     },
     {
       "target": "docs/getting-started/self-build.md",
-      "sha256": "5c09cd67d0b0ba1cc072e9b479f674a224087aab82eaaeb807dc8251cd6bad0d"
+      "sha256": "410c6db53d6109f91267bad4aeedcceb650e7c8483804e59be93c9c97399ef73"
     },
     {
       "target": "docs/licenses/DEPENDENCIES.md",
-      "sha256": "8f4de3c016775930b85f14613a90dbad0f0fc51ee613fdbff709854bd4543885"
+      "sha256": "347495e320784f400876f44a10b3bde29d2f09b20547c4782b7248439acf4be9"
     },
     {
       "target": "docs/licenses/THIRD-PARTY-LUCIDE.txt",
@@ -2800,7 +2912,7 @@
     },
     {
       "target": "docs/reference/compatibility.md",
-      "sha256": "e207ef7c48bfc1f1e7cbc2bdf5879ae3feb94ff2e1a93e0321a3b139c66ec493"
+      "sha256": "8224aa3e847158cedeac49a442e5d900f897faef836f8d47c59383ef97789658"
     },
     {
       "target": "docs/reference/operations.md",
@@ -2820,7 +2932,7 @@
     },
     {
       "target": "docs/zh/open-vs-closed.md",
-      "sha256": "39b6018fd146b2815c9c11b65b167eaa68e359beaeddd7c56e0ba499f80ab4f6"
+      "sha256": "eccbc107e8e2761b26957d5b5d690768f508744df5898cd0646ca731f9d04aea"
     },
     {
       "target": "docs/zh/quickstart-scheduler.md",
@@ -2836,7 +2948,7 @@
     },
     {
       "target": "NOTICE.md",
-      "sha256": "7fc2a4e7de9f80e909ff6178cfb70abe0708c26c33b2ed858f8bdc5a1a114bc8"
+      "sha256": "025e899e5dfb1a72c87b67272eae69cfde1a5ad5e3b70e0edb0595254a8e2c25"
     },
     {
       "target": "package.json",
@@ -3108,7 +3220,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/codex-thread-source.ts",
-      "sha256": "ad79648eafac25e71baedc31cff1783cdfaf32e7ff2c2dfc23641c8e17dd4fd6"
+      "sha256": "1e7aeb63d997611edc4597e32c6f88358d155acf754145c77650e2f8b55ba9b2"
     },
     {
       "target": "packages/bridge/cc-bridge/src/codex-thread-title.ts",
@@ -4324,7 +4436,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/test/codex-sidebar-window.test.ts",
-      "sha256": "1afcee67310d4b35d32134f265e866583d33622e88772c2829ae6f9e37efe496"
+      "sha256": "0c64ced7a96d82cc445eb5534287b843f0f2a2d61c23820966f96a2f7a34391e"
     },
     {
       "target": "packages/bridge/cc-bridge/test/config-io.test.ts",
@@ -8508,11 +8620,11 @@
     },
     {
       "target": "README.md",
-      "sha256": "9e510ecd2178edc625b1165ac4a1e74804c71819853be2a6285b2221e187e957"
+      "sha256": "3fcaef314ec1b8402d2e1e0bfcfdb5d46a5e9f86b4fd2863faba8ed678d9eec5"
     },
     {
       "target": "README.zh-CN.md",
-      "sha256": "bbd67bee8941446d91ad56f27fb41a1acc67721f4643f7cdf49a2e3c7b186fc9"
+      "sha256": "0274b41d3aaa8466a2d3991cf8fbb7533bd86247e286490d01049819b54c1655"
     },
     {
       "target": "scripts/apply-webrtc-patches.py",
@@ -8552,7 +8664,7 @@
     },
     {
       "target": "scripts/self-build.mjs",
-      "sha256": "aaafff0273bd5bfbae321fb2d6a2d1b2b0e038978d77d86db43a03a797bba00f"
+      "sha256": "43ea87ec8216218b12c93a8ead48fbe50e9594166e49379213c3cccb25e8dc28"
     },
     {
       "target": "scripts/test-webrtc-screen-recovery.sh",

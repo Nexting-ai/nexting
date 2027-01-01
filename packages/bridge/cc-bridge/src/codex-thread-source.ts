@@ -1567,7 +1567,21 @@ export function createCodexThreadSource(
     }
   }
 
+  let sawDesktopState = false;
   async function globalState(): Promise<CodexGlobalState> {
+    // A self-hosted CLI profile may never have run the Codex desktop UI.
+    // Pins are optional in that case. The actual thread/list RPC is still
+    // mandatory, including for an empty catalog. Once the preferences exist,
+    // never publish a replacement catalog on a failed or partial read.
+    if (!sawDesktopState && selfHostedProfileEnabled()) {
+      try {
+        await fsp.lstat(path.join(home, ".codex", ".codex-global-state.json"));
+        sawDesktopState = true;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") return emptyCodexGlobalState();
+        throw error;
+      }
+    }
     return readCodexGlobalState(home, true);
   }
 

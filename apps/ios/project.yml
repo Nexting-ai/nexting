@@ -74,6 +74,10 @@ targets:
     templates: [NativePhone]
     sources:
       - ../nexting/ios/Community
+      - path: ../../LICENSE
+        buildPhase: resources
+      - path: ../../NOTICE.md
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: org.nexting.community.ios

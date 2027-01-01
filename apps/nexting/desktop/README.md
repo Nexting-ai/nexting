@@ -29,8 +29,8 @@ For native tasks on an [iPhone](../ios/), use the Community target and an HTTPS 
 
 The relay only binds to IPv4 loopback. Phones lets you choose the engines a device may access. Scheduler access includes control over work using the planners you have enabled. Codes expire in five minutes, are single-use and are canceled on leaving the page. Canceling a code does not revoke an already paired device.
 
-- **USB with Android**. Connect one trusted, USB-debugging-authorized device. Run the exact `adb reverse --no-rebind` command shown in Phones. Open the QR code in the phone's browser. The forwarded port must match on both sides. When finished, revoke access, then remove only the mapping you added with `adb reverse --remove tcp:<port>`.
-- **iPhone or Android over HTTPS**. Use a domain and a private reverse proxy you control. Forward the HTTPS and WebSocket traffic to the displayed loopback address and preserve the original Host and Origin headers. Configure the HTTPS origin without a path in Phones, quit and reopen the app, and check it from the phone before creating a code. Do not forward a port directly over unencrypted HTTP. The app never creates a tunnel automatically. A phone browser supports Scheduler. For the [Lite clients](../../README.md), select supported chat tools without Scheduler.
+- **USB with Android**. Connect one trusted, USB-debugging-authorized device. Run the exact `adb reverse --no-rebind` command shown in Phones. Scan the code with [Android Community](../android/) or open the link in the phone browser. The forwarded port must match on both sides. When finished, revoke access, then remove only the mapping you added with `adb reverse --remove tcp:<port>`.
+- **iPhone or Android over HTTPS**. Use a domain and a private reverse proxy you control. Forward the HTTPS and WebSocket traffic to the displayed loopback address and preserve the original Host and Origin headers. Configure the HTTPS origin without a path in Phones, quit and reopen the app, and check it from the phone before creating a code. Do not forward a port directly over unencrypted HTTP. The app never creates a tunnel automatically. The [iPhone](../ios/) and [Android](../android/) Community apps and phone browser support Scheduler. For the [Lite clients](../../README.md), select supported chat tools without Scheduler.
 - **Check the result**. Verify a single device appears on the computer. Reload the paired page to verify reconnect. A second scan must fail. Revoke access in Phones. The active phone connection must close while the workspace stays online. An offline copy may still have local history, so disconnect there as well.
 
 The package includes the native remote worker and its dependencies. The worker alone does not provision a remote-control session. The hosted account, device hardware, billing, commercial update channel and local proprietary agent are outside this target.
@@ -51,6 +51,6 @@ The hidden Electron check uses an isolated profile with a test credential store.
 
 在装有 Xcode 和 Node.js 24 以上版本的 Apple 芯片 Mac 上，从仓库根目录执行 `npm run self-build -- mac`。构建产物在 `apps/nexting/desktop/release/Nexting Community.app`。保留原有应用，单独打开社区版。默认只启用任务调度。先在社区版终端配置命令行工具，再到设置中勾选需要的工具并应用。
 
-安卓 USB 测试按手机页显示的命令转发端口。iPhone 和安卓也可以通过你自己管理的 HTTPS 代理连接，代理要保留原始 Host 和 Origin，并支持 WebSocket。切换网址后重启社区版。配对时只选需要的权限。能在手机上看到任务状态、刷新重连、第二次扫码被拒、电脑撤销后手机断开，才算完成配对测试。真实发消息另用测试项目和有权限的测试账号验证。
+[安卓社区版](../android/)通过 USB 测试时，按电脑「手机」页显示的命令转发端口，再用手机社区版扫码。iPhone 和安卓也可以通过你自己管理的 HTTPS 代理连接，代理要保留原始 Host 和 Origin，并支持 WebSocket。切换网址后重启社区版。配对时只选需要的权限。能在手机上看到任务状态、刷新重连、第二次扫码被拒、电脑撤销后手机断开，才算完成配对测试。真实发消息另用测试项目和有权限的测试账号验证。
 
 社区版按自己的目录和端口运行。命令行工具仍拥有当前 macOS 用户的文件权限，有些还会自行使用系统钥匙串。退出社区版会结束它启动的电脑桥与终端。手机授权跨重启保留，需要单独撤销。

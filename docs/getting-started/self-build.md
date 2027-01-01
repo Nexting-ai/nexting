@@ -18,13 +18,15 @@ npm run computer -- check
 | Web | `npm run self-build -- web` | Static assets in `apps/web/dist`. Use the matching relay. |
 | Mac Community · Mac 社区版 | `npm run self-build -- mac` | Local macOS build with Xcode and the macOS 26 SDK or newer. [Build, pair, revoke and test](../../apps/nexting/desktop/). |
 | Android Lite | `npm run self-build -- android` | JDK 17+, Gradle 9.4.1 on PATH or set GRADLE_BIN to its executable. Set ANDROID_HOME with platform 36.1 and build tools 37.0.0. Produces a debug APK. |
+| Android Community · 安卓社区版 | `npm run self-build -- android-community` | Same Android tools. [Build and check the personal APK](../../apps/nexting/android/). |
 | iOS Lite | `npm run self-build -- ios` | macOS, Xcode with iOS SDK and XcodeGen. Builds the simulator project `apps/ios/SelfBuildSimulator.xcodeproj` without distribution credentials. |
 | iPhone Community · iPhone 社区版 | `npm run self-build -- ios-community` | Same prerequisites. [Native sessions, tasks, approvals and integration tests](../../apps/nexting/ios/). Use scheme `NextingCommunity` for this target. |
 | Terminal · 终端 | `npm run self-build -- terminal` | Builds and tests both terminal libraries and local hosts. macOS requires Xcode command line tools. Linux requires a C compiler, pkg-config, libsystemd and PAM headers. Windows helpers require a separate native toolchain, see [their build notes](../../packages/terminal-host/native/windows/README.md). |
 
 ## Install on your own test device · 在自己的测试设备上安装
 
-- **Android** — Use a local build with your own stable debug key for repeat updates. Verify the package `org.agentcontrol.lite.example` and signing certificate with the Android SDK first. Substitute your device serial in `adb -s SERIAL install -r apps/android/build/outputs/apk/debug/AgentControlLite-debug.apk`. If the signature differs, stop. Keep the data and use the original key or a different application ID.
+- **Android Community** — Check the signature and `org.nexting.community.android` before installing `apps/nexting/android/build/outputs/apk/personal/NextingCommunity-personal.apk`. Retain the local signing key for updates. See [USB and HTTPS pairing](../../apps/nexting/android/).
+- **Android Lite** — Use a local build with your own stable debug key for repeat updates. Verify the package `org.agentcontrol.lite.example` and signing certificate with the Android SDK first. Substitute your device serial in `adb -s SERIAL install -r apps/android/build/outputs/apk/debug/AgentControlLite-debug.apk`. If the signature differs, stop. Keep the data and use the original key or a different application ID.
 - **iPhone** — The simulator bundle cannot run on a phone. After the first build, run `cd apps/ios && xcodegen generate` in a separate checkout. Open `AgentControlLite.xcodeproj`, choose your own development team, unique bundle identifier and device, then Run. Save your signing settings separately before regenerating that project.
 - **电脑** — 在自己的测试环境按[连接说明](../zh/connect-phone.md)配置中转。确认引擎、端口、目录与现有安装互不冲突。支持后台服务的系统可先用 `npm run computer -- install --dry-run` 预览，确认后再执行 `npm run computer -- install`。用 `npm run computer -- status` 核对，`npm run computer -- uninstall` 仅用于自己安装的这份服务。
 - **验收** — 配对自己的手机，发送一条测试消息，再断开重连，确认没有重复回复。撤销配对并验证原连接失效。不要把测试日志、二维码、令牌或个人签名文件提交到仓库。

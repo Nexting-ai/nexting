@@ -3,6 +3,7 @@ node_modules/
 dist/
 build/
 .gradle/
+.kotlin/
 .swiftpm/
 DerivedData/
 xcuserdata/

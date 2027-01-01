@@ -137,7 +137,16 @@ For backups, upgrades, revoking lost phones, and lock recovery, see [Operations 
 
 The open-source phone clients are built and signed with your own developer certificate so they stay completely isolated from official Nexting apps (separate bundle ID, separate Keychain, no account).
 
-### iOS (`apps/ios/`)
+### Community on iPhone and Android
+
+For the [Mac workspace](../../apps/nexting/desktop/), open **Phones** and choose which tools to share. Use a separate single-use code for each device. A task-only grant shows the task board. To run tasks, configure and enable a planner on the computer. An empty task list with a confirmed refresh is a valid connection.
+
+- Build [iPhone Community](../../apps/nexting/ios/) with `npm run self-build -- ios-community`. Use the NextingCommunity scheme and your own signing team for a physical iPhone. Pair over HTTPS.
+- Build [Android Community](../../apps/nexting/android/) with `npm run self-build -- android-community`. Use HTTPS or the forwarded loopback port shown in Phones for USB testing.
+
+These native targets use the self-hosted relay invitation. For Connect bootstrap, see the Lite clients below.
+
+### iOS Lite (`apps/ios/`)
 
 Requires macOS with Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 
@@ -151,7 +160,7 @@ Requires macOS with Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
    - **Self-hosted relay (Options 2 & 3):** leave `NAC_TUNNEL_ZONE` empty or set `NAC_HOSTED_HOST` for a hosted-mode relay.
 4. Build and install onto your iPhone or Simulator, open **Connect computer** in Chat, and scan the pairing QR code.
 
-### Android (`apps/android/`)
+### Android Lite (`apps/android/`)
 
 Experimental source built with Gradle (`apps/android/build.gradle.kts`). Set `TUNNEL_ZONE` in `build.gradle.kts` when pairing with a Connect bootstrap zone.
 

@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { test, type TestContext } from 'node:test';
 import { chromium, type Browser, type Page } from 'playwright';
 import { WebSocket } from 'ws';
+import { startAndroidAsset } from './helpers/android-asset.js';
 import { initializeState } from '../../../packages/relay/src/state.js';
 import { createAgentControlService } from '../../../packages/relay/src/server.js';
 import { generateDeviceKeyPair, wrapCEK, unwrapCEK, openBytes } from '../../../packages/bridge/cc-bridge/src/e2e/crypto.js';
@@ -30,6 +31,36 @@ type Engine = 'cc' | 'codex' | 'cursor' | 'grok';
 const SESSION = 'synthetic-browser-session';
 const TITLE = 'Synthetic private conversation';
 const HISTORY = 'Synthetic encrypted history — 你好';
+
+test('Android phone asset opens encrypted Codex history and sends only to the confirmed source', { timeout: 45000 }, async t => {
+  const f = await fixture(t, 'codex');
+  const { page } = f;
+  page.setDefaultTimeout(8000);
+  await page.goto(f.origin);
+  await startAndroidAsset(page, f.pairing);
+  await page.waitForFunction(() => window.chatView?.state === 'ready' && window.chatView.rows.length > 0);
+  const row = await page.evaluate(() => window.chatView!.rows[0]);
+  assert.equal(row.title, TITLE);
+  assert.equal(row.source, f.bridgeId);
+  const route = { source: row.source, id: row.id, engine: 'codex' };
+  await page.evaluate(route => window.sessionAction('select', route), route);
+  await page.waitForFunction(text => window.chatView?.editable && JSON.stringify(window.chatView.messages).includes(text), HISTORY);
+  const text = 'Synthetic Android reply to the computer';
+  await page.evaluate(args => window.sessionAction('send', args), { ...route, source: 'other', text });
+  await page.waitForFunction(() => window.rejectedSend);
+  assert.equal(f.commands.filter(c => c.type === 'cc_send').length, 0);
+  await page.evaluate(args => window.sessionAction('send', args), { ...route, text });
+  await eventually(() => f.commands.some(c => c.type === 'cc_send'), 'native Android command');
+  const commands = f.commands.filter(c => c.type === 'cc_send');
+  assert.equal(commands.length, 1);
+  assert.equal(commands[0].sessionId, SESSION);
+  assert.equal(commands[0].content, text);
+  assert.equal(JSON.stringify(f.wires).includes(text), false);
+  assert.equal(await page.evaluate(token => window.phoneNotices.some(item => item.includes(token)), f.pairing.token), false);
+  await page.evaluate(() => window.sessionAction('close'));
+  assert.deepEqual(f.failures, []);
+  assert.deepEqual(f.pageErrors, []);
+});
 
 test('real browser: self-hosted Desktop control restriction preserves history and draft and fences stale approval clicks', { timeout: 90_000 }, async t => {
   const f = await fixture(t, 'codex'); const { page } = f;

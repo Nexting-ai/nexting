@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
+import { SELF_HOSTED_STATE_ENV } from "../src/bridge-profile.js";
 import {
   CODEX_SIDEBAR_DEEP_PAGE_TTL_MS,
   CODEX_SIDEBAR_MAX_PAGES,
@@ -190,6 +191,40 @@ const catalog = (n: number, prefix = "t") =>
   Array.from({ length: n }, (_, i) => thread(`${prefix}${String(i).padStart(4, "0")}`, 10_000 - i));
 
 describe("createCodexThreadSource window", () => {
+  test.each([0, 2])("a fresh CLI-only profile lists %i threads without Desktop preferences", async count => {
+    const dir = home();
+    const statePath = path.join(dir, ".codex", ".codex-global-state.json");
+    fs.unlinkSync(statePath);
+    vi.stubEnv(SELF_HOSTED_STATE_ENV, path.join(dir, "bridge-state"));
+    const fake = fakeServer(catalog(count), []);
+    const src = createCodexThreadSource({ homedir: dir, spawn: () => fake.child, exec: async () => ({ stdout: "" }) });
+    try {
+      const rows = await src.listSessions();
+      expect(rows).not.toBeNull();
+      expect(ids(rows!)).toEqual(ids(catalog(count)));
+      expect(fake.methods.some(m => m.method === "thread/list")).toBe(true);
+      expect(fs.existsSync(statePath)).toBe(false);
+      fs.writeFileSync(statePath, "{");
+      expect(await src.listSessions()).toBeNull();
+      fs.writeFileSync(statePath, JSON.stringify({ "pinned-thread-ids": count ? ["t0000"] : [] }));
+      const fresh = await src.listSessions();
+      expect(fresh).toHaveLength(count);
+      if (count) expect(fresh![0].pinned).toBe(true);
+      fs.unlinkSync(statePath);
+      expect(await src.listSessions()).toBeNull();
+    } finally { src.stop(); vi.unstubAllEnvs(); fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  test("Desktop profiles still require the real sidebar state", async () => {
+    const dir = home();
+    fs.unlinkSync(path.join(dir, ".codex", ".codex-global-state.json"));
+    vi.stubEnv(SELF_HOSTED_STATE_ENV, undefined);
+    const fake = fakeServer(catalog(1), []);
+    const src = createCodexThreadSource({ homedir: dir, spawn: () => fake.child, exec: async () => ({ stdout: "" }) });
+    try { expect(await src.listSessions()).toBeNull(); }
+    finally { src.stop(); vi.unstubAllEnvs(); fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+
   test("a stale pin for an explicitly absent thread cannot block the official catalog", async () => {
     const dir = home();
     const statePath = path.join(dir, ".codex", ".codex-global-state.json");

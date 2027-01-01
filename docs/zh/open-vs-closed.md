@@ -17,6 +17,8 @@
 
 ### 2.1 开源模块（本仓库交付）
 
+[安卓社区版](../../apps/nexting/android/) 用 Kotlin 提供原生会话、任务、审批和报告。可用自己的 HTTPS 中转或通过 USB 转发连接 Mac，模拟器已验证两端配对和任务处理。
+
 [iPhone 社区版](../../apps/nexting/ios/) 在原生会话界面中增加任务、审批和报告。通过自己的 HTTPS 中转连接，使用独立的应用标识和配对凭证。模拟器已与本地 Mac 构建联测。真机步骤见构建说明。
 
 [Mac 社区版](../../apps/nexting/desktop/) 已提供独立工作台、原生终端、本机会话、任务与审批、[本机听写](../../apps/nexting/mac/)和手机配对。代码采用 MIT，应用保存自己的数据，使用按需启用的电脑桥。托管远控和硬件接入仍按下方边界处理。
@@ -36,7 +38,7 @@
 | 免服务器 Connect 拉起服务（Cloudflare Worker） | 开源（MIT） | 让没有 VPS 的用户在本机运行中转的同时获得固定 HTTPS 网址与 Cloudflare 隧道，并公开边缘防钓鱼与去 Cookie 过滤代码供审计 | [packages/connect/](../../packages/connect/)（说明与自部署见 [packages/connect/README.md](../../packages/connect/README.md)） |
 | 电脑端一键启动、配对与容器部署样例 | 开源（MIT） | 支持本机一键拉起桥进程与 Connect 隧道，或在自有服务器上使用容器独立部署，不绑定官方云环境 | [deploy/](../../deploy/)（含 [deploy/compose.yaml](../../deploy/compose.yaml)） |
 | 独立 iPhone 客户端与五套引擎聊天显示组件 | 开源（MIT） | 允许开发者使用个人或团队证书自签名编译独立 iPhone 应用扫码直连自有中转或 Connect 隧道，公开脱敏后的五套引擎显示组件 | [apps/ios/](../../apps/ios/)（[apps/ios/Lite/](../../apps/ios/Lite/)、[apps/ios/CCDisplay/](../../apps/ios/CCDisplay/)、[apps/ios/CodexDisplay/](../../apps/ios/CodexDisplay/)、[apps/ios/CursorDisplay/](../../apps/ios/CursorDisplay/)、[apps/ios/GrokDisplay/](../../apps/ios/GrokDisplay/)、[apps/ios/AcpDisplay/](../../apps/ios/AcpDisplay/)） |
-| Android 实验客户端源码 | 开源（MIT） | 提供跨平台移动端扫码配对与自建会话访问的基础源码，便于社区参考与扩展 | [apps/android/](../../apps/android/) |
+| Android Lite 实验客户端源码 | 开源（MIT） | 提供跨平台移动端扫码配对与自建会话访问的基础源码，便于社区参考与扩展 | [apps/android/](../../apps/android/) |
 | 浏览器备用客户端与共享加密会话协议 | 开源（MIT） | 为自建中转与 Connect 边缘提供零安装浏览器入口，公开跨端复用的端到端加密信封、密钥包装与审批协议 | [apps/web/](../../apps/web/)（共享协议见 [apps/web/native/](../../apps/web/native/)） |
 | 自建单机与多电脑密文中转服务 | 开源（MIT） | 让第三方用自有 HTTPS 域名转发密文帧、管理授权与离线缓存，服务端不持有会话明文密钥 | [packages/relay/](../../packages/relay/) |
 | 自建 APNs 推送网关 | 开源（MIT） | 供自建多电脑中转的开发者使用自有 Apple `.p8` 推送密钥发送锁屏唤醒通知，仅处理路由元数据、不含消息正文 | [packages/push/](../../packages/push/) |

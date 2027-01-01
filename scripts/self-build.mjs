@@ -56,11 +56,15 @@ const targets = {
     npm('apps/web', 'run', 'build');
     artifact('apps/web/dist/assets/app.js');
   },
-  android() {
-    run('apps/android', env.GRADLE_BIN || 'gradle', '--no-daemon', 'assembleDebug');
-    const dir = 'apps/android/build/outputs/apk/debug';
+  'android-community'() {
+    npm('apps/web', 'ci');
+    targets.android('apps/nexting/android', 'personal');
+  },
+  android(project = 'apps/android', variant = 'debug') {
+    run(project, env.GRADLE_BIN || 'gradle', '--no-daemon', variant === 'personal' ? 'assemblePersonal' : 'assembleDebug');
+    const dir = project + '/build/outputs/apk/' + variant;
     const apks = readdirSync(resolve(root, dir)).filter(file => file.endsWith('.apk'));
-    if (apks.length !== 1) throw Error('Expected exactly one debug APK');
+    if (apks.length !== 1) throw Error('Expected exactly one ' + variant + ' APK');
     artifact(dir + '/' + apks[0]);
   },
   'ios-community'() { targets.ios('NextingCommunity'); },

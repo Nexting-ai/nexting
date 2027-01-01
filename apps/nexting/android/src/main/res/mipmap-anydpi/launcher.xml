@@ -1,0 +1,9 @@
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@android:color/white"/>
+    <foreground>
+        <inset android:inset="21%" android:drawable="@drawable/nexting_mark"/>
+    </foreground>
+    <monochrome>
+        <inset android:inset="21%" android:drawable="@drawable/nexting_mark"/>
+    </monochrome>
+</adaptive-icon>

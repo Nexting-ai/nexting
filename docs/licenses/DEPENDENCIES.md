@@ -40,6 +40,7 @@ No compiled library is committed. Keep the notices of each one when you hand out
 | `@nexting/agent-control-connect` | `packages/connect/` | None (runs on Cloudflare Workers) | None | `@cloudflare/workers-types`, `@types/node`, `tsx`, `typescript` |
 | `@nexting/agent-control-web` | `apps/web/` | None (zero third-party runtime packages in browser bundle) | None | `@types/node`, `@types/ws`, `esbuild`, `playwright`, `tsx`, `typescript`, `ws` |
 | `AgentControlLite` (iOS) | `apps/ios/project.yml` | `Highlightr`, `SwiftMath` (SwiftPM); Lucide symbol assets (`docs/licenses/THIRD-PARTY-LUCIDE.txt`) | None | Xcode / XcodeGen (external build tools) |
+| `org.nexting.community.android` | `apps/nexting/android/build.gradle.kts` | AndroidX Compose Material 3 and core icons, Activity Compose, Lifecycle, WebKit and ZXing Android Embedded | None | Android Gradle and Compose plugins, JUnit, JSON-java, Web build tools |
 | `org.agentcontrol.mobile` (Android, experimental) | `apps/android/build.gradle.kts` | `androidx.browser:browser`, `com.journeyapps:zxing-android-embedded` | None | `com.android.application` Gradle plugin |
 
 ## JavaScript Direct Runtime Dependencies
@@ -133,12 +134,17 @@ Declared in `apps/ios/project.yml` and resolved by Xcode. Used only by the Claud
 | Lucide icons (`Lucide-*.symbolset`) | Vendored assets | ISC (with Feather MIT derivations) | Full notice in [`THIRD-PARTY-LUCIDE.txt`](THIRD-PARTY-LUCIDE.txt), bundled in the iOS app | `apps/ios/Lite` UI iconography |
 | Lucide icon paths (`shared/lucide/icons.ts`) | `0.576.0` | ISC (with Feather MIT derivations) | Full notice in [`shared/lucide/LICENSE`](../../shared/lucide/LICENSE) | Icon data for React clients |
 
-## Android Dependencies (Experimental)
+## Android Dependencies
 
-Declared in `apps/android/build.gradle.kts` and resolved by Gradle.
+Declared in `apps/android/build.gradle.kts` (Lite) and `apps/nexting/android/build.gradle.kts` (Community). The two targets share the scanner and Android Gradle plugin.
 
 | Package / Plugin | Version | Scope | Declared license | Use |
 | --- | --- | --- | --- | --- |
+| `androidx.compose:compose-bom` | `2026.02.01` | Runtime dependency alignment | Apache-2.0 | Material 3 and Material core icons in Community |
+| `androidx.activity:activity-compose` | `1.8.2` | Runtime | Apache-2.0 | Native activity and back navigation |
+| `androidx.lifecycle:lifecycle-viewmodel-compose` | `2.9.4` | Runtime | Apache-2.0 | Screen model and lifecycle |
+| `androidx.webkit:webkit` | `1.15.0` | Runtime | Apache-2.0 | Origin-scoped messaging and local data cleanup |
+| `org.jetbrains.kotlin.plugin.compose` | `2.2.10` | Build plugin | Apache-2.0 | Compose compiler |
 | `androidx.browser:browser` | `1.8.0` | Runtime | Apache-2.0 | Opens the session page in a Custom Tab |
 | `com.journeyapps:zxing-android-embedded` | `4.3.0` | Runtime | Apache-2.0 | Pairing-code scanner; depends on `com.google.zxing:core` (Apache-2.0) |
 | `com.android.application` | `9.2.0` | Build plugin | Apache-2.0 | Android Gradle build plugin |
