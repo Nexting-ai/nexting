@@ -284,6 +284,10 @@ type SendMsg = DispatchAdmission & {
   requestId: string;
   content: string;
   cwd?: string;
+  /** Set only by the local channel, together with the mode a runner started for
+   * this send must use. A session that already runs keeps the mode it has. */
+  localOrigin?: string;
+  approvalMode?: string;
 };
 type CreateTurnMsg = DispatchAdmission & {
   type: "cc_create_turn";
@@ -755,19 +759,7 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
     pending.delete(requestId);
     if (pending.size === 0) pendingCodexSendIds.delete(sessionId);
   }
-  const lastSendBySession = new Map<
-    string,
-    {
-      requestId: string;
-      content: string;
-      controlled: boolean;
-      cwd: string;
-      approvalMode?: string;
-      effort?: string;
-      model?: string;
-      serviceTier?: string;
-    }
-  >();
+  const lastSendBySession = new Map<string, { requestId: string; controlled: boolean }>();
   const sessionMeta = new Map<
     string,
     {
@@ -2146,21 +2138,16 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
 
   function sendThroughRunner(m: SendMsg, state = { sendKey: sendRequestKey(senderOf(m), m.sessionId, m.requestId), handedOff: false }): void | Promise<void> {
     const meta = sessionMeta.get(m.sessionId);
+    const localMode = m.localOrigin === "nexting-shell" ? m.approvalMode ?? "on-request" : undefined;
+    // A Codex started here gets the mode chosen for the session. A local
+    // message asks first, unless that mode asks even more often.
+    const startMode = meta?.approvalMode === "on-failure" ? meta.approvalMode : localMode ?? meta?.approvalMode;
     if (deps.engine === "codex" && m.requestId) {
       const pending = pendingCodexSendIds.get(m.sessionId) ?? new Set<string>();
       pending.add(m.requestId);
       pendingCodexSendIds.set(m.sessionId, pending);
     }
-    lastSendBySession.set(m.sessionId, {
-      controlled: !!m.admissionPrecondition,
-      requestId: m.requestId,
-      content: m.content,
-      cwd: m.cwd || meta?.cwd || "",
-      ...(meta?.approvalMode ? { approvalMode: meta.approvalMode } : {}),
-      ...(meta?.effort ? { effort: meta.effort } : {}),
-      ...(meta?.model ? { model: meta.model } : {}),
-      ...(meta?.serviceTier ? { serviceTier: meta.serviceTier } : {}),
-    });
+    lastSendBySession.set(m.sessionId, { controlled: !!m.admissionPrecondition, requestId: m.requestId });
     let r = runners.get(m.sessionId);
     let attachRefused = false;
     let attachCwd = m.cwd;
@@ -2185,7 +2172,7 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
       typeof attachCwd === "string" &&
       attachCwd.length > 0
     ) {
-      try { attachRefused = attach(m.sessionId, attachCwd); }
+      try { attachRefused = attach(m.sessionId, attachCwd, startMode); }
       catch (error) { return cleanupFailedLaunch(m, error); }
       r = runners.get(m.sessionId);
     }
@@ -2526,16 +2513,7 @@ export function createAttachManager(deps: AttachManagerDeps): AttachManager {
             reportControlledFailure(guard);
             break;
           }
-          lastSendBySession.set(m.provisionalSessionId, {
-            controlled: !!guard.admissionPrecondition,
-            requestId: m.intentId,
-            content: guard.content,
-            cwd: m.cwd,
-            ...(m.approvalMode ? { approvalMode: m.approvalMode } : {}),
-            ...(m.effort ? { effort: m.effort } : {}),
-            ...(m.model ? { model: m.model } : {}),
-            ...(m.serviceTier ? { serviceTier: m.serviceTier } : {}),
-          });
+          lastSendBySession.set(m.provisionalSessionId, { controlled: !!guard.admissionPrecondition, requestId: m.intentId });
           rememberSessionMeta(
             m.provisionalSessionId,
             m.cwd,

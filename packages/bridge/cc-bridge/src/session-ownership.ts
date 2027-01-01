@@ -4,7 +4,8 @@ import path from "node:path";
 import { bridgeStateDir } from "./bridge-profile.js";
 
 export const RELAY_UNAVAILABLE = "external_session_unavailable";
-export const RELAY_MESSAGE = "无法连接原会话。请在原应用或终端打开这条会话后重试。";
+export const RELAY_MESSAGE = "这条会话不能在这里继续。请在电脑上的原应用或终端里打开它，或新建一条会话。 " +
+  "This conversation cannot continue here. Open it in its app or a terminal on your computer, or start a new one.";
 export class ExternalSessionUnavailable extends Error {
   readonly code = RELAY_UNAVAILABLE;
   constructor() { super(RELAY_MESSAGE); }

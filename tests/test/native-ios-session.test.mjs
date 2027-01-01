@@ -6,7 +6,7 @@ import { runInNewContext } from 'node:vm';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -338,6 +338,53 @@ test('an undelivered bubble can be retried as a new request or discarded back to
   await phone.act('discard', { id: sends[1].requestId });
   assert.deepEqual(Array.from(phone.view().messages, m => m.text), ['earlier']);
   assert.deepEqual(JSON.parse(JSON.stringify(phone.notices.filter(([kind]) => kind === 'restoreDraft').map(([, value]) => value))), [{ id: 'a', source: 'm', engine: 'codex', text: 'first try' }]);
+});
+
+test('a conversation that cannot continue here says why and what to do, and its text comes back', async () => {
+  const shown = new Set();
+  const says = (phone, pattern) => { const { detail } = phone.view(); assert.match(detail, pattern); assert.doesNotMatch(detail, /_/); shown.add(detail); };
+  const code = 'external_session_unavailable', outside = { ...row, controlDisabledReason: code };
+  const open = async (engine, listed) => {
+    const phone = app(engine);
+    await phone.start(); phone.snapshot([listed]); await phone.act('select', { ...selected, engine });
+    return phone;
+  };
+  for (const engine of ['cc', 'codex', 'grok', 'kimi']) {
+    const phone = await open(engine, outside);
+    assert.equal(phone.view().editable, false);
+    says(phone, /没有这条会话的新建记录.*原应用或终端里继续，或新建一条会话/);
+  }
+  says(await open('cursor', { ...row, runtimeKind: 'legacy_acp', controllable: false }), /没有这条会话的新建记录/);
+  says(await open('cc', { ...row, controlDisabledReason: 'cc_session_active_elsewhere' }), /在电脑上继续这条会话/);
+
+  const phone = await open('kimi', row), text = () => phone.view().messages.at(-1);
+  const event = (kind, payload) => phone.frame({ type: 'gb_event', kind, sessionId: 'a', sourceDeviceId: 'm', payload });
+  event('history_snapshot', { requestId: phone.frames.find(f => f.type === 'gb_history').requestId, ok: false, outcome: 'unavailable', error: code, failure: { code } });
+  says(phone, /新建一条会话/);
+  for (const [error, pattern] of [[code, /新建一条会话/], ['acp_app_in_use', /Automations/]]) {
+    await phone.act('send', { ...selected, engine: 'kimi', text: error });
+    event('send_receipt', { requestId: phone.frames.filter(f => f.type === 'gb_prompt').at(-1).requestId, ok: false, error, safeToRetry: true });
+    assert.deepEqual([text().text, text().delivery], [error, 'refused']); says(phone, pattern);
+  }
+  // Written offline; once the computer is back its list says it cannot go out.
+  phone.online(false); await phone.act('send', { ...selected, engine: 'kimi', text: 'later' });
+  assert.equal(text().delivery, 'waiting');
+  phone.snapshot([outside]); phone.online(true); await flush();
+  assert.deepEqual([text().text, text().delivery], ['later', 'refused']);
+  assert.equal(phone.frames.filter(f => f.type === 'gb_prompt').length, 2);
+  await phone.act('discard', { id: text().id });
+  assert.equal(phone.notices.filter(([name]) => name === 'restoreDraft').at(-1)[1].text, 'later');
+
+  const cursor = await open('cursor', { ...row, runtimeKind: 'desktop', desktopCanSend: true, capabilityRevision: 'r' });
+  await cursor.act('send', { ...selected, engine: 'cursor', text: 'window closed' });
+  const { intentId } = cursor.frames.find(f => f.type === 'cursor_send');
+  cursor.frame({ type: 'cursor_event', kind: 'delivery', sessionId: 'a', sourceDeviceId: 'm', payload: { intentId, state: 'failedBeforeHandoff', code: 'cursor_desktop_thread_not_sendable' } });
+  assert.equal(cursor.view().messages.at(-1).delivery, 'refused'); says(cursor, /Cursor 没有打开这条会话/);
+  says(await open('cursor', { ...row, runtimeKind: 'desktop', desktopCanSend: false }), /Cursor 没有打开这条会话/);
+
+  const english = readFileSync(new URL('../../apps/ios/Lite/en.lproj/SessionUI.strings', import.meta.url), 'utf8');
+  assert.equal(shown.size, 4);
+  for (const sentence of shown) assert.ok(english.includes(`"${sentence}" = "`), sentence);
 });
 
 const sent = phone => phone.frames.filter(f => f.type === 'cc_send');

@@ -491,10 +491,11 @@ export const indexCodexTranscriptLine: TranscriptLineIndexer = (line) =>
 // Image-only prompts changed row counts; tool-content decoding changed cached
 // row text; generated images replaced blank activity rows; async answers gained
 // their quoted questions; MCP result images, viewed images and inline answer
-// images became image rows; user images now retain their source ownership.
+// images became image rows; user images now retain their source ownership;
+// commands gained their argv text and inter-agent traffic lost its rows.
 // Both HTTP history and the follower must rebuild the old projection.
 export function codexProjectionIndexDir(): string {
-  return path.join(defaultTranscriptIndexPersistDir(), `codex-projection-${CODEX_PROJECTION_VERSION}-user-display-4-tool-content-2-generated-image-1-subagent-history-1-agent-images-1-turn-error-1-user-images-1`);
+  return path.join(defaultTranscriptIndexPersistDir(), `codex-projection-${CODEX_PROJECTION_VERSION}-user-display-4-tool-content-2-generated-image-1-subagent-history-1-agent-images-1-turn-error-1-user-images-1-command-argv-1`);
 }
 
 export type CodexSummary = {

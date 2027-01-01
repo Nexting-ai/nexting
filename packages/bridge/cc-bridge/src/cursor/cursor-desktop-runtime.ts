@@ -864,7 +864,9 @@ export class CursorDesktopRuntime {
       if ((reply.status === "submitted" || reply.status === "queued") &&
           reply.threadId === thread.id && reply.windowId === thread.windowId)
         return result(true, "cursor_desktop_injected", false, sessionId);
-      if (reply.status === "unknown-thread" || reply.status === "not-sendable")
+      // Unreachable: Cursor closed before the request left, so nothing was delivered.
+      if (reply.status === "unknown-thread" || reply.status === "not-sendable" ||
+          (reply.status === "error" && reply.message === "cursor_desktop_unreachable"))
         return result(false, "cursor_desktop_thread_not_sendable", true);
       return result(false, "cursor_desktop_delivery_unknown", false);
     });

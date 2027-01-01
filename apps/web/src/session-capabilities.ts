@@ -23,6 +23,16 @@ const text = (value: unknown): value is string => typeof value === 'string' && v
 const capability = (state: CapabilityState, reason: string, nextStep: string, blocksAction = false): SessionCapability =>
   ({ state, reason, nextStep, blocksAction });
 
+const OUTSIDE = ['Nexting has no record of starting this conversation, so it cannot continue it here.',
+  'Continue in its app or a terminal on your computer, or start a new conversation.'] as const;
+/** A refusal the person can act on, in words. Undefined for every other code. */
+export function refusalMessage(code: unknown): string | undefined {
+  if (code === 'external_session_unavailable') return OUTSIDE.join(' ');
+  if (code === 'acp_app_in_use') return 'Antigravity is open on your computer, but Nexting is not turned on in it. Open its Automations page, turn on Nexting once, then try again.';
+  if (code === 'cursor_desktop_thread_not_sendable' || code === 'cursor_desktop_thread_unknown') return 'Cursor does not have this conversation open. Open it in Cursor on your computer and try again, or start a new conversation.';
+  return undefined;
+}
+
 /** Capability describes a route, not transport health or execution success.
  * Unknown evidence adds an explanation, never a new blanket send prohibition.
  * Keep connection freshness/readiness and the existing native guards separate. */
@@ -41,8 +51,7 @@ export function sessionCapabilities(input: SessionCapabilitiesInput): {
 
   if (session.controlDisabledReason === 'external_session_unavailable' ||
       (engine === 'cursor' && session.runtimeKind === 'legacy_acp' && session.controllable === false)) {
-    const reason = 'This conversation belongs to another app or terminal. Its connection is unavailable.';
-    const local = capability('local', reason, 'Continue in the original app or terminal. Refresh when it reconnects.', true);
+    const local = capability('local', ...OUTSIDE, true);
     return { read, continue: local, approve: local, stop: local };
   }
 
@@ -76,7 +85,7 @@ export function sessionCapabilities(input: SessionCapabilitiesInput): {
   if (engine === 'cursor') {
     if (session.runtimeKind === 'desktop') {
       if (session.desktopCanSend === true) continuation = capability('supported', 'Cursor has this conversation open.', 'Send to the same conversation in Cursor.');
-      else if (session.desktopCanSend === false) continuation = capability('local', 'Cursor has not made this continuation available.', 'Open this conversation in Cursor and refresh.', true);
+      else if (session.desktopCanSend === false) continuation = capability('local', 'Cursor does not have this conversation open.', 'Open this conversation in Cursor on your computer and refresh, or start a new one.', true);
       approve = capability('local', 'Desktop requests need Cursor on your computer.', 'Respond in Cursor; CLI requests keep their own controls.');
       if (session.desktopCanCancel === false) stop = capability('local', 'Cursor cannot currently route Stop for this conversation.', 'Stop it in Cursor on your computer.', true);
     } else if (session.runtimeKind === 'legacy_acp' && session.protocol === 'acp') {

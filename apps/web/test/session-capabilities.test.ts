@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { sessionCapabilities } from '../src/session-capabilities.js';
+import { refusalMessage, sessionCapabilities } from '../src/session-capabilities.js';
 import type { Engine } from '../src/client.js';
 
 for (const engine of ['cc', 'codex', 'cursor', 'grok', 'kimi'] as const) {
@@ -9,8 +9,16 @@ for (const engine of ['cc', 'codex', 'cursor', 'grok', 'kimi'] as const) {
       session: { sessionId: 'outside', controlDisabledReason: 'external_session_unavailable', controllable: true } });
     assert.equal(result.read.state, 'supported');
     for (const key of ['continue', 'approve', 'stop'] as const) assert.equal(result[key].blocksAction, true);
+    assert.match(result.continue.nextStep, /its app or a terminal on your computer, or start a new conversation/);
   });
 }
+
+test('a refusal the person can act on is said in words, every other code is left alone', () => {
+  for (const code of ['external_session_unavailable', 'acp_app_in_use', 'cursor_desktop_thread_not_sendable', 'cursor_desktop_thread_unknown']) {
+    assert.match(refusalMessage(code)!, /on your computer/); assert.doesNotMatch(refusalMessage(code)!, /_/);
+  }
+  for (const code of ['acp_session_busy', 'toString', undefined, 1]) assert.equal(refusalMessage(code), undefined);
+});
 
 for (const [engine, controlDisabledReason] of [
   ['cc', 'cc_session_active_elsewhere'],

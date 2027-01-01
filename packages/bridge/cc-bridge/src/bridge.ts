@@ -511,6 +511,7 @@ import {
   CLAUDE_SESSION_ACTIVE_ELSEWHERE,
   claudeSelfhostProfile,
   claudeSessionsActiveElsewhere,
+  claudeTranscriptExists,
   refuseSelfhostClaudeMutation,
 } from "./claude-execution-policy.js";
 import { lookupSessionFlags, recordSessionFlags } from "./session-flags.js";
@@ -7300,6 +7301,7 @@ function startClaudeOrCodexBridge(opts: BridgeOptions): BridgeHandle {
             requestId:
               typeof ready.requestId === "string" ? ready.requestId : undefined,
             cwd: harness?.cwd || os.homedir(),
+            localOrigin: ready.localOrigin,
           });
           if (send) {
             if (typeof ready.e2eSenderDeviceId === "string" && ready.e2eSenderDeviceId) {
@@ -7497,8 +7499,10 @@ function startClaudeOrCodexBridge(opts: BridgeOptions): BridgeHandle {
         typeof msg.termId === "string" && msg.termId
           ? msg.termId
           : `phone-${randomUUID()}`;
-      if (msg.announceAsNew !== true && (!allowCliResume(ownership, requestedSessionId) ||
-          codexDesktop?.isThreadHosted(requestedSessionId))) {
+      const owned = allowCliResume(ownership, requestedSessionId);
+      if (msg.announceAsNew === true
+        ? !isCodex && !owned && claudeTranscriptExists(requestedSessionId, projectsDir())
+        : !owned || codexDesktop?.isThreadHosted(requestedSessionId)) {
         sendLiveFrame({ type: "cc_event", sessionId: requestedSessionId,
           kind: "result_error", payload: { errors: [RELAY_MESSAGE] } });
         safeSend({ type: "cc_term_bye", termId });

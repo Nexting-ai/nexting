@@ -7,6 +7,7 @@ import { ccMessages } from './cc-transcript.js';
 import { codexMessages } from './codex-transcript.js';
 import { acpMessages } from './acp-transcript.js';
 import { grokMessages } from './grok-transcript.js';
+import { refusalMessage } from './session-capabilities.js';
 
 const record = (value: unknown): value is Frame => value !== null && typeof value === 'object' && !Array.isArray(value);
 const integer = (value: unknown): value is number => Number.isSafeInteger(value) && Number(value) >= 0;
@@ -25,6 +26,8 @@ export class HistoryBudget {
 }
 export function historyFailureMessage(code: unknown): string {
   const value = typeof code === 'string' ? code : 'unavailable';
+  const refusal = refusalMessage(value);
+  if (refusal) return `This history is not available here. ${refusal}`;
   if (value === 'cursor_selfhost_history_unavailable') return 'This older Cursor conversation has no verified history source here. Read it in Cursor on your computer. Your displayed messages are kept.';
   if (['history_source_changed', 'source_changed', 'cursor_selfhost_history_cursor_stale'].includes(value)) return 'The history source changed. Refresh to open its latest window before loading earlier records. Your displayed messages are kept.';
   if (['history_record_too_large', 'cursor_selfhost_history_too_large'].includes(value)) return 'A history record is too large to display here. Read it on your computer. Your displayed messages are kept.';
