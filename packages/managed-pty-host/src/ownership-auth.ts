@@ -1,4 +1,5 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { LEAD_ENV_KEYS, requireEnforceableAccess } from "./local-lead.js";
 import {
   canGrantAccessProfile,
   isManagedAccessProfile,
@@ -37,6 +38,7 @@ export type ScopedTokenAuthResult =
 
 export interface OwnershipRecord {
   readonly ptyId: string;
+  readonly localLead?: true;
   readonly handle?: string;
   readonly ownerPtyId?: string;
   readonly ownerHandle?: string;
@@ -50,6 +52,7 @@ export interface OwnershipRecord {
 
 export interface ValidatedSpawnPlan {
   readonly hasExplicitOwnership: boolean;
+  readonly localLead?: true;
   readonly handle?: string;
   readonly ownerPtyId?: string;
   readonly ownerHandle?: string;
@@ -87,6 +90,7 @@ export const PROTECTED_OWNERSHIP_ENV_KEYS = [
   "NEXTING_ACCESS_PROFILE",
   "NEXTING_WORKSPACE_ID",
   "NEXTING_MEMBER_HANDLE",
+  ...LEAD_ENV_KEYS,
 ] as const;
 
 const PROTECTED_ENV_UPPER_SET = new Set<string>(PROTECTED_OWNERSHIP_ENV_KEYS);
@@ -144,7 +148,7 @@ function sanitizeEnvOverrides(
   const out: Record<string, string> = {};
   if (envOverrides) {
     for (const [key, value] of Object.entries(envOverrides)) {
-      if (typeof value !== "string") continue;
+      if (typeof value !== "string" || !key || /[=\0]/.test(key)) continue;
       if (PROTECTED_ENV_UPPER_SET.has(key.toUpperCase())) continue;
       out[key] = value;
     }
@@ -288,6 +292,24 @@ export class OwnershipAuthManager {
     }
   }
 
+  /** The role comes exclusively from the daemon. A handle or a persisted board entry is insufficient. */
+  leadFor(ptyId: string): string | undefined {
+    let record = this.recordsByPtyId.get(ptyId);
+    const seen = new Set<string>();
+    while (record && !seen.has(record.ptyId)) {
+      if (record.localLead) return record.ptyId;
+      seen.add(record.ptyId);
+      record = record.ownerPtyId ? this.recordsByPtyId.get(record.ownerPtyId) : undefined;
+    }
+    return undefined;
+  }
+
+  liveDirectLead(ptyId: string): string | undefined {
+    const id = this.recordsByPtyId.get(ptyId)?.ownerPtyId;
+    const owner = id && this.recordsByPtyId.get(id);
+    return owner && owner.localLead && owner.state === "running" ? owner.ptyId : undefined;
+  }
+
   validateSpawn(
     principal: AuthPrincipal,
     opts: {
@@ -297,6 +319,8 @@ export class OwnershipAuthManager {
       engine?: ManagedAgentEngine;
       isLaunchSession?: boolean;
       deferActiveHandleCheck?: boolean;
+      /** Set only after host-side provider validation. Never forward an RPC option bag here. */
+      localLead?: boolean;
     },
   ): ValidatedSpawnPlan {
     if (opts.ownership !== undefined) {
@@ -383,6 +407,20 @@ export class OwnershipAuthManager {
         }
       }
 
+      if (this.leadFor(principal.actorPtyId)) {
+        if ((opts.permissionMode === "read-only" && accessProfile !== "read_only") ||
+            (opts.permissionMode === "default" && accessProfile === "full")) {
+          throw new ManagedPtyError("access_profile_escalation_denied", "Child token exceeds the chosen permission");
+        }
+        // A full-access lead may start a provider with no restricted mode.
+        // Never reinterpret an explicit restriction or downgrade as full.
+        if (principal.accessProfile === "full" && opts.isLaunchSession &&
+            opts.engine && !["codex", "claude", "shell"].includes(opts.engine) &&
+            opts.permissionMode === undefined && opts.ownership?.accessProfile === undefined) {
+          accessProfile = "full";
+        }
+        requireEnforceableAccess(opts.engine ?? "shell", accessProfile);
+      }
       const rootWorkspaceId = principal.rootWorkspaceId;
       if (handle) {
         this.assertHandleAvailable(rootWorkspaceId, handle, Boolean(opts.deferActiveHandleCheck));
@@ -418,10 +456,10 @@ export class OwnershipAuthManager {
       };
     }
 
-    const handle =
-      opts.ownership.handle !== undefined
-        ? validateOwnershipHandle(opts.ownership.handle)
-        : undefined;
+    const localLead = opts.localLead === true && opts.isLaunchSession === true &&
+      opts.ownership.handle === "next" && opts.ownership.ownerPtyId === undefined;
+    const handle = localLead ? "next" : opts.ownership.handle === undefined
+      ? undefined : validateOwnershipHandle(opts.ownership.handle);
 
     if (
       opts.ownership.accessProfile !== undefined &&
@@ -502,6 +540,7 @@ export class OwnershipAuthManager {
 
     return {
       hasExplicitOwnership: true,
+      ...(localLead ? { localLead: true as const } : {}),
       ...(handle ? { handle } : {}),
       ...(ownerPtyId ? { ownerPtyId } : {}),
       ...(ownerHandle ? { ownerHandle } : {}),
@@ -544,6 +583,7 @@ export class OwnershipAuthManager {
     const createdAt = opts.createdAt ?? Date.now();
     const record: OwnershipRecord = {
       ptyId,
+      ...(plan.localLead ? { localLead: true as const } : {}),
       ...(plan.handle ? { handle: plan.handle } : {}),
       ...(plan.ownerPtyId ? { ownerPtyId: plan.ownerPtyId } : {}),
       ...(plan.ownerHandle ? { ownerHandle: plan.ownerHandle } : {}),
@@ -570,7 +610,7 @@ export class OwnershipAuthManager {
     if (!plan.hasExplicitOwnership) {
       return {
         ptyId,
-        ...(opts.envOverrides ? { envOverrides: { ...opts.envOverrides } } : {}),
+        ...(opts.envOverrides ? { envOverrides: sanitizeEnvOverrides(opts.envOverrides, {}) } : {}),
       };
     }
 
@@ -800,12 +840,16 @@ export class OwnershipAuthManager {
             this.activeHandlesByWorkspace.delete(bucket);
           }
         }
-        let retired = this.retiredHandlesByWorkspace.get(bucket);
-        if (!retired) {
-          retired = new Set<string>();
-          this.retiredHandlesByWorkspace.set(bucket, retired);
+        // The reserved role can be relaunched after an engine change. Its
+        // former token is still revoked, and ordinary handles stay retired.
+        if (!record.localLead) {
+          let retired = this.retiredHandlesByWorkspace.get(bucket);
+          if (!retired) {
+            retired = new Set<string>();
+            this.retiredHandlesByWorkspace.set(bucket, retired);
+          }
+          retired.add(record.handle);
         }
-        retired.add(record.handle);
       }
     }
     this.revokeTokenForPty(ptyId);

@@ -25,6 +25,22 @@ single, complete parent chain for each child in that process. A missing parent,
 cycle, second root, conflicting file or unreadable header leaves the target
 ambiguous. Thread relationships do not confer permission to resume a session.
 
+## Optional local lead
+
+The self-hosted daemon keeps its state under `~/.nexting-selfhost`. By default
+it has no built-in lead. A local embedder can provide a trusted `LocalLeadProvider`
+when constructing the daemon. The host advertises `pa_harness` only when that
+provider is present. A client and host must both check before accepting a launch.
+
+Only a root client can request the reserved `next` role. A launch needs a
+workspace, separate project and configuration directories, a fresh session and
+an explicit permission the selected engine can enforce. Codex supports read-only,
+workspace write and full access. Claude supports workspace write and full access.
+Pi requires full access. A helper cannot increase the access granted to its owner.
+The provider validates its own configuration and prepares engine arguments.
+Pass secrets only in lead-specific environment variables. Ordinary terminals,
+including reawakened helpers, do not inherit them from the daemon.
+
 ## Quick Verification
 ```sh
 npm ci

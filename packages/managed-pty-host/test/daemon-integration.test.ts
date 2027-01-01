@@ -1353,7 +1353,7 @@ test("Daemon pty.launch_session fails closed with occupancy_unconfirmed on probe
     "utf8",
   );
 
-  let mode: "probe_failed" | "elevated_hidden" | "slow_ok" = "probe_failed";
+  let mode: "probe_failed" | "partial_holder" | "elevated_hidden" | "slow_ok" = "probe_failed";
   let spawnCount = 0;
   let fgSnapshots = 0;
   let releaseFgSweep!: () => void;
@@ -1381,6 +1381,12 @@ test("Daemon pty.launch_session fails closed with occupancy_unconfirmed on probe
       win32Exec: async (_file, _args, opts) => {
         if (mode === "probe_failed") {
           return { status: 1, stdout: "", error: new Error("ETIMEDOUT") };
+        }
+        if (mode === "partial_holder") {
+          if (opts.input === undefined) return { status: 1, stdout: "", timedOut: true };
+          const file = path.join(codexHome, "sessions", "2026", "12", "28", `rollout-2026-12-28T10-00-00-${sessionId}.jsonl`);
+          const entries = [{ pid: 4040, command: "codex.exe", path: file }];
+          return { status: 0, stdout: JSON.stringify({ ok: true, entries }) };
         }
         if (mode === "elevated_hidden") {
           if (opts.input !== undefined) {
@@ -1446,6 +1452,17 @@ test("Daemon pty.launch_session fails closed with occupancy_unconfirmed on probe
           checkOccupancy: true,
         }),
       (err: unknown) => err instanceof ManagedPtyError && err.code === "occupancy_unconfirmed",
+    );
+    assert.equal(spawnCount, 0);
+
+    // A positive file holder does not make a failed process query authoritative.
+    mode = "partial_holder";
+    const partial = await client.probeOccupancy("codex", sessionId);
+    assert.equal(partial.state, "external_occupied");
+    assert.ok(partial.notes?.includes("win32_process_probe_failed"));
+    await assert.rejects(
+      client.launchSession({ engine: "codex", cwd: dir, mode: "resume", nativeSessionId: sessionId }),
+      { code: "occupancy_unconfirmed" },
     );
     assert.equal(spawnCount, 0);
 

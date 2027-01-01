@@ -8,6 +8,7 @@ import {
   encodeLengthPrefixed,
   LengthPrefixedDecoder,
   MANAGED_PTY_CAPABILITIES,
+  PA_HARNESS_CAPABILITY,
   MANAGED_PTY_PROTOCOL_VERSION,
   ManagedPtyError,
   type AttachMode,
@@ -50,6 +51,7 @@ import {
   type InterruptPtyResult,
   type InterruptStrategy,
   type LaunchPermissionMode,
+  type PaLaunchConfig,
   type ReasoningEffort,
   type LaunchSessionMode,
   type LaunchSessionResult,
@@ -450,6 +452,7 @@ export class ManagedPtyClient {
 
   async launchSession(opts: {
     engine: ManagedAgentEngine;
+    pa?: PaLaunchConfig;
     cwd: string;
     mode?: LaunchSessionMode;
     nativeSessionId?: string;
@@ -478,6 +481,9 @@ export class ManagedPtyClient {
     >;
     ownership?: PtyOwnershipInput;
   }): Promise<LaunchSessionResult> {
+    if (opts.pa !== undefined && !this.serverInfo?.capabilities?.includes(PA_HARNESS_CAPABILITY)) {
+      throw new ManagedPtyError("pa_harness_unavailable", "This host has no local lead provider");
+    }
     const timeoutMs =
       opts.workspaceIsolation && opts.workspaceIsolation.mode !== "inherit"
         ? Math.max(this.requestTimeoutMs, 65_000)

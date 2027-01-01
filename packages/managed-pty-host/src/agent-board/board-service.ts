@@ -1166,13 +1166,20 @@ export class AgentBoardService {
     exitCode?: number | null;
     signal?: string | null;
     emitSystemFact?: boolean;
+    /** Supplied by the daemon from its live parent record, never inferred from a handle. */
+    directLeadPtyId?: string;
   }): Promise<void> {
     let exitedHandles: string[] = [];
+    let notifyLead = false;
 
     await this.store.withScopeLock(opts.accountKey, opts.scopeId, () => {
       const scope = this.store.loadScopeSync(opts.accountKey, opts.scopeId);
       const members = this.findMembersByPtyId(scope, opts.ptyId);
       if (members.length === 0) return;
+
+      const failure = Boolean(opts.signal) || (opts.exitCode != null && opts.exitCode !== 0);
+      notifyLead = !opts.killed && failure && Boolean(opts.directLeadPtyId) &&
+        scope.members.get("next")?.binding.ptyId === opts.directLeadPtyId;
 
       const sk = this.scopeKey(opts.accountKey, opts.scopeId);
       const now = this.clock();
@@ -1211,9 +1218,10 @@ export class AgentBoardService {
         ...(opts.accountKey ? { accountKey: opts.accountKey } : {}),
         scopeId: opts.scopeId,
         author: { handle: "system", ptyId: opts.ptyId },
-        to: [],
+        to: notifyLead ? ["next"] : [],
         kind: "system_fact",
-        summary: `Managed PTY ${exitedHandles.join(", ")} exited (${codeStr})`,
+        summary: (notifyLead ? "Unexpected exit (expectation break): " : "") +
+          `Managed PTY ${exitedHandles.join(", ")} exited (${codeStr})`,
       });
     }
   }

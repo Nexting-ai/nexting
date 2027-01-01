@@ -11,6 +11,7 @@ import {
 } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { hostStateFolder } from "./host-profile.js";
 import {
   MANAGED_PTY_PROTOCOL_VERSION,
   ManagedPtyError,
@@ -39,7 +40,7 @@ const TOKEN_RE = /^[a-f0-9]{64}$/;
 export function defaultManagedPtyDir(): string {
   const override = process.env.NEXTING_MANAGED_PTY_DIR?.trim();
   if (override) return path.resolve(override);
-  return path.join(os.homedir(), ".nexting-selfhost", "managed-pty", "v1");
+  return path.join(os.homedir(), hostStateFolder, "managed-pty", "v1");
 }
 
 export function resolveEndpointPaths(dir = defaultManagedPtyDir()): DaemonEndpointPaths {

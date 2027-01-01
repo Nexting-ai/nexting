@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { PROTECTED_OWNERSHIP_ENV_KEYS } from "./ownership-auth.js";
 import type {
   PtyProcessExit,
   PtyProcessHandle,
@@ -50,11 +51,7 @@ const STRIP_ENV_KEYS = new Set([
   "NODE_OPTIONS",
   "ELECTRON_RUN_AS_NODE",
   "OSC7577_TOKEN",
-  "NEXTING_MANAGED_PTY_ID",
-  "NEXTING_MEMBER_TOKEN",
-  "NEXTING_ACCESS_PROFILE",
-  "NEXTING_WORKSPACE_ID",
-  "NEXTING_MEMBER_HANDLE",
+  ...PROTECTED_OWNERSHIP_ENV_KEYS,
 ]);
 
 function resolveNodePtyDir(): string | undefined {
@@ -140,7 +137,7 @@ export function buildChildEnv(
 ): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [k, v] of Object.entries(baseEnv)) {
-    if (v === undefined) continue;
+    if (v === undefined || !k || /[=\0]/.test(k)) continue;
     if (STRIP_ENV_KEYS.has(k.toUpperCase())) continue;
     env[k] = v;
   }
@@ -148,7 +145,7 @@ export function buildChildEnv(
   env.COLORTERM = "truecolor";
   if (overrides) {
     for (const [k, v] of Object.entries(overrides)) {
-      if (typeof v === "string") env[k] = v;
+      if (typeof v === "string" && k && !/[=\0]/.test(k)) env[k] = v;
     }
   }
   return env;

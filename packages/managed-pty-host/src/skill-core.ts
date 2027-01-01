@@ -16,6 +16,7 @@ import {
 } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { hostStateFolder } from "./host-profile.js";
 
 export const SKILL_NAME = "nexting-agent-collab" as const;
 export const SKILL_FILENAME = "SKILL.md" as const;
@@ -28,7 +29,7 @@ export const TARGET_RELATIVE_SKILLS_DIRS: Readonly<Record<SkillInstallTarget, re
   codex: [".codex", "skills"],
   claude: [".claude", "skills"],
   pi: [".pi", "agent", "skills"],
-  next: [".nexting-selfhost", "computer-harness", "agents", "skills"],
+  next: [hostStateFolder, "computer-harness", "agents", "skills"],
 };
 
 export type SkillInstallerErrorCode =
@@ -374,7 +375,7 @@ export function discoverNextSkillPaths(
   const resolvedHarness =
     typeof harnessRoot === "string" && harnessRoot.trim()
       ? path.resolve(harnessRoot)
-      : path.join(resolvedHome, ".nexting-selfhost", "computer-harness");
+      : path.join(resolvedHome, hostStateFolder, "computer-harness");
 
   const resolveNext = (subSegments: readonly string[]): ResolvedSkillPaths => {
     if (isSameOrSubpath(resolvedHome, resolvedHarness)) {

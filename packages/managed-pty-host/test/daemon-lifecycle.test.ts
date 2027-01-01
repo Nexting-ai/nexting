@@ -13,8 +13,17 @@ import {
 } from "../src/daemon-lifecycle.js";
 
 test("MANAGED_PTY_DAEMON_VERSION exposes explicit build/runtime daemon version constant", () => {
-  assert.equal(MANAGED_PTY_DAEMON_VERSION, "0.2.1");
+  assert.equal(MANAGED_PTY_DAEMON_VERSION, "0.3.0");
   assert.equal(clientVersion, MANAGED_PTY_DAEMON_VERSION);
+});
+
+test("pre-provider hosts retain all live terminals across an upgrade", () => {
+  const target = { protocolVersion: MANAGED_PTY_PROTOCOL_VERSION, daemonVersion: clientVersion };
+  for (const daemonVersion of ["0.2.0", "0.2.1"]) {
+    const old = { ...target, daemonVersion, runningPtyCount: 1 };
+    assert.equal(evaluateDaemonAdoption(old, target).action, "adopt_outdated");
+    assert.equal(evaluateDaemonAdoption({ ...old, runningPtyCount: 0 }, target).action, "replace_idle");
+  }
 });
 
 test("a host without session tracking is kept while busy and upgraded only when idle", () => {

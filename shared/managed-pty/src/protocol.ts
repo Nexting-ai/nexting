@@ -7,7 +7,7 @@ import type {
 export const MANAGED_PTY_PROTOCOL_VERSION = 1 as const;
 // Host and client share the runtime version even when bundled without a
 // package manifest. Changes to process recognition need no wire format change.
-export const MANAGED_PTY_DAEMON_VERSION = "0.2.1";
+export const MANAGED_PTY_DAEMON_VERSION = "0.3.0";
 
 export const MANAGED_PTY_CAPABILITIES = [
   "osc7501_v04",
@@ -29,7 +29,9 @@ export const MANAGED_PTY_CAPABILITIES = [
   "session_sibling_wake",
 ] as const;
 
-export type ManagedPtyCapability = (typeof MANAGED_PTY_CAPABILITIES)[number];
+// Optional. Only hosts with an installed local lead provider advertise this.
+export const PA_HARNESS_CAPABILITY = "pa_harness";
+export type ManagedPtyCapability = (typeof MANAGED_PTY_CAPABILITIES)[number] | typeof PA_HARNESS_CAPABILITY;
 
 export const MANAGED_PTY_LIMITS = Object.freeze({
   minCols: 10,
@@ -225,6 +227,10 @@ export interface ObservedAgentSession {
 }
 
 export interface PtyMetadata {
+  /** Host assertions at creation. Do not accept these fields from a metadata patch. */
+  paRole?: true;
+  botDir?: string;
+  projectPath?: string;
   /** Base at PTY creation, independent of the viewer's current window theme. */
   terminalAppearance?: "light" | "dark";
   engine?: string;
@@ -536,8 +542,24 @@ export function hasOccupancyProbeFailure(notes: unknown): boolean {
   );
 }
 
+export const PA_HARNESS_ENGINES = ["pi", "codex", "claude"] as const;
+export type PaHarnessEngine = (typeof PA_HARNESS_ENGINES)[number];
+
+/** Root-to-host launch input. Credentials must stay out of command arguments and summaries. */
+export interface PaLaunchConfig {
+  botDir: string;
+  projectPath: string;
+  nextingScriptPath: string;
+  paSessionId?: string;
+  paToken?: string;
+  mcpConfigPath?: string;
+  skillsDir?: string;
+  nextingHarnessRoot?: string;
+}
+
 export interface LaunchSessionRequest {
   type: "pty.launch_session";
+  pa?: PaLaunchConfig;
   requestId: string;
   engine: ManagedAgentEngine;
   cwd: string;

@@ -38,6 +38,8 @@ export {
   type WorkspaceSweepResult,
 } from "./workspace-provisioner.js";
 export * from "./ownership-auth.js";
+export type { LocalLeadProvider } from "./local-lead.js";
+export * from "./host-profile.js";
 export * from "./daemon.js";
 export * from "./ipc-client.js";
 export * from "./session-directory-client.js";

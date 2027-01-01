@@ -912,6 +912,170 @@ test("Daemon IPC ownership tree: scoped token auth, peer/parent/cross-workspace 
   }
 });
 
+test("ambient state and every untrusted spawn path drop owner and local lead variables", () => {
+  const untrusted = {
+    nexting_managed_pty_id: "untrusted", NEXTING_MEMBER_TOKEN: "untrusted",
+    Nexting_Access_Profile: "full", NEXTING_WORKSPACE_ID: "untrusted",
+    NEXTING_MEMBER_HANDLE: "next", nexting_pa_ToKen: "untrusted",
+    NEXTING_LEAD_APPS: "1", Nexting_PA_Session_Id: "untrusted",
+    NEXTING_BOT_DIR: "/test", NEXTING_PROJECT_PATH: "/test",
+    NEXTING_HARNESS_ROOT: "/test", "NEXTING_MEMBER_TOKEN=untrusted": "x", CUSTOM_TEXT: "preserved",
+  };
+  const auth = new OwnershipAuthManager();
+  const root = { role: "root" } as const;
+  const ambient = buildChildEnv(untrusted);
+  const plain = auth.commitSpawn(auth.validateSpawn(root, {}), { envOverrides: untrusted });
+  const owned = auth.commitSpawn(auth.validateSpawn(root, {
+    ownership: { handle: "ordinary" },
+  }), { envOverrides: untrusted });
+  auth.markPtyExited(owned.ptyId);
+  const resumed = auth.prepareResumeWakeSpawn({
+    handle: "ordinary", envOverrides: untrusted, accessProfile: "workspace_write", canSpawnHelpers: false,
+  });
+  for (const env of [ambient, plain.envOverrides!, owned.envOverrides!, resumed.envOverrides!]) {
+    assert.equal(env.CUSTOM_TEXT, "preserved");
+    for (const [key, value] of Object.entries(untrusted)) {
+      if (key !== "CUSTOM_TEXT") assert.notEqual(env[key], value, key);
+    }
+  }
+  assert.deepEqual(plain.envOverrides, { CUSTOM_TEXT: "preserved" });
+  assert.notEqual(owned.envOverrides!.NEXTING_MEMBER_TOKEN, resumed.envOverrides!.NEXTING_MEMBER_TOKEN);
+});
+
+test("local lead permissions are negotiated and cannot be claimed over ordinary IPC", async (t) => {
+  const dir = makeIsolatedDir("cap");
+  const { spawner, spawned } = createMockSpawner();
+  const daemon = new ManagedPtyDaemon({
+    dir, spawnPty: spawner, localLead: null, capabilities: ["launch_session", "pa_harness"],
+    supportsCodexNoDaemon: () => true,
+  });
+  t.after(async () => { await daemon.stop(); rmSync(dir, { recursive: true, force: true }); });
+  await daemon.start();
+  const client = await ManagedPtyClient.connect({ dir, clientId: "test", clientKind: "desktop" });
+  t.after(() => client.close());
+  assert.ok(!client.serverInfo?.capabilities?.includes("pa_harness"));
+  const pa = { botDir: dir, projectPath: dir, nextingScriptPath: "fixture.js" };
+  await assert.rejects(client.launchSession({ engine: "codex", cwd: dir, pa }), { code: "pa_harness_unavailable" });
+  // Older clients may not check capabilities. The server must independently refuse.
+  await assert.rejects(client["request"]({
+    type: "pty.launch_session", requestId: randomUUID(), engine: "codex", cwd: dir, pa,
+  }), { code: "pa_harness_unavailable" });
+  const opts = { command: "/bin/sh", cwd: dir };
+  await assert.rejects(client.spawn({ ...opts, pa } as never), { code: "ownership_permission_denied" });
+  for (const key of ["paRole", "botDir", "projectPath", "paToken"]) {
+    const metadata = { [key]: "pretend" } as never;
+    await assert.rejects(client.spawn({ ...opts, metadata }), { code: "ownership_permission_denied" });
+    await assert.rejects(client.launchSession({ engine: "codex", cwd: dir, metadata }),
+      { code: "ownership_permission_denied" });
+  }
+  assert.equal(spawned.length, 0);
+  const normal = await client.spawn(opts);
+  await assert.rejects(client.updateMetadata(normal.ptyId, { paRole: true } as never),
+    { code: "ownership_permission_denied" });
+});
+
+test("only a configured host can launch a lead, and its helpers stay in the user's project", async (t) => {
+  const dir = makeIsolatedDir("lead");
+  const projectPath = path.join(dir, "project");
+  const botDir = path.join(dir, "settings");
+  for (const item of [projectPath, botDir]) mkdirSync(item);
+  const { spawner, spawned } = createMockSpawner();
+  const secret = randomUUID();
+  const daemon = new ManagedPtyDaemon({
+    dir, spawnPty: spawner, supportsCodexNoDaemon: () => true,
+    localLead: {
+      validate: config => config,
+      prepare: ({ existingArgs, pa }) => ({
+        args: [...existingArgs], cwd: pa.botDir,
+        envOverrides: { NEXTING_PA_TOKEN: pa.paToken!, NEXTING_LEAD_APPS: "1" },
+      }),
+    },
+    boardInitialDeliverySettleMs: 0, boardNudgeSettleMs: 0, readyMaxWaitMs: 10, submitDelayMs: 1,
+  });
+  t.after(async () => { await daemon.stop(); rmSync(dir, { recursive: true, force: true }); });
+  const info = await daemon.start();
+  const root = await ManagedPtyClient.connect({ dir, clientId: "test", clientKind: "desktop" });
+  t.after(() => root.close());
+  assert.ok(root.serverInfo?.capabilities?.includes("pa_harness"));
+  const member = async (i: number) => {
+    const client = await ManagedPtyClient.connect({
+      socketPath: info.socketPath, clientId: "test-" + i, clientKind: "cli",
+      scopedToken: spawned[i]!.envOverrides.NEXTING_MEMBER_TOKEN!,
+    });
+    t.after(() => client.close());
+    return client;
+  };
+  const options = {
+    engine: "codex", cwd: projectPath, permissionMode: "default",
+    metadata: { workspaceId: "example" },
+    pa: { botDir, projectPath, paToken: secret, nextingScriptPath: path.join(dir, "fixture.js") },
+  } as const;
+  await assert.rejects(root.launchSession({ ...options, permissionMode: undefined }), { code: "pa_permission_required" });
+  await assert.rejects(root.launchSession({ ...options, engine: "pi" }), { code: "unsupported_permission" });
+  await assert.rejects(root.launchSession({ ...options, engine: "shell" }), { code: "unsupported_pa_engine" });
+  await assert.rejects(root.launchSession({ ...options, ownership: { accessProfile: "full" } }),
+    { code: "invalid_pa_config" });
+  await assert.rejects(root.launchSession({ ...options, mode: "resume", nativeSessionId: randomUUID() }),
+    { code: "invalid_pa_config" });
+  await assert.rejects(root.launchSession({ ...options, cwd: dir }), { code: "invalid_pa_config" });
+  await assert.rejects(root.launchSession({
+    ...options, workspaceIsolation: { mode: "branch" },
+  }), { code: "invalid_pa_config" });
+  await assert.rejects(root.launchSession({
+    ...options, ownership: { ownerPtyId: "nested" },
+  }), { code: "invalid_pa_config" });
+  assert.equal(spawned.length, 0);
+  const first = await root.launchSession(options);
+  assert.equal(first.summary.metadata.workspaceRoot, projectPath);
+  assert.equal(first.summary.metadata.paRole, true);
+  assert.equal(first.summary.metadata.ownership?.handle, "next");
+  assert.equal(spawned[0]!.cwd, botDir);
+  assert.equal(spawned[0]!.envOverrides.NEXTING_PA_TOKEN, secret);
+  assert.ok(!JSON.stringify([spawned[0]!.args, await root.list()]).includes(secret));
+  const lead = await member(0);
+  await assert.rejects(root.updateMetadata(first.summary.ptyId, { workspaceRoot: dir }),
+    { code: "ownership_permission_denied" });
+  await assert.rejects(lead.launchSession(options), { code: "pa_launch_root_only" });
+  await assert.rejects(lead.launchSession({ engine: "codex", cwd: botDir }), { code: "ownership_cross_workspace_denied" });
+  await assert.rejects(lead.launchSession({ engine: "pi", cwd: projectPath }), { code: "unsupported_permission" });
+  await assert.rejects(lead.launchSession({ engine: "codex", cwd: projectPath, permissionMode: "bypass" }),
+    { code: "access_profile_escalation_denied" });
+  const worker = await lead.launchSession({
+    engine: "codex", cwd: projectPath, ownership: { handle: "worker", canSpawnHelpers: true },
+  });
+  assert.ok(!worker.summary.metadata.paRole);
+  for (const key of ["NEXTING_PA_TOKEN", "NEXTING_LEAD_APPS"]) assert.equal(spawned[1]!.envOverrides[key], undefined);
+  const helper = await member(1);
+  await assert.rejects(helper.launchSession({ engine: "opencode", cwd: projectPath }), { code: "unsupported_permission" });
+  spawned[1]!.triggerExit(2);
+  const readFacts = async () => (await root.boardRead({ scopeId: "ws:example", since: 0 })).events
+    .filter(e => e.kind === "system_fact" && e.to.length > 0);
+  for (let i = 0; i < 80 && !(await readFacts()).length; i++) await wait(20);
+  const facts = await readFacts();
+  assert.equal(facts.length, 1);
+  assert.deepEqual(facts[0]!.to, ["next"]);
+  assert.match(facts[0]!.summary, /worker exited/);
+  await root.stop(first.summary.ptyId);
+  await assert.rejects(root.spawn({ command: "/bin/sh", cwd: dir, ownership: { handle: "next" } }),
+    { code: "ownership_handle_reserved" });
+  const second = await root.launchSession(options);
+  assert.notEqual(second.summary.ptyId, first.summary.ptyId);
+  assert.notEqual(spawned[2]!.envOverrides.NEXTING_MEMBER_TOKEN, spawned[0]!.envOverrides.NEXTING_MEMBER_TOKEN);
+  const unlimited = await root.launchSession({
+    ...options, permissionMode: "bypass", metadata: { workspaceId: "separate" },
+  });
+  assert.equal(unlimited.summary.metadata.ownership?.accessProfile, "full");
+  const full = await member(3);
+  await assert.rejects(full.launchSession({
+    engine: "codex", cwd: projectPath, permissionMode: "read-only", ownership: { accessProfile: "full" },
+  }), { code: "access_profile_escalation_denied" });
+  await assert.rejects(full.launchSession({
+    engine: "pi", cwd: projectPath, ownership: { accessProfile: "workspace_write" },
+  }), { code: "unsupported_permission" });
+  const inherited = await full.launchSession({ engine: "pi", cwd: projectPath });
+  assert.equal(inherited.summary.metadata.ownership?.accessProfile, "full");
+});
+
 test("Real OS PTY receives NEXTING_* ownership env vars and authenticates back to daemon as scoped member", async () => {
   if (process.platform === "win32") return;
   const dir = makeIsolatedDir("own-real");

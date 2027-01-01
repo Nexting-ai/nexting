@@ -273,6 +273,9 @@ export class ManagedPtyManager {
       | "nativeSessionId"
       | "workspaceIsolation"
       | "ownership"
+      | "paRole"
+      | "botDir"
+      | "projectPath"
     >;
   }): Promise<PtySummary> {
     if (this.disposed) throw new ManagedPtyError("manager_disposed");
@@ -439,6 +442,9 @@ export class ManagedPtyManager {
         ...(opts.metadata?.conversationId ? { conversationId: opts.metadata.conversationId } : {}),
         ...(opts.metadata?.workspaceName ? { workspaceName: opts.metadata.workspaceName } : {}),
         ...(opts.metadata?.workspaceRoot ? { workspaceRoot: opts.metadata.workspaceRoot } : {}),
+        ...(opts.metadata?.paRole === true ? {
+          paRole: true as const, botDir: opts.metadata.botDir, projectPath: opts.metadata.projectPath,
+        } : {}),
         ...(typeof opts.metadata?.sidebarOrder === "number" &&
         Number.isSafeInteger(opts.metadata.sidebarOrder) &&
         opts.metadata.sidebarOrder >= 0

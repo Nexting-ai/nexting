@@ -15,6 +15,7 @@ import {
   isManagedCliEngine,
   LengthPrefixedDecoder,
   MANAGED_PTY_CAPABILITIES,
+  PA_HARNESS_CAPABILITY,
   MANAGED_PTY_LIMITS,
   MANAGED_PTY_PROTOCOL_VERSION,
   ManagedPtyError,
@@ -124,6 +125,13 @@ import {
   type LiveSessionsListener,
 } from "./session-reconciler.js";
 import { WorkspaceProvisioner } from "./workspace-provisioner.js";
+import { defaultLocalLead } from "./host-profile.js";
+import {
+  planLocalLead,
+  prepareLocalLead,
+  requireEnforceableAccess,
+  type LocalLeadProvider,
+} from "./local-lead.js";
 
 const MEMBER_ALLOWED_BOARD_EVENT_KINDS = new Set<string>(["brief", "msg", "done", "blocked"]);
 const MEMBER_FORBIDDEN_METADATA_PATCH_KEYS = [
@@ -171,19 +179,31 @@ function skipCodexUpdateMenu(spec: { engine: string; command: string; args: stri
  */
 export function probeCodexNoDaemonSupport(
   command: string,
-  opts?: {
-    platform?: NodeJS.Platform;
-    timeoutMs?: number;
-    useCache?: boolean;
-  },
+  opts?: HelpProbeOptions,
+): boolean {
+  return probeHelpFlag(command, CODEX_NO_DAEMON_FLAG_RE, defaultCodexNoDaemonCache, opts);
+}
+
+type HelpProbeOptions = { platform?: NodeJS.Platform; timeoutMs?: number; useCache?: boolean };
+const piMcpCache = new Map<string, boolean>();
+
+export function probePiMcpConfigSupport(command: string, opts?: HelpProbeOptions): boolean {
+  return probeHelpFlag(command, /(?:^|\s)--mcp-config(?:\s|=|$)/, piMcpCache, opts);
+}
+
+function probeHelpFlag(
+  command: string,
+  flag: RegExp,
+  cache: Map<string, boolean>,
+  opts?: HelpProbeOptions,
 ): boolean {
   const trimmed = command.trim();
   if (!trimmed) return false;
   const platform = opts?.platform ?? process.platform;
   const useCache = opts?.useCache !== false;
   const cacheKey = `${platform}\0${trimmed}`;
-  if (useCache && defaultCodexNoDaemonCache.has(cacheKey)) {
-    return defaultCodexNoDaemonCache.get(cacheKey)!;
+  if (useCache && cache.has(cacheKey)) {
+    return cache.get(cacheKey)!;
   }
 
   let supported = false;
@@ -220,13 +240,13 @@ export function probeCodexNoDaemonSupport(
       }
     }
     const combined = `${res.stdout ?? ""}\n${res.stderr ?? ""}`;
-    supported = !res.error && res.status === 0 && CODEX_NO_DAEMON_FLAG_RE.test(combined);
+    supported = !res.error && res.status === 0 && flag.test(combined);
   } catch {
     supported = false;
   }
 
   if (useCache) {
-    defaultCodexNoDaemonCache.set(cacheKey, supported);
+    cache.set(cacheKey, supported);
   }
   return supported;
 }
@@ -333,6 +353,9 @@ export interface ManagedPtyDaemonOptions {
   boardCoordinator?: BoardLeadershipCoordinator;
   boardCluster?: Omit<DistributedBoardCoordinatorOptions, "store" | "boardService" | "now">;
   supportsCodexNoDaemon?: (command: string) => boolean;
+  supportsPiMcpConfig?: (command: string) => boolean;
+  /** Set to null to disable a build-provided local lead. */
+  localLead?: LocalLeadProvider | null;
   agentBinDir?: string | null;
   agentScriptPath?: string | null;
   nodeBinPath?: string;
@@ -357,8 +380,11 @@ const MAX_SOCKET_BACKPRESSURE_BYTES = 16 * 1024 * 1024;
 // Only this daemon can attest which interactive CLI was observed. Requests
 // arrive as JSON, so the TypeScript metadata allowlist alone is insufficient.
 function rejectClientObservation(metadata: unknown): void {
-  if (metadata && typeof metadata === "object" && Object.hasOwn(metadata, "observedAgent")) {
-    throw new ManagedPtyError("ownership_permission_denied", "Shell observations are host-only");
+  if (!metadata || typeof metadata !== "object") return;
+  for (const key of ["observedAgent", "paRole", "botDir", "projectPath", "paToken", "paSessionId", "pa"]) {
+    if (Object.hasOwn(metadata, key)) {
+      throw new ManagedPtyError("ownership_permission_denied", "This metadata is host-only");
+    }
   }
 }
 
@@ -456,6 +482,8 @@ export class ManagedPtyDaemon {
   private readonly pendingBoardMetaProjections = new Set<Promise<void>>();
   private readonly reconcileSessions: SessionReconciler;
   private readonly supportsCodexNoDaemonProbe: (command: string) => boolean;
+  private readonly supportsPiMcpConfig: (command: string) => boolean;
+  private readonly localLead?: LocalLeadProvider;
   private readonly codexNoDaemonCache = new Map<string, boolean>();
   private readonly agentBinDir?: string;
   private readonly agentScriptPath?: string;
@@ -478,7 +506,12 @@ export class ManagedPtyDaemon {
     this.paths = resolveEndpointPaths(options.dir ?? defaultManagedPtyDir());
     this.creations = new CliCreations(this.paths.dir);
     this.daemonVersion = options.daemonVersion ?? MANAGED_PTY_DAEMON_VERSION;
-    this.capabilities = options.capabilities ? [...options.capabilities] : [...MANAGED_PTY_CAPABILITIES];
+    this.localLead = options.localLead === undefined ? defaultLocalLead : options.localLead ?? undefined;
+    this.supportsPiMcpConfig = options.supportsPiMcpConfig ?? probePiMcpConfigSupport;
+    const capabilities = new Set<string>(options.capabilities ?? MANAGED_PTY_CAPABILITIES);
+    if (this.localLead && capabilities.has("launch_session")) capabilities.add(PA_HARNESS_CAPABILITY);
+    else capabilities.delete(PA_HARNESS_CAPABILITY);
+    this.capabilities = [...capabilities];
     this.reconcileIntervalMs = options.reconcileIntervalMs ?? 5000;
     this.foregroundSweepIntervalMs =
       options.foregroundSweepIntervalMs ?? (process.platform === "win32" ? 4000 : 1000);
@@ -652,6 +685,8 @@ export class ManagedPtyDaemon {
         }
         try {
           const summary = this.manager.inspect(ptyId);
+          // A provider-owned lead cannot be recreated as an ordinary CLI session.
+          if (summary.metadata.paRole) return;
           const launch = this.newLaunches.get(ptyId);
           if (launch && summary.pid === resume.pid && launch.engine === summary.metadata.engine) {
             const id = extractNativeSessionIdFromResumeArgv(launch.engine, resume.argv);
@@ -995,6 +1030,7 @@ export class ManagedPtyDaemon {
           scopeId: binding.scopeId,
           ptyId,
           killed: binding.explicitStop === true,
+          directLeadPtyId: this.ownershipAuth.liveDirectLead(ptyId),
           exitCode: exit.exitCode,
           signal: exit.signal,
         })
@@ -1064,6 +1100,7 @@ export class ManagedPtyDaemon {
     plan: ValidatedSpawnPlan,
     requested: WorkspaceIsolationRequest | undefined,
     opts: Parameters<ManagedPtyManager["spawn"]>[0],
+    leadEnv?: Record<string, string>,
   ) {
     const isolation = requested
       ? await this.workspaceProvisioner.provision(opts.cwd, requested, {
@@ -1076,7 +1113,9 @@ export class ManagedPtyDaemon {
       // Provisioning can outlive the parent or race another launch with the same handle.
       this.ownershipAuth.assertPrincipalActive(principal);
       prepared = this.ownershipAuth.commitSpawn(plan, { envOverrides: opts.envOverrides });
-      const runtimeEnvOverrides = this.augmentRuntimeEnvOverrides(prepared.envOverrides);
+      const runtimeEnvOverrides = this.augmentRuntimeEnvOverrides(
+        plan.localLead ? { ...prepared.envOverrides, ...leadEnv } : prepared.envOverrides,
+      );
       summary = await this.manager.spawn({
         ...opts,
         ptyId: prepared.ptyId,
@@ -1924,6 +1963,9 @@ export class ManagedPtyDaemon {
 
         case "pty.spawn": {
           rejectClientObservation(msg.metadata);
+          if (Object.hasOwn(msg, "pa")) {
+            throw new ManagedPtyError("ownership_permission_denied", "Raw terminals cannot acquire a local lead role");
+          }
           const spawnPlan = this.ownershipAuth.validateSpawn(conn.principal, {
             ownership: msg.ownership,
             metadataWorkspaceId: msg.metadata?.workspaceId,
@@ -1965,6 +2007,8 @@ export class ManagedPtyDaemon {
 
         case "pty.launch_session": {
           rejectClientObservation(msg.metadata);
+          const lead = planLocalLead(msg, conn.principal.role === "root",
+            this.capabilities.includes(PA_HARNESS_CAPABILITY) ? this.localLead : undefined);
           if (conn.principal.role === "member" && msg.commandOverride !== undefined) {
             throw new ManagedPtyError(
               "ownership_permission_denied",
@@ -1973,8 +2017,9 @@ export class ManagedPtyDaemon {
           }
           const reuseExisting = msg.reuseExisting !== false;
           const spawnPlan = this.ownershipAuth.validateSpawn(conn.principal, {
-            ownership: msg.ownership,
-            metadataWorkspaceId: msg.metadata?.workspaceId,
+            ownership: lead?.ownership ?? msg.ownership,
+            metadataWorkspaceId: lead?.workspace ?? msg.metadata?.workspaceId,
+            localLead: Boolean(lead),
             permissionMode: msg.permissionMode,
             engine: msg.engine,
             isLaunchSession: true,
@@ -2020,7 +2065,7 @@ export class ManagedPtyDaemon {
               : undefined);
           const spec = resolveAgentLaunchSpec({
             engine: msg.engine,
-            cwd: msg.cwd,
+            cwd: lead?.pa.botDir ?? msg.cwd,
             mode: msg.mode,
             // Claude Code runs a new session under the ID that it is given.
             nativeSessionId: msg.nativeSessionId ??
@@ -2048,6 +2093,9 @@ export class ManagedPtyDaemon {
             const requestedCanonicalCwd = canonicalizeCwd(spec.cwd);
 
             const checkReuse = (existing: (typeof running)[number]) => {
+              if (lead || existing.metadata.paRole) {
+                throw new ManagedPtyError("ownership_permission_denied", "A local lead cannot be reused as a terminal");
+              }
               const existingIso = existing.metadata.workspaceIsolation;
               const existingMode: WorkspaceIsolationMode = existingIso?.mode ?? "inherit";
               if (existingMode !== requestedIsolationMode) {
@@ -2203,6 +2251,12 @@ export class ManagedPtyDaemon {
                 deps: this.occupancyDeps,
               });
               this.ownershipAuth.assertPrincipalActive(conn.principal);
+              if (hasOccupancyProbeFailure(occupancy.notes)) {
+                throw new ManagedPtyError(
+                  "occupancy_unconfirmed",
+                  `Unable to confirm occupancy for session ${spec.metadata.nativeSessionId}: ${(occupancy.notes ?? []).join(", ")}`,
+                );
+              }
               if (occupancy.state === "external_occupied") {
                 throw new ManagedPtyError(
                   "session_externally_occupied",
@@ -2213,12 +2267,6 @@ export class ManagedPtyDaemon {
                 throw new ManagedPtyError(
                   "session_dual_conflict",
                   `Session ${spec.metadata.nativeSessionId} is currently held by multiple processes`,
-                );
-              }
-              if (hasOccupancyProbeFailure(occupancy.notes)) {
-                throw new ManagedPtyError(
-                  "occupancy_unconfirmed",
-                  `Unable to confirm occupancy for session ${spec.metadata.nativeSessionId}: ${(occupancy.notes ?? []).join(", ")}`,
                 );
               }
               if (occupancy.state === "managed_here") {
@@ -2264,18 +2312,27 @@ export class ManagedPtyDaemon {
             }
             // Launch through the user's provider preflight on macOS. Never type
             // into a shell or interpolate a model, path or session id as code.
-            const launchCmd = this.buildEngineSpawnCommandAndArgs(spec, msg.commandOverride);
+            const preparedLead = lead && prepareLocalLead(lead, {
+              nodeBinPath: this.nodeBinPath,
+              existingArgs: spec.args,
+              supportsCodexNoDaemon: lead.engine === "codex" && this.checkCodexNoDaemonSupport(spec.command),
+              supportsPiMcpConfig: lead.engine === "pi" && this.supportsPiMcpConfig(spec.command),
+            });
+            const launchCmd = this.buildEngineSpawnCommandAndArgs(spec, msg.commandOverride, preparedLead?.args);
             const summary = await this.spawnWithWorkspace(conn.principal, spawnPlan, requestedIsolation, {
               command: launchCmd.command,
               args: launchCmd.args,
-              cwd: spec.cwd,
+              cwd: preparedLead?.cwd ?? spec.cwd,
               cols: msg.cols,
               rows: msg.rows,
               scrollback: msg.scrollback,
               theme: msg.theme !== undefined ? validateTerminalTheme(msg.theme) : this.defaultTheme,
-              metadata: spec.metadata,
-            });
-            if (mode === "new" && spec.engine !== "shell" && !msg.commandOverride) {
+              metadata: lead ? {
+                ...spec.metadata, paRole: true, botDir: lead.pa.botDir, projectPath: lead.pa.projectPath,
+                workspaceRoot: lead.pa.projectPath, workspaceId: lead.workspace,
+              } : spec.metadata,
+            }, preparedLead?.envOverrides);
+            if (!lead && mode === "new" && spec.engine !== "shell" && !msg.commandOverride) {
               this.newLaunches.set(summary.ptyId, {
                 engine: spec.engine, requested: spec.metadata.nativeSessionId, start: summary.createdAt,
                 elsewhere: new Set(),
@@ -2550,6 +2607,14 @@ export class ManagedPtyDaemon {
 
         case "pty.update_metadata": {
           rejectClientObservation(msg.patch);
+          if (this.ownershipAuth.getRecord(msg.ptyId)?.localLead && msg.patch) {
+            const current = this.manager.inspect(msg.ptyId).metadata;
+            for (const key of ["workspaceRoot", "workspaceId", "engine"] as const) {
+              if (Object.hasOwn(msg.patch, key) && msg.patch[key] !== current[key]) {
+                throw new ManagedPtyError("ownership_permission_denied", "Local lead context is fixed at launch");
+              }
+            }
+          }
           if (conn.principal.role === "member" && msg.patch && typeof msg.patch === "object") {
             for (const forbiddenKey of MEMBER_FORBIDDEN_METADATA_PATCH_KEYS) {
               if (Object.hasOwn(msg.patch, forbiddenKey)) {
@@ -3260,6 +3325,7 @@ export class ManagedPtyDaemon {
   private buildEngineSpawnCommandAndArgs(
     spec: AgentLaunchSpec,
     commandOverride?: string,
+    providerArgs?: readonly string[],
   ): { command: string; args: string[] } {
     const commandBase = path
       .basename(spec.command)
@@ -3269,8 +3335,8 @@ export class ManagedPtyDaemon {
       !commandOverride ||
       commandBase === spec.engine ||
       (spec.engine === "claude" && commandBase === "claude-code");
-    const launchArgs = [...spec.args];
-    if (spec.engine === "codex" && matchesEngineBinary) {
+    const launchArgs = [...(providerArgs ?? spec.args)];
+    if (!providerArgs && spec.engine === "codex" && matchesEngineBinary) {
       // Isolate each Codex PTY from shared `app-server --managed-daemon` so
       // per-PTY NEXTING_MEMBER_TOKEN / NEXTING_WORKSPACE_ID never leak across PTYs.
       if (
@@ -3961,6 +4027,14 @@ export class ManagedPtyDaemon {
       }
       this.ownershipAuth.assertPrincipalActive(conn.principal);
 
+      if (hasOccupancyProbeFailure(occupancy.notes)) {
+        return {
+          status: "blocked",
+          reason: "occupancy_probe_failed",
+          target: targetSession,
+          note: `Unable to confirm session occupancy: ${(occupancy.notes ?? []).join(", ")}`,
+        };
+      }
       if (occupancy.state === "external_occupied") {
         return {
           status: "blocked",
@@ -3975,14 +4049,6 @@ export class ManagedPtyDaemon {
           reason: "dual_conflict",
           target: targetSession,
           note: `Session ${nativeSessionId} is currently held by multiple processes`,
-        };
-      }
-      if (hasOccupancyProbeFailure(occupancy.notes)) {
-        return {
-          status: "blocked",
-          reason: "occupancy_probe_failed",
-          target: targetSession,
-          note: `Unable to confirm session occupancy: ${(occupancy.notes ?? []).join(", ")}`,
         };
       }
       if (occupancy.state === "managed_here") {
@@ -4085,6 +4151,10 @@ export class ManagedPtyDaemon {
         }
       }
 
+      if ((memberPrincipal && this.ownershipAuth.leadFor(memberPrincipal.actorPtyId)) ||
+          (wakeOwnerPtyId && this.ownershipAuth.leadFor(wakeOwnerPtyId))) {
+        requireEnforceableAccess(rawEngine, effectiveAccessProfile);
+      }
       const spec = resolveAgentLaunchSpec({
         engine: rawEngine,
         cwd,
