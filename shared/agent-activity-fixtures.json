@@ -1,0 +1,16 @@
+[
+ {"name":"read","text":"read","zh":true,"title":"读取文件","summary":"","detail":"read"},
+ {"name":"web_search","text":"query: weather","zh":false,"title":"Search the web","summary":"","detail":"query: weather"},
+ {"name":"","text":"<path>/tmp/work/result.txt</path> <type>file</type> <content> Created file </content>","zh":true,"title":"已创建文件","summary":"result.txt","detail":"/tmp/work/result.txt\n\nCreated file"},
+ {"name":"","text":"<path>/tmp/work/a.txt</path>\n<type>file</type>\n<content>Permission denied</content>","zh":false,"title":"File operation result","summary":"a.txt","detail":"/tmp/work/a.txt\n\nPermission denied"},
+ {"name":"","text":"prefix <path>/a</path><type>file</type><content>Created file</content>","zh":true,"title":"工具操作","summary":"","detail":"prefix <path>/a</path><type>file</type><content>Created file</content>"},
+ {"name":"","text":"<path>/tmp/a</path><type>directory</type><content>Created file</content>","zh":false,"title":"Tool activity","summary":"","detail":"<path>/tmp/a</path><type>directory</type><content>Created file</content>"},
+ {"name":"","text":"<path>/tmp/a</path><type>file</type><content>unfinished","zh":true,"title":"工具操作","summary":"","detail":"<path>/tmp/a</path><type>file</type><content>unfinished"},
+ {"name":"unknown_plugin","text":"Failed: unknown plugin","zh":false,"title":"Tool activity","summary":"","detail":"Failed: unknown plugin"},
+ {"name":"computer_observe","text":"computer_observe: Mac mini","zh":true,"title":"查看电脑","summary":"Mac mini","detail":"computer_observe: Mac mini"},
+ {"name":"","text":"computer_delegate: Mac mini","zh":true,"title":"委派任务","summary":"Mac mini","detail":"computer_delegate: Mac mini"},
+ {"name":"computer_wait","text":"computer_wait","zh":true,"title":"正在监听","summary":"","detail":"computer_wait"},
+ {"name":"computer_list","text":"computer_list","zh":true,"title":"列出我的电脑","summary":"","detail":"computer_list"},
+ {"name":"computer_stop","text":"computer_stop","zh":true,"title":"停止任务","summary":"","detail":"computer_stop"},
+ {"name":"computer_stop","text":"computer_stop","zh":false,"title":"Stop task","summary":"","detail":"computer_stop"}
+]

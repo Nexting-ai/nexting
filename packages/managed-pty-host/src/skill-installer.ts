@@ -96,7 +96,7 @@ export function assertSkillInstallTarget(value: unknown): SkillInstallTarget {
 
 export function defaultBundledSkillPath(): string {
   const here = path.dirname(fileURLToPath(import.meta.url));
-  return path.resolve(here, "..", "skills", SKILL_NAME, SKILL_FILENAME);
+  return path.resolve(here, "..", "..", "..", "skills", SKILL_NAME, SKILL_FILENAME);
 }
 
 export function inspectSkillInstall(

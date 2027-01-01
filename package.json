@@ -5,7 +5,7 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "test:shared": "node shared/i18n/scripts/generate-desktop-i18n.mjs --check && node packages/remote-protocol/scripts/terminal-schema.mjs --check && node apps/web/node_modules/typescript/bin/tsc -p shared/tsconfig.json && node --import ./apps/web/node_modules/tsx/dist/loader.mjs --test shared/presentation.test.ts",
+    "test:shared": "node shared/i18n/scripts/validate-i18n.mjs && node shared/i18n/scripts/generate-desktop-i18n.mjs --check && node packages/remote-protocol/scripts/terminal-schema.mjs --check && node apps/web/node_modules/typescript/bin/tsc -p shared/tsconfig.json && node --import ./apps/web/node_modules/tsx/dist/loader.mjs --test shared/presentation.test.ts shared/dictation/web-dictation.test.ts shared/i18n/scripts/validate-i18n.test.mjs",
     "self-build": "node scripts/self-build.mjs",
     "deps": "npm --prefix packages/harness ci && npm --prefix packages/bridge/cc-bridge ci && npm --prefix packages/bridge/desktop-bridge ci && npm --prefix packages/relay ci && npm --prefix apps/web ci && npm --prefix packages/push ci && npm --prefix packages/connect ci && npm --prefix packages/mcp ci",
     "service": "node packages/relay/dist/cli.js",

@@ -80,7 +80,10 @@ a reason to retry with broader permissions.
 The helper returns a reference and performs no action. Ask for clarification
 on ambiguous titles and stop on unavailable or unauthorized results. The
 host checks ownership again on wake or send. See the
-[collaboration skill](skills/nexting-agent-collab/SKILL.md) for CLI examples.
+[collaboration skill](../../skills/nexting-agent-collab/SKILL.md) for CLI examples.
+To use it, copy the `skills/nexting-agent-collab` folder into the skills folder of
+your agent, for example `~/.claude/skills/` or `~/.codex/skills/`. It works inside
+terminals this host started, where `nexting-agent` is on the path.
 
 ### Messages between sessions the user opened
 

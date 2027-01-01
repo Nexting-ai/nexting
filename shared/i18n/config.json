@@ -19,5 +19,32 @@
     "ru": "Русский",
     "ja": "日本語",
     "ko": "한국어"
+  },
+  "glossary": ["Nexting", "Nexting Ring", "Claude Code", "Codex", "Cursor", "Grok", "OpenClaw", "Hermes", "OpenCode"],
+  "glossaryAdvisory": {
+    "Next": "Keep Next when naming the first-party Agent. Translate ordinary words such as Next step or Next 7 days."
+  },
+  "legacyCopyExceptions": {
+    "zh-Hans": {
+      "agents.piPackages.personalScope": { "omittedPlaceholders": ["computer"] },
+      "agents.setupIssue.oldProcessAmbiguous": { "omittedBrands": ["Nexting"] },
+      "computer-link.mention.moreAgents": { "renamedPlaceholders": { "additional": "total" } },
+      "file-transfer.localPermissionDenied": { "omittedBrands": ["Nexting"] },
+      "file-transfer.localPermissionPending": { "omittedBrands": ["Nexting"] },
+      "file-transfer.modifiedDate": { "renamedPlaceholders": { "month": "monthPadded", "day": "dayPadded" } },
+      "file-transfer.remotePermissionDenied": { "omittedBrands": ["Nexting"] },
+      "file-transfer.remotePermissionPending": { "omittedBrands": ["Nexting"] },
+      "workspace.agentTask.workingOnAction": { "renamedPlaceholders": { "subject": "action" } },
+      "connected-apps.connection.browser": { "omittedBrands": ["Nexting"] },
+      "settings.cliPaths.optionalCliHint": { "omittedBrands": ["Nexting"] },
+      "settings.diagnostics.nativeHelperUnresponsive": { "omittedBrands": ["Nexting"] },
+      "desktop-menu.tray.namesOverflow": { "renamedPlaceholders": { "remaining": "total" } },
+      "desktop.sessionSaveFailed": { "omittedBrands": ["Nexting"] },
+      "dictation.accessibilityCaption": { "omittedBrands": ["Nexting"] },
+      "network.scrFooterPaused": { "omittedPlaceholders": ["computerName"] },
+      "text.launchAtLoginDetail": { "omittedBrands": ["Nexting"] },
+      "text.tunnelIssuePluginUnsupported": { "omittedBrands": ["Nexting"] },
+      "text.updateDeltaDownloadDetail": { "omittedBrands": ["Nexting"] }
+    }
   }
 }

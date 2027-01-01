@@ -46,7 +46,7 @@ Choose the lightest isolation mode that avoids collisions:
 - **Fail-closed ambiguity rule:** `nexting_resolve`, `nexting_read --title`, `nexting_wake`, and `nexting_send` ONLY auto-select a unique case-insensitive exact title match. Duplicate titles or substring/prefix-only matches return `status: "ambiguous"` with `candidates[]` — never guess; narrow with `--engine` / `--state`, pass the exact `--target <handle|ptyId>`, or ask the user.
 - Call `nexting_read` with `title` or `target` (`nexting-agent read --title <title> [--lines 80]`) for a bounded read-only view (max 200 lines / 16 KiB) of a visible session's live screen (`live_screen`), paused native transcript (`native_transcript`), or recent board events (`board_history`). Omit `title`/`target` to read normal board events (`--since <seq>`).
 
-### 4. Top-Level Sibling Wake & Send (`wake`, `send`) and workspace visibility Boundaries
+### 4. Top-Level Sibling Wake & Send (`wake`, `send`) and Workspace Visibility
 
 - **Top-level user siblings (same canonical `workspaceRoot`, non-`read_only`):** can discover, read, post to, safely wake (`nexting_wake`), and send instructions to (`nexting_send`) one another by sidebar title or handle.
 - Only a CLI created by this daemon can be woken after exit. A directory listing or an idle session alone returns `not_resumable`. Reconnect to the original terminal when it is available. Never switch to a raw resume command.
