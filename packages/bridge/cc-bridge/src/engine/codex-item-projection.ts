@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import type { TranscriptEntry } from "../types.js";
 import type { TranslatedFrame } from "../stream-translate.js";
+import { codexShellCommand } from "./codex-shell-command.js";
 import { codexGeneratedImageEntries, isCodexImageGenerationItem } from "./codex-generated-image.js";
 import { fileURLToPath } from "node:url";
 import { mediaFromImageBlock } from "../media-hydrator.js";
@@ -18,6 +19,12 @@ const HIDDEN = new Set([
   "contextCompaction", "ContextCompaction", "fileChange", "FileChange",
   "subAgentActivity", "collabAgentToolCall", "plan", "enteredReviewMode", "exitedReviewMode",
 ]);
+/** Agents usually write to each other in records only Codex can read. The rows
+ * for their activity already show that work; a readable message stays. */
+function isEncryptedAgentMessage(item: Record<string, unknown>): boolean {
+  return item.type === "agent_message" && Array.isArray(item.content)
+    && item.content.some(block => (block as { type?: unknown } | null)?.type === "encrypted_content");
+}
 const TOOLS = new Set(["custom_tool_call", "function_call", "dynamicToolCall", "mcpToolCall", "McpToolCall", "commandExecution", "CommandExecution", "todoList", "webSearch"]);
 type ProjectionContext = { timestamp?: string | null; turnId?: string; itemIndex?: number; beforeMessageId?: string; afterMessageId?: string };
 type ShapeCount = { sourceType: string; disposition: "supported" | "fallback" | "hidden"; count: number; fields: string[] };
@@ -157,7 +164,7 @@ export function projectCodexItem(item: Record<string, unknown>, context: Project
   if (extension) { note(item, "supported"); return [extension]; }
   const viewed = codexImageViewEntry(item, context.timestamp);
   if (viewed) { note(item, "supported"); return [viewed]; }
-  if (!type || HIDDEN.has(type) || item.role === "system" || item.role === "developer") {
+  if (!type || HIDDEN.has(type) || isEncryptedAgentMessage(item) || item.role === "system" || item.role === "developer") {
     note(item, "hidden"); return [];
   }
   const fingerprint = createHash("sha256").update(JSON.stringify(item)).digest("hex");
@@ -200,7 +207,7 @@ export function projectCodexItem(item: Record<string, unknown>, context: Project
       try { const parsed: unknown = JSON.parse(raw); if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) args = parsed as Record<string, unknown>; else args = { input: raw }; }
       catch { args = { input: raw }; }
     } else if (raw != null) args = { input: inputText(raw), truncated: true };
-    input = { ...args, ...(["commandExecution", "CommandExecution"].includes(type) ? { command: cap(string(item.command)) } : {}),
+    input = { ...args, ...(["commandExecution", "CommandExecution"].includes(type) ? { command: cap(codexShellCommand(item.command) ?? "") } : {}),
       ...(name === "mcp_tool" ? { server: string(item.server) || mcpNamespace, tool: string(item.tool) || string(item.name), arguments: args } : {}),
       __codex: source };
   }

@@ -1,17 +1,6 @@
-// Codex engine selection. If Codex App already hosts this thread, phone send
-// uses Desktop IPC (`thread-follower-start-turn`) so the turn stays on that
-// client — same jsonl, same 完全访问, no second app-server. Otherwise send
-// falls back to spawned `codex app-server --stdio`. Never `open -g` to make
-// the App catch a turn.
-//
-// The desktop path is fully isolated from the battle-tested `codex-adapter.ts`
-// fallback (duplicated rather than shared): a tiny PASSTHROUGH adapter
-// pairs with a driver-backed `ChildLike`. The child owns the driver interaction
-// (submitTurn / openThread / createThread) and emits already-final bridge frames
-// on its stdout; the passthrough adapter's translate() returns them verbatim, so
-// the common session runner remains unchanged. Codex-only — never import from
-// any cc-* module.
-
+// A live Desktop thread accepts forwarded input. Only a CLI session whose
+// creation we witnessed may be resumed by an independent managed process.
+import { allowCliResume, ExternalSessionUnavailable, RELAY_MESSAGE, type CliCreationEvidence } from "../session-ownership.js";
 import { CodexAccountRefusal, type CodexAccountFollower } from "./codex-account-follow.js";
 import { selfHostedProfileEnabled } from "../bridge-profile.js";
 import { spawn } from "node:child_process";
@@ -122,12 +111,6 @@ type ChildInMsg =
  * a connection, not a process, so the value is never actually spawned. */
 export const CODEX_DESKTOP_PSEUDO_BIN = "__codex_desktop_drive__";
 
-// The red card paired with a desktop_thread_not_open receipt. failTurn
-// WITHHOLDS it (the attach-manager's managed-resume failover owns the
-// outcome); the manager re-emits this exact copy when the failover cannot
-// run. Exported so both sides share one source.
-export const CODEX_DESKTOP_MISS_RED_CARD = "电脑没接住这条消息，请重试。";
-
 // A referenced phone image could not be downloaded to this Mac before the
 // turn was injected (expired upload, network). Nothing reached Codex. Bridge
 // log wording only: the phone explains the receipt code on the red card, so
@@ -142,10 +125,8 @@ export const CODEX_IMAGE_TOO_LARGE_RED_CARD = "图片超过 5 MB，电脑无法�
 /** A minimal EngineAdapter for the desktop-drive path. It does NOT speak the
  * codex app-server protocol: `start`/`encodeUserTurn` write the private
  * `ChildInMsg` protocol to the child, and `translate` passes the child's
- * already-final `TranslatedFrame`s straight through. Reusing the fallback
- * adapter here is impossible — the desktop new-session flow needs the prompt at
- * thread-CREATION time (deeplink + send-trigger), which the app-server
- * thread/start→thread/started→turn/start sequencing cannot express. */
+ * already-final `TranslatedFrame`s straight through. This path forwards
+ * to an existing Desktop owner only. */
 export function createCodexDesktopAdapter(
   opts: {
     /** Bridge-owned Cloud attachment HTTP (same as the managed adapter). */
@@ -298,14 +279,9 @@ export function createCodexDesktopChild(deps: DesktopChildDeps): ChildLike {
   const lifecycle: Record<string, Array<(...a: unknown[]) => void>> = {};
   let closed = false;
 
-  // The desktop conversationId for this session, once known: the resume id up
-  // front, or the id createThread returns for a brand-new session.
+  // The relay can only target the exact thread named at startup.
   let conversationId: string | null = null;
   let started = false;
-  // A NEW session mints an empty Desktop thread on the first turn, then
-  // injects the user text. Turns arriving mid-create are queued.
-  let creating = false;
-  const pendingTurns: Array<{ content: string; requestId?: string; input?: CodexUserInput[] }> = [];
   const openControls = new Map<
     string,
     CodexControlDescriptor & { ownerId: string; responded: boolean }
@@ -360,7 +336,7 @@ export function createCodexDesktopChild(deps: DesktopChildDeps): ChildLike {
     const msg = unconfirmed
       ? "Codex 可能已经收到这条消息，正在等待记录确认。为避免重复执行，请不要立即重发。"
       : notOpen
-        ? CODEX_DESKTOP_MISS_RED_CARD
+        ? RELAY_MESSAGE
         : err instanceof Error && err.message
           ? err.message
           : "Codex 桌面未能处理这条消息，请重试。";
@@ -373,16 +349,11 @@ export function createCodexDesktopChild(deps: DesktopChildDeps): ChildLike {
         : notOpen
           ? "desktop_thread_not_open"
           : "desktop_submit_failed",
+      notOpen,
     );
-    // A not-open miss is a definitive ROUTING verdict, not a delivery failure:
-    // the attach-manager intercepts the receipt and moves the same send to a
-    // managed resume. Withhold the red card here or the phone would show
-    // 「电脑没接住」 AND then watch the message succeed. If the failover cannot
-    // run (already spent, no in-flight context, respawn threw), the manager
-    // re-emits this exact copy itself.
-    if (!notOpen) {
-      emitEvent("result_error", { errors: [msg] });
-    }
+    // A missing owner is a definitive refusal. Ambiguous IPC failures
+    // never permit automatic replay through another client.
+    emitEvent("result_error", { errors: [msg] });
   }
 
   // Forward the desktop's streamed frames — but only for OUR conversation.
@@ -408,8 +379,7 @@ export function createCodexDesktopChild(deps: DesktopChildDeps): ChildLike {
     },
   );
 
-  /** Submit into an already-open Desktop thread. Do not `open -g` / deeplink
-   * to steal the App — unhosted sends belong on the managed writer. */
+  /** Send through the current Desktop owner without opening another window. */
   async function submitInto(
     id: string,
     content: string,
@@ -438,34 +408,8 @@ export function createCodexDesktopChild(deps: DesktopChildDeps): ChildLike {
       await submitInto(conversationId, content, requestId, input, guard);
       return;
     }
-    if (creating) {
-      if (guard) return;
-      pendingTurns.push({ content, requestId, input });
-      return;
-    }
-    // Brand-new session: mint the Desktop thread first, then inject the
-    // user turn the same way an existing thread does.
-    creating = true;
-    let createdId: string | null = null;
-    try {
-      createdId = await deps.driver.createThread(deps.cwd);
-      conversationId = createdId;
-      emitEvent("system_init", { session_id: createdId, cwd: deps.cwd });
-      await submitInto(createdId, content, requestId, input, guard);
-    } catch (err) {
-      failTurn(requestId, err);
-    } finally {
-      creating = false;
-    }
-    // Drain turns that arrived mid-create.
-    const drain = pendingTurns.splice(0);
-    if (createdId) {
-      for (const t of drain)
-        await submitInto(createdId, t.content, t.requestId, t.input);
-    } else {
-      for (const t of drain)
-        failTurn(t.requestId, new Error("Codex 桌面会话未能创建，请重试。"));
-    }
+    emitReceipt(requestId, false, "external_session_unavailable", true);
+    emitEvent("result_error", { errors: [RELAY_MESSAGE] });
   }
 
   function handleStart(resumeId?: string): void {
@@ -478,7 +422,6 @@ export function createCodexDesktopChild(deps: DesktopChildDeps): ChildLike {
       conversationId = resumeId;
       void deps.driver.followThread?.(resumeId);
     }
-    // new / non-canonical: mint + inject on the first turn.
   }
 
   async function handleControlResponse(
@@ -570,9 +513,9 @@ export function createCodexDesktopChild(deps: DesktopChildDeps): ChildLike {
 
   return {
     stdin: {
-      canWriteGuarded: () => !closed && !creating && typeof deps.driver.submitTurnGuarded === "function",
+      canWriteGuarded: () => !closed && !!conversationId && typeof deps.driver.submitTurnGuarded === "function",
       writeGuarded: async (line, guard) => {
-        if (closed || creating || !deps.driver.submitTurnGuarded) return false;
+        if (closed || !conversationId || !deps.driver.submitTurnGuarded) return false;
         let admitted = false;
         await handleLine(line, () => admitted = !closed && guard());
         return admitted;
@@ -653,8 +596,7 @@ export type CodexEngineSelectDeps = {
   connectionEpoch?: () => number;
   /** Stable identity for this Desktop runtime instance. */
   desktopRuntimeId?: () => string;
-  /** Durable creator of this thread. Diagnostic only — hosting decides send. */
-  threadOrigin?: (threadId: string) => CodexThreadOrigin;
+  ownership?: CliCreationEvidence;
   /** True when Codex App currently owns this thread (live IPC owner). */
   isThreadHosted?: (threadId: string) => boolean;
   /** The desktop driver (mockable in tests). */
@@ -716,8 +658,6 @@ export type CodexEngineSelect = {
     handedOff: boolean;
     decision: RouteDecision;
   };
-  /** Drop a stale Desktop lease so the next runner is managed resume. */
-  forceManaged(threadId: string): RouteDecision;
   /** An idle Desktop lease whose thread the App no longer hosts. */
   desktopOwnerLost(threadId: string): boolean;
 };
@@ -804,6 +744,10 @@ export function createCodexEngineSelect(
     return snapshot;
   }
 
+  function requireCreation(threadId: string): void {
+    if (!allowCliResume(deps.ownership, threadId)) throw new ExternalSessionUnavailable();
+  }
+
   function reserve(
     resumeSessionId?: string,
     routeSessionId?: string,
@@ -812,10 +756,6 @@ export function createCodexEngineSelect(
     const desktop = refreshDesktop();
     const threadId = routeSessionId ?? resumeSessionId ?? "new";
     const current = orchestrator.getLease(threadId);
-    const origin =
-      typeof resumeSessionId === "string"
-        ? (deps.threadOrigin?.(resumeSessionId) ?? null)
-        : null;
     const hosted =
       typeof resumeSessionId === "string" && isCanonicalUuid(resumeSessionId)
         ? Boolean(
@@ -825,7 +765,7 @@ export function createCodexEngineSelect(
         : false;
     if (hosted || current?.runtimeKind === "desktop") assertCodexDesktopControlEnabled();
     // Hosted existing threads use the App's client over IPC. New drafts and
-    // unhosted threads use the managed working-account policy. Never open
+    // proven CLI creations use the managed working-account policy. Never open
     // `codex://new` from send (`preferDesktopForNew` is ignored).
     // App-owned create is optional: if the handshake is not ready, Nexting
     // still starts a managed session with full access. Do not refuse the
@@ -833,7 +773,7 @@ export function createCodexEngineSelect(
     void preferDesktopForNew;
     const preferred: RuntimeKind = current
       ? current.runtimeKind
-      : shouldDriveDesktop(desktop.available, resumeSessionId, origin, hosted)
+      : shouldDriveDesktop(desktop.available, resumeSessionId, null, hosted)
         ? "desktop"
         : "managed";
     const appOwnedProtocol =
@@ -843,8 +783,11 @@ export function createCodexEngineSelect(
       // account. A readable Desktop/CLI history is not such a binding. Select
       // the normal managed-admission route before dispatch, never retry a
       // possibly executed turn on another runtime after an App-link error.
-      (current ? appOwnedLeases.has(current.executionLeaseId) : !resumeSessionId);
-    if (preferred === "managed" && !appOwnedProtocol) requireManagedAccount("managed");
+      (current ? appOwnedLeases.has(current.executionLeaseId) : resumeSessionId === undefined);
+    if (preferred === "managed" && !appOwnedProtocol) {
+      if (resumeSessionId !== undefined) requireCreation(resumeSessionId);
+      requireManagedAccount("managed");
+    }
     const decision = orchestrator.acquire(threadId, preferred, {
       ...(preferred === "desktop"
         ? {
@@ -980,6 +923,8 @@ export function createCodexEngineSelect(
           throw new CodexAccountRefusal("codex_account_unverified");
         }
         if (!useAppOwned && (reserved.route !== "desktop" || opts.preferStdio)) {
+          if (reserved.route === "desktop") throw new ExternalSessionUnavailable();
+          if (opts.resumeSessionId !== undefined) requireCreation(opts.resumeSessionId);
           requireManagedAccount(reserved.route);
         }
         const child =
@@ -1092,17 +1037,6 @@ export function createCodexEngineSelect(
         handedOff: decision.route === "desktop",
         decision,
       };
-    },
-    forceManaged: (threadId) => {
-      // Refusal must preserve the current owner's lease and running child.
-      const lease = orchestrator.getLease(threadId);
-      if (lease?.runtimeKind === "desktop" || deps.isThreadHosted?.(threadId) || deps.driver?.isThreadHosted?.(threadId)) {
-        assertCodexDesktopControlEnabled();
-      }
-      // No lease is not evidence that a failed official dispatch was managed.
-      requireManagedAccount(lease?.runtimeKind ?? "desktop");
-      if (lease) orchestrator.release(threadId, lease.executionLeaseId);
-      return orchestrator.acquire(threadId, "managed");
     },
     desktopOwnerLost: (threadId) => {
       const lease = orchestrator.getLease(threadId);

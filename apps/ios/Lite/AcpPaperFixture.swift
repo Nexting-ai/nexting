@@ -80,7 +80,36 @@ enum AcpPaperFixture {
              SessionApprovalField(kind: "file", label: "文件", value: ".build", detail: "/Users/me/paging/.build")],
     buttons: ["仅允许这一次", "拒绝", "始终允许"], pending: false, enabled: true, hint: "")
 
-  static func lines(part: Int) -> [SessionLine] {
+  /// Antigravity's own record shapes (CLI 1.6.6), with synthetic content: a read
+  /// and an edit share one title, and a command's text sits in `CommandLine`.
+  static func antigravityRecords() -> [AcpWireBlock] {
+    let path = "/Users/me/paging/Sources/Paging.swift"
+    var out: [AcpWireBlock] = []
+    func add(_ kind: String, _ build: (inout AcpWireBlock) -> Void) {
+      var block = AcpWireBlock(seq: out.count, kind: kind); build(&block); out.append(block)
+    }
+    func tool(_ title: String, _ kind: String, _ status: String, _ input: [String: Any], _ build: (inout AcpWireBlock) -> Void = { _ in }) {
+      add("tool") { $0.toolCallId = "call_\(out.count)"; $0.title = title; $0.toolKind = kind; $0.status = status; $0.input = json(input); build(&$0) }
+    }
+    add("user") { $0.text = "分页上限太小了，改成 200，再跑一下测试。" }
+    tool("File Paging.swift", "read", "completed", ["Path": path]) { $0.content = [AcpWireContent(type: "text", text: "Showing lines 1-3 of 3\nimport Foundation\n\nlet limit = 10")] }
+    tool("File Paging.swift", "edit", "completed", ["Path": path, "Target": "let limit = 10", "Replacement": "let limit = 200"]) {
+      $0.output = "{}"
+      $0.content = [AcpWireContent(type: "diff", path: path, oldText: "import Foundation\n\nlet limit = 10\n", newText: "import Foundation\n\nlet limit = 200\n")] }
+    tool("swift test --filter PagingTests", "execute", "failed", ["CommandLine": "swift test --filter PagingTests", "WaitMsBeforeAsync": 5000]) {
+      $0.content = [AcpWireContent(type: "text", text: "Command exited with code 1.\n\nCommand output:\nPagingTests.swift:14: error: XCTAssertEqual failed")] }
+    add("assistant") { $0.text = "已把 `limit` 从 `10` 改成 `200`。有一处测试还在用旧值，我接着改。\n\n```swift\nlet limit = 200\n```" }
+    add("user") { $0.text = "好，改完再跑一遍。" }
+    tool("File PagingTests.swift", "edit", "pending", ["Path": "/Users/me/paging/Tests/PagingTests.swift"]) { $0.permission = "pending" }
+    tool("rm -rf .build", "execute", "failed", ["CommandLine": "rm -rf .build"]) { $0.permission = "denied"; $0.permissionReason = "rejected" }
+    tool("swift test --filter PagingTests --parallel --enable-code-coverage --configuration release", "execute", "in_progress", ["CommandLine": "swift test --filter PagingTests --parallel --enable-code-coverage --configuration release"])
+    return out
+  }
+
+  static func lines(part: Int, engine: String? = nil) -> [SessionLine] {
+    if engine == "antigravity", part == 1 {
+      return antigravityRecords().map { SessionLine(id: "acp:\($0.seq)", role: $0.kind, text: $0.text ?? "", acp: $0) }
+    }
     let all = records()
     if part == 3 {
       var waiting = AcpWireBlock(seq: 4, kind: "tool", toolCallId: "rm_2", title: "rm -rf .build", toolKind: "execute", status: "pending")
@@ -129,7 +158,7 @@ struct AcpPaperFixtureScreen: View {
     VStack(spacing: 0) {
       Text("\(AcpBlockProjection.engineTitle(engine)) · fixture \(AcpPaperFixture.part)")
         .font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary).padding(8)
-      AcpSessionPaper(engine: engine, messages: AcpPaperFixture.lines(part: AcpPaperFixture.part), loaded: true,
+      AcpSessionPaper(engine: engine, messages: AcpPaperFixture.lines(part: AcpPaperFixture.part, engine: engine), loaded: true,
                       deliveryAction: { _, _ in })
     }.background(Color(uiColor: NextingTheme.uiPaper))
       .sheet(isPresented: .constant(AcpPaperFixture.part == 3)) {

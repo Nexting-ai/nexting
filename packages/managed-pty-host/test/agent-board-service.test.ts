@@ -117,7 +117,15 @@ test("atomic board.wait(since) has zero race window when headSeq is already ahea
 
 test("routing policy defaults to hub_and_spoke (rejecting peer-to-peer) and allows opt-in peer_mesh", async () => {
   const stateDir = makeTempStateDir("routing");
-  const svc = new AgentBoardService({ stateDir, stallCheckIntervalMs: 0 });
+  const typed: Array<{ author: string; fromSibling?: boolean }> = [];
+  const svc = new AgentBoardService({
+    stateDir,
+    stallCheckIntervalMs: 0,
+    deliverToPty: async (_ptyId, _text, context) => {
+      typed.push({ author: context.events.at(-1)!.author.handle, fromSibling: context.fromSibling });
+      return { ok: true };
+    },
+  });
 
   try {
     await svc.registerMember({
@@ -194,6 +202,28 @@ test("routing policy defaults to hub_and_spoke (rejecting peer-to-peer) and allo
       summary: "Peer ping in mesh",
     });
     assert.equal(peerRes.event.seq, 1);
+
+    // The mesh decides who may write, not that a message may press Enter on an open approval.
+    await svc.registerMember({
+      scopeId: "ws:mesh",
+      handle: "worker-c",
+      binding: { transport: "managed_pty", ptyId: "pty-worker-c" },
+      state: "idle_alive",
+    });
+    for (const author of ["worker-a", "next"]) {
+      await svc.post({
+        scopeId: "ws:mesh",
+        author: { handle: author },
+        to: ["worker-c"],
+        kind: "msg",
+        summary: `From ${author}`,
+      });
+      await tick();
+    }
+    assert.deepEqual(typed, [
+      { author: "worker-a", fromSibling: true },
+      { author: "next", fromSibling: false },
+    ]);
   } finally {
     svc.dispose();
     rmSync(stateDir, { recursive: true, force: true });
@@ -406,7 +436,7 @@ test("silent-turn auto-nudge fires strictly ONCE per delivered seq after nudgeSe
     stateDir,
     clock: () => ++now,
     stallCheckIntervalMs: 0,
-    nudgeSettleMs: 50,
+    nudgeSettleMs: 300,
     deliverToPty: async (ptyId, text) => {
       delivered.push({ ptyId, text });
       return { ok: true };
@@ -443,7 +473,7 @@ test("silent-turn auto-nudge fires strictly ONCE per delivered seq after nudgeSe
     assert.equal(delivered.length, 1);
 
     // After nudgeSettleMs -> EXACTLY ONE nudge event + ONE nudge doorbell
-    await tick(80);
+    await tick(600);
     assert.equal(svc.pendingNudgeCount("ws:nudge-once"), 0);
     assert.equal(delivered.length, 2);
     assert.match(delivered[1]!.text, /\[board nudge scope=ws:nudge-once seq=#1\]/);
@@ -465,7 +495,7 @@ test("silent-turn auto-nudge fires strictly ONCE per delivered seq after nudgeSe
     await svc.onPtyStateChanged({ scopeId: "ws:nudge-once", ptyId: "pty_n1", oscState: "working" });
     await svc.onPtyStateChanged({ scopeId: "ws:nudge-once", ptyId: "pty_n1", oscState: "idle" });
     assert.equal(svc.pendingNudgeCount("ws:nudge-once"), 0);
-    await tick(90);
+    await tick(600);
     assert.equal(delivered.length, 2, "must never nudge twice for the same delivered seq");
     assert.equal(
       svc.read({ scopeId: "ws:nudge-once", since: 0 }).events.filter((e) => e.kind === "nudge").length,
@@ -497,7 +527,7 @@ test("silent-turn auto-nudge fires strictly ONCE per delivered seq after nudgeSe
       binding: { transport: "managed_pty", engine: "codex", ptyId: "pty_n1" },
       state: "idle_alive",
     });
-    await tick(90);
+    await tick(600);
     assert.equal(delivered.length, 4);
     assert.match(delivered[3]!.text, /\[board nudge scope=ws:nudge-once seq=#3\]/);
     assert.equal(svc.status({ scopeId: "ws:nudge-once" }).members[0]!.cursors.lastNudgedSeq, 3);
@@ -516,7 +546,7 @@ test("silent-turn nudge is cancelled by post, resume working, blocked, human_int
     stateDir,
     clock: () => ++now,
     stallCheckIntervalMs: 0,
-    nudgeSettleMs: 70,
+    nudgeSettleMs: 400,
     deliverToPty: async (ptyId, text) => {
       delivered.push({ ptyId, text });
       return { ok: true };
@@ -614,7 +644,7 @@ test("silent-turn nudge is cancelled by post, resume working, blocked, human_int
     assert.equal(svc.pendingNudgeCount(scopeId), 0, "all pending nudges should be cancelled");
 
     // Wait well past nudgeSettleMs -> ZERO nudges emitted!
-    await tick(110);
+    await tick(700);
     const nudges = svc.read({ scopeId, since: 0 }).events.filter((e) => e.kind === "nudge");
     assert.equal(nudges.length, 0);
     // Only the 1 extra delivery for w-newseq's superseding brief
@@ -686,7 +716,7 @@ test("after single silent-turn nudge, unchanged silence still escalates ONCE to 
     clock: () => now,
     stallCheckIntervalMs: 0,
     stallThresholdMs: 60_000,
-    nudgeSettleMs: 40,
+    nudgeSettleMs: 300,
     deliverToPty: async (ptyId, text) => {
       delivered.push({ ptyId, text });
       return { ok: true };
@@ -728,7 +758,7 @@ test("after single silent-turn nudge, unchanged silence still escalates ONCE to 
 
     // Advance fake clock by 20s BEFORE nudge fires to prove nudge does NOT reset lastActivityAt!
     now = 1_025_000;
-    await tick(80);
+    await tick(600);
 
     const eventsAfterNudge = svc.read({ scopeId: "ws:nudge-stall", since: 0 }).events;
     assert.equal(eventsAfterNudge.filter((e) => e.kind === "nudge").length, 1);
@@ -785,7 +815,7 @@ test("after single silent-turn nudge, unchanged silence still escalates ONCE to 
     svc.dispose();
     assert.equal(svc.pendingNudgeCount("ws:nudge-stall"), 0);
 
-    await tick(80);
+    await tick(600);
     assert.equal(delivered.length, deliveriesBeforeDispose, "disposed service must never fire nudge");
 
     // Verify persisted lastNudgedSeq survives restart (prevents duplicate nudge on reload)
@@ -1174,7 +1204,7 @@ test("Bug #3: advanceAuthorPostCursor=false preserves lastPostSeq for nudge/stal
     clock: () => now,
     stallCheckIntervalMs: 0,
     stallThresholdMs: 30_000,
-    nudgeSettleMs: 50,
+    nudgeSettleMs: 300,
     deliverToPty: async (ptyId, text) => {
       delivered.push({ ptyId, text });
       return { ok: true };
@@ -1248,7 +1278,7 @@ test("Bug #3: advanceAuthorPostCursor=false preserves lastPostSeq for nudge/stal
 
     // ONLY w-osc gets a silent-turn nudge (w-explicit already posted #3 >= delivered #1)
     assert.equal(svc.pendingNudgeCount(scopeId), 1);
-    await tick(90);
+    await tick(600);
 
     const nudges = svc.read({ scopeId, since: 0 }).events.filter((e) => e.kind === "nudge");
     assert.equal(nudges.length, 1);
@@ -1273,8 +1303,8 @@ test("Bug #3: initialDeliverySettleMs delays fromSeq===0 doorbell until settled 
   const svc = new AgentBoardService({
     stateDir,
     stallCheckIntervalMs: 0,
-    initialDeliverySettleMs: 120,
-    nudgeSettleMs: 70,
+    initialDeliverySettleMs: 500,
+    nudgeSettleMs: 500,
     deliverToPty: async (ptyId, text) => {
       delivered.push({ ptyId, text, at: Date.now() });
       return { ok: true };
@@ -1312,12 +1342,12 @@ test("Bug #3: initialDeliverySettleMs delays fromSeq===0 doorbell until settled 
     assert.equal(delivered.length, 0, "fromSeq===0 doorbell must wait for initialDeliverySettleMs");
     assert.equal(svc.pendingInitialDeliveryCount(scopeId), 2);
 
-    // Wait past initialDeliverySettleMs (120ms) -> BOTH receive brief #1, and safety-net nudge timers arm!
-    await tick(130);
+    // Wait past initialDeliverySettleMs (500ms) -> BOTH receive brief #1, and safety-net nudge timers arm!
+    await tick(600);
     assert.equal(svc.pendingInitialDeliveryCount(scopeId), 0);
     assert.equal(delivered.length, 2);
     assert.ok(
-      delivered[0]!.at - registeredAt >= 100,
+      delivered[0]!.at - registeredAt >= 450,
       `Expected initial delivery after settle window, elapsed=${delivered[0]!.at - registeredAt}ms`,
     );
 
@@ -1326,7 +1356,7 @@ test("Bug #3: initialDeliverySettleMs delays fromSeq===0 doorbell until settled 
     assert.equal(svc.pendingNudgeCount(scopeId), 1, "only swallow-worker should retain safety-net nudge");
 
     // swallow-worker NEVER enters working (TUI swallowed doorbell) -> safety-net 1x nudge fires after nudgeSettleMs!
-    await tick(110);
+    await tick(700);
     const nudges = svc.read({ scopeId, since: 0 }).events.filter((e) => e.kind === "nudge");
     assert.equal(nudges.length, 1);
     assert.deepEqual(nudges[0]!.to, ["swallow-worker"]);
@@ -1348,7 +1378,7 @@ test("Bug #3: initialDeliverySettleMs delays fromSeq===0 doorbell until settled 
     await tick(25);
     const followUp = delivered.find((d) => d.text.includes("Immediate follow-up"));
     assert.ok(followUp, "fromSeq > 0 delivery must not wait for initialDeliverySettleMs");
-    assert.ok(followUp.at - beforeSecond < 100);
+    assert.ok(followUp.at - beforeSecond < 450);
   } finally {
     svc.dispose();
     assert.equal(svc.pendingInitialDeliveryCount(), 0);

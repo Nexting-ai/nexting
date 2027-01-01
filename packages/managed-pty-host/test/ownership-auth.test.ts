@@ -1566,7 +1566,7 @@ test("Daemon IPC P2 #1: pty.probe_occupancy attributes cross-workspace managed P
   }
 });
 
-test("PR #4887 R3 hardening: workspace_write member cannot launch_session shell, and omitted permissionMode defaults codex to explicit workspace-write sandbox", async () => {
+test("workspace_write member cannot launch_session shell, and omitted permissionMode defaults codex to explicit workspace-write sandbox", async () => {
   const dir = makeIsolatedDir("r3-shell-sandbox");
   const { spawner, spawned } = createMockSpawner();
   const daemon = new ManagedPtyDaemon({

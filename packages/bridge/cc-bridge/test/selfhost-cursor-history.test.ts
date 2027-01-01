@@ -174,15 +174,15 @@ function create(f: Awaited<ReturnType<typeof runtimeFixture>>) {
   f.send({ type: "cursor_create_turn", provisionalSessionId: "cursor-new:synthetic", preferredMachineId: "synthetic-device", intentId: "create-synthetic", capabilityRevision: "desktop-r1", cwd: f.root, content: "synthetic user", e2ePeerRevision: 0 });
 }
 
-test.each([true, false])("history opt-in=%s cannot fabricate old CLI coverage; official fallback remains unchanged", async history => {
+test.each([true, false])("history opt-in=%s cannot acquire an external CLI to fabricate old history", async history => {
   const f = await runtimeFixture(history, true); await f.start(); const calls = { ...f.calls };
   f.send({ type: "cursor_load_history", sessionId: "old-native", sourceDeviceId: "synthetic-device", requestId: "old-read", e2ePeerRevision: 0 });
   await until(() => f.frames.some(frame => frame.kind === "history_refresh_result"));
   const result = f.frames.find(frame => frame.kind === "history_refresh_result")!.payload as Record<string, unknown>;
-  if (history) {
-    expect(result).toMatchObject({ requestId: "old-read", ok: false, error: "cursor_selfhost_history_unavailable" });
-    expect(f.calls).toEqual(calls); expect(f.frames.some(frame => frame.kind === "history_reset")).toBe(false);
-  } else { expect(result.ok).toBe(true); expect(f.calls.load).toBeGreaterThan(calls.load); }
+  expect(result).toMatchObject({ requestId: "old-read", ok: false,
+    error: history ? "cursor_selfhost_history_unavailable" : "external_session_unavailable" });
+  expect(f.calls).toEqual(calls);
+  expect(f.frames.some(frame => frame.kind === "history_reset")).toBe(false);
 });
 
 test("selfhost runtime returns older journal pages after restart without invoking ACP load, resume or prompt", async () => {

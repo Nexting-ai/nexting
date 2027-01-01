@@ -1,3 +1,4 @@
+import { sessionOwnership } from "../src/session-ownership.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -23,6 +24,7 @@ async function handle(m) {
   if (m.id !== undefined && !m.method) return;
   const reply = (result) => send({ jsonrpc: "2.0", id: m.id, result });
   if (m.method === "initialize") return reply({ protocolVersion: 1, agentCapabilities: { loadSession: true, sessionCapabilities: { list: {} } } });
+  if (m.method === "session/new") return reply({ sessionId: "s1" });
   if (m.method === "session/list") return reply({ sessions: [{ sessionId: "s1", cwd: process.env.FAKE_ACP_CWD, title: "Synthetic" }] });
   if (m.method === "session/load") { for (const u of read()) note(u); return reply({}); }
   if (m.method === "session/prompt") {
@@ -70,7 +72,13 @@ async function until(check: () => boolean, ms = 8000) {
 test("reopening a conversation while its turn runs shows its history and that it is working, not acp_session_busy", async () => {
   process.env.FAKE_ACP_MODE = "hold";
   const frames: U[] = [];
-  const sessions = createAcpSessions("kimi", frame => frames.push(frame));
+  const ownership = sessionOwnership("kimi", "test", "test", root);
+  const creator = createAcpSessions("kimi", () => {}, undefined, { ownership });
+  try {
+    await creator.dispatch({ type: "gb_session_new", cwd: path.join(root, "work"), requestId: "create" });
+    expect(ownership.owns("s1")).toBe(true);
+  } finally { creator.stop(); }
+  const sessions = createAcpSessions("kimi", frame => frames.push(frame), undefined, { ownership });
   const of = (kind: string) => frames.filter(f => f.kind === kind).map(f => f.payload as U);
   try {
     await sessions.list();
@@ -95,7 +103,9 @@ test("reopening a conversation while its turn runs shows its history and that it
 test("Pi without its model gateway ends with a readable error, not a finished turn", async () => {
   process.env.FAKE_ACP_MODE = "pi-down";
   const frames: U[] = [];
-  const sessions = createAcpSessions("pi", frame => frames.push(frame));
+  const ownership = sessionOwnership("pi", "test", "test", root);
+  ownership.created("s1");
+  const sessions = createAcpSessions("pi", frame => frames.push(frame), undefined, { ownership });
   const of = (kind: string) => frames.filter(f => f.kind === kind).map(f => f.payload as U);
   try {
     await sessions.list();

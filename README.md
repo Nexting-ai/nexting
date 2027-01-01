@@ -111,7 +111,7 @@ sh nexting/skills/nexting/install.sh --uninstall
 
 ## Supported agents
 
-Nexting can launch agents from the CLI or **read and resume existing sessions** so you don’t have to start over.
+Nexting can launch agents from the CLI, **read your existing sessions and continue the ones it started**.
 
 ![Claude Code](.github/assets/agents/claude-code.svg)
 ![Codex](.github/assets/agents/codex.svg)

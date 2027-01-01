@@ -1,3 +1,4 @@
+import { sessionOwnership } from "../src/session-ownership.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -174,7 +175,9 @@ async function until(check: () => boolean, ms = 8000) {
 function live(turnTimeoutMs?: number) {
   const frames: U[] = [];
   let changes = 0;
-  const sessions = createAcpSessions("kimi", frame => frames.push(frame), () => { changes++; }, { turnTimeoutMs, log: () => {} });
+  const ownership = sessionOwnership("kimi", "test", "test", root);
+  ownership.created("s1");
+  const sessions = createAcpSessions("kimi", frame => frames.push(frame), () => { changes++; }, { ownership, turnTimeoutMs, log: () => {} });
   const of = (kind: string) => frames.filter(f => f.kind === kind).map(f => f.payload as U);
   const tool = () => of("tool_call_update").map(p => p.acp as U).filter(r => r.toolCallId === "call-1");
   return { sessions, frames, of, tool, changes: () => changes };

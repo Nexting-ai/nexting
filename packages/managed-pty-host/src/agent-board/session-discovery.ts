@@ -260,6 +260,10 @@ function extractJoinKeys(node: RawNode): string[] {
   return keys;
 }
 
+function isNativeJoinKey(key: string): boolean {
+  return key.startsWith("native:");
+}
+
 class UnionFind {
   private readonly parent: number[];
 
@@ -450,22 +454,31 @@ export function buildSessionDiscoveryView(
     });
   }
 
-  // Disjoint-set union across conversationId -> (engine, nativeSessionId) -> ptyId -> handle.
+  // Disjoint-set union across (engine, nativeSessionId), then conversationId -> ptyId -> handle.
   // Trust-domain guard:
   // - Subagent nodes never emit conv:/native: keys and never merge with non-subagent directory nodes.
   // - Never merge two components whose non-empty canonical workspaceRoot values differ.
+  // - Never merge directory entries of different native sessions. A terminal can switch to another
+  //   listed conversation (`/resume`), which must not pull its old entry along.
   const uf = new UnionFind(nodes.length);
   const componentWorkspaceRoot = new Map<number, string | undefined>();
   const componentIsSubagent = new Map<number, boolean>();
+  const componentDirectoryNative = new Map<number, string | undefined>();
+  const joins: Array<{ i: number; key: string }> = [];
   for (let i = 0; i < nodes.length; i++) {
     componentWorkspaceRoot.set(i, nodes[i]!.workspaceRoot);
     componentIsSubagent.set(i, isSubagentRawNode(nodes[i]!));
+    const keys = extractJoinKeys(nodes[i]!);
+    if (nodes[i]!.kind === "directory") {
+      componentDirectoryNative.set(i, keys.find(isNativeJoinKey));
+    }
+    for (const key of keys) joins.push({ i, key });
   }
 
   const nodesByKey = new Map<string, number[]>();
-  for (let i = 0; i < nodes.length; i++) {
-    const keys = extractJoinKeys(nodes[i]!);
-    for (const key of keys) {
+  for (const native of [true, false]) {
+    for (const { i, key } of joins) {
+      if (isNativeJoinKey(key) !== native) continue;
       let bucket = nodesByKey.get(key);
       if (!bucket) {
         bucket = [i];
@@ -482,10 +495,14 @@ export function buildSessionDiscoveryView(
         if (wsA !== undefined && wsB !== undefined && wsA !== wsB) {
           continue;
         }
+        const nativeA = componentDirectoryNative.get(ra);
+        const nativeB = componentDirectoryNative.get(rb);
+        if (nativeA !== undefined && nativeB !== undefined && nativeA !== nativeB) continue;
         uf.union(ra, rb);
         const mergedRoot = uf.find(ra);
         componentWorkspaceRoot.set(mergedRoot, wsA ?? wsB);
         componentIsSubagent.set(mergedRoot, Boolean(componentIsSubagent.get(ra)));
+        componentDirectoryNative.set(mergedRoot, nativeA ?? nativeB);
       }
       bucket.push(i);
     }
@@ -884,7 +901,9 @@ export function buildSessionDiscoveryView(
           : entry.sessionKind ?? latestMember?.member.sessionKind ?? "top_level_user";
       const engine = normalizeEngine(entry.engine) ?? groupEngine;
       const nativeSessionId = entry.nativeSessionId ?? groupNativeSessionId;
-      const ptyId = entry.ptyId ?? latestMember?.member.binding.ptyId;
+      // A live terminal outside this group shows another conversation now.
+      const lastPtyId = entry.ptyId ?? latestMember?.member.binding.ptyId;
+      const ptyId = lastPtyId && liveByPtyId.has(lastPtyId) ? undefined : lastPtyId;
       const accessProfile =
         latestMember?.ownership?.accessProfile ?? latestMember?.member.accessProfile;
       const lastActivityAt = Math.max(

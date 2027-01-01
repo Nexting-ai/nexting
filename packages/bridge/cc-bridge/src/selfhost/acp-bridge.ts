@@ -1,3 +1,4 @@
+import { RELAY_UNAVAILABLE, sessionOwnership } from "../session-ownership.js";
 import WebSocket from "ws";
 import { SessionKeyStore } from "../e2e/key-store.js";
 import { createGrokE2EKeys } from "../engine/grok/e2e-keys.js";
@@ -5,11 +6,14 @@ import { SelfHostedGrokChannel } from "./grok-channel.js";
 import { isSequenceType } from "./sequence-protocol.js";
 import { isPushType } from "./push-protocol.js";
 import { createAcpSessions } from "./acp-sessions.js";
+import { installAntigravityCompanion } from "../acp/antigravity-companion.js";
 import type { AcpEngine } from "./agent-engines.js";
 import { selfHostedBridgeUrl, type SelfHostedConnection } from "./config.js";
 
 export function startAcpBridge(connection: SelfHostedConnection, engine: AcpEngine, store: SessionKeyStore) {
   const url = selfHostedBridgeUrl(connection);
+  // Files only: the App runs them after the person turns Nexting on there.
+  if (engine === "antigravity") installAntigravityCompanion();
   const keys = createGrokE2EKeys({ url, token: connection.token, bridgeId: connection.bridgeId, keyStore: store, selfHostedEngine: engine });
   const channel = new SelfHostedGrokChannel(keys, store, connection.bridgeId, engine);
   let socket: WebSocket | undefined, stopped = false, ready = false, generation = 0, attempts = 0;
@@ -27,12 +31,14 @@ export function startAcpBridge(connection: SelfHostedConnection, engine: AcpEngi
   const sessions = createAcpSessions(engine, emit, () => {
     const ws = socket;
     if (ws && ready) void snapshot(ws, false, generation).catch(() => { if (ws === socket) ws.terminate(); });
-  });
+  }, { ownership: sessionOwnership(engine, connection.accountScope, connection.accountDeviceId) });
   async function snapshot(ws: WebSocket, force: boolean, epoch: number) {
     const listed = await sessions.list();
     if (stopped || ws !== socket || epoch !== generation || !ready) return;
-    // Rows name the request the phone should show, as Grok's do.
-    const rows = listed.map(row => ({ ...row, ...sessions.pendingFor(row.sessionId) }));
+    // Rows name the request the phone should show, as Grok's do. The open
+    // App can take a message for its own conversations; the rest need a record.
+    const rows = listed.map(row => ({ ...row, ...sessions.pendingFor(row.sessionId),
+      ...(row.store !== "app" && !sessions.owns(row.sessionId) ? { controlDisabledReason: RELAY_UNAVAILABLE } : {}) }));
     const stamp = JSON.stringify(rows);
     if (force || stamp !== lastCatalog) {
       emit({ type: "gb_snapshot", sessions: rows.map(row => ({ ...row, sourceDeviceId: connection.accountDeviceId })) });

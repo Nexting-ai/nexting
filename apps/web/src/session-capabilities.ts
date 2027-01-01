@@ -23,6 +23,16 @@ const text = (value: unknown): value is string => typeof value === 'string' && v
 const capability = (state: CapabilityState, reason: string, nextStep: string, blocksAction = false): SessionCapability =>
   ({ state, reason, nextStep, blocksAction });
 
+const OUTSIDE = ['Nexting has no record of starting this conversation, so it cannot continue it here.',
+  'Continue in its app or a terminal on your computer, or start a new conversation.'] as const;
+/** A refusal the person can act on, in words. Undefined for every other code. */
+export function refusalMessage(code: unknown): string | undefined {
+  if (code === 'external_session_unavailable') return OUTSIDE.join(' ');
+  if (code === 'acp_app_in_use') return 'Antigravity is open on your computer, but Nexting is not turned on in it. Open its Automations page, turn on Nexting once, then try again.';
+  if (code === 'cursor_desktop_thread_not_sendable' || code === 'cursor_desktop_thread_unknown') return 'Cursor does not have this conversation open. Open it in Cursor on your computer and try again, or start a new conversation.';
+  return undefined;
+}
+
 /** Capability describes a route, not transport health or execution success.
  * Unknown evidence adds an explanation, never a new blanket send prohibition.
  * Keep connection freshness/readiness and the existing native guards separate. */
@@ -39,6 +49,12 @@ export function sessionCapabilities(input: SessionCapabilitiesInput): {
   let stop = capability('unknown', 'The current native turn has not been confirmed.', 'Check the conversation on your computer; a sent Stop still needs a native result.');
   if (!text(session?.sessionId)) return { read, continue: continuation, approve, stop };
 
+  if (session.controlDisabledReason === 'external_session_unavailable' ||
+      (engine === 'cursor' && session.runtimeKind === 'legacy_acp' && session.controllable === false)) {
+    const local = capability('local', ...OUTSIDE, true);
+    return { read, continue: local, approve: local, stop: local };
+  }
+
   // Self-hosted bridges run the user's own native engines. A session another
   // local process (a terminal or the official app) is running stays readable
   // here and continues where it is running, never as a second writer.
@@ -50,7 +66,7 @@ export function sessionCapabilities(input: SessionCapabilitiesInput): {
     const nativeName = engine === 'cc' ? 'Claude Code' : 'Grok';
     const reason = `This conversation is running in ${nativeName} elsewhere on your computer.`;
     return { read,
-      continue: capability('local', reason, `Continue where it is running, or end it there and refresh. History remains available here.`, true),
+      continue: capability('local', reason, `Continue in the original app or terminal. History remains available here.`, true),
       approve: capability('local', reason, `Respond to requests where it is running.`, true),
       stop: capability('local', reason, `Stop it where it is running.`, true) };
   }
@@ -68,10 +84,9 @@ export function sessionCapabilities(input: SessionCapabilitiesInput): {
   // prove that their existing resume/open-terminal route is unavailable.
   if (engine === 'cursor') {
     if (session.runtimeKind === 'desktop') {
-      if (session.desktopCanSend === true) continuation = capability('supported', 'This conversation can continue in Cursor CLI.', 'Send to continue in CLI; the Desktop conversation stays separate.');
-      else if (session.desktopCanSend === false) continuation = capability('local', 'Cursor has not made this continuation available.', 'Check Cursor CLI and this project on your computer, then refresh.', true);
+      if (session.desktopCanSend === true) continuation = capability('supported', 'Cursor has this conversation open.', 'Send to the same conversation in Cursor.');
+      else if (session.desktopCanSend === false) continuation = capability('local', 'Cursor does not have this conversation open.', 'Open this conversation in Cursor on your computer and refresh, or start a new one.', true);
       approve = capability('local', 'Desktop requests need Cursor on your computer.', 'Respond in Cursor; CLI requests keep their own controls.');
-      // desktopCanCancel reflects ACP readiness, not an execution binding.
       if (session.desktopCanCancel === false) stop = capability('local', 'Cursor cannot currently route Stop for this conversation.', 'Stop it in Cursor on your computer.', true);
     } else if (session.runtimeKind === 'legacy_acp' && session.protocol === 'acp') {
       if (session.controllable === true) continuation = capability('supported', 'This is a native Cursor CLI conversation.', 'Send to continue the same CLI conversation.');

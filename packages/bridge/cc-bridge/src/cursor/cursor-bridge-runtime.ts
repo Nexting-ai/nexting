@@ -1,3 +1,4 @@
+import { RELAY_UNAVAILABLE, sessionOwnership, type SessionOwnership } from "../session-ownership.js";
 import { approvedPeers, bootstrapAllowed } from "../selfhost/phone-approvals.js";
 import { bridgeStateDir, selfHostedComputerName, selfHostedProfileEnabled, assertSelfHostedAccountScope, profileControlFetch } from "../bridge-profile.js";
 import { SelfHostedSequenceRecovery } from "../selfhost/sequence-recovery.js";
@@ -5,7 +6,6 @@ import { SEQUENCE_RECOVERY, isSequenceType } from "../selfhost/sequence-protocol
 import { PUSH_REGISTRATION, isPushType } from "../selfhost/push-protocol.js";
 import { SelfHostedPushEndpoint } from "../selfhost/push-endpoint.js";
 import { withoutBridgeTokens } from "../bridge-secrets.js";
-import { resolveCursorContinuationModel } from "./cursor-continuation-settings.js";
 import { createBridgeObserver, type BridgeObserver, type PhaseHandle } from "../bridge-observation.js";
 import type { BridgeObservation } from "../observation-schema.js";
 import { createConnectionEvidence } from "../connection-evidence.js";
@@ -696,6 +696,7 @@ export function startCursorBridge(
   const historyRefreshesInFlight = new Set<string>();
   const cursorEventSequences = new Map<string, number>();
   let operationStore: CursorOperationStore | null = null;
+  let ownership: SessionOwnership | undefined;
   let operationAccountScope: string | null = null;
   const writeChains = new Map<string, Promise<void>>();
   const streamAcks = new Map<
@@ -825,7 +826,7 @@ export function startCursorBridge(
       sourceDeviceId: accountDeviceId,
       status: "idle",
       capabilityRevision: execution.capabilityRevision,
-      controllable: true,
+      controllable: ownership?.owns(execution.sessionId) === true,
       runtimeKind: "legacy_acp",
       protocol: "acp",
       historyKind: "nexting",
@@ -856,6 +857,7 @@ export function startCursorBridge(
     operationStore = new CursorOperationStore(filename, identity.privateKeyB64,
       localRecovery);
     operationAccountScope = scope;
+    ownership = sessionOwnership("cursor", scope, accountDeviceId, bridgeStateDir(options.home));
     const quarantined = operationStore.quarantined;
     if (quarantined) {
       log(
@@ -959,15 +961,14 @@ export function startCursorBridge(
         sourceDeviceId: accountDeviceId,
         status: entry.status === "running" ? "running" : "idle",
         capabilityRevision: desktopCapabilityRevision(),
-        controllable: entry.desktopCanSend || entry.desktopCanList,
+        controllable: entry.desktopCanSend,
         runtimeKind: "desktop",
         protocol: "desktop_bridge",
         historyKind: "cursor_desktop",
         desktopCanList: entry.desktopCanList,
-        desktopCanSend:
-          acpReady() && Boolean(entry.cwd),
+        desktopCanSend: entry.desktopCanSend,
         desktopCanCreate: acpReady(),
-        desktopCanCancel: acpReady(),
+        desktopCanCancel: entry.desktopCanCancel,
         desktopCanRespondToPermission: entry.desktopCanRespondToPermission,
         desktopCanRespondToQuestion: entry.desktopCanRespondToQuestion,
         desktopCanRespondToPlan: entry.desktopCanRespondToPlan,
@@ -1009,6 +1010,7 @@ export function startCursorBridge(
     if (!capabilities) return;
     try {
       const catalog = await discoverCursorSessions({
+        ownsSession: id => ownership?.owns(id) === true,
         client,
         capabilities,
         acpSessionsRoot:
@@ -1024,7 +1026,7 @@ export function startCursorBridge(
           sourceDeviceId: accountDeviceId,
           status: current?.status ?? "idle",
           capabilityRevision: capabilities.revision,
-          controllable: Boolean(entry.cwd),
+          controllable: Boolean(entry.cwd) && ownership?.owns(entry.sessionId) === true,
           runtimeKind: "legacy_acp",
           protocol: "acp",
           historyKind:
@@ -1102,7 +1104,7 @@ export function startCursorBridge(
       ? { desktopHealth: () => {
           const desktop = desktopRuntime.capabilitySnapshot();
           const acpExecutionReady = acpReady();
-          return { ...desktop, acpExecutionReady, canSend: acpExecutionReady, canCreate: acpExecutionReady };
+          return { ...desktop, acpExecutionReady, canCreate: acpExecutionReady };
         } }
       : {}),
   };
@@ -1981,6 +1983,7 @@ export function startCursorBridge(
   }
 
   async function ensureAdapter(sessionId: string): Promise<CursorAdapter> {
+    if (!ownership?.owns(sessionId)) throw new Error(RELAY_UNAVAILABLE);
     const existing = adapters.get(sessionId);
     if (existing) return existing;
     if (!(await ensureAcpReady())) throw acpNotReadyError();
@@ -2222,6 +2225,7 @@ export function startCursorBridge(
       // history coverage. Only the retained journal or Desktop reader above
       // can supply an authoritative read-only transcript for this profile.
       if (localRecovery) throw new Error("cursor_selfhost_history_unavailable");
+      if (!ownership?.owns(sessionId)) throw new Error(RELAY_UNAVAILABLE);
       const cwd = session.cwd;
       if (!cwd) throw new Error("cursor_session_workspace_unavailable");
       // This boundary tells every subscribed endpoint to replace its current
@@ -2539,7 +2543,7 @@ export function startCursorBridge(
       operation.phase,
     )
       ? "queued"
-      : operation.phase;
+      : operation.phase === "forwarded" ? "handedOff" : operation.phase;
     publishCursorEvent(
       preparing && operation.phase !== "completed" ? operation.submittedSessionId : operation.canonicalSessionId ?? operation.submittedSessionId,
       "delivery",
@@ -2610,10 +2614,27 @@ export function startCursorBridge(
       publishOperation(prepared.operation, true);
       return;
     }
-    const prepareOnly = opened.prepareOnly === true;
-    if (prepareOnly && (opened.content !== undefined || opened.model !== undefined))
-      throw new Error("cursor_prepare_invalid");
-    if (prepareOnly && origin?.runtimeKind !== "desktop") throw new Error("cursor_continuation_source_invalid");
+    if (origin?.runtimeKind === "desktop") {
+      if (!desktopRuntime || !origin.desktopCanSend || opened.prepareOnly || optionalCursorModel(opened.model))
+        throw new Error(RELAY_UNAVAILABLE);
+      if (opened.capabilityRevision !== origin.capabilityRevision)
+        throw new Error("cursor_capability_revision_stale");
+      if (operationStore.hasUnresolved(submittedSessionId, intentId))
+        throw new Error("cursor_previous_delivery_unknown");
+      const prompt = await preparePromptParts(submittedSessionId, requireString(opened.content, "content"), origin.cwd);
+      if (prompt.images.length) throw new Error("cursor_desktop_images_unsupported");
+      operationStore.transition(intentId, "dispatching");
+      const receipt = await desktopRuntime.send(submittedSessionId, prompt.text, intentId);
+      if (!receipt.accepted) {
+        if (receipt.safeToRetry) operationStore.transition(intentId, "failedBeforeHandoff", receipt.code);
+        throw new Error(receipt.code);
+      }
+      operationStore.transition(intentId, "forwarded");
+      publishOperation(operationStore.get(intentId)!);
+      return;
+    }
+    if (origin && !ownership?.owns(origin.sessionId)) throw new Error(RELAY_UNAVAILABLE);
+    if (opened.prepareOnly) throw new Error("cursor_continuation_source_invalid");
     if (!(await ensureAcpReady())) throw acpNotReadyError();
     const requestedCapability = requireString(
       opened.capabilityRevision,
@@ -2645,63 +2666,20 @@ export function startCursorBridge(
       };
     }
     if (execution) {
+      if (!ownership?.owns(execution.sessionId)) throw new Error(RELAY_UNAVAILABLE);
       operationStore.bind(intentId, execution);
       restoreExecution(execution);
     }
-    if (prepareOnly && execution?.continuationPreparation && !execution.continuationPreparation.ready) {
-      try {
-        adapter = await ensureAdapter(execution.sessionId);
-        await adapter.ready();
-      } catch (error) {
-        if (!(error instanceof Error) || error.message !== "cursor_acp_session_not_found") throw error;
-        // session/new can be memory-only until the first prompt. No public
-        // binding or user turn exists here; keep the frozen source, retire only
-        // this proven missing preparation, and let normal creation journal the
-        // replacement. Unknown/completed/user-prompt operations forbid recovery.
-        operationStore.recoverMissingPreparation(intentId, execution.sessionId);
-        adapters.delete(execution.sessionId);
-        sessions.delete(execution.sessionId);
-        execution = null;
-        adapter = undefined;
-      }
-    }
     if (!operationStore.get(intentId)?.preparedPrompt) {
-      const contextStartedAt = performance.now();
-      const prompt = prepareOnly ? { text: "", images: [] } : await preparePromptParts(
+      const prompt = await preparePromptParts(
         submittedSessionId,
         requireString(opened.content, "content"),
         execution?.cwd ?? origin?.cwd ??
           (typeof opened.cwd === "string" && opened.cwd ? opened.cwd : undefined),
       );
-      const sourceSettings = prepareOnly && !execution
-        ? await desktopRuntime!.readContinuationSettings(origin!.sessionId) : undefined;
-      const context =
-        !execution && origin?.runtimeKind === "desktop"
-          ? await desktopRuntime!.readContinuationContext(origin.sessionId)
-          : undefined;
-      if (sourceSettings) {
-        const current = await desktopRuntime!.readContinuationSettings(origin!.sessionId);
-        if (JSON.stringify(current) !== JSON.stringify(sourceSettings))
-          throw new Error("cursor_context_source_changed");
-      }
-      log(`cursor preparation ${intentId}: context ready in ${Math.round(performance.now() - contextStartedAt)}ms`);
-      operationStore.setPreparedPrompt(intentId, {
-        ...prompt,
-        ...(sourceSettings ? { sourceSettings } : {}),
-        ...(context
-          ? {
-              context: context.context,
-              contextCheckpoint: context.checkpoint,
-              ...(context.images?.length
-                ? { contextImages: context.images }
-                : {}),
-            }
-          : {}),
-      });
+      operationStore.setPreparedPrompt(intentId, prompt);
     }
     if (!execution) {
-      const checkpoint =
-        operationStore.get(intentId)?.preparedPrompt?.contextCheckpoint;
       const cwd = await fs.realpath(
         origin?.cwd ?? requireString(opened.cwd, "cwd"),
       );
@@ -2717,15 +2695,14 @@ export function startCursorBridge(
       });
       operationStore.transition(intentId, "creating");
       const ready = await adapter.ready();
+      if (!ownership) throw new Error("cursor_operation_store_unavailable");
+      ownership.created(ready.sessionId);
       execution = {
         sessionId: ready.sessionId,
         originSessionId: origin?.sessionId ?? null,
         writeQueueId: submittedSessionId,
         cwd,
         capabilityRevision: ready.capabilities.revision,
-        ...(checkpoint ? { contextCheckpoint: checkpoint } : {}),
-        ...(prepareOnly ? { continuationPreparation: { intentId,
-          settings: operationStore.get(intentId)!.preparedPrompt!.sourceSettings!, ready: false } } : {}),
       };
       // Once this commits no failure path may discard the canonical identity.
       operationStore.bind(intentId, execution);
@@ -2752,44 +2729,6 @@ export function startCursorBridge(
       // Recovery before session/new is safe; a process which entered creation
       // was changed to unknown by the store and cannot reach this branch.
       throw new Error("cursor_binding_unavailable");
-    }
-    if (prepareOnly) {
-      const preparation = execution.continuationPreparation;
-      if (preparation && !preparation.ready) {
-        if (!client.setConfigOption) throw new Error("cursor_model_selection_unsupported");
-        const ready = await (adapter ?? await ensureAdapter(execution.sessionId)).ready();
-        // ACP advertises model variants in session/new/load, not necessarily initialize.
-        const capabilities = client.setModelSettings
-          ? await client.setModelSettings(execution.sessionId, preparation.settings)
-          : await client.setConfigOption(execution.sessionId, "model",
-              resolveCursorContinuationModel(preparation.settings, ready.capabilities.modelIds));
-        acpCapabilities = capabilities;
-        execution = { ...execution, capabilityRevision: capabilities.revision,
-          continuationPreparation: { ...preparation, ready: true } };
-        operationStore.bind(intentId, execution);
-        restoreExecution(execution);
-        const session = sessions.get(execution.sessionId);
-        if (session) session.capabilityRevision = capabilities.revision;
-      }
-      operationStore.transition(intentId, "completed");
-      publishOperation(operationStore.get(intentId)!);
-      publishSnapshot();
-      return;
-    }
-    const preparation = execution.continuationPreparation;
-    if (preparation?.firstPromptIntent && preparation.firstPromptIntent !== intentId &&
-        operationStore.get(intentId)?.preparedPrompt?.context)
-      throw new Error("cursor_continuation_context_already_claimed");
-    if (preparation && (!preparation.firstPromptIntent || preparation.firstPromptIntent === intentId ||
-        operationStore.get(preparation.firstPromptIntent)?.phase === "failedBeforeHandoff")) {
-      if (!preparation.ready) throw new Error("cursor_continuation_not_ready");
-      const captured = operationStore.get(preparation.intentId)?.preparedPrompt;
-      if (!captured?.context) throw new Error("cursor_context_unavailable");
-      operationStore.setPreparedPrompt(intentId, { ...operationStore.get(intentId)!.preparedPrompt!,
-        context: captured.context, contextImages: captured.contextImages,
-        contextCheckpoint: captured.contextCheckpoint });
-      operationStore.bind(intentId, { ...execution,
-        continuationPreparation: { ...preparation, firstPromptIntent: intentId } });
     }
     await queueOperation(operationStore.get(intentId)!, adapter);
   }
@@ -3090,6 +3029,7 @@ export function startCursorBridge(
       return;
     }
     if (opened.type === "cursor_cancel") {
+      if (!ownership?.owns(sessionId)) throw new Error(RELAY_UNAVAILABLE);
       const execution = operationStore?.execution(sessionId);
       const targetId = execution?.sessionId ?? sessionId;
       const adapter =
@@ -3909,9 +3849,9 @@ export function startCursorBridge(
                   configured: desktopHealth?.configured === true,
                   connected: desktopHealth?.connected === true,
                   canList: desktopHealth?.canList === true,
-                  canSend: acpReady(),
+                  canSend: desktopHealth?.canSend === true,
                   canCreate: acpReady(),
-                  canCancel: acpReady(),
+                  canCancel: false,
                   canRespondToPermission: false,
                   canRespondToQuestion: false,
                   canRespondToPlan: false,

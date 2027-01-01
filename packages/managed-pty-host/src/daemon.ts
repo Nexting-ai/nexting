@@ -149,6 +149,18 @@ const CODEX_MCP_ENV_VARS = [
 ] as const;
 
 /**
+ * Nobody sits at a terminal that a phone opened or another agent woke, so nobody
+ * can answer Codex's update menu there. Only this child gets the setting, also on resume.
+ * Approvals, trust prompts and the user's own Codex settings stay as they are.
+ */
+function skipCodexUpdateMenu(spec: { engine: string; command: string; args: string[] }): void {
+  const binary = path.basename(spec.command).toLowerCase().replace(/\.(?:exe|cmd|bat)$/, "");
+  if (spec.engine === "codex" && binary === "codex") {
+    spec.args.unshift("-c", "check_for_update_on_startup=false");
+  }
+}
+
+/**
  * Probes whether a Codex binary supports `--no-daemon` (introduced in Codex 0.180+
  * to bypass the shared `app-server --managed-daemon` that otherwise leaks env vars
  * across PTYs). Cached per `(platform, command)`.
@@ -368,6 +380,26 @@ function hasCodexReadOnlySandbox(args: readonly string[]): boolean {
   return args.some((a) => a === "--sandbox=read-only");
 }
 
+// Launch switches that turn an engine's approval prompts off: those of
+// `resolveAgentLaunchSpec`, then other spellings for a command the user typed.
+const NO_APPROVAL_LAUNCH_ARGS = new Set([
+  "--dangerously-skip-permissions",
+  "danger-full-access",
+  "--auto",
+  "yolo",
+  "--dangerously-bypass-approvals-and-sandbox",
+  "--yolo",
+  "bypassPermissions",
+]);
+
+function runsWithoutApprovals(args: readonly string[] = []): boolean {
+  // `--sandbox=danger-full-access` says the same as `--sandbox danger-full-access`.
+  return args.some((arg) => NO_APPROVAL_LAUNCH_ARGS.has(arg.slice(arg.indexOf("=") + 1)));
+}
+
+/** These report `idle` once they are ready. Until then they load, or ask something without reporting it. */
+const REPORTS_WHEN_READY = new Set(["claude", "codex"]);
+
 export class ManagedPtyDaemon {
   readonly paths: DaemonEndpointPaths;
   readonly daemonId = `daemon_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
@@ -397,6 +429,8 @@ export class ManagedPtyDaemon {
       autoDerived: boolean;
       lastOscState?: AgentOscState;
       explicitStop?: boolean;
+      /** Resumed for a message and nothing typed yet. */
+      untouched?: boolean;
     }
   >();
   private readonly reconcileIntervalMs: number;
@@ -480,6 +514,16 @@ export class ManagedPtyDaemon {
       initialDeliverySettleMs:
         options.boardInitialDeliverySettleMs ?? (options.spawnPty ? 0 : 1500),
       maxResponseBytes: options.boardMaxResponseBytes,
+      // Every terminal opened from the app or the phone shares one access
+      // profile, so compare how the two were launched as well.
+      canInstruct: (authorPtyId, targetPtyId) => {
+        const live = this.manager.list({ includeExited: false });
+        const argsOf = (ptyId?: string) =>
+          live.find((summary) => summary.ptyId === ptyId)?.args;
+        return (
+          !runsWithoutApprovals(argsOf(targetPtyId)) || runsWithoutApprovals(argsOf(authorPtyId))
+        );
+      },
       deliverToPty: async (ptyId, text, context) => {
         try {
           const summary = this.manager.inspect(ptyId);
@@ -498,14 +542,19 @@ export class ManagedPtyDaemon {
               this.isBoardAgent(live);
           };
           if (!canDeliver()) return { ok: false, error: "board_access_denied" };
+          // The text ends with Enter, which would also accept an approval the
+          // receiving program has open. Sessions side by side may not do that.
+          const mayType = () => !context.fromSibling || this.hasNoOpenApproval(ptyId);
+          if (!mayType()) return { ok: false, error: "approval_state_unknown" };
           const ack = await this.manager.sendPrompt({
             requestId: `board_${randomUUID()}`,
             ptyId,
             text,
             submit: true,
             bracketedPaste: "auto",
-            canWrite: canDeliver,
+            canWrite: () => canDeliver() && mayType(),
           });
+          if (binding) binding.untouched = false;
           return {
             ok: ack.ok === true,
             ...(ack.error ? { error: ack.error } : {}),
@@ -711,6 +760,7 @@ export class ManagedPtyDaemon {
     autoDerived: boolean;
     lastOscState?: AgentOscState;
     explicitStop?: boolean;
+    untouched?: boolean;
   } | null {
     const existing = this.ptyBoardBindings.get(summary.ptyId);
     const scopeId = this.boardScopeForPty(summary);
@@ -811,6 +861,21 @@ export class ManagedPtyDaemon {
     }
   }
 
+  /** Some programs never report their state. Without a report, assume a question may be open. */
+  private hasNoOpenApproval(ptyId: string): boolean {
+    if (!this.isPtyRunning(ptyId)) return false;
+    const live = this.manager.inspect(ptyId);
+    const reported = live.metadata.oscStatus?.state;
+    if (reported !== undefined) return reported !== "blocked";
+    // On start, Claude Code may ask about a new MCP server and Codex about changed hooks.
+    if (REPORTS_WHEN_READY.has(live.metadata.engine?.trim().toLowerCase() ?? "")) return false;
+    return runsWithoutApprovals(live.args) || this.ptyBoardBindings.get(ptyId)?.untouched === true;
+  }
+
+  private waitsOnBoardNote(seq: number, handle: string): string {
+    return `Not delivered yet: #${seq} waits on the board and is typed in once "${handle}" reports that it is idle. Do not send it again.`;
+  }
+
   private projectPtyOscToBoard(summary: PtySummary, status: OscProgramStatus): void {
     try {
       const binding = this.ensurePtyBoardBinding(summary);
@@ -864,6 +929,7 @@ export class ManagedPtyDaemon {
       const summary = this.manager.inspect(ptyId);
       const binding = this.ensurePtyBoardBinding(summary);
       if (!binding) return;
+      binding.untouched = false;
       void (async () => {
         if (!this.board.hasMemberForPty(binding.scopeId, summary.ptyId)) {
           await this.board.registerMember(
@@ -1923,6 +1989,7 @@ export class ManagedPtyDaemon {
             commandOverride: msg.commandOverride,
             metadata: effectiveMetadata,
           });
+          if (conn.clientKind === "mobile_relay") skipCodexUpdateMenu(spec);
           const mode = msg.mode ?? "new";
           const checkOccupancy = msg.checkOccupancy !== false;
           const lockKey = spec.metadata.nativeSessionId
@@ -3413,19 +3480,27 @@ export class ManagedPtyDaemon {
         ...(validated.refs ? { refs: validated.refs } : {}),
         ...(validated.idempotencyKey ? { idempotencyKey: validated.idempotencyKey } : {}),
       });
-      const member = this.board.store
-        .loadScopeSync(accountKey, validated.scopeId)
-        .members.get(canonicalHandle);
+      const scope = this.board.store.loadScopeSync(accountKey, validated.scopeId);
+      const member = scope.members.get(canonicalHandle);
+      const delivered =
+        member !== undefined &&
+        (member.cursors.lastDeliveredSeq >= posted.event.seq ||
+          (member.state === "idle_alive" &&
+            (!this.board.isSiblingRoute(scope, author.handle, canonicalHandle) ||
+              this.hasNoOpenApproval(runningSummary.ptyId))));
       return {
         status: "already_running",
         target: buildRefreshedTarget(),
         ptyId: runningSummary.ptyId,
         handle: canonicalHandle,
-        delivered: true,
+        delivered,
         seq: posted.event.seq,
         ...(member?.pendingWakeSeq !== undefined
           ? { pendingWakeSeq: member.pendingWakeSeq }
           : {}),
+        ...(delivered
+          ? {}
+          : { note: this.waitsOnBoardNote(posted.event.seq, canonicalHandle) }),
       };
     }
 
@@ -3699,6 +3774,19 @@ export class ManagedPtyDaemon {
       };
     }
 
+    // The session's folder below is the project itself, not the copy it worked in.
+    const workedIn = targetSession.ptyId
+      ? this.workspaceProvisioner.findByPtyId(targetSession.ptyId)
+      : null;
+    if (workedIn && workedIn.mode !== "inherit") {
+      return {
+        status: "blocked",
+        reason: "not_resumable",
+        target: targetSession,
+        note: "This helper worked in its own copy of the project",
+      };
+    }
+
     const cwd = targetSession.workspaceRoot?.trim();
     if (!cwd) {
       return {
@@ -3954,6 +4042,7 @@ export class ManagedPtyDaemon {
             : {}),
         },
       });
+      skipCodexUpdateMenu(spec);
       const launchCmd = this.buildEngineSpawnCommandAndArgs(spec);
 
       const newPtyId = this.ownershipAuth.allocatePtyId();
@@ -3986,6 +4075,7 @@ export class ManagedPtyDaemon {
         scopeId: validated.scopeId,
         handle: canonicalHandle,
         autoDerived: targetSession.handle === null,
+        untouched: true,
       });
 
       let summary: PtySummary;
@@ -4082,20 +4172,26 @@ export class ManagedPtyDaemon {
           accessProfile: effectiveAccessProfile,
           sessionKind: wakeSessionKind,
         };
-      const latestMember = this.board.store
-        .loadScopeSync(accountKey, validated.scopeId)
-        .members.get(canonicalHandle);
+      const scope = this.board.store.loadScopeSync(accountKey, validated.scopeId);
+      const latestMember = scope.members.get(canonicalHandle);
+      const delivered =
+        Boolean(validated.prompt) &&
+        (!this.board.isSiblingRoute(scope, author.handle, canonicalHandle) ||
+          this.hasNoOpenApproval(summary.ptyId));
 
       return {
         status: "woken",
         target: updatedTarget,
         ptyId: summary.ptyId,
         handle: canonicalHandle,
-        delivered: Boolean(validated.prompt),
+        delivered,
         ...(postedSeq !== undefined ? { seq: postedSeq } : {}),
         ...(latestMember?.pendingWakeSeq !== undefined
           ? { pendingWakeSeq: latestMember.pendingWakeSeq }
           : {}),
+        ...(postedSeq === undefined || delivered
+          ? {}
+          : { note: this.waitsOnBoardNote(postedSeq, canonicalHandle) }),
       };
     });
   }

@@ -73,6 +73,10 @@
 "没有匹配的会话" = "No matching sessions";
 "消息序号无效。" = "Invalid message sequence.";
 "电脑上的项目路径" = "Project path on computer";
+"Nexting 没有这条会话的新建记录，不能在这里继续。请在电脑上的原应用或终端里继续，或新建一条会话。" = "Nexting has no record of starting this conversation, so it cannot continue it here. Continue in its app or a terminal on your computer, or start a new one.";
+"电脑上的 Antigravity 还没有启用 Nexting。请打开它的 Automations 页，启用 Nexting，然后再试。只需一次。" = "Nexting is not turned on in Antigravity on your computer. Open its Automations page, turn on Nexting once, then try again.";
+"电脑上的 Cursor 没有打开这条会话。请在 Cursor 里打开后刷新，或新建一条会话。" = "Cursor does not have this conversation open. Open it in Cursor on your computer and refresh, or start a new one.";
+"请在电脑上继续这条会话，或新建一条会话。" = "Continue this conversation on your computer, or start a new one.";
 "电脑会话尚未就绪，消息已保留在输入框。" = "Computer session is not ready. Your draft was kept.";
 "电脑公钥无效。" = "Invalid computer public key.";
 "电脑尚未确认。请先在列表中核对会话，再决定是否重试。" = "Check the session list before retrying this unconfirmed operation.";

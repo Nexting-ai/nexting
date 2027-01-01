@@ -6,6 +6,7 @@ The bridge runs on the computer that owns the conversation. When the phone sends
 | --- | --- |
 | Start and supervise the local bridges | [Desktop bridge entry point](desktop-bridge/src/selfhost-cli.ts) and [child process supervisor](desktop-bridge/src/selfhost-supervisor.ts) |
 | Connect a bridge to the chosen relay | [Native bridge entry point](cc-bridge/src/selfhost-cli.ts) and [self-hosted connection settings](cc-bridge/src/selfhost/config.ts) |
+| [Session ownership](../../docs/zh/session-ownership.md) | [Creation evidence and independent CLI resume checks](cc-bridge/src/session-ownership.ts) |
 | Claude Code | [Claude adapter](cc-bridge/src/engine/claude-adapter.ts) |
 | Codex | [Codex adapter](cc-bridge/src/engine/codex-adapter.ts) |
 | Cursor | [Cursor implementation](cc-bridge/src/cursor/) |

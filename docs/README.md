@@ -13,6 +13,7 @@ Nexting's documentation is organized by what you want to do right now.
 
 | Guide | What it explains |
 | --- | --- |
+| [Session ownership](reference/architecture-and-security.md#5-native-engine-isolation--coexistence-with-official-nexting) ([产品结构 · 会话归属与消息中转](zh/session-ownership.md)) | Which CLI sessions Nexting can resume and how it relays to external owners |
 | [How It Works](concepts/how-it-works.md) | Why the lead agent decides from facts, how pledges and the notary work, what per-kind accuracy and end-to-end cost measure, and when **not** to dispatch |
 | [How Nexting Differs](concepts/comparison.md) ([中文](zh/comparison.md)) | Honest side-by-side comparison with `agent-cast`, Orca, T3 Code, Happy, and Agent Autoloop |
 | [Open Source vs. Commercial](concepts/open-vs-closed.md) ([中文](zh/open-vs-closed.md)) | Exactly which modules are MIT-licensed here, which hosted/hardware services stay proprietary, and our one-way dependency guarantee |

@@ -88,6 +88,22 @@ export function claudeSessionsActiveElsewhere(opts: LiveLookup = {}): Set<string
   return new Set(live.filter((row) => !descendsFrom(row.pid, self, parentOf)).map((row) => row.sessionId));
 }
 
+/** The phone chooses the id of a new conversation. An id that already has a
+ * transcript is an existing conversation: starting it "as new" would run a
+ * second process on it and later count as proof that Nexting created it.
+ * A folder that cannot be checked counts as taken. */
+export function claudeTranscriptExists(sessionId: string, projects: string): boolean {
+  const missing = (error: unknown) => ["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "");
+  try {
+    return fs.readdirSync(projects).some((folder) => {
+      try { fs.lstatSync(path.join(projects, folder, `${sessionId}.jsonl`)); return true; }
+      catch (error) { return !missing(error); }
+    });
+  } catch (error) {
+    return !missing(error);
+  }
+}
+
 const EXISTING_SESSION_MUTATIONS = new Set([
   "cc_attach", "cc_send", "cc_answer", "cc_deny", "cc_set_model", "cc_interrupt",
 ]);

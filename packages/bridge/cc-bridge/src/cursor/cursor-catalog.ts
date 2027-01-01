@@ -21,6 +21,7 @@ export type CursorCatalogDeps = {
   capabilities: CursorCapabilitySnapshot;
   acpSessionsRoot: string;
   ownerUid?: number;
+  ownsSession?: (id: string) => boolean;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -155,7 +156,9 @@ async function fallbackSessions(deps: CursorCatalogDeps): Promise<CursorCatalogE
     const meta = await readOwnedJson(path.join(candidateReal, "meta.json"), ownerUid);
     if (!meta) continue;
     const sessionId = metadataSessionId(meta, child.name);
-    if (!sessionId) continue;
+    // ACP load/resume acquires a client. A filesystem scan cannot take
+    // ownership of a session merely to verify a row.
+    if (!sessionId || !deps.ownsSession?.(sessionId)) continue;
     const rawCwd = boundedString(meta.cwd, 8_192);
     if (!rawCwd || !path.isAbsolute(rawCwd)) continue;
     let cwd: string;

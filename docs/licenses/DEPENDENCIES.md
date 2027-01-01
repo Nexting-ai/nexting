@@ -6,7 +6,7 @@ The OpenClaw plugin under `plugin/` also uses `ws` (MIT, `^8.23.2`, locked at `8
 
 ## Terminal and protocol modules
 
-The local hosts in `packages/terminal-host` and `packages/managed-pty-host` use node-pty 1.1.0 (MIT) and the respective local shared package. Both `shared/managed-pty` and `shared/remote-terminal` use @xterm/headless 6.0.0 (MIT). Remote terminal also uses @xterm/xterm 6.0.0 (MIT). Preserve the [xterm notice](../../shared/remote-terminal/NOTICE) and installed dependency notices when bundling. The build uses TypeScript, tsx, @types/node and, for the browser and terminal host, esbuild. Linux native helpers link against system PAM and libsystemd. The [Swift package](../../packages/remote-protocol/Package.swift) has no external package dependencies.
+The local hosts in `packages/terminal-host` and `packages/managed-pty-host` use node-pty 1.1.0 (MIT) and the respective local shared package. Both `shared/managed-pty` and `shared/remote-terminal` use @xterm/headless 6.0.0 (MIT). Remote terminal also uses @xterm/xterm 6.0.0 (MIT). Preserve the [xterm notice](../../shared/remote-terminal/NOTICE) and installed dependency notices when bundling. The build uses TypeScript, tsx, @types/node and, for the browser and terminal host, esbuild. Linux native helpers link against system PAM and libsystemd. The Windows helper compiles nlohmann/json 3.11.3 (MIT), one header that you download yourself. The [Swift package](../../packages/remote-protocol/Package.swift) has no external package dependencies.
 
 ## Package Summary
 

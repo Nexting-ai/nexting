@@ -1,3 +1,4 @@
+import { sessionOwnership } from "../src/session-ownership.js";
 import { afterEach, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
@@ -133,6 +134,10 @@ it.each(["exact", "replaced-process", "pending-successor"])("Web creates, writes
   });
   try {
     await until(() => wire.some(frame => frame.type === "e2e_policy_ack"));
+    await send({ type: "cc_term_start", sessionId, termId: "external-term", cwd: home, cols: 100, rows: 30 });
+    await until(() => wire.some(frame => frame.type === "cc_term_bye" && frame.termId === "external-term"));
+    expect(mocks.spawn).not.toHaveBeenCalled();
+    sessionOwnership("claude", "account-test", "synthetic-device", state).created(sessionId);
     await send({ type: "cc_term_start", sessionId, termId, cwd: home, cols: 100, rows: 30 });
     await until(() => !!onData); onData!("synthetic prompt\r\n");
     await send({ type: "cc_term_input", sessionId, termId, requestId: "send-request", data: "synthetic task\r" });
