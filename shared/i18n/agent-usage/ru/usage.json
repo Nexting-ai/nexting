@@ -1,0 +1,23 @@
+{
+  "five_hour": "5 ч",
+  "seven_day": "Неделя",
+  "billing": "Оплата",
+  "usage": "Расход",
+  "resetMinutes": "{minutes} мин",
+  "resetHours": "{hours} ч",
+  "resetHoursMinutes": "{hours} ч {minutes} мин",
+  "resetDays": "{days} дн.",
+  "resetDaysHours": "{days} дн. {hours} ч",
+  "resetPhrase": "Сброс через {duration}",
+  "stale": "Ещё не обновлено",
+  "lastKnown": "Последний известный расход",
+  "justUpdated": "Только что обновлено",
+  "asOf": "На {time}",
+  "dataAsOf": "Данные на {time}",
+  "waitingFact": "{name} · {window} · Ожидаем следующего периода",
+  "unavailableFact": "{name} · {window} · Нет данных о расходе",
+  "remainingFact": "{name} · {window} · Осталось {percent}%",
+  "detailsSeparator": ", ",
+  "waiting": "Ожидаем следующего периода",
+  "unavailable": "Пока нет данных о расходе"
+}

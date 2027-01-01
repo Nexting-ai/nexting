@@ -75,12 +75,16 @@
       "sha256": "7ad0fa40a83f072490be79ecd56c12b28706ce83810285c001284994b2aaa1db"
     },
     {
+      "target": ".github/workflows/self-build.yml",
+      "sha256": "7c9f99aa86edd4e1b373213e75c06ebb577fb7d91d422ae70c8622011a1491f1"
+    },
+    {
       "target": ".github/workflows/team-review.yml",
       "sha256": "35c595ee4f785c43ba38d147e63978c2eb2d846e3068527dac04d193e6e891d5"
     },
     {
       "target": ".gitignore",
-      "sha256": "af73fd4f85702d67271dd4345a689a58f36b4a207094546746953d72af73fcb5"
+      "sha256": "3d7ee02e2941831518f6e7d645772a0f2e13d0d859f72ee6a2868ca759241f46"
     },
     {
       "target": "AGENTS.md",
@@ -1032,7 +1036,7 @@
     },
     {
       "target": "apps/web/test/browser.test.ts",
-      "sha256": "1b135056cc584d5d3809479a5d3029809459b1e68e4d01223cf6c781101100af"
+      "sha256": "5c04ee8b08fd0d6a3f600484c1abf782e53f6d4b09f1f9b32c2ebcb55e04964d"
     },
     {
       "target": "apps/web/test/cc-transcript.test.ts",
@@ -1176,7 +1180,7 @@
     },
     {
       "target": "CONTRIBUTING.md",
-      "sha256": "f5fa736d6402f387c2b326b4609e45d26b8ad4243844c379bae09943b8c8f713"
+      "sha256": "8ad7a293634d0db7759ed3d04309057540c38316f351c5f170021bde25b8fd9a"
     },
     {
       "target": "deploy/Caddyfile",
@@ -1244,7 +1248,7 @@
     },
     {
       "target": "docs/concepts/open-vs-closed.md",
-      "sha256": "eaa8d578be0a601a6762170e5616e288b792503658a831f07231d28eae50a8ae"
+      "sha256": "3519be7dcc789bb5f672ee253579ee9015c26c47e125ac4346b1b31ec3c053e7"
     },
     {
       "target": "docs/getting-started/connect-phone.md",
@@ -1255,8 +1259,12 @@
       "sha256": "7ceeda122b590764139aa39e87ce771ee5f7d5fcb4cdb0d995a1eac5d10a3524"
     },
     {
+      "target": "docs/getting-started/self-build.md",
+      "sha256": "442120b909f97b4221eca8b00977bef81ff5f470de5be77711342a076f14f5cc"
+    },
+    {
       "target": "docs/licenses/DEPENDENCIES.md",
-      "sha256": "0d32b410b096024870f4ebc423d13acb1ee6e726734a3e7b7e1ea4f3bf70e033"
+      "sha256": "81228cdee57c2eabf9d0a7ea0befdd40e61aff7cc947b8ffd2891c06a17ad930"
     },
     {
       "target": "docs/licenses/THIRD-PARTY-LUCIDE.txt",
@@ -1332,7 +1340,7 @@
     },
     {
       "target": "docs/zh/open-vs-closed.md",
-      "sha256": "2f010f5b2c8647b7b118a3c15c270dad807355e1a14a6e444c7880dfdb247594"
+      "sha256": "7c31741a0543b46a36789fdf7e1694c1b6e4a30be5a3ea652bcceaa04c8813ad"
     },
     {
       "target": "docs/zh/quickstart-scheduler.md",
@@ -1352,7 +1360,7 @@
     },
     {
       "target": "package.json",
-      "sha256": "c6e2dfa0bf3126c6ddc279230a55eeba0b5d0dc8e936574068bd050ac8c6f07e"
+      "sha256": "968077a38a5087a44f8094416151d463a46da51bcab1a073bc4152b64fc468ea"
     },
     {
       "target": "packages/bridge/cc-bridge/package-lock.json",
@@ -1808,7 +1816,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/delivery-confirm.ts",
-      "sha256": "bc37564b31bd7215fd75fd6e82f815d7babd61e5df763112e65371d19f0b7f85"
+      "sha256": "3c649b6a9ca1b5900a0447df9e632102b16b87211b3b77bb4afc397b46a77f96"
     },
     {
       "target": "packages/bridge/cc-bridge/src/diagnostics.ts",
@@ -2835,6 +2843,10 @@
       "sha256": "ddfc33106fbe594cb54cd3f1bb47cfe5ca443ec477091706de5fa619f81c6268"
     },
     {
+      "target": "packages/bridge/cc-bridge/test/delivery-confirm.test.ts",
+      "sha256": "8f61aa6b8b0707350a076003d6bda5550c34e0d672324f3abd1a2c345632168b"
+    },
+    {
       "target": "packages/bridge/cc-bridge/test/e2e-canonical-vectors.json",
       "sha256": "ee245a08deaf26b1451421756a66fe35fe7c1c7d9f24a1d0e714f5d4433fc2f7"
     },
@@ -3237,6 +3249,10 @@
     {
       "target": "packages/connect/wrangler.example.jsonc",
       "sha256": "7d01c034f365d5f843ee3be2c245706851c9e31a005415b37fb7cc868baf7bfe"
+    },
+    {
+      "target": "packages/desktop/src/lib/terminal-host-transport-output.ts",
+      "sha256": "1799e428eaeb882223b0bc76900debabbd64623c3dc79e22d591880e8c1bdb77"
     },
     {
       "target": "packages/harness/package-lock.json",
@@ -4135,6 +4151,250 @@
       "sha256": "031737a3f4e5bad6ea3bd77e40ed2dd34d32b2635055eae9fc423689f01a6ffc"
     },
     {
+      "target": "packages/managed-pty-host/.gitignore",
+      "sha256": "790e3169bc19b046fe55ba1da6d13b976c28363c8c00462a2195fe5faf260910"
+    },
+    {
+      "target": "packages/managed-pty-host/package-lock.json",
+      "sha256": "36a4e893e286c9a09e644988795aeb962982157b8692c1c4d4541e6d04122511"
+    },
+    {
+      "target": "packages/managed-pty-host/package.json",
+      "sha256": "2a592dcc96bdc2a5e4acbf116f61b10b9256e4de5ca846c1ec2bcb369248c2ea"
+    },
+    {
+      "target": "packages/managed-pty-host/README.md",
+      "sha256": "c9096b851e5a2f8f0e5f69592c0e94eba7faedafbd436b0841e545c0db5e2750"
+    },
+    {
+      "target": "packages/managed-pty-host/scripts/mark-cli-executable.mjs",
+      "sha256": "c3c10e0622a0203a18b9eaed152fea5c8149d9d83b2a21470da67c4caf5e669e"
+    },
+    {
+      "target": "packages/managed-pty-host/scripts/prepare-pty.mjs",
+      "sha256": "38b3e817094f1c7a41006ac958dd14d5b6ad99b15b830491b124618836dc3134"
+    },
+    {
+      "target": "packages/managed-pty-host/skills/nexting-agent-collab/SKILL.md",
+      "sha256": "dda20f2f3ea2e038822bd0ad122e964f1fdde3cf33ef665ebe378be02e80e8e9"
+    },
+    {
+      "target": "packages/managed-pty-host/src/agent-board/board-service.ts",
+      "sha256": "8c52b2669d25b9e26e28b68cb3e37ee29c3da0e94c28cd47c055c62fd9b61c48"
+    },
+    {
+      "target": "packages/managed-pty-host/src/agent-board/board-store.ts",
+      "sha256": "c635526fb61e9b28141e4915f039a609a64cefad65bc58b3a62423b270cef95e"
+    },
+    {
+      "target": "packages/managed-pty-host/src/agent-board/distributed-coordinator.ts",
+      "sha256": "bf03fd96b02e1c949e51c74eec45f41372b44e5c312d92212b3723fab49c1664"
+    },
+    {
+      "target": "packages/managed-pty-host/src/agent-board/http-peer-transport.ts",
+      "sha256": "aa547e211629a1d7f03f89e7436eddddc9470f67f0a7487b72e8c36ab62c1399"
+    },
+    {
+      "target": "packages/managed-pty-host/src/agent-board/index.ts",
+      "sha256": "367fc4c34e4c81fd77ca2b0c738045f72fb2069becff775fb40b1a48c44dfd9a"
+    },
+    {
+      "target": "packages/managed-pty-host/src/agent-board/peer-node.ts",
+      "sha256": "3bd5cefbb7be1ff0cef1317a98067fec957477912536a0e4228103d41adc2304"
+    },
+    {
+      "target": "packages/managed-pty-host/src/agent-cli/actions.ts",
+      "sha256": "3563db5265679052e8b12f8ebe82e13f94e11b79599e5893d3fae3dfdd95997d"
+    },
+    {
+      "target": "packages/managed-pty-host/src/agent-cli/args.ts",
+      "sha256": "56802915ca90b90a365945ef887131827e82aabfcf38860c8df6fa8aa7d8f978"
+    },
+    {
+      "target": "packages/managed-pty-host/src/agent-cli/bin.ts",
+      "sha256": "1d046fff07cb9c21d8f2c142fd8b768366fcc005022e7451629e1bdf7ed2674a"
+    },
+    {
+      "target": "packages/managed-pty-host/src/agent-cli/env.ts",
+      "sha256": "69ecb234e2ee0d0cce6f17d5a195820bc0217f4a07f4e38b2f1b7ed9f7c6651f"
+    },
+    {
+      "target": "packages/managed-pty-host/src/agent-cli/format.ts",
+      "sha256": "6f7518d55f47b5de37e0b537adeff0a22148e1d62be06b06a9ce453ea5669a8b"
+    },
+    {
+      "target": "packages/managed-pty-host/src/agent-cli/index.ts",
+      "sha256": "a6edc6bd5be28becbc2471f78c88864e9aca948a57dfcc00eb7098c4dc4e0314"
+    },
+    {
+      "target": "packages/managed-pty-host/src/agent-cli/mcp-server.ts",
+      "sha256": "3713381b75b920eef90a9712d3fff58ea6a0ff0ed60aaa39db341d275fe5bdf6"
+    },
+    {
+      "target": "packages/managed-pty-host/src/agent-cli/rpc-client.ts",
+      "sha256": "452251eeca29744ad67f6fe56c680570f3067eaee4a5c606531bf8b1cb1d227f"
+    },
+    {
+      "target": "packages/managed-pty-host/src/attachment-store.ts",
+      "sha256": "1052b457e32cfda08941d2ac40ee3dce38f67a7b7a09ca140f737a4e128502d8"
+    },
+    {
+      "target": "packages/managed-pty-host/src/cli.ts",
+      "sha256": "54cca21e2dffd4f529e33c3d9ac7fc5e6b7a0d57addfd1b361b266bd76a452e0"
+    },
+    {
+      "target": "packages/managed-pty-host/src/codex-daemon-probe.ts",
+      "sha256": "d7c28da6d1453a6b42a91b6c64c4702c465bbf2b7fedc84390846afa50893fab"
+    },
+    {
+      "target": "packages/managed-pty-host/src/daemon-lifecycle.ts",
+      "sha256": "62a7f88784ef76211db72740695c6f32c3f40ab31507bb9b2cd663f364b067f5"
+    },
+    {
+      "target": "packages/managed-pty-host/src/daemon.ts",
+      "sha256": "43221072247636470ae958599b3b684560bc31f5a05f97366e2c51cd8a93e081"
+    },
+    {
+      "target": "packages/managed-pty-host/src/endpoint.ts",
+      "sha256": "155c0bfeafa1b5260313520ef306ede64aeead53e305fb887a4ae65563404fe4"
+    },
+    {
+      "target": "packages/managed-pty-host/src/foreground-tracker.ts",
+      "sha256": "5ecf22d32522c19cc26d9e8976c52c0a394330178ee7207e0ea3bd78826ef726"
+    },
+    {
+      "target": "packages/managed-pty-host/src/index.ts",
+      "sha256": "f30e587c8888a4e7707180a04d189d43cda7c610c824d2a12993403259fe5857"
+    },
+    {
+      "target": "packages/managed-pty-host/src/ipc-client.ts",
+      "sha256": "a12c17d52e67f69fc5156f765f095e07ef565380c0f612c07db8dc5588de0337"
+    },
+    {
+      "target": "packages/managed-pty-host/src/mac-terminal-appearance.ts",
+      "sha256": "e54d60f4ae06ac7ff54fae557f7bc0f031ea4c7db60ea57d984d5e8a8fad62c4"
+    },
+    {
+      "target": "packages/managed-pty-host/src/ownership-auth.ts",
+      "sha256": "ccb596ef4fd6a9b442f9b7c1be3b8b51e717fc0f7e3d54f54cce2bf2c63ed776"
+    },
+    {
+      "target": "packages/managed-pty-host/src/pty-backend.ts",
+      "sha256": "d8554146601b4b17f8f08226a72a3204436c229b590ae3a8f049b389b0ec6dc8"
+    },
+    {
+      "target": "packages/managed-pty-host/src/resume-journal.ts",
+      "sha256": "7f297829fcfa1080ec461a6baf3aa7c965527926938f82a11b9e97c1cf3a3338"
+    },
+    {
+      "target": "packages/managed-pty-host/src/session-occupancy.ts",
+      "sha256": "32e4c93211b53f622b3b045d86cdaf9408f96c7bb155ba9b65807dbd33ac8ca6"
+    },
+    {
+      "target": "packages/managed-pty-host/src/session-reconciler.ts",
+      "sha256": "97a1d1f4330586a9fbbd976c3e031f8ebb4860b54ff4a4e3e49d02ea947c3596"
+    },
+    {
+      "target": "packages/managed-pty-host/src/skill-core.ts",
+      "sha256": "7c57df755416568dfcfc81334bd5bb1dc021eaaef8d85f43e4a7042b73eff510"
+    },
+    {
+      "target": "packages/managed-pty-host/src/skill-installer.ts",
+      "sha256": "d7ec0857e1e30f5feb0398301a59cc1da43f8450114654a588975fd40c899f25"
+    },
+    {
+      "target": "packages/managed-pty-host/src/win32-probes.ts",
+      "sha256": "52877a8bfe1270344e38d23231bc23df54915c40a627cc4ae0db7952da85f2be"
+    },
+    {
+      "target": "packages/managed-pty-host/src/workspace-provisioner.ts",
+      "sha256": "6e38431f4d3226f5320ada625973ec82649937c9291edac8213173a8f29430ac"
+    },
+    {
+      "target": "packages/managed-pty-host/test/agent-board-service.test.ts",
+      "sha256": "c9665827f0360aa6bb8d419daebb89a5d3e78ed0f7084c73d223883a120ef486"
+    },
+    {
+      "target": "packages/managed-pty-host/test/agent-board-store.test.ts",
+      "sha256": "5e31b8ba533f9b69ad721fe2c73a6b83597fb7d4655ae97c1f6ec2a466de26b3"
+    },
+    {
+      "target": "packages/managed-pty-host/test/agent-cli.test.ts",
+      "sha256": "d51a3636e509f3d68c487ede3307321857652c1f83a16e059c00fe5e882965c6"
+    },
+    {
+      "target": "packages/managed-pty-host/test/attachment-store.test.ts",
+      "sha256": "e8f5d1ce722a12ac00680d991fe989e0165d99763d3e2e7318314318d0c5343c"
+    },
+    {
+      "target": "packages/managed-pty-host/test/board-commit-guards.test.ts",
+      "sha256": "8ff97bbe11859920b558fa106bfef54cbef8a62f93f1c80b4b63ffcb8ef53327"
+    },
+    {
+      "target": "packages/managed-pty-host/test/daemon-agent-board.test.ts",
+      "sha256": "e127a8ca76b43ccfab52b97e6d623b3ecdcbddc8b729b96f6f936c090e50f039"
+    },
+    {
+      "target": "packages/managed-pty-host/test/daemon-integration.test.ts",
+      "sha256": "d230d01070a4ed9b0730c1ecff04aeed351a50ce734dca145ba882c10b5a6469"
+    },
+    {
+      "target": "packages/managed-pty-host/test/daemon-lifecycle.test.ts",
+      "sha256": "5cf2abec040e30b27e8796df962f34d4e49068a0e7a2b0ee6434ec336345bd2d"
+    },
+    {
+      "target": "packages/managed-pty-host/test/daemon-workspace-isolation.test.ts",
+      "sha256": "41661c366b9be72cf1fd50768361c9e40d3c7a40ab1aa7951e924d2c852479a1"
+    },
+    {
+      "target": "packages/managed-pty-host/test/distributed-board.test.ts",
+      "sha256": "f3ff3fd8eae7277cdb2f6f358dd81dd799f7fc6699ee2fa2244cb6b021cef5dc"
+    },
+    {
+      "target": "packages/managed-pty-host/test/foreground-tracker.test.ts",
+      "sha256": "3750717fd6154f31abef87744dc52f89f904e4bce194bdd12668abbdfbc527fa"
+    },
+    {
+      "target": "packages/managed-pty-host/test/mac-terminal-appearance.test.ts",
+      "sha256": "8b6050f6f45846b55dc17c1eec9f00e26650479a0b84ef28c9a1e49df53d96a2"
+    },
+    {
+      "target": "packages/managed-pty-host/test/ownership-auth.test.ts",
+      "sha256": "daa2b07a8a91a149555edb4f65d080f3e36ed9d444cfc6977ce2033e2c38b8ce"
+    },
+    {
+      "target": "packages/managed-pty-host/test/resume-journal.test.ts",
+      "sha256": "01e51b4c0415020f300051b43d6273718336f3943bcd2257e9dadb06217fbafe"
+    },
+    {
+      "target": "packages/managed-pty-host/test/session-occupancy.test.ts",
+      "sha256": "5a086952675fef7f2b3e3d5405ed2fd29fc765c333c97bd661054c615072d040"
+    },
+    {
+      "target": "packages/managed-pty-host/test/session-reconciler.test.ts",
+      "sha256": "f28f3a2671cfb72fe06e817b88c163879db334b56bae4d611f5974a6d4fa01cb"
+    },
+    {
+      "target": "packages/managed-pty-host/test/skill-installer.test.ts",
+      "sha256": "47f8e4324a0651df295893802f91ac68f337f1394e339a875fddab4f10ec4e60"
+    },
+    {
+      "target": "packages/managed-pty-host/test/unified-runtime-primitives.test.ts",
+      "sha256": "6600859317f8a61ad370eb32b967da09ca6c78d8ae4660e9ff68f32755573474"
+    },
+    {
+      "target": "packages/managed-pty-host/test/win32-probes.test.ts",
+      "sha256": "7af9980a02c9410e3ccc174d0d629f70c87c9003caf5f8deb5b763bcebb78ace"
+    },
+    {
+      "target": "packages/managed-pty-host/test/workspace-provisioner.test.ts",
+      "sha256": "5ca9350841ae2f6fe19961d420a082147e3c363bcb81fc35bf5bf3d2605c5107"
+    },
+    {
+      "target": "packages/managed-pty-host/tsconfig.json",
+      "sha256": "71a7e6da4b0e657c314922c45dc3d94df49b2a9b8a1fbd6d6cf71598c170a2c6"
+    },
+    {
       "target": "packages/mcp/.npmrc",
       "sha256": "a093bb2fed59d699b7f9a62a5203cc196054c624e9c39c6d908c9e7db5dd2464"
     },
@@ -4415,6 +4675,1006 @@
       "sha256": "12e67a034d21586dd5787534916a26a0cc2fe5ae4172c0cbb4404fb13fa66b61"
     },
     {
+      "target": "packages/remote-protocol/Package.swift",
+      "sha256": "9d3adb1bda96956aaed5a1ea634f45f6ae65da92145f26da5605c5458ba86bfe"
+    },
+    {
+      "target": "packages/remote-protocol/scripts/terminal-schema.mjs",
+      "sha256": "60ba71b09bb8e0d1d1ce7a2df09147513307fda3ce198431d9f8524dadfca7b3"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/AgentControlMessages.swift",
+      "sha256": "206c7e008d9e0bc8cdf5f7fa872a34885c06ebdc65c7e32419e9d86f4597b2af"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/NextingLocale.swift",
+      "sha256": "b5e15d946f591fdc45701b852e2f398bb2b84dfaabbc0c3246d18b5c5fbea44e"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteAgentBindingRequest.swift",
+      "sha256": "d9801dfb876bf95679a1ce2f5f575f014df72adb241143a8208449285ae3c5e8"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteAgentContext.swift",
+      "sha256": "26233bde7d858857210f3e4164ab5948a04540b807ef8c5499a640f34952f616"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteAgentObservationGate.swift",
+      "sha256": "9e2ba77888775bbb43d35889aabd16ba4ddf86699822d129b5a2a6e7bd189dfb"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteAgentObservationLease.swift",
+      "sha256": "b9003547cbd860a447831eeca8e14b18079984cb44a9ad9879d56eedcb5a683a"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteAgentResolveRequest.swift",
+      "sha256": "30ed48e7b7bd0be6ea5142de946204f45775ed109811fb62554a15c80e0f9d80"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteAutoUnlock.swift",
+      "sha256": "6e50977a04a3df396bf1825409d79ad45664e62db3777b415f90b5463d75d284"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteClipboard.swift",
+      "sha256": "c03c75b367872f8a02b6ba587e291abacb39fbf9ac46347886228d2a0cae44b4"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteClipboardSession.swift",
+      "sha256": "0976e5a65d6dc49f01659b22d9d9d6d6c13814f7f795713d75dabc8b11fedf32"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteCodexCopyPolicy.swift",
+      "sha256": "bd0baa623bc2a7c5d9d110af5978924603868f1a351c32b501e08f21047e99c9"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteComputerFocus.swift",
+      "sha256": "e3ad29d1ab6f71193ceccbfd4a6376d8715b40aefb504c991239fba2eb99b7a2"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteComputerKeyboard.swift",
+      "sha256": "1e9456bfecc7abc3c14823eb783c5dea32f6690a9e385fa74ec3255f9396cb33"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteComputerPointerPolicy.swift",
+      "sha256": "4b5530a500c5480cb493ae9439022fa260aa66b811df5f5714ef60fc28f2e704"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteComputerRosterPolicy.swift",
+      "sha256": "b62ac423366c0b82734d09394608593b45c78fe121af548039eeaf899dbb5534"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteConnectionStatistics.swift",
+      "sha256": "9e1071e2798b5f3cade5edb126d4e3e0e389bcc175daf8543931eeaa62d4de34"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteControlChromeCatalog.swift",
+      "sha256": "1c4ec6b29e75e24e592cb43d9ecb7879173b7b7c0b373a657bc768b535e0c7cd"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteControlChromeLayout.swift",
+      "sha256": "2b89c53c66c7c2746769a802db28dddf90eb772875d3f6b0cac2408e46ba9762"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteControllerGestureMapper.swift",
+      "sha256": "27210c351238c3eb8626dd34d4d12d39333a2a15ab30b7fdf9fd574806af80d0"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteControllerHandshakeReplay.swift",
+      "sha256": "6cbb13b394d1997574e743f41d636137f09e578f5fecc84a4b51955065e680c1"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteControllerRoomLink.swift",
+      "sha256": "f828eae98f78917c822f705c37bbf01461409fd97c6764f3a18126f857322cd9"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteControllerTextInput.swift",
+      "sha256": "a8cf2a1e86aef3e6ab6815f8f93f6a8d43253d649be0ec7562c7140c82d122c7"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteControlPlaneEndpoints.swift",
+      "sha256": "3cdd31d053efe21fd45584ceed80957dcb5253609aaa309ff36e20d5359c9e96"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteControlReadyRequestPolicy.swift",
+      "sha256": "22a6e56b2c9f12e85f7ace21f07bcf0dd21a86e35ba480c407235c6420a7fc51"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteCurrentSession.swift",
+      "sha256": "65cb29191e233cd5f83cfc02e44740cd7344cd0c5ee009f04e6a6055101bf775"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteCursor.swift",
+      "sha256": "c4f50eddb7a4f10238286f1cd9aa9c830a0e918ad5988b4f19be3c99d4ca78b5"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteCursorCapturePolicy.swift",
+      "sha256": "18296fe90dd81b7a007630ec1d11028812f28a6532bbbffe8f78a517b96ad79f"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteCursorOverlayLayout.swift",
+      "sha256": "006f8267ed5de9f689795cb0b71551b1371096404f6625b5231c65c2fbf6a788"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteCursorSessionPolicy.swift",
+      "sha256": "eceeecca17eafadb358348d33fa3cbd78f076ab77a8408ad764c9457f7d84a08"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteDictation.swift",
+      "sha256": "5736834a1ccb41704150fddb7df73d32bcef0a324e12890ce8cd7758d0383082"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteDirectRetryPolicy.swift",
+      "sha256": "a7cbd5863b783cefd0773118d0f41dcc0fcdfb59de411a950af945f4782a1d88"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteDisplayHotSet.swift",
+      "sha256": "fe98f437485eec53732323772205720d157de1361a4121deea92f2b213c95a5a"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteDisplays.swift",
+      "sha256": "fe486313fb91b93d271a38a9b20751f0ecf5471133b5a103a803af26322ef68c"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteEncodedContentLayout.swift",
+      "sha256": "ea702b5c1f97bb59fbce76a95fa405bf3e957d2d02f4ba2142b2fccce9cfa537"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteFileNaming.swift",
+      "sha256": "be2067747418b4c926990c873ca2b54dc84f605de21ac8bee1fd3991917ce494"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteFileSystemService.swift",
+      "sha256": "d988941ccf453778bf71788f0efe52c8e387a629e2a41e9b13d268c2ff1fa8c1"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteFileTaskEngine.swift",
+      "sha256": "09b7d7f91df6d5d50f3a23f3114648ab6b542c9fe0e792ce11795e8546a32685"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteFileTaskModel.swift",
+      "sha256": "00961979561f6723b0f47430b8d974a260cd27a66116a8d4857c9f41f40eb424"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteFileTransferEngine.swift",
+      "sha256": "90b0433a52358b37a97af7e6a3763741ae66c46725192e9aff41d40bbaab0eaa"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteFileTransferWire.swift",
+      "sha256": "65ecb29b4c88e93c4b13f3d76e18e58bab0ae59dce375176f2d94272f1dbf3fa"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteGeometry.swift",
+      "sha256": "126d1473a4536a29944a7e69f74dfd28a6a1a5fd73aa32aebee92df3d90517ad"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteGhosttyPaneHandshake.swift",
+      "sha256": "2c70b48bb84161dc5541386f82322427e38fd4a1e938b28705ea729a91993866"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteGrokSessionIdentity.swift",
+      "sha256": "6fdcdd791fe71a1808308f4c62dc76af68a80f96d00975874be8f52f98c2feee"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteHostAgentPolicy.swift",
+      "sha256": "23edf93012f9d5d07dadb356167233b744bb5759b1c4460f3172f7614170b210"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteHostClaimDelivery.swift",
+      "sha256": "3727162efc823793c96ecafe0e92334a4b85521f0945b9d9560e5d9addf86e19"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteHostCoverPolicy.swift",
+      "sha256": "57eee28e91876f88517e3e90f573f8903b82e4c8b4118ea71643d082ca899e4b"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteHostHotkey.swift",
+      "sha256": "bb802a521d91cd8d0d57d950648b573fcac707d77b9b07ebdea5bc221c988cf2"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteHostPowerPolicy.swift",
+      "sha256": "a9bb6617e43ea06b82d53826011fcfa93f26e4b050fccc5c0559ccaa4c04c897"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteHostStatus.swift",
+      "sha256": "aec4cc4d2fe17a508f2a911dbd387934a7793fe0c3f44631f8837e80bccff399"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteIceCandidateAttributes.swift",
+      "sha256": "127c6fff92a913071eda166a539b9c66e4a73c5e7bf0f92b90b2e15a4a96154e"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteIceRestartPolicy.swift",
+      "sha256": "ae08852497fab41e9611c850ad35131246d7d4901955f85a7ce7dec95e8747dc"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteIceServerPolicy.swift",
+      "sha256": "efe9bc52b743f52e481ad8b393adafe90e926dce5fcedb51578afe807507f780"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteInput.swift",
+      "sha256": "dc688e4a68abe9f8be4efe7956b516c375a579bbf86d7a72c000adab221a9c68"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteInputReceipt.swift",
+      "sha256": "23f06db55fd28922a3c1c9792feee625e058cf31320c839f32b0e18a49b2ca85"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteInputRedundancy.swift",
+      "sha256": "bb55d3b068d8ec2664e447c04d8ac73b514d7f012df45df9e077bb8a55f43ad8"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteKeyboardOverlap.swift",
+      "sha256": "8a2e072e5c54db221cd65e38a7fbafcdd2b481954926ad6cc7b78aad4ad6da0d"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteKeyboardPictureLift.swift",
+      "sha256": "9488f3804ea8e495d9b88b88dd498ae5fda28cfdcdc5d26c66282ec399a9b0cd"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteKeyboardPresentation.swift",
+      "sha256": "dda4a3893ef8525c6942b21af6f2b1a7b7e84ed752caa27ec6c08b91faaa0449"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteL10n.generated.swift",
+      "sha256": "170c846f15c9ec8dacd6d202a3d4099917d224b6fee9b7792d5fe316f832e475"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteLocalCandidatePolicy.swift",
+      "sha256": "62137a1ef1433ba25618c4460c60624b4ae8b597b1c3c801da7a48731c72132b"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteLockAgentPolicy.swift",
+      "sha256": "20f8dcba8662c06e81b5334d0f7a930dda271cdb03becca4703de78e349c0751"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteLockScreenInputPolicy.swift",
+      "sha256": "274c4a797d8d1547e10fd7b81077c86038910713c56ef1130d72aa57bc043dd4"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteMicControllerPolicy.swift",
+      "sha256": "57318be5b25077993194acde59b6fb01a100cd61ed879111a43812763999c9ea"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteMicDefaultInputPolicy.swift",
+      "sha256": "27502ef0607147a45e828b3298262e55d355352fcc28ce20263d0734543f3d18"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteMicGatePolicy.swift",
+      "sha256": "623ad9d1b620691c06db259f8f7c762ea1cb2d9195dc06358f589061f5080051"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteMicWire.swift",
+      "sha256": "d529a3415c861ae872d7e440a77d90f3f6a33fd2abcbc4d35baa4168a2d2a5fe"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteMobileGestureArbiter.swift",
+      "sha256": "dd9d8cf910835b592397ab663b9c7ced89db020d5ed7510ec2e9ad839e894fba"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteNatPortMap.swift",
+      "sha256": "614da92cb6d06216b7a620d5abfba7fd4946a626967dcc147c1db80e230eabb9"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteNatTraversal.swift",
+      "sha256": "76d7cb711a8570cb367f86da99dd8cf0da57d7a272f220237879f47daf860d28"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteNetworkQuality.swift",
+      "sha256": "64071250195d3fe5a0d1d57de141033d5a5f92ade35f9054a94702dcea399c7b"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteNextingSessionIdentity.swift",
+      "sha256": "fd7d8128dee26065a15ae84b0ec85660a224d4dd6928c879b45518cb8be32707"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemotePointerMotion.swift",
+      "sha256": "ef5040d12f55bd3cf06ff6ec5ae958ac402a5aa369ae45a7c6fca0c0ff331429"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemotePresentationMetrics.swift",
+      "sha256": "0cdfb748c650d27fc31a2f606452bf382fdbe62ceb1da2fd0d651a8ec2384c74"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemotePresentationRetry.swift",
+      "sha256": "6bc66de1ccbc0fc4c1b8c22945e9f289d40d3c505fdfd90769382aec204ca3b6"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemotePrivacy.swift",
+      "sha256": "cc70b0f40529a89eb5ea105460be04af59c947ee10f4793d6a777d2cca46a90e"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemotePrivacyChrome.swift",
+      "sha256": "8f1512607deb3e65096294ffcec66d05c37941d910c0327adf2e649e9fd7ff9f"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteProtocol.swift",
+      "sha256": "f3d84c848052da079f5e422609e5fbe391b769af1f122d0ad72b4da4c819d39c"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteQuality.swift",
+      "sha256": "ad03dfef694c8632361e32ccd061f78556f0387feb2ec1e12e4560bd375e01f9"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteReconnectCopy.swift",
+      "sha256": "b1acafeb167a00878fee36bfe42471d9aca5982f3b87089d354f49eeef3d1ff6"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteScrollTotals.swift",
+      "sha256": "91abd9782dcf60d192d487ccb3b912d6f8b3a4bddc597db1f949a0beed28c3e5"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteScrollWheelPolicy.swift",
+      "sha256": "6bad22ceb3c0f4865bb8bb0617c3fef1977495d143167cfefff4d13e09a5aa1a"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteSessionLifecyclePolicy.swift",
+      "sha256": "583a87ccfa8c988bc05be40e2874a444c1352b0192439318d90b7e78cd42df09"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteSessionState.swift",
+      "sha256": "c16546e81951c43cb451aea3513f352e7d5944c3815a62bede4ee0a3a3fda4fd"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteSignal.swift",
+      "sha256": "3877681d5d6c00ac92e5ec641e5d859c5cdafe5b42569fb38e11654115be8a83"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteSignalDelivery.swift",
+      "sha256": "538e37b633b2ec7840fbf123c3696af1d20d888c6c80ebbb3846bf8220875c9d"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteSignalLiveness.swift",
+      "sha256": "ea41854034986e1d52cf15ef09773335a124ee07a211a24b4a7357c1962aa92f"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteSignalRecoveryPolicy.swift",
+      "sha256": "3969504913ac200eb44b4b0a5347cdde4ceb49739d0eb52180bae3d873c99a5f"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteSignalRoom.swift",
+      "sha256": "d83754787f0254ece07d4c9beff5c979b5b5dbbda0714c90db46c739fdb487e2"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteStunBinding.swift",
+      "sha256": "b6a125f92e63954901dd0df3c0629472d8814b3432ec86aeb848d191082b64f2"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteTerminalAgentPolicy.swift",
+      "sha256": "a223e85ab39d1f9c9498a86ed7941313af2d0ab52e1711fef4844f25a6f4bacf"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteTrace.swift",
+      "sha256": "38b12f7c6db6df2574b32218d6d1b879cc4ca44f4f277f0c227b44aa0c99dddc"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteTrackpadGesturePolicy.swift",
+      "sha256": "3746a3b3300e2fac3a9d2347b235cc53c4630f7cdf2bba95ab8224097ddd5199"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteTransport.swift",
+      "sha256": "aa54ff247ef6ab34c8e921b6958fdd9105dfc670cbd2444045dc7199bf5c0629"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteVideoAdaptGate.swift",
+      "sha256": "96829761592fa3f5e2c07356cc23c5679ab71379ed2d6fb5c544755189bad1ca"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteVideoCodec.swift",
+      "sha256": "f2961d075e8373e471626ada7e5de6a5988407ea9b84ce3e7dc4fa0dda06c7b5"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteVideoFeedback.swift",
+      "sha256": "c84952b74c79f10a2f4dbb80340dd3faea3862c6d9864132852d41e8542deada"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteViewport.swift",
+      "sha256": "88013cd4ed4fe4b3c11de3f5bca3246193e31c214e7a9d9c797a8fe5b87692ed"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteVoiceInput.swift",
+      "sha256": "b64cd8438f7b5b509913cbe79e5f01a8d40b92b808d6b0ac40b179fc15c06d0e"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteVoiceSendChrome.swift",
+      "sha256": "d0326d19f323a104270fff6a67cc85dc64291ac4f9296ee01de67482a068c485"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteWallpaper.swift",
+      "sha256": "63e948593cbe3342c5348b183ec02df7303e5019e2ce177d58f7e3c53e6371d6"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteWallpaperEnvelope.swift",
+      "sha256": "046e1df285267c7ff1b77f6c84511ede861785863538b0eaccae1feb68759049"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/TerminalWireCodec.swift",
+      "sha256": "51bd1a7b74c63937253a83138570997c916fbf3047408cd0dda0c4f11e13c202"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/TerminalWireSchema.swift",
+      "sha256": "c8d55a29ce7baf9255d4d0877d404c9bf556d27c0382220002eb34a8eaa8993d"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/AgentControlMessagesTests.swift",
+      "sha256": "903bb319d52c0a0fb141e6f509055f0f668305b3476cb63cd5f9e8de103029d1"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/Fixtures/control-ready-v1.json",
+      "sha256": "8660930daa4aa514ec414dc76b9659a4cbef74107b81ea2c028ba532ef857c6f"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteAgentBindingRequestTests.swift",
+      "sha256": "83dc8e06c3b7c208da5d8dd03b3c319b4ff5b21fef5d6fbf55df8d8a14d18aed"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteAgentContextTests.swift",
+      "sha256": "4d3f69a5ea9dcad2636b414ec7f50dd0c1b28d0b5665010853f9eb6fa00d6035"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteAgentExecutableTests.swift",
+      "sha256": "8c6adf6457dc2f42c5b5429849391194150d6a424f1ce5ac748754a69b3fc3b9"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteAgentObservationGateTests.swift",
+      "sha256": "73dc217c498252dc3952693fa3a3f9a5e3cf66403e26b883f64870f80e723bda"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteAgentResolveRequestTests.swift",
+      "sha256": "84b517c5dea0cbe1b8626b96316007c24daa6863801caadf5ad17884de554140"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteClipboardTests.swift",
+      "sha256": "18cf1a2e8f68e0f3c9e2573e12a42e3db608f110a91a6b9ba70c48c7b5ee37a7"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteCodexCopyPolicyTests.swift",
+      "sha256": "f41cf8e415907487f65ef909c86c61cbb6e585baff548dd97d2eb58913335741"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteComputerFocusTests.swift",
+      "sha256": "306f1026dee58419478bff9200d9c41e1751252f16e360fc9df555daa4f322cd"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteComputerKeyboardTests.swift",
+      "sha256": "f4e16535105d4b3fb671cb4462503d3c56787d9b2c524a530e5dcd7c94a6d49a"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteComputerPointerPolicyTests.swift",
+      "sha256": "0ab9822251e90e9af3327058780a742074a94456445dfab22fba78a129d53a97"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteComputerRosterPolicyTests.swift",
+      "sha256": "efcc906621eed481bdf56f9a5f99de0555f98e570302ffc27f8be4640911b302"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteControlAvailabilityTests.swift",
+      "sha256": "a9b6762458f7601d3f83b570985e7fca244730be8f219e4a74c9ae397c9b8d38"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteControlChromeCatalogTests.swift",
+      "sha256": "11f686bc873379b0da829578bf722e7e2de5b4465faf660103f0020c6ecd4138"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteControlChromeLayoutTests.swift",
+      "sha256": "16a347c2e10c0daa2d235cc54a62f84e91cda45edff99c0663a27b215ccfd0bb"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteControllerGestureMapperTests.swift",
+      "sha256": "2cebabb7b364208723ebeab8ed545a52fedb6dd129cba69aefd014d3678227ce"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteControllerHandshakeReplayTests.swift",
+      "sha256": "b265ad9047408a00afd8c8dba699693ec8daa2749a37447e8477f9533fb8d038"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteControllerRoomLinkTests.swift",
+      "sha256": "2abbc5bfabf579241c551aee192fae70d4b4618a33d61b1a1d70be503176a07f"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteControllerTextInputTests.swift",
+      "sha256": "30c3e6ef596d95b9239960e600f2d59892f87ec17984632a42197cc542eaa593"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteControlPlaneEndpointsTests.swift",
+      "sha256": "0b045a775a4ac4b9f380f3aa3990f6ff0a6354ad32df068901ec9a61a8b22f6f"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteControlPolishTests.swift",
+      "sha256": "b7ee86c2d7ccc80d6a7d481452ae5a3e3d668a9c96752383d0d4f2a0f2d602d7"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteControlReadyRequestPolicyTests.swift",
+      "sha256": "622a50050c2ba16216abe978cca97c1ffea3522341e104579e98f369f86df957"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteCurrentSessionTests.swift",
+      "sha256": "83eb270eb0174724f66a0515b7907747064bb2dec204f9f8c44f669c495b6587"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteCursorOverlayLayoutTests.swift",
+      "sha256": "bfc2e19e48a6d48529fd47d0ac7fa2425d2b8814d478c430fa08b28f6c51be72"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteCursorSessionPolicyTests.swift",
+      "sha256": "8b958e4bfe02367d777c04d0c25de7e99025aca1aeb0fb0c1c882a87d8dbf0d7"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteCursorTests.swift",
+      "sha256": "ec46306edbda59d2cdf3169a9dc9a257ada64da47123c787214e9731855942f7"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteDictationTests.swift",
+      "sha256": "408ff7f7d3d6130b8e44104ce735505b029e3fce6db68cb2ad6898a48a223240"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteDisplayCatalogRefreshTests.swift",
+      "sha256": "3248d7c0c80585f0515a914f71115fb751e9c3448e39c693270e691924054182"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteDisplayHotSetTests.swift",
+      "sha256": "47ec72fb08da6cd9a7d5ae5f652bfe816a46c4f2b18928c6b51bf98befef3c22"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteDisplaysTests.swift",
+      "sha256": "54f6b7108743fdcdcd3f6d240acdf96f41adb2738fa0d05113d3ae3f12a34927"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteEncodedContentLayoutTests.swift",
+      "sha256": "e8867e40bb9de10f3d76381bfa77b71ef0e895adfc3678b838eb32862332be57"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteFileTransferTests.swift",
+      "sha256": "c15e36f898a7168b259f4b58d1023ccdde1446bb07441b0c1b6055953ad461c9"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteFileTransferV2Tests.swift",
+      "sha256": "4fa1f4b6a2523ce3799d6a430eb519fb2186ff0a3e876a3f1928dfb5b15b4c10"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteFileWriteGuardTests.swift",
+      "sha256": "6279f09145c4c015642976df422cdb4febc811559cf864a60ec9d9be354f1be3"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteGeometryTests.swift",
+      "sha256": "e2a7abedb2bb3740a4aad84166428590514de609bc12113fa6ec6508a024bd27"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteGhosttyPaneHandshakeTests.swift",
+      "sha256": "3747077c4dd883b6e12f15f3e3afa42ed135adff393c1069e5bad98cdbde535c"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteGrokSessionIdentityTests.swift",
+      "sha256": "12c5e5c23aa5bd080b94db3ff3c252df059ed054bfb531f465f345438fbc9579"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteHardeningTests.swift",
+      "sha256": "434e15dcf40ae6c98918784978f4b78da96b0c71324f75c6dfa239f770da55a3"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteHostAgentPolicyTests.swift",
+      "sha256": "7bc59fab471cae979eab0c686e4f4abc331702c8c8dea0778cc0b75d7ae2e05d"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteHostCoverPolicyTests.swift",
+      "sha256": "461f66acfb15752b0370472104071c93764a7c32c445641f6b07e10b890785b2"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteHostHotkeyTests.swift",
+      "sha256": "d75a56e91978dae4d5a8023a808b0f23eb55d05a6beddfe3eca492273838021d"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteHostPowerPolicyTests.swift",
+      "sha256": "34aebb4a1163a745c69db08c10bcb8079a4b6c2fd8aa3161879795d9ada3eb2c"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteHostStatusTests.swift",
+      "sha256": "30c69f8419734b5afb293b701c35e6c2b5df5ec1e45970824e50a4ca9e701662"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteIceCredentialRefreshTests.swift",
+      "sha256": "1d16052a1f89b2ffd323b579dfd61e05de82e0a5bec185f91762243a05b84dfb"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteIceRestartPolicyTests.swift",
+      "sha256": "8c3bb1770914f129af58cc9d83dab1e2b56e8ca152b53d73799f506b9c82e20b"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteIceServerPolicyTests.swift",
+      "sha256": "9237cad53394ba00a1877ae5913f927bea38370f28d903d3084f8da97c1ac4a7"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteInputReceiptTests.swift",
+      "sha256": "46490e6a104937a619cc72fd1ae330f1c0496db7b4fdc6f0566126f751960665"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteInputRedundancyTests.swift",
+      "sha256": "c90f59b52e9d4a5b20c77554afaac7d0a06745f585e1804cf5cf7c4f19c5a6b9"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteInputTests.swift",
+      "sha256": "24a8034e32159ad150ea6a8fdf433bb2067e49c5102432fe3a226da16c45ac7f"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteKeyboardOverlapTests.swift",
+      "sha256": "a1db4af567a4e7cc77d429459dbd0ba9478004967c3da00ba17acb6836990eee"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteKeyboardPictureLiftTests.swift",
+      "sha256": "6acd9d01957072117738bcd3baa5c952dbd56e19fe81b283f821ddd803bccec9"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteKeyboardPresentationTests.swift",
+      "sha256": "10ef68ff56703b1e3c69a767ae8c95ee4245205a48209bb028e43fcb08217de0"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteLockAgentPolicyTests.swift",
+      "sha256": "2015cdfe309126260d60889a1cc88a0b82ade48a6a91858f5be05234ac6b5806"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteLockScreenInputPolicyTests.swift",
+      "sha256": "3d5e334f593ba07c31134de1d0aa866bfea9fc9073edb1c6c30fea3104d8da76"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteMicControllerPolicyTests.swift",
+      "sha256": "b32127b2eff8cd8a1b12ee12908f225a017321cc28c280ef20372d7ba0ace890"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteMicDefaultInputPolicyTests.swift",
+      "sha256": "aac0f4aac3a142eed241ff5dcf0a80586584e11614b5c8005c9c186129f6e9dc"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteMicGatePolicyTests.swift",
+      "sha256": "38a72f6ed98a493076ab2d352b292e4d3e307d35c2073a3eb47aaa7598c1f73e"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteMicWireTests.swift",
+      "sha256": "f3b7e3202755222bdb2cd88b7e74daa0768de991e5f1d053515c8f328efcad24"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteMobileGestureArbiterTests.swift",
+      "sha256": "4a0fe284b3764c429774ce2f19a9755ddb765d4b40d3fa42678eab48f2e3be21"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteNetworkQualityTests.swift",
+      "sha256": "3d488f4a51aa09be7eabafc88bbbaafdb47aa6c761ec6d8a7328cbf78f6fe888"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteNextingSessionIdentityTests.swift",
+      "sha256": "1820a05e39bef6807c398c67472b283158ae51d65a1513d91869cf8c945c2b64"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemotePointerMotionTests.swift",
+      "sha256": "ea0ab3358de5f3d221eb67ca124ced9f6daa0018c1a16ef9cb45cfb75b12e391"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemotePresentationMetricsTests.swift",
+      "sha256": "420d4987290f855865ef503824a4bd518419139ff843cb6658a5e510d76b5503"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemotePresentationRetryTests.swift",
+      "sha256": "b7bade4d1c8bd5091b0443455483affeaf992d321921f3d2007b61f97699140b"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemotePrivacyChromeTests.swift",
+      "sha256": "4a863141b4e9de8c3559522486712da46fc419e66a774e5c92db9068c423e917"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemotePrivacyTests.swift",
+      "sha256": "1cfbd6ce6554b0b97734cdb2ded1ebddab9fc5aa6d6eedb9097860486f7f6119"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteProtocolTests.swift",
+      "sha256": "6255f09019af0387764f6c61d58202e9d3442a653be13a075bd3c063ba527818"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteQualityTests.swift",
+      "sha256": "b7801619ff581d29915f5fe7ff1edbb3dd64deeee2e29194e98f540524b02442"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteScrollWheelPolicyTests.swift",
+      "sha256": "4ad897d3d25aa08dc692a232b3c9b529f8ab9562bda34e4b2c532ce66a41b49b"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteSessionLifecyclePolicyTests.swift",
+      "sha256": "647c00f52a921734c76e31a6a3f98e199f14a104bd37ddbcabc6d1754e38557d"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteSessionStateTests.swift",
+      "sha256": "dc4f7aee4addcb25f2269e2037145a9414be27a8d378accc2e655c5858696cb8"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteSignalIdentityTests.swift",
+      "sha256": "ee6ef39c629654d6b5ed10607f17ed9bc3f8172d23e306f2640acda57dec4ccc"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteSignalLivenessTests.swift",
+      "sha256": "8b54f45842fd78867eb799a628bf68038f501e9fa5486e1000ad37624c8a6775"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteSignalPongOrderingTests.swift",
+      "sha256": "b00744c7ab66aad193d67de24aa3d4bf9b64a9574e632d196b3651f7233ec033"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteSignalRecoveryPolicyTests.swift",
+      "sha256": "f6db40d1332ca21dbcf9ac86731f06a0aa90fde938d5613b4997cc82ce5cf30c"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteSignalRoomTests.swift",
+      "sha256": "e647e74d6c5b482b66361b3f56cd9b65a8b8437e81913d5c7757f8eca521a7e2"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteSignalTests.swift",
+      "sha256": "b82660e4dfa84a209b5a8ba07fbb2a74618822c0d41a9a716030fbdf51c2d726"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteStunBindingTests.swift",
+      "sha256": "6a362a73e51a465a65c0066d7770ed71ffb9b92f67bc0c6fd0c8c3158702e53f"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteTerminalAgentTests.swift",
+      "sha256": "cb806f2f883ff48971fd01e5ace49a44729d573b4b184219b0785b8a2d1094df"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteTraceTests.swift",
+      "sha256": "44d46dddb752390d4653b5822298d79506bc701f6a8b5869ddbaaec5991cd595"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteTrackpadGesturePolicyTests.swift",
+      "sha256": "21501af34cc94856af9b02166b437d94740d382d26bc6b014a323ca65b06082d"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteTransportContractTests.swift",
+      "sha256": "ec15d43c9d4b90313e70c4cd18e88513c62b84ebd6760cebbb18de62bb6a636f"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteVideoAdaptGateTests.swift",
+      "sha256": "f2f584bffedeaa461d5487743fd23ccf6900bedb0548668850618defdc6f6454"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteVideoCodecTests.swift",
+      "sha256": "469cc6b519286518b377a55c9f03dc7b727d9c8d66b494907ed85e2921d86c6d"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteVideoFeedbackTests.swift",
+      "sha256": "24bc037a2d9b680e19ba9c68a37ee2b25427d6a64ad4e9dcc61ebc53720c2aa4"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteViewportTests.swift",
+      "sha256": "b0e307f0b5fb1d89aa2318489088fb3675927caa877c21118303aabb2944dae3"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteVoiceInputTests.swift",
+      "sha256": "503942806736b4d1f27a6373a29ae1c02fd68a0f87b53b683126f7bfe58a6d64"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteVoiceSendChromeTests.swift",
+      "sha256": "d7cbcad947edcdc386f0d58df31950a8095fa42c1fdbe8b41cb58eb3cc61002e"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteWallpaperTests.swift",
+      "sha256": "60676a468f10b5624f243107e89417fd92343e8bee448a2fd7f00546f9174694"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/TerminalWireCodecTests.swift",
+      "sha256": "be40407eeba7cda20c319747d42ead91ed922a5b8df0cae79db5ae6c1eddca36"
+    },
+    {
+      "target": "packages/terminal-host/.gitignore",
+      "sha256": "798f1dc0622fb3ddc07b8c42849f5b1197d520545339485e0ed59c0cdc9306dc"
+    },
+    {
+      "target": "packages/terminal-host/native/linux/proc-session.c",
+      "sha256": "6fb0b9ceb977837989de2b257d440537ef97eba959db3e70a8298095c206fc61"
+    },
+    {
+      "target": "packages/terminal-host/native/linux/terminal-observer.c",
+      "sha256": "d5480395f21dedc4d168587d9f8784435506b462aed5cb036fbf38a815876d20"
+    },
+    {
+      "target": "packages/terminal-host/native/linux/terminal-password.c",
+      "sha256": "ad02aa0a51b1c521d6faaaae28e1af62a8114b789c9ee3e2f1accb3ac97575dc"
+    },
+    {
+      "target": "packages/terminal-host/native/macos/proc-session.c",
+      "sha256": "8edb483765e86c54ed4f9c502ed67cb2d15ffe21f2843a413121a2591f3eb497"
+    },
+    {
+      "target": "packages/terminal-host/native/macos/SOURCES.md",
+      "sha256": "e6b8739734d7064cb14d76b7f2c385bc87cbaebacad406cefbcbb15030267e0d"
+    },
+    {
+      "target": "packages/terminal-host/native/unix/launch-barrier.c",
+      "sha256": "86b7c4bb3a1a992c98d889c8f0ec4b773e67117ae353f7a021c4133b4287d550"
+    },
+    {
+      "target": "packages/terminal-host/native/windows/adapter.test.ts",
+      "sha256": "9a5977b5153c2c0a2bb64b348d1338baefb20e463268397447b3a7f11a65e64f"
+    },
+    {
+      "target": "packages/terminal-host/native/windows/adapter.ts",
+      "sha256": "866793c21838e11a542169717799d285640e553c775c94d6ce1599110c69974e"
+    },
+    {
+      "target": "packages/terminal-host/native/windows/bootstrap.hpp",
+      "sha256": "0a6d023f7fae0f33082588d649413b50f6b9ec79a2efba4315c069ee9b179acb"
+    },
+    {
+      "target": "packages/terminal-host/native/windows/bootstrap.test.cpp",
+      "sha256": "f2c94092737231704f4cf4302b07d361a40e50b61e406619c19829182198fc31"
+    },
+    {
+      "target": "packages/terminal-host/native/windows/build.ps1",
+      "sha256": "fc432cb424a388042e1e3e0467711ced4efcbba6553beaa3fd6ca67f542ed605"
+    },
+    {
+      "target": "packages/terminal-host/native/windows/conpty-bootstrap-tests.mjs",
+      "sha256": "9d605773da1b168db0b0d4fd87d0770656c86fe85dffa539386c0f73b99ec7ed"
+    },
+    {
+      "target": "packages/terminal-host/native/windows/conpty.hpp",
+      "sha256": "263efdc00be759609b1714434a5a4aa816259208e6912ebf7578989539b5f4aa"
+    },
+    {
+      "target": "packages/terminal-host/native/windows/conpty.integration.ts",
+      "sha256": "0ace9881600f8ac220e89f608636f45607881f03f12a4474fcf87efb82c1978d"
+    },
+    {
+      "target": "packages/terminal-host/native/windows/helper.cpp",
+      "sha256": "398e7da5e42c815d92d23aa5000ffa54fa10dd93c9bb0d8344758743f600f6da"
+    },
+    {
+      "target": "packages/terminal-host/native/windows/ipc.ts",
+      "sha256": "23ff3f335620b9c6c41c726b12f5f4a7859eed597984565aa620c4b51cdea75a"
+    },
+    {
+      "target": "packages/terminal-host/native/windows/README.md",
+      "sha256": "43874ea15f244a0e95383d1d881e3367365c10120f887fe90f1ed560fc030bac"
+    },
+    {
+      "target": "packages/terminal-host/native/windows/security.hpp",
+      "sha256": "d5cdeb045d7b8faf653286d400f72ebb73cfde2b2541c60a7bc49a4046c5d841"
+    },
+    {
+      "target": "packages/terminal-host/package-lock.json",
+      "sha256": "7090e3c4e6df0e3e44368a150c52e1c242da0c0e7a27df5849b06b1933396670"
+    },
+    {
+      "target": "packages/terminal-host/package.json",
+      "sha256": "48b5b95546072afe83f17f1b582dea62d94da8548a5e56441bf59627224e85b5"
+    },
+    {
+      "target": "packages/terminal-host/README.md",
+      "sha256": "3a90c25ec68b5788d8e6ced5488ad753c9ac5c83921fe286a32cf59613817812"
+    },
+    {
+      "target": "packages/terminal-host/scripts/build-native.mjs",
+      "sha256": "99a750b66a4e66b7a4d71e7cae0f777ead2dfaa9d8bd9b69e5f7011ab37c9dfd"
+    },
+    {
+      "target": "packages/terminal-host/scripts/build.mjs",
+      "sha256": "1d74835c13787c69d496567d8d43d560f29c023523cd91b1f16cc446cf9502a0"
+    },
+    {
+      "target": "packages/terminal-host/scripts/prepare-pty.mjs",
+      "sha256": "06b9e75c1fb5c765535b232e2409a77541281c049113c40c73bad927e74a6f3a"
+    },
+    {
+      "target": "packages/terminal-host/scripts/smoke-build.mjs",
+      "sha256": "7acd1766b66763b441d39973e76e6c4e24de00f558bb24ddbf8ddf81df03f5a7"
+    },
+    {
+      "target": "packages/terminal-host/src/backend.ts",
+      "sha256": "bff7cf150f89a990555d0e6ad6f4ff990d1162402e9ae01c5b5fcb4a309a0987"
+    },
+    {
+      "target": "packages/terminal-host/src/cli.ts",
+      "sha256": "8bbdbca51428b9b0830b0cce47533e907cfe38ec8bc41cce7e36f41be87ec29c"
+    },
+    {
+      "target": "packages/terminal-host/src/index.ts",
+      "sha256": "bf9f3a4eeec8eb1dfa256eea8069209432c079925a481f5d87b24620b4c4300e"
+    },
+    {
+      "target": "packages/terminal-host/src/ipc.ts",
+      "sha256": "61755a01398ac35d4f1bd4c46255772a2dc756e72d7bb9799a38dfe291700109"
+    },
+    {
+      "target": "packages/terminal-host/src/linux.ts",
+      "sha256": "a343d99a75e48776b8e58b6a79874ae587df136f0c1ee577513c4785bcb3819b"
+    },
+    {
+      "target": "packages/terminal-host/src/macos.ts",
+      "sha256": "24d4ddedcfbf47999fc12e7b0dd4c5666e83468b55ea2f1fa1ae091e4e4dacc4"
+    },
+    {
+      "target": "packages/terminal-host/src/manager.ts",
+      "sha256": "58c5bf31a6edea3c7b1e3c16654108403538d249fa74f8729adfbc66f9c7b326"
+    },
+    {
+      "target": "packages/terminal-host/src/monotonic-clock.ts",
+      "sha256": "e7dd678133a8ca3b933e6ffe5be427f32c314b78d43629e187f76d68d2b559e9"
+    },
+    {
+      "target": "packages/terminal-host/src/process-identity.ts",
+      "sha256": "eb60b717d35fe1ad412c1974d58974a575cb54ebb4e092f90af25a607551df66"
+    },
+    {
+      "target": "packages/terminal-host/src/pty-drain.ts",
+      "sha256": "e604aa4e86909be726e77c05479457ff90041d9e5cf373503628aeaf7db922b7"
+    },
+    {
+      "target": "packages/terminal-host/src/queue.ts",
+      "sha256": "3fed8fc09eacefe596675e279a2be696a3a6c85f41ae26e1bbd33d1f245c773a"
+    },
+    {
+      "target": "packages/terminal-host/src/strict-json.ts",
+      "sha256": "a7beef00c067c8fea906b69b9cd59fb113b339c7f75fa189f90bad38efe86887"
+    },
+    {
+      "target": "packages/terminal-host/src/supervisor.ts",
+      "sha256": "27a0349296b8820b9b917d6c521eee8f5e64957453a5c90f0858a488dc532a96"
+    },
+    {
+      "target": "packages/terminal-host/src/unix.ts",
+      "sha256": "26d1393e66130359277fbb4df110871e1c0691f604d12399a45a7fe0e92487b1"
+    },
+    {
+      "target": "packages/terminal-host/test/decision-queue.test.ts",
+      "sha256": "58b1298ef3aceb06cf4892c29bbf6be54eb200f0589230366eb05cb81e3478d8"
+    },
+    {
+      "target": "packages/terminal-host/test/desktop-startup.test.ts",
+      "sha256": "aa08d36403c5937bb6f80a0c9d53b0c80a94501ceee8cd757aa09f6f24808202"
+    },
+    {
+      "target": "packages/terminal-host/test/identity.test.ts",
+      "sha256": "14405daf40d341c2807af99ff1f01b2a74ee02975996f566e88c2beaed9a23c3"
+    },
+    {
+      "target": "packages/terminal-host/test/ipc.test.ts",
+      "sha256": "895d47bd863c31fc3485b67684dab632756195a18b0c6a654c78cde8c82c7495"
+    },
+    {
+      "target": "packages/terminal-host/test/linux-logind.integration.ts",
+      "sha256": "42c683150485237ff69e67d9f35a6182203214c872c7e4ad81cded4c0c684d32"
+    },
+    {
+      "target": "packages/terminal-host/test/linux-password.integration.py",
+      "sha256": "be5858c8b200849f71ac71e833134fcc027d87ffdd4fcbd29e3c67226eda9461"
+    },
+    {
+      "target": "packages/terminal-host/test/linux.integration.ts",
+      "sha256": "c2d0a247ef8bfb969d20d55b6b2c71d668afd68d0551a7e85502538882789c14"
+    },
+    {
+      "target": "packages/terminal-host/test/macos-drain.integration.ts",
+      "sha256": "92655268849143cf5dc4684efd2d9e0a022720bc12e01a6e2c1d352e6723183f"
+    },
+    {
+      "target": "packages/terminal-host/test/macos.integration.ts",
+      "sha256": "036031e9d574ff3f296854ea6c49cb71cac506ff19d7d27a1d87080b5067b9ac"
+    },
+    {
+      "target": "packages/terminal-host/test/manager.test.ts",
+      "sha256": "f25a73de15645386f34eb119e3d8bd6fd92203c1493bbf09f03a9ace9bbaa5f2"
+    },
+    {
+      "target": "packages/terminal-host/test/native-wire-fixture.ts",
+      "sha256": "8c57f744804d9fdc7d3326339ae449ac0515b8e5be9a0ce081d9aefe40981fd5"
+    },
+    {
+      "target": "packages/terminal-host/test/output-queue.test.ts",
+      "sha256": "6bf62ca4d8445115f7ae25bbe5292280bb56b9e797797996b91824fb4c67af78"
+    },
+    {
+      "target": "packages/terminal-host/test/pty-drain.test.ts",
+      "sha256": "88a5988b247cfe321dc2dc566156d986436d45a0ef2fd5ad3e851d772f8fe48d"
+    },
+    {
+      "target": "packages/terminal-host/tsconfig.json",
+      "sha256": "4e62e23af7889a8436a1b8ef8b0ac9a40fb49b6d222ec4cbd7dd47743583ac4d"
+    },
+    {
       "target": "README.md",
       "sha256": "866766ab4bcd80dc6a7c2978a4fc8d454bfb5174554b16acd2b7fcefe24ca268"
     },
@@ -4423,8 +5683,488 @@
       "sha256": "77266b51165a48f0ebd2ec3c9ae0c2c4b37a894c7e0ded6824b979908993da14"
     },
     {
+      "target": "scripts/self-build.mjs",
+      "sha256": "c651c6bda47212a8859354b7984d5406ecd66bf1334dfd39b85992e52ee1b526"
+    },
+    {
       "target": "SECURITY.md",
       "sha256": "67f85f22ab81ea678e06a0787ccff7f60607b4caa5bd10186c74016c82b687a7"
+    },
+    {
+      "target": "shared/agent-display/preferences.ts",
+      "sha256": "9af8165347e32ca2edab04b45984921375798350a6eddeb3a4ecf3cdf8f3a3f5"
+    },
+    {
+      "target": "shared/agent-observation/turn-receipt.mjs",
+      "sha256": "2cbbb7fb050fb805af9e6f98b82d60e7d44b11053844704557c8a65702165280"
+    },
+    {
+      "target": "shared/agent-usage/display.ts",
+      "sha256": "1eab02b6930ef469e6b5c89fd73280658d6c9a1d4db4be3f86568ec1485ec52c"
+    },
+    {
+      "target": "shared/agent-usage/rail.css",
+      "sha256": "b4a2de655811b1fbe91bd30732173c86024dc32285e27a1ed232deeabe53a27c"
+    },
+    {
+      "target": "shared/agent-usage/snapshot.ts",
+      "sha256": "2b3a136b4dba00fecfed54f405466d23425a1c5793f0a6cf86c7a70a7075b7f8"
+    },
+    {
+      "target": "shared/AgentActivityPresentation.swift",
+      "sha256": "306b0454121220db745bedfbd921bac24296becd934300e8f4dd9db9e5809168"
+    },
+    {
+      "target": "shared/chat-markdown/cloud-paper-preview.ts",
+      "sha256": "2507c96f82d182fb56fbb34b2ddcdd413da6e9869f502b06cbf2af9b17f86880"
+    },
+    {
+      "target": "shared/chat-markdown/fixtures.json",
+      "sha256": "6a997f4f93b235852aa2262e714c3d8a21cbee9b1e126e6908952dbdb1e432a0"
+    },
+    {
+      "target": "shared/chat-markdown/paper-loading.css",
+      "sha256": "d197c9a5818965684c5c26fdbeef68f490c0895c4d20a6b6671703de7d9203a6"
+    },
+    {
+      "target": "shared/chat-markdown/paper-loading.ts",
+      "sha256": "af5fc2683d64c2d3f3c1d035f1863a2fae99599b6b4329859b49f3bb70bfa293"
+    },
+    {
+      "target": "shared/chat-markdown/preview.css",
+      "sha256": "076dc028616b22002e458b1dd633de778de36089934c5bca9732e6e4370f7541"
+    },
+    {
+      "target": "shared/chat-markdown/typography.css",
+      "sha256": "8656e9f87a9fa726be4cc497f18f8db237989b7c547924fcd2891899d6abbfb4"
+    },
+    {
+      "target": "shared/composer-menu/index.ts",
+      "sha256": "09def3e377cfb0c4540e344e8e6571cc0b0758618dc221b95988c900c12e75cf"
+    },
+    {
+      "target": "shared/elastic-feed/controller.ts",
+      "sha256": "c4a31aac7d1db968d803452004698f9c72356c3b53350df2fd0ef0533ba92c0f"
+    },
+    {
+      "target": "shared/elastic-feed/index.ts",
+      "sha256": "f1dc976aa8c3902d146553b6a281fe37baac7c4fe3918a34288737376149270c"
+    },
+    {
+      "target": "shared/elastic-feed/physics.ts",
+      "sha256": "492cfa40d964ed051636ec196a02ba553ddd2aee4574cb422e16f6bea8988302"
+    },
+    {
+      "target": "shared/i18n/agent-usage/catalogs.generated.ts",
+      "sha256": "8246b8e6931381a45f587d9e513f42a9ae02bd7040fa9ed0db1e59cf976ee783"
+    },
+    {
+      "target": "shared/i18n/agent-usage/de/usage.json",
+      "sha256": "e821526d3e48bfcf62394cfe2b74b823ecc4c66bc4277a3d431df4c541f16086"
+    },
+    {
+      "target": "shared/i18n/agent-usage/en/usage.json",
+      "sha256": "806ef225679602bbc963fcc80480b7502eefd474929362d41b783561f6729262"
+    },
+    {
+      "target": "shared/i18n/agent-usage/es/usage.json",
+      "sha256": "ea62390c3f08aab4f8423279f6f2927f5057f01c8b20ebbfcf182c9c231177de"
+    },
+    {
+      "target": "shared/i18n/agent-usage/fr/usage.json",
+      "sha256": "ce08c621907ad45cd324fa7393621ad24bd4d7e6d411105a716ab2b19f4e2dba"
+    },
+    {
+      "target": "shared/i18n/agent-usage/ja/usage.json",
+      "sha256": "22ac3a645e43ae6798fc91fca5f23ae3c5826c09601306d251b313fd29ee2b73"
+    },
+    {
+      "target": "shared/i18n/agent-usage/ko/usage.json",
+      "sha256": "fbb118403af41c0c97e3e55504a0d0be7fc71879f88d6ac742fba5151fa044fe"
+    },
+    {
+      "target": "shared/i18n/agent-usage/ru/usage.json",
+      "sha256": "46bdd1db58c2f85dd869ebd6ad690b2799132d4ed9b5a9c9923db9d2cdfe9492"
+    },
+    {
+      "target": "shared/i18n/agent-usage/zh-Hans/usage.json",
+      "sha256": "68b8894089c9198d27c9e8c7eaf8ad746e18ad24937dfcf55a7c23910000ef8b"
+    },
+    {
+      "target": "shared/i18n/agent-usage/zh-Hant/usage.json",
+      "sha256": "3fd89f31a0ead770b154dc7af4388f738d2779df66640da468a0271f9541d6f3"
+    },
+    {
+      "target": "shared/i18n/config.json",
+      "sha256": "8982defe5c4ea57aa1a559b7fdbd8f52ab3bf1d2330d19988382038abdd3e3a8"
+    },
+    {
+      "target": "shared/i18n/locale.ts",
+      "sha256": "5916e744e795bbf7c1703f57a5133038f399ba25d96ab05da30de510722b5422"
+    },
+    {
+      "target": "shared/i18n/package.json",
+      "sha256": "609158e6c5fbc237939fa3ddf7faab80ab690bdc0c8d584414a885130103c4e8"
+    },
+    {
+      "target": "shared/i18n/remote-terminal/catalogs.generated.ts",
+      "sha256": "89c0b0c214db981be90d7aedcdabe861de634f04dfb52bbb81feb70a8416dc71"
+    },
+    {
+      "target": "shared/i18n/remote-terminal/de/terminal.json",
+      "sha256": "ce4b480d0fcf2df82f7199759172c61d93a5689eb92cbb50f3f028830025df8c"
+    },
+    {
+      "target": "shared/i18n/remote-terminal/en/terminal.json",
+      "sha256": "bf93d4871024d458344578ad816b36c468135cbf1379c97dabab98214d625911"
+    },
+    {
+      "target": "shared/i18n/remote-terminal/es/terminal.json",
+      "sha256": "80d5d278b607eb6db03aa82e05dac838daaf64d5b0389336c608e2db674ae2ee"
+    },
+    {
+      "target": "shared/i18n/remote-terminal/fr/terminal.json",
+      "sha256": "a8f1ef7849d9a2cc24036438416ee4792e25647282ec37fb2d84fa48d607481a"
+    },
+    {
+      "target": "shared/i18n/remote-terminal/ja/terminal.json",
+      "sha256": "f2f4eec555e02ec30cb0f9de420e1e505164a706241562dfec67ebe78fe5821a"
+    },
+    {
+      "target": "shared/i18n/remote-terminal/ko/terminal.json",
+      "sha256": "cf56cebf6e8119e29a59a955dc8bada67c7925675e95afaf09e3be5592c4a3e1"
+    },
+    {
+      "target": "shared/i18n/remote-terminal/ru/terminal.json",
+      "sha256": "2265f135cf2c4b9988c298531b9f829239bc7507fdccb9a0f4b5077d49fd9339"
+    },
+    {
+      "target": "shared/i18n/remote-terminal/zh-Hans/terminal.json",
+      "sha256": "f65d1e6aa683e70c2dc16432c4051fde7462fa6917a38cdeca0621b797ccceae"
+    },
+    {
+      "target": "shared/i18n/remote-terminal/zh-Hant/terminal.json",
+      "sha256": "9f6037184004c61d0d91708576eb6621fd261e52791a011c2221439a03ab1379"
+    },
+    {
+      "target": "shared/i18n/runtime.ts",
+      "sha256": "7320cdb8e1cba5e688869a43a0eee129b3a655d6bab6aa0b5c988620a5ca78c0"
+    },
+    {
+      "target": "shared/i18n/scripts/generate-desktop-i18n.mjs",
+      "sha256": "519c525936fead699e66c6bb75c9435859331717cdeabf54d85aadc2671cd592"
+    },
+    {
+      "target": "shared/managed-pty/.gitignore",
+      "sha256": "790e3169bc19b046fe55ba1da6d13b976c28363c8c00462a2195fe5faf260910"
+    },
+    {
+      "target": "shared/managed-pty/fixtures/wire-v1.json",
+      "sha256": "eede7187bd71b6a7462b34e33194127639f88d2734798fa29280344a74468281"
+    },
+    {
+      "target": "shared/managed-pty/package-lock.json",
+      "sha256": "31e98aafc0f2032f1fa04fb64ff537d773969909e3e4ff427a818b5f2eee54a7"
+    },
+    {
+      "target": "shared/managed-pty/package.json",
+      "sha256": "4a59fbd9da045b2b41870e68cf474187b3b274ae9d992749470faab4eb236756"
+    },
+    {
+      "target": "shared/managed-pty/README.md",
+      "sha256": "6b14a96bc412ddb6fd228a7556d0069bba71e0c2dc5018a4d0c6cd9e2b8a57a9"
+    },
+    {
+      "target": "shared/managed-pty/src/agent-board.ts",
+      "sha256": "55333a75421b6e21f8e3908d792e85a36cfd779cf06abcfca70c447733dea590"
+    },
+    {
+      "target": "shared/managed-pty/src/client-session.ts",
+      "sha256": "51165ddb293580e969e45656d14a254bf87274f5abab76606eebed960a371787"
+    },
+    {
+      "target": "shared/managed-pty/src/client.ts",
+      "sha256": "ebe04d288151c5b4a3d8993d9efc25c56c6fe7752cfd51432f7c6a70dbffa876"
+    },
+    {
+      "target": "shared/managed-pty/src/cloud-sync.ts",
+      "sha256": "6fd858bdae7a6272979f27481877835bc3d85c74fc4a71d4b558fd47ae18dffb"
+    },
+    {
+      "target": "shared/managed-pty/src/engine-profiles.ts",
+      "sha256": "6f8b955fc967c7a15044150a8ff33a797e614f2f88f3960836158cb3224b43a5"
+    },
+    {
+      "target": "shared/managed-pty/src/host.ts",
+      "sha256": "3a6d53d2c571c7f6f7740d6c1622eca365dd82cc91395caf719de157d299df52"
+    },
+    {
+      "target": "shared/managed-pty/src/index.ts",
+      "sha256": "388ef0feeef3f3999703ffa9f4c59ca58dc43bb93423e0fd089aeb0c8abfea26"
+    },
+    {
+      "target": "shared/managed-pty/src/osc-observer.ts",
+      "sha256": "d0bcfa74989eddec988c1d25ff94fcd1363e18d891e24d4e5ba8bfa4784f4343"
+    },
+    {
+      "target": "shared/managed-pty/src/protocol.ts",
+      "sha256": "de4b039fcfe974ebe43046768553afb1244cae2e37d886985b55682aafb713f4"
+    },
+    {
+      "target": "shared/managed-pty/src/query-filter.ts",
+      "sha256": "482bff99df56f1a8a0160feb41b7353b27d1eb219bfbae1c28f969c661f9e08c"
+    },
+    {
+      "target": "shared/managed-pty/src/session-manager.ts",
+      "sha256": "60010f928dc6a66f7c52fd1a54ed97db0625a7e0c8bca93a1ceda234d8388207"
+    },
+    {
+      "target": "shared/managed-pty/src/submit-guard.ts",
+      "sha256": "d6034755e6f40d9a9e52818bae3bc04f2bf2ef8ca5aa6fa7086b2d834fac7b1d"
+    },
+    {
+      "target": "shared/managed-pty/src/sync-output.ts",
+      "sha256": "d37f4bfc7c2d5e58828cf24c1c92f7d03ec1142ad422b310f82d52f621b3bcc1"
+    },
+    {
+      "target": "shared/managed-pty/src/terminal-colors.ts",
+      "sha256": "6b7292325ce5ef2bf42fc9b9e49f5096114d1abc82c2df793f1cba05e908b29a"
+    },
+    {
+      "target": "shared/managed-pty/src/vt-host.ts",
+      "sha256": "a06c4b2382250b84c69ff060a1e550338f14e80154aa7311d2f42b81bc146fc4"
+    },
+    {
+      "target": "shared/managed-pty/src/workspace-isolation.ts",
+      "sha256": "b3f04f8401c527e3a0cf9cb531566fbf8a11393c74056e2a9e83094de7268268"
+    },
+    {
+      "target": "shared/managed-pty/test/agent-board.test.ts",
+      "sha256": "4b1c71191f122153474303bc37c0e8ac75b22bcdc45d3c145402d65cea3b52e0"
+    },
+    {
+      "target": "shared/managed-pty/test/engine-profiles.test.ts",
+      "sha256": "50016abc5d8af97e8ea4792aad2125cbd84934212a361e7feb342994cb9a0ab6"
+    },
+    {
+      "target": "shared/managed-pty/test/fixtures.test.ts",
+      "sha256": "e77aaee5dfa67ea07c6d8f191d249650474c01b5623cc6eb0c8b65a4250ad934"
+    },
+    {
+      "target": "shared/managed-pty/test/occupancy-notes.test.ts",
+      "sha256": "ae9ba8a66f65dc11c93ab50d76ea4de072091421ed1675a44a3b7ea31dca5469"
+    },
+    {
+      "target": "shared/managed-pty/test/ownership-protocol.test.ts",
+      "sha256": "b837eb7d89c0b4791004e2b81ab409270a49fc3d799b8cc14224c3ba8782ba4c"
+    },
+    {
+      "target": "shared/managed-pty/test/session-manager.test.ts",
+      "sha256": "16b58abb93204da519c84585d483ace2896eb1605981ab4830aee9f769abf3b8"
+    },
+    {
+      "target": "shared/managed-pty/test/submit-guard.test.ts",
+      "sha256": "e534bc190a5de6c5be13b1cad402772fc2807749539d7181f190feb6168be074"
+    },
+    {
+      "target": "shared/managed-pty/test/vt-paint.test.ts",
+      "sha256": "bd8d79bd8d6a2534d6f0d8a1de18aeb46650dd05fc1aa76c568aa3cafd6bdb94"
+    },
+    {
+      "target": "shared/managed-pty/test/workspace-isolation.test.ts",
+      "sha256": "a8429d09212946b9c53915d6e9ddb0a5527615f7f0f3ef324b2ea5ee9d0cf1e3"
+    },
+    {
+      "target": "shared/managed-pty/tsconfig.json",
+      "sha256": "71a7e6da4b0e657c314922c45dc3d94df49b2a9b8a1fbd6d6cf71598c170a2c6"
+    },
+    {
+      "target": "shared/presentation.test.ts",
+      "sha256": "91bcb85fb1bb85e6b1f19793cd3fd1b4af1984a76ccbdebc4f213f6e4f88ef8a"
+    },
+    {
+      "target": "shared/remote-terminal/.gitignore",
+      "sha256": "500be5cadbd4c78ead5500fc5fc3db79acf76459097d3d0b1f68b0667ef3a739"
+    },
+    {
+      "target": "shared/remote-terminal/assets/index.html",
+      "sha256": "82aabf18a42a41d578cf31eb2e4d125587c4ccf91343131990f453c8e8d5ae5c"
+    },
+    {
+      "target": "shared/remote-terminal/assets/page.css",
+      "sha256": "0bdd39d54e91385db880fb7a3e5db12e3210dbad7e743209b557f89a88d102b0"
+    },
+    {
+      "target": "shared/remote-terminal/fixtures/admission-v1.json",
+      "sha256": "c0934cb5e837d26215db62a0b47ef7250d53d9e4efacf665f3ee651a661c25dd"
+    },
+    {
+      "target": "shared/remote-terminal/fixtures/admission.schema.json",
+      "sha256": "c3aa9694e8b35551a4aef88b237d9d71eb7c3b2dc8590e794ab5ee39e26f3a37"
+    },
+    {
+      "target": "shared/remote-terminal/fixtures/distribution-sha256.json",
+      "sha256": "45427275373a9ec65b4b2fa2f2be87326f7687706b145041a5ce88c078f10bd1"
+    },
+    {
+      "target": "shared/remote-terminal/fixtures/header.schema.json",
+      "sha256": "b3627461eb80a97023d2f4eaec5aea2124cddbdae07daf7ed9bd20d4ae2c3bad"
+    },
+    {
+      "target": "shared/remote-terminal/fixtures/native-only-v1.json",
+      "sha256": "96c1c381e1cd9c94ebb3a1d5b3b53a11d340924563ecb2aa00ab8b362932af15"
+    },
+    {
+      "target": "shared/remote-terminal/fixtures/wire-v1.json",
+      "sha256": "ee3a93cef2d3aa88d180ff88046245218f5eb615707d38215997ecbb33c5bd7a"
+    },
+    {
+      "target": "shared/remote-terminal/NOTICE",
+      "sha256": "22486b801946992c513abf97dc671528f7ed81311e235c112c81f89fd3906c54"
+    },
+    {
+      "target": "shared/remote-terminal/package-lock.json",
+      "sha256": "e7e8f8e21620da32877d771550829f4e9d376072e532edaafc3a1df1ee2d81a2"
+    },
+    {
+      "target": "shared/remote-terminal/package.json",
+      "sha256": "cab1bc7c129d4bb0cf9e47a12a6cdc4b7b726666ba241778fcd9ba572614f856"
+    },
+    {
+      "target": "shared/remote-terminal/private/framer.cjs",
+      "sha256": "89e146f11bd4dbceae993ee50a9bc7caa954b28d651c4a1178e21544ba4efca8"
+    },
+    {
+      "target": "shared/remote-terminal/private/framer.d.cts",
+      "sha256": "46cbaf8e668c2a2165fc13e767b0f86551dd95025e4b64e7d274132aed034d00"
+    },
+    {
+      "target": "shared/remote-terminal/private/snapshot.cjs",
+      "sha256": "6a3797b80ef76252de01151674dc46c37294f5a705c7842fcd1b67f9bb91dff7"
+    },
+    {
+      "target": "shared/remote-terminal/private/snapshot.d.cts",
+      "sha256": "31cf5509ca867629cdc0dcdf71fc4d8d53b86eb89ad76b1e04bd5fc897d95e20"
+    },
+    {
+      "target": "shared/remote-terminal/README.md",
+      "sha256": "c206aefb1ea62621dfc498eae81be5897f6c3e83e9f8b6bb97dc74422ef4c9c3"
+    },
+    {
+      "target": "shared/remote-terminal/scripts/build.mjs",
+      "sha256": "de5ef71af623512f36d96f438ad7642023f2f66f39864e9fd040b55209d43a45"
+    },
+    {
+      "target": "shared/remote-terminal/scripts/fixtures.ts",
+      "sha256": "bbaea6580b948264c59156adec7bcde861efb1c3bbd13da44c2e1cdd87a44f31"
+    },
+    {
+      "target": "shared/remote-terminal/src/browser.ts",
+      "sha256": "a8639def57f5963869393c9ef79e26360a4b9ecacda019c39db01c2a8e253041"
+    },
+    {
+      "target": "shared/remote-terminal/src/controller.ts",
+      "sha256": "0b908d5c80abe1f97435f33652aeb0a849d23ab9f2f86463d5b4ce85bb37406a"
+    },
+    {
+      "target": "shared/remote-terminal/src/host.ts",
+      "sha256": "e8908060c90e56024d7e96b5e971323916de73c1f403956b6d71e2ca1d0b4da4"
+    },
+    {
+      "target": "shared/remote-terminal/src/index.ts",
+      "sha256": "bcf34733b86a3309b5afa706223d6a140bb18e6f3e1f062f14ec6c25bdf5e5c6"
+    },
+    {
+      "target": "shared/remote-terminal/src/page.ts",
+      "sha256": "005c708583df773f0f3e8eea9c2b884acf5aa5befae541b5a9f8e275a12f5a88"
+    },
+    {
+      "target": "shared/remote-terminal/src/protocol.ts",
+      "sha256": "fd9bee8e10720a8755d9f0ff1d0dbcd68bbecf990596aef5eb9e18335affb22c"
+    },
+    {
+      "target": "shared/remote-terminal/src/restoration.ts",
+      "sha256": "69dd489bb944d9fe1b77442f31c01aa7b6b035304a1bdeaa37e684c634971a02"
+    },
+    {
+      "target": "shared/remote-terminal/src/runtime.ts",
+      "sha256": "e67f6be56ee55a690c2999017d2ab4300a44148645df1ce17ee7349713f570ab"
+    },
+    {
+      "target": "shared/remote-terminal/src/trusted-policy.ts",
+      "sha256": "b738519e0452930beeba1415b1d324e742841df2fbd49ca9b16e6ce410bc7433"
+    },
+    {
+      "target": "shared/remote-terminal/src/viewer.ts",
+      "sha256": "bbc4aca82b9820763a5c22dce0ae5d4a1536f3d0ee66d0057c4084695cadb960"
+    },
+    {
+      "target": "shared/remote-terminal/test/continuity.test.ts",
+      "sha256": "81861662485efe4a9cad558dcd0d7365dc09606cfb7d22c4a3818bb241adda4a"
+    },
+    {
+      "target": "shared/remote-terminal/test/continuity/boundaries.cjs",
+      "sha256": "3765043bc610b54efbc34c458406597b0aa170ace6c7eefe78845f4f06a63403"
+    },
+    {
+      "target": "shared/remote-terminal/test/continuity/limits.cjs",
+      "sha256": "63b55289dd67bd21b0cb250940f8acd6e681dd456efa2720469ab5c99367d6f3"
+    },
+    {
+      "target": "shared/remote-terminal/test/continuity/palette-links.cjs",
+      "sha256": "09b4a43dabf8e224c5085be6296a6354c70c2793128688237328550b84825f39"
+    },
+    {
+      "target": "shared/remote-terminal/test/continuity/PROVENANCE.json",
+      "sha256": "b9a8fa43927dafe5dfa87a67a2af040e03ad44c7d92df0fe35713b757129ae18"
+    },
+    {
+      "target": "shared/remote-terminal/test/continuity/test.cjs",
+      "sha256": "c9048854bdf65cb28b0803664dfc5660c0a616ed06cc853e103ba70d5728f716"
+    },
+    {
+      "target": "shared/remote-terminal/test/controller-exit.test.ts",
+      "sha256": "d72dbc81080965db1bbf9fa6b26c47a5f226403136e17266df03b98e0e358515"
+    },
+    {
+      "target": "shared/remote-terminal/test/controller.test.ts",
+      "sha256": "a35b8158f72cbdd3ffea0ffbdde2caf9ab690fca38d83d91611de801b1f1cc72"
+    },
+    {
+      "target": "shared/remote-terminal/test/policy.check.test.ts",
+      "sha256": "ae1ce3a3ea66010f33eddbe947f1d539de03471eb654abde0436955454f32bea"
+    },
+    {
+      "target": "shared/remote-terminal/test/policy.test.ts",
+      "sha256": "47f30e3bf36a2b9522279fe10fb37ca14db95d0b3d4da4b04a850759451c4aff"
+    },
+    {
+      "target": "shared/remote-terminal/test/protocol.test.ts",
+      "sha256": "8a9594ca68e39a8156932407ad8f12612d79e31781ed036ca283337df7250202"
+    },
+    {
+      "target": "shared/remote-terminal/test/runtime.test.ts",
+      "sha256": "4d0c666fa2a4211cf55db63498dbdb6f9b5ca5d2c0204e694a8569686aeb0f26"
+    },
+    {
+      "target": "shared/remote-terminal/tsconfig.json",
+      "sha256": "5b42353eb2bece8926ec8403183ba02c7fcc050bc209ba5b21477cd801b2058e"
+    },
+    {
+      "target": "shared/tsconfig.json",
+      "sha256": "b15c3d4c67358e92101660efaff55d3210a9ade1eb4191b17bdb46ae78d9deae"
+    },
+    {
+      "target": "shared/turn-rail/index.ts",
+      "sha256": "8bf3c86cd1989d810418ee6218d28a4c30d6d7ec253d47a811c6860ba39b16ec"
+    },
+    {
+      "target": "shared/turn-rail/turn-rail.css",
+      "sha256": "563638f9de1694ffd0cd087ce8a85eaa2fe283ecbca0bce6a277ca791d67181f"
+    },
+    {
+      "target": "shared/voice-route.ts",
+      "sha256": "d0340411605e3f0e1ecf83db56fd81418f9e5e5292b80b7c95fae6171c8e813e"
     },
     {
       "target": "skills/nexting/install.sh",
@@ -4512,7 +6252,7 @@
     },
     {
       "target": "tests/test/source-map.test.mjs",
-      "sha256": "dc9471f885318771ed06521a96916ed7c8478646595f6de67ae5849a7c5914ca"
+      "sha256": "f1398a3a1c40efb50a8ff93bad8dab9b553f851890bc4dc5aed22521015c09f5"
     },
     {
       "target": "tests/test/standalone-boundary.test.mjs",

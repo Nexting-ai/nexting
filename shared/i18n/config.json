@@ -1,0 +1,23 @@
+{
+  "defaultLocale": "en",
+  "supportedLocales": ["en", "zh-Hans", "zh-Hant", "de", "fr", "es", "ru", "ja", "ko"],
+  "fallbackChains": {
+    "zh": ["zh-Hans", "en"],
+    "zh-CN": ["zh-Hans", "en"],
+    "zh-SG": ["zh-Hans", "en"],
+    "zh-TW": ["zh-Hant", "zh-Hans", "en"],
+    "zh-HK": ["zh-Hant", "zh-Hans", "en"],
+    "zh-MO": ["zh-Hant", "zh-Hans", "en"]
+  },
+  "endonyms": {
+    "en": "English",
+    "zh-Hans": "简体中文",
+    "zh-Hant": "繁體中文",
+    "de": "Deutsch",
+    "fr": "Français",
+    "es": "Español",
+    "ru": "Русский",
+    "ja": "日本語",
+    "ko": "한국어"
+  }
+}

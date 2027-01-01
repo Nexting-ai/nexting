@@ -1,0 +1,9 @@
+{
+  "compilerOptions": {
+    "target": "ES2022", "module": "ESNext", "moduleResolution": "bundler",
+    "resolveJsonModule": true, "strict": true, "noEmit": true,
+    "lib": ["DOM", "DOM.Iterable", "ES2022"], "types": []
+  },
+  "include": ["agent-display", "agent-usage", "chat-markdown", "composer-menu",
+    "elastic-feed", "turn-rail", "voice-route.ts", "i18n"]
+}

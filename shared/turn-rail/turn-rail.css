@@ -1,0 +1,82 @@
+/* Shared left-edge feed turn indicator for desktop local workspace and cloud/web chat. */
+.turn-rail {
+  --turn-rail-ink: var(--nexting-text, var(--color-text, currentColor));
+  --turn-rail-surface: var(--nexting-surface-light, var(--color-surface-light, #ffffff));
+  --turn-rail-border: var(--nexting-divider, var(--color-border, #d2d2d7));
+  --turn-rail-focus: var(--nexting-focus-ring, var(--cloud-focus-ring, rgb(37 40 45 / 0.42)));
+  --turn-rail-shadow: var(--floating-menu-shadow, 0 8px 24px rgb(0 0 0 / 0.14));
+  --turn-rail-tick-inactive: color-mix(in srgb, var(--turn-rail-ink) 20%, transparent);
+  --turn-rail-tick-active: color-mix(in srgb, var(--turn-rail-ink) 62%, transparent);
+  --turn-rail-tick-hover: color-mix(in srgb, var(--turn-rail-ink) 92%, transparent);
+  --turn-rail-top: 12px;
+  --turn-rail-bottom: calc(var(--composer-height, 160px) + 12px);
+  position: absolute;
+  top: calc((100% + var(--turn-rail-top) - var(--turn-rail-bottom)) / 2);
+  transform: translateY(-50%);
+  left: 6px;
+  width: 18px;
+  max-height: calc(100% - var(--turn-rail-top) - var(--turn-rail-bottom));
+  touch-action: none;
+  cursor: pointer;
+  z-index: 4;
+}
+
+.turn-rail__tick {
+  position: absolute;
+  left: 5px;
+  width: 8px;
+  height: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 1px;
+  background: var(--turn-rail-tick-inactive);
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.turn-rail__tick[data-active="true"] {
+  background: var(--turn-rail-tick-active);
+}
+
+.turn-rail__tick:hover,
+.turn-rail__tick[data-hovered="true"] {
+  background: var(--turn-rail-tick-hover);
+}
+
+.turn-rail .turn-rail__tick:focus-visible {
+  background: var(--turn-rail-tick-hover);
+  outline: 1.5px solid var(--turn-rail-focus);
+  outline-offset: 1px;
+}
+
+.turn-rail__tick::before {
+  content: "";
+  position: absolute;
+  inset: -7px -8px;
+}
+
+.turn-rail__preview {
+  position: absolute;
+  left: 22px;
+  transform: translateY(-50%);
+  max-width: 260px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--turn-rail-surface);
+  color: var(--turn-rail-ink);
+  box-shadow: var(--turn-rail-shadow);
+  border: 1px solid var(--turn-rail-border);
+  font-size: 12px;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  z-index: 5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .turn-rail__tick {
+    transition: none;
+  }
+}

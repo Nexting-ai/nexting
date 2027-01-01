@@ -1,0 +1,31 @@
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { macTerminalAppearance } from "../src/mac-terminal-appearance.js";
+
+test("Mac PTY reads static base colours, never arbitrary paths or includes", async (t) => {
+  const home = await mkdtemp(join(tmpdir(), "nexting-profile-"));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const dir = join(home, "Library/Application Support/com.mitchellh.ghostty");
+  const themes = join(home, "themes");
+  await mkdir(dir, { recursive: true });
+  await mkdir(themes);
+  const config = join(dir, "config.ghostty");
+  const read = () => macTerminalAppearance(home, themes);
+  assert.equal(await read(), "dark");
+  await writeFile(join(themes, "One Half Light"), "background = #fafafa\n");
+  await writeFile(config, 'theme = "One Half Light"\n');
+  assert.equal(await read(), "light");
+  await writeFile(config, "theme = One Half Light\nbackground = 141414\n");
+  assert.equal(await read(), "dark");
+  await writeFile(config, "# background = 101010\nbackground = #FFFefa\n");
+  assert.equal(await read(), "light");
+  await writeFile(join(home, "other"), "background = #ffffff");
+  await writeFile(config, "theme = ../other\nconfig-file = ../other\n");
+  assert.equal(await read(), "dark");
+  await symlink(join(home, "other"), join(themes, "Alias"));
+  await writeFile(config, "theme = Alias\n");
+  assert.equal(await read(), "dark");
+});

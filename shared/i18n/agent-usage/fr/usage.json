@@ -1,0 +1,23 @@
+{
+  "five_hour": "5 h",
+  "seven_day": "Semaine",
+  "billing": "Facture",
+  "usage": "Utilisation",
+  "resetMinutes": "{minutes} min",
+  "resetHours": "{hours} h",
+  "resetHoursMinutes": "{hours} h {minutes} min",
+  "resetDays": "{days} j",
+  "resetDaysHours": "{days} j {hours} h",
+  "resetPhrase": "Réinitialisation dans {duration}",
+  "stale": "Pas encore actualisé",
+  "lastKnown": "Dernière utilisation connue",
+  "justUpdated": "Actualisé à l’instant",
+  "asOf": "À {time}",
+  "dataAsOf": "Données à {time}",
+  "waitingFact": "{name} · {window} : en attente du prochain cycle",
+  "unavailableFact": "{name} · {window} : aucune donnée d’utilisation",
+  "remainingFact": "{name} · {window} : reste {percent} %",
+  "detailsSeparator": ", ",
+  "waiting": "En attente du prochain cycle",
+  "unavailable": "Aucune donnée d’utilisation"
+}

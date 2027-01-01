@@ -1,0 +1,11 @@
+{
+  "private/snapshot.cjs": "6a3797b80ef76252de01151674dc46c37294f5a705c7842fcd1b67f9bb91dff7",
+  "private/framer.cjs": "89e146f11bd4dbceae993ee50a9bc7caa954b28d651c4a1178e21544ba4efca8",
+  "src/trusted-policy.ts": "b738519e0452930beeba1415b1d324e742841df2fbd49ca9b16e6ce410bc7433",
+  "node_modules/@xterm/headless/lib-headless/xterm-headless.js": "17a90b650cf6b77cce2b98c4063884d43545e4ce177a54b76ccfc906f1aacaed",
+  "node_modules/@xterm/xterm/lib/xterm.js": "14903579ff54664cd72f8e8699e6961a6272c21863ec1c3b118cdc8af5d4a972",
+  "node_modules/@xterm/xterm/lib/xterm.mjs": "b336ec65a086c056d4804b3d4c2347da5663d3f23c3f25be866467bd8857ad59",
+  "node_modules/@xterm/xterm/css/xterm.css": "854a7c0fb70e8b1a083c16797ab827299fb18744f5ad34f227b48337e33293c6",
+  "node_modules/@xterm/headless/package.json": "6c39530ee759998113bd8bcc306d1b725c0b1d5b0cdc04e071f6945a5f5edf1a",
+  "node_modules/@xterm/xterm/package.json": "f5a0dde40a146d6c7a86b22daf6e5740517e5d708ec1d162197e0445431d8f4f"
+}

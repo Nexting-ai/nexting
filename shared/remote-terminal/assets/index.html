@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'; img-src 'none'; font-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'">
+<link rel="stylesheet" href="xterm.css">
+<link rel="stylesheet" href="page.css">
+<title>Nexting Terminal</title>
+</head>
+<body>
+<header>
+  <div class="header-left">
+    <button id="mobile-close" class="icon-btn mobile-only" type="button" aria-label="Leave" data-i18n-label="terminal.leave">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+    </button>
+    <button id="back" class="icon-btn desktop-only" type="button" aria-label="Session list" data-i18n-label="terminal.sessionList" aria-controls="sidebar" aria-expanded="true">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg>
+    </button>
+    <button id="session-trigger" class="session-trigger" type="button" aria-controls="sidebar" aria-expanded="false">
+      <span id="status-dot" class="status-dot" data-state="connecting" aria-hidden="true"></span>
+      <span class="title-stack">
+        <strong id="host">Remote terminal</strong>
+        <span id="status" role="status">Connecting…</span>
+      </span>
+      <svg class="chevron mobile-only" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+  </div>
+  <div class="header-actions">
+    <div class="font-stepper desktop-only" role="group" aria-label="Font size" data-i18n-label="terminal.fontSize">
+      <button id="font-dec" class="stepper-btn" type="button" aria-label="Decrease font size" data-i18n-label="terminal.decreaseFontSize">A−</button>
+      <span id="font-size-label" class="stepper-value">14</span>
+      <button id="font-inc" class="stepper-btn" type="button" aria-label="Increase font size" data-i18n-label="terminal.increaseFontSize">A+</button>
+    </div>
+    <button id="desktop-draft" class="chip-btn desktop-only" type="button" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/></svg>
+      <span data-i18n="terminal.draftEditor">Draft</span>
+    </button>
+    <button id="desktop-copy" class="icon-btn desktop-only" type="button" aria-label="Copy selection" data-i18n-label="terminal.copySelection">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+    </button>
+    <button id="rotate-btn" class="icon-btn ios-only" type="button" aria-label="Switch to landscape" data-i18n-label="terminal.switchToLandscape">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg>
+    </button>
+    <button id="more-btn" class="icon-btn mobile-only" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="More options" data-i18n-label="terminal.moreActions">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
+    </button>
+    <button id="close" class="leave-btn desktop-only" type="button" data-i18n="terminal.leave">Leave</button>
+  </div>
+</header>
+
+<div id="more-backdrop" hidden></div>
+<div id="more-menu" role="menu" hidden>
+  <div class="menu-row menu-font-row">
+    <span class="menu-label" data-i18n="terminal.fontSize">Font size</span>
+    <div class="font-stepper" role="group">
+      <button id="menu-font-dec" class="stepper-btn" type="button" aria-label="Decrease font size" data-i18n-label="terminal.decreaseFontSize">A−</button>
+      <span id="menu-font-size" class="stepper-value">13</span>
+      <button id="menu-font-inc" class="stepper-btn" type="button" aria-label="Increase font size" data-i18n-label="terminal.increaseFontSize">A+</button>
+    </div>
+  </div>
+  <div class="menu-divider"></div>
+  <button id="menu-draft" class="menu-item" type="button" role="menuitemcheckbox" aria-checked="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/></svg>
+    <span data-i18n="terminal.draftEditor">Draft</span>
+    <span class="menu-check" aria-hidden="true"></span>
+  </button>
+  <button id="menu-clear" class="menu-item" type="button" role="menuitem">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
+    <span data-i18n="terminal.clearScreen">Clear screen</span>
+  </button>
+  <button id="menu-refresh" class="menu-item" type="button" role="menuitem">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
+    <span data-i18n="terminal.refresh">Refresh</span>
+  </button>
+  <button id="menu-reconnect" class="menu-item" type="button" role="menuitem">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.859a10 10 0 0 1 14 0"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/></svg>
+    <span data-i18n="terminal.reconnect">Reconnect</span>
+  </button>
+</div>
+
+<div id="layout">
+  <div id="sidebar-backdrop" hidden></div>
+  <aside id="sidebar">
+    <div class="sidebar-head">
+      <span class="sidebar-title" data-i18n="terminal.sessions">Sessions</span>
+      <div class="sidebar-head-actions">
+        <button id="refresh" class="icon-btn" type="button" disabled aria-label="Refresh" data-i18n-label="terminal.refresh">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
+        </button>
+        <button id="sidebar-close" class="icon-btn mobile-only" type="button" aria-label="Close" data-i18n-label="terminal.close">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+    </div>
+    <button id="create" class="create-btn" type="button" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+      <span data-i18n="terminal.newSession">New session</span>
+    </button>
+    <ul id="sessions"></ul>
+    <p class="hint sidebar-hint" data-i18n="terminal.leaveHint">Leaving keeps tasks running. Ending a session requires confirmation from the target computer.</p>
+  </aside>
+
+  <main>
+    <div id="stale" hidden>
+      <div class="stale-body">
+        <svg class="stale-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg>
+        <span id="stale-message" data-i18n="terminal.staleHint">Display may be outdated. Input is paused.</span>
+      </div>
+      <div class="stale-actions">
+        <button id="authenticate" class="banner-btn primary" type="button" disabled hidden data-i18n="terminal.verifyPassword">Verify system password</button>
+        <button id="reconnect" class="banner-btn" type="button" disabled data-i18n="terminal.reconnect">Reconnect</button>
+      </div>
+    </div>
+    <div id="history" class="history-banner" hidden></div>
+    <div id="exited-banner" class="exited-banner" hidden>
+      <span data-i18n="terminal.exitedReadOnly">Shell exited · Read-only</span>
+      <button id="exited-create" class="banner-btn primary" type="button" data-i18n="terminal.newSession">New session</button>
+    </div>
+
+    <div class="terminal-wrap">
+      <div id="terminal" aria-label="Terminal" data-i18n-label="terminal.screen"></div>
+      <button id="scroll-bottom" class="scroll-bottom-btn" type="button" hidden aria-label="Scroll to bottom" data-i18n-label="terminal.scrollToBottom">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>
+      </button>
+      <div id="mod-banner" class="mod-banner" data-mode="armed" role="status" aria-live="polite" hidden>
+        <span id="mod-badge" class="mod-badge">Ctrl + _</span>
+        <span id="mod-text" class="mod-text" data-i18n="terminal.ctrlArmedDetail">Applies to next key, then clears</span>
+        <button id="mod-clear" class="mod-clear" type="button" aria-label="Clear Ctrl" data-i18n-label="terminal.clearModifier">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <div id="toast" role="status" aria-live="polite" hidden></div>
+    </div>
+
+    <div id="editor" hidden>
+      <textarea id="draft" rows="2" aria-label="Unsent text" data-i18n-label="terminal.unsentText" placeholder="Edit text here; sending adds no Enter" data-i18n-placeholder="terminal.draftPlaceholder" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+      <div class="editor-actions">
+        <button id="send" class="editor-send" type="button" disabled data-i18n="terminal.sendText">Send</button>
+        <button id="editor-enter" class="editor-icon-btn" type="button" data-key="Enter" aria-label="Send Enter separately" data-i18n-label="terminal.sendEnter" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 10 4 15 9 20"/><path d="M20 4v7a4 4 0 0 1-4 4H4"/></svg>
+        </button>
+        <button id="editor-close" class="editor-icon-btn" type="button" aria-label="Close" data-i18n-label="terminal.close">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <nav id="keys" aria-label="Terminal keys" data-i18n-label="terminal.terminalKeys">
+      <div class="keys-track">
+        <button class="keycap" type="button" data-key="Escape" disabled>Esc</button>
+        <button class="keycap" type="button" data-key="Tab" disabled>Tab</button>
+        <button id="ctrl" class="keycap keycap-mod" type="button" aria-pressed="false">Ctrl</button>
+        <button class="keycap keycap-ctrl" type="button" data-key="CtrlC" disabled>^C</button>
+        <button class="keycap keycap-arrow" type="button" data-key="Up" data-repeat="true" aria-label="Up" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>
+        </button>
+        <button class="keycap keycap-arrow" type="button" data-key="Down" data-repeat="true" aria-label="Down" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <button class="keycap keycap-arrow" type="button" data-key="Left" data-repeat="true" aria-label="Left" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+        </button>
+        <button class="keycap keycap-arrow" type="button" data-key="Right" data-repeat="true" aria-label="Right" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+        </button>
+        <span class="keys-sep" aria-hidden="true"></span>
+        <button class="keycap" type="button" data-key="CtrlD" disabled>^D</button>
+        <button class="keycap" type="button" data-key="CtrlZ" disabled>^Z</button>
+        <button class="keycap" type="button" data-key="CtrlL" disabled>^L</button>
+        <button class="keycap" type="button" data-key="CtrlA" disabled>^A</button>
+        <button class="keycap" type="button" data-key="CtrlE" disabled>^E</button>
+        <span class="keys-sep" aria-hidden="true"></span>
+        <button class="keycap keycap-sym" type="button" data-text="|" disabled>|</button>
+        <button class="keycap keycap-sym" type="button" data-text="/" disabled>/</button>
+        <button class="keycap keycap-sym" type="button" data-text="~" disabled>~</button>
+        <button class="keycap keycap-sym" type="button" data-text="-" disabled>-</button>
+        <button class="keycap keycap-sym" type="button" data-text="_" disabled>_</button>
+        <button class="keycap keycap-sym" type="button" data-key="Enter" aria-label="Enter" disabled>↵</button>
+        <span class="keys-sep" aria-hidden="true"></span>
+        <button id="copy" class="keycap keycap-util" type="button" aria-label="Copy selection" data-i18n-label="terminal.copySelection">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+        </button>
+        <button id="input-mode" class="keycap keycap-util" type="button" aria-pressed="false" aria-label="Draft" data-i18n-label="terminal.draftEditor">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/></svg>
+        </button>
+        <button id="hide-keyboard" class="keycap keycap-util" type="button" aria-label="Hide keyboard" data-i18n-label="terminal.hideKeyboard">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="M6 8h.01"/><path d="M10 8h.01"/><path d="M14 8h.01"/><path d="M18 8h.01"/><path d="M8 12h.01"/><path d="M12 12h.01"/><path d="M16 12h.01"/><path d="M7 16h10"/></svg>
+        </button>
+      </div>
+    </nav>
+  </main>
+</div>
+
+<dialog id="confirmation">
+  <h2 id="confirmation-title"></h2>
+  <pre id="confirmation-text"></pre>
+  <div class="actions">
+    <button id="cancel" class="dialog-btn" type="button" data-i18n="terminal.cancel">Cancel</button>
+    <button id="confirm" class="dialog-btn primary" type="button" data-i18n="terminal.confirm">Confirm</button>
+  </div>
+</dialog>
+
+<dialog id="rename-dialog">
+  <h2 data-i18n="terminal.sessionName">Session name</h2>
+  <input id="name" maxlength="128" autocomplete="off">
+  <div class="actions">
+    <button id="rename-cancel" class="dialog-btn" type="button" data-i18n="terminal.cancel">Cancel</button>
+    <button id="rename-save" class="dialog-btn primary" type="button" data-i18n="terminal.save">Save</button>
+  </div>
+</dialog>
+
+<script src="terminal.js"></script>
+<script src="page.js"></script>
+</body>
+</html>

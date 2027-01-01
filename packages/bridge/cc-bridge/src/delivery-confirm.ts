@@ -17,6 +17,7 @@
 //     payload:{ requestId, status:"landed"|"stalled" } }
 
 import fsp from "node:fs/promises";
+import { projectUserAttachments } from "./cc-user-attachments.js";
 import {
   consumeChunk,
   freshTailState,
@@ -227,7 +228,8 @@ export function createDeliveryConfirm(deps: {
       if (deps.isRunning(termId)) return;
       const text = data.replace(/[\r\n]+$/, "");
       if (!text || text.startsWith("/") || isEnvelope(text)) return;
-      const needle = squash(text).slice(0, NEEDLE_LEN);
+      // Compare the same projection that the transcript parser exposes.
+      const needle = squash(projectUserAttachments(text)?.text ?? text).slice(0, NEEDLE_LEN);
       if (!needle) return;
       if (pending.size >= MAX_PENDING) {
         const oldest = pending.keys().next().value;

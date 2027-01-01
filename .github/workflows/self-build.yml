@@ -1,0 +1,75 @@
+name: Self-build
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Build one public target from main
+        type: choice
+        required: true
+        options: [web, android, ios, computer, terminal]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: self-build-${{ github.actor }}-${{ inputs.target }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ${{ inputs.target == 'ios' && 'macos-latest' || 'ubuntu-latest' }}
+    timeout-minutes: 35
+    env:
+      TARGET: ${{ inputs.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Install the locked Android build tools
+        if: inputs.target == 'android'
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36.1' 'build-tools;37.0.0'
+          curl --fail --location --retry 2 -o gradle.zip https://services.gradle.org/distributions/gradle-9.4.1-bin.zip
+          echo "2ab2958f2a1e51120c326cad6f385153bb11ee93b3c216c5fccebfdfbb7ec6cb  gradle.zip" | sha256sum -c -
+          unzip -q gradle.zip
+          echo "GRADLE_BIN=$RUNNER_TEMP/gradle-9.4.1/bin/gradle" >> "$GITHUB_ENV"
+      - name: Prepare the simulator
+        if: inputs.target == 'ios'
+        run: |
+          command -v xcodegen || brew install xcodegen
+          echo "SIMULATOR_DERIVED_DATA=$RUNNER_TEMP/DerivedData" >> "$GITHUB_ENV"
+      - name: Install terminal development headers
+        if: inputs.target == 'terminal'
+        run: sudo apt-get update && sudo apt-get install -y libsystemd-dev libpam0g-dev pkg-config
+      - run: npm run self-build -- "$TARGET"
+      - name: Collect only public development outputs
+        if: inputs.target == 'web' || inputs.target == 'ios' || inputs.target == 'android'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/result"
+          case "$TARGET" in
+            web) tar -czf "$RUNNER_TEMP/result/web.tar.gz" -C apps/web/dist . ;;
+            ios) ditto -c -k --keepParent "$SIMULATOR_DERIVED_DATA/Build/Products/Debug-iphonesimulator/AgentControlLite.app" "$RUNNER_TEMP/result/simulator.zip" ;;
+            android) cp apps/android/build/outputs/apk/debug/AgentControlLite-debug.apk "$RUNNER_TEMP/result/" ;;
+          esac
+          cd "$RUNNER_TEMP/result"
+          shasum -a 256 ./* > SHA256SUMS
+          echo "$GITHUB_SHA" > REVISION
+          cat SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: inputs.target == 'web' || inputs.target == 'ios' || inputs.target == 'android'
+        with:
+          name: development-${{ inputs.target }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/result/
+          if-no-files-found: error
+          retention-days: 5

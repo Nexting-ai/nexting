@@ -2,6 +2,8 @@
 
 Nexting develops software here first so anyone can inspect the code, build it independently and contribute improvements. The goal is shared source for the full desktop, mobile, Web, voice and remote-control experience. Operators provide hosted services, production hardware integrations and official distribution separately.
 
+Build the [terminal modules](../../shared/remote-terminal/), [local hosts](../../packages/terminal-host/) and [Swift remote protocol](../../packages/remote-protocol/) separately. The protocol accepts caller-supplied service configuration. The full remote desktop application, production device integration and hosted operator remain separate. See the [self-build guide](../getting-started/self-build.md).
+
 **Current inventory.** The tables below describe what you can build today. Full desktop, mobile and remote-control implementations move here module by module after rights and privacy review, standalone builds and compatibility tests. A migration plan does not make those implementations available today. See [how to contribute](../../CONTRIBUTING.md).
 
 - **Open Source (this repository, MIT):** Everything a single developer needs to schedule multiple local agents, audit pledges and security boundaries, run reproducible benchmarks, and optionally pair their own phone or browser—with zero account and zero vendor lock-in.

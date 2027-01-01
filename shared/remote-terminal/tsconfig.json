@@ -1,0 +1,1 @@
+{"compilerOptions":{"target":"ES2022","module":"NodeNext","moduleResolution":"NodeNext","strict":true,"noUncheckedIndexedAccess":true,"esModuleInterop":true,"resolveJsonModule":true,"skipLibCheck":true,"lib":["ES2022","DOM"],"types":["node"]},"include":["src/**/*.ts","test/**/*.ts","scripts/**/*.ts","private/*.cts"]}

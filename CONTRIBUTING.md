@@ -8,11 +8,15 @@ Start with the [shared instructions](AGENTS.md). Codex reads the root guide and 
 
 Develop general software in this public repository first. A bridge delivery fix, for example, should include synthetic text, attachment, reconnect and duplicate-delivery cases here. If a hosted integration is needed, define a compatible interface and a local implementation here. The operator separately adopts the reviewed commit. Keep the public PR self-contained. See the [current inventory](docs/concepts/open-vs-closed.md) ([中文](docs/zh/open-vs-closed.md)).
 
+See the [self-build guide / 自助构建](docs/getting-started/self-build.md) for individual targets, test identities, installation and verification.
+
 ## Repository layout
 
 | Path | What it is | Checks |
 | --- | --- | --- |
 | `skills/`, `packages/`, `apps/`, `spec/`, `bench/`, `deploy/`, `docs/`, `tests/`, `scripts/` | Scheduler core, MCP & Skill, bridge, Connect bootstrap, relay, push, and self-built clients | `npm test` at the root |
+| `shared/`, `packages/terminal-host/`, `packages/managed-pty-host/` | Presentation, terminal state and local hosts | `npm run test:shared` after deps, `npm run self-build -- terminal` |
+| `packages/remote-protocol/` | Swift protocol and synthetic fixtures | `swift test` in that package on macOS |
 | `devices/` | Open device SDK and wire protocol | `npm run check` in `devices/` |
 | `hardware-opensource/`, `plugin/` | DIY voice PIN and OpenClaw plugin | Reviewed by hand |
 

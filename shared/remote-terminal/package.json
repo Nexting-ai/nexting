@@ -1,0 +1,7 @@
+{
+  "name": "@nexting/remote-terminal", "version": "1.0.0", "private": true, "type": "module",
+  "exports": {".": "./src/index.ts", "./host": "./src/host.ts", "./viewer": "./src/viewer.ts", "./trusted-policy": "./src/trusted-policy.ts"},
+  "scripts": {"typecheck": "tsc --noEmit", "test": "tsx --test test/*.test.ts", "build": "node scripts/build.mjs", "fixtures": "tsx scripts/fixtures.ts"},
+  "dependencies": {"@xterm/headless": "6.0.0", "@xterm/xterm": "6.0.0"},
+  "devDependencies": {"@types/node": "24.0.0", "esbuild": "0.25.5", "tsx": "4.20.3", "typescript": "5.8.3"}
+}

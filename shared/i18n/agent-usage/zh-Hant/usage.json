@@ -1,0 +1,23 @@
+{
+  "five_hour": "5 小時",
+  "seven_day": "7 天",
+  "billing": "帳單",
+  "usage": "用量",
+  "resetMinutes": "{minutes} 分鐘",
+  "resetHours": "{hours} 小時",
+  "resetHoursMinutes": "{hours} 小時 {minutes} 分鐘",
+  "resetDays": "{days} 天",
+  "resetDaysHours": "{days} 天 {hours} 小時",
+  "resetPhrase": "再過 {duration}就會重設",
+  "stale": "尚未更新",
+  "lastKnown": "上次已知用量",
+  "justUpdated": "剛剛更新",
+  "asOf": "截至 {time}",
+  "dataAsOf": "資料截至 {time}",
+  "waitingFact": "{name} {window} 正在等候下一期用量",
+  "unavailableFact": "{name} {window} 尚無用量資料",
+  "remainingFact": "{name} {window} 還剩 {percent}%",
+  "detailsSeparator": "，",
+  "waiting": "等候下一期用量",
+  "unavailable": "尚無用量資料"
+}

@@ -1,0 +1,5 @@
+{
+  "protocolVersion": { "major": 1, "minor": 0 },
+  "type": "controlReady",
+  "inputEpoch": 0
+}
