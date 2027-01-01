@@ -18,6 +18,13 @@ idle sessions cannot authorize a second process. Neither can a direct raw CLI
 resume, or a new launch with the ID of an existing session. Pi would continue that
 session, and Claude Code accepts its ID again in another folder.
 
+Codex can hold a main thread and several internal child threads in one
+process. The host keeps all of them visible to occupancy checks. It selects
+the main thread only if bounded header reads in the configured profile show a
+single, complete parent chain for each child in that process. A missing parent,
+cycle, second root, conflicting file or unreadable header leaves the target
+ambiguous. Thread relationships do not confer permission to resume a session.
+
 ## Quick Verification
 ```sh
 npm ci

@@ -5,6 +5,9 @@ import type {
 } from "./agent-board.js";
 
 export const MANAGED_PTY_PROTOCOL_VERSION = 1 as const;
+// Host and client share the runtime version even when bundled without a
+// package manifest. Changes to process recognition need no wire format change.
+export const MANAGED_PTY_DAEMON_VERSION = "0.2.1";
 
 export const MANAGED_PTY_CAPABILITIES = [
   "osc7501_v04",

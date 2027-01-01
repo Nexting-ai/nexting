@@ -14,6 +14,7 @@ import {
 import { isProcessAlive } from "./endpoint.js";
 import { loadReadOnlyClaudeSessions } from "./session-reconciler.js";
 import {
+  tokenizeProcessCommand,
   scanCodexRolloutFiles,
   isCodexRolloutHolderProcess,
   probeWin32OpenFileHoldersWithStatus,
@@ -184,8 +185,6 @@ const CMD_PRE_EXEC_FLAGS = new Set<string>(["/d", "/s", "/q"]);
 const CMD_EXEC_FLAGS = new Set<string>(["/c", "/k"]);
 const SHELL_METACHAR_RE = /[&|;><]/;
 const WINDOWS_PATH_RE = /^(?:[A-Za-z]:[\\/]|\/\/|\\\\)/;
-const WIN32_DRIVE_PREFIX_RE = /^[A-Za-z]:[\\/]/;
-const WIN32_PATH_TERMINATOR_RE = /\.(?:exe|cmd|bat|com|mjs|cjs|js|ts|py)$/i;
 
 const TEST_FILE_RE = /\.(?:test|spec)\.[cm]?[jt]sx?$/i;
 
@@ -241,71 +240,6 @@ function stripOuterQuotes(token: string): string {
     }
   }
   return token;
-}
-
-function tokenizeCommandLine(command: string): string[] {
-  const tokens: string[] = [];
-  let current = "";
-  let quote: "\"" | "'" | null = null;
-
-  for (let i = 0; i < command.length; i++) {
-    const ch = command[i]!;
-    if (quote) {
-      current += ch;
-      if (ch === quote) {
-        quote = null;
-      }
-      continue;
-    }
-
-    if (ch === "\"" || ch === "'") {
-      quote = ch;
-      current += ch;
-      continue;
-    }
-
-    if (/\s/.test(ch)) {
-      if (current.length > 0) {
-        tokens.push(current);
-        current = "";
-      }
-      continue;
-    }
-
-    current += ch;
-  }
-
-  if (current.length > 0) {
-    tokens.push(current);
-  }
-
-  const out: string[] = [];
-  for (let i = 0; i < tokens.length; i++) {
-    const tok = tokens[i]!;
-    if (
-      !tok.startsWith("\"") &&
-      !tok.startsWith("'") &&
-      WIN32_DRIVE_PREFIX_RE.test(tok) &&
-      !WIN32_PATH_TERMINATOR_RE.test(tok)
-    ) {
-      let end = -1;
-      for (let j = i + 1; j < Math.min(tokens.length, i + 8); j++) {
-        const next = tokens[j]!;
-        if (next.startsWith("\"") || next.startsWith("'") || next.startsWith("-")) break;
-        if (WIN32_PATH_TERMINATOR_RE.test(next)) {
-          end = j;
-          break;
-        }
-      }
-      if (end !== -1) {
-        out.push(tokens.slice(i, end + 1).join(" "));
-        i = end;
-        continue;
-      }
-    }
-    out.push(tok);
-  }
-  return out;
 }
 
 function normalizeBinaryBase(rawToken: string): string {
@@ -456,7 +390,7 @@ function resolveInvokedTarget(
         const single = remaining[0]!;
         const unwrapped = stripOuterQuotes(single);
         if (unwrapped !== single && /\s/.test(unwrapped)) {
-          tokens = tokenizeCommandLine(unwrapped);
+          tokens = tokenizeProcessCommand(unwrapped);
         } else {
           tokens = remaining;
         }
@@ -465,7 +399,7 @@ function resolveInvokedTarget(
         remaining[remaining.length - 1]!.endsWith("\"")
       ) {
         const joined = remaining.join(" ");
-        tokens = tokenizeCommandLine(joined.slice(1, -1));
+        tokens = tokenizeProcessCommand(joined.slice(1, -1));
       } else {
         tokens = remaining;
       }
@@ -890,7 +824,7 @@ export function matchesExternalCliCommand(
     return false;
   }
 
-  const tokens = tokenizeCommandLine(trimmedCommand);
+  const tokens = tokenizeProcessCommand(trimmedCommand);
   const resolved = resolveInvokedTarget(tokens);
   if (!resolved) return false;
 

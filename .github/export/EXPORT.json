@@ -5816,7 +5816,7 @@
     },
     {
       "target": "packages/managed-pty-host/README.md",
-      "sha256": "7e7653fe03f1255063ff5cc5991c8ac06d02d4cda2913eb2439f73b94da04513"
+      "sha256": "bed21d545597a15960acbb4cb7fc55388c2081a2f7ab4855fe1c8b4ea94c96b2"
     },
     {
       "target": "packages/managed-pty-host/scripts/mark-cli-executable.mjs",
@@ -5907,8 +5907,12 @@
       "sha256": "d7c28da6d1453a6b42a91b6c64c4702c465bbf2b7fedc84390846afa50893fab"
     },
     {
+      "target": "packages/managed-pty-host/src/codex-open-threads.ts",
+      "sha256": "c69ee9b574e8e1dc25af9976834721fcf3545b2d02f0ffcf330c229ada833140"
+    },
+    {
       "target": "packages/managed-pty-host/src/daemon-lifecycle.ts",
-      "sha256": "62a7f88784ef76211db72740695c6f32c3f40ab31507bb9b2cd663f364b067f5"
+      "sha256": "cfb8520a539ca8ef319c2affb2189e92398a064479e46bd69c0e8bb50c2a08ec"
     },
     {
       "target": "packages/managed-pty-host/src/daemon.ts",
@@ -5952,11 +5956,11 @@
     },
     {
       "target": "packages/managed-pty-host/src/session-occupancy.ts",
-      "sha256": "32e4c93211b53f622b3b045d86cdaf9408f96c7bb155ba9b65807dbd33ac8ca6"
+      "sha256": "1fa4772750d8540dd676694a4c9e2da53bcee1e9d6e07a57aae85b1cf16edb99"
     },
     {
       "target": "packages/managed-pty-host/src/session-reconciler.ts",
-      "sha256": "1124ebc3b85a34d1de8d5e047b68b9f64694313acb70d33c42a58c8a215ce819"
+      "sha256": "d9f717f18ac99b1a67ce40a7b40e28abb7609b643e0b9e5b87054d4f9da0c31c"
     },
     {
       "target": "packages/managed-pty-host/src/session-title-resolver.ts",
@@ -5972,7 +5976,7 @@
     },
     {
       "target": "packages/managed-pty-host/src/win32-probes.ts",
-      "sha256": "52877a8bfe1270344e38d23231bc23df54915c40a627cc4ae0db7952da85f2be"
+      "sha256": "0ecaadbe69baf5c939111440813e48eea9f88205d02a00d0b07228f88fbdeecc"
     },
     {
       "target": "packages/managed-pty-host/src/workspace-provisioner.ts",
@@ -6003,6 +6007,10 @@
       "sha256": "2ea638151707cd9da9d66deccbb41a1e3661a75bda792e2cf56eee4a20324ea7"
     },
     {
+      "target": "packages/managed-pty-host/test/codex-process-identity.test.ts",
+      "sha256": "29cfd75561de22e907e4304cd2a5754dfd5e585ff2cf9e2dbc37bbef2be4537c"
+    },
+    {
       "target": "packages/managed-pty-host/test/daemon-agent-board.test.ts",
       "sha256": "e127a8ca76b43ccfab52b97e6d623b3ecdcbddc8b729b96f6f936c090e50f039"
     },
@@ -6012,7 +6020,7 @@
     },
     {
       "target": "packages/managed-pty-host/test/daemon-lifecycle.test.ts",
-      "sha256": "5cf2abec040e30b27e8796df962f34d4e49068a0e7a2b0ee6434ec336345bd2d"
+      "sha256": "325b3ac73a430df1ab636ae9328eaa5f3f9aad954ec2dede13aff38ef9b138a7"
     },
     {
       "target": "packages/managed-pty-host/test/daemon-workspace-isolation.test.ts",
@@ -6077,6 +6085,10 @@
     {
       "target": "packages/managed-pty-host/test/win32-probes.test.ts",
       "sha256": "7af9980a02c9410e3ccc174d0d629f70c87c9003caf5f8deb5b763bcebb78ace"
+    },
+    {
+      "target": "packages/managed-pty-host/test/windows-command-identity.test.ts",
+      "sha256": "745a261fe93fe475111868907a82489b9d04c3b1e76fcc5c15ff0cc6b3e94989"
     },
     {
       "target": "packages/managed-pty-host/test/workspace-provisioner.test.ts",
@@ -9844,7 +9856,7 @@
     },
     {
       "target": "shared/managed-pty/src/protocol.ts",
-      "sha256": "b42d3dffe7bc71e87c2728e5975309aedf83a5981936a78bdeb5566dc95fa716"
+      "sha256": "2320b9e5a36df17b786df01b1af75b17ecffc95eea797bfaebc464d04100cae0"
     },
     {
       "target": "shared/managed-pty/src/query-filter.ts",

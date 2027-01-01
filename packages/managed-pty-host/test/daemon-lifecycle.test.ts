@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import test from "node:test";
-import { MANAGED_PTY_CAPABILITIES, MANAGED_PTY_PROTOCOL_VERSION } from "@nexting/managed-pty";
+import {
+  MANAGED_PTY_CAPABILITIES,
+  MANAGED_PTY_PROTOCOL_VERSION,
+  MANAGED_PTY_DAEMON_VERSION as clientVersion,
+} from "@nexting/managed-pty";
 import {
   buildDetachedDaemonSpawnOptions,
   evaluateDaemonAdoption,
@@ -9,7 +13,8 @@ import {
 } from "../src/daemon-lifecycle.js";
 
 test("MANAGED_PTY_DAEMON_VERSION exposes explicit build/runtime daemon version constant", () => {
-  assert.equal(MANAGED_PTY_DAEMON_VERSION, "0.2.0");
+  assert.equal(MANAGED_PTY_DAEMON_VERSION, "0.2.1");
+  assert.equal(clientVersion, MANAGED_PTY_DAEMON_VERSION);
 });
 
 test("a host without session tracking is kept while busy and upgraded only when idle", () => {

@@ -322,7 +322,7 @@ const HOLDER_SHELL_METACHAR_RE = /[&|;><]/;
 const HOLDER_TEST_RUNNER_BINS = new Set<string>(["vitest", "jest", "mocha", "ava", "tap", "pytest"]);
 const HOLDER_TEST_FILE_RE = /\.(?:test|spec)\.[cm]?[jt]sx?$/i;
 const WIN32_DRIVE_PREFIX_RE = /^[A-Za-z]:[\\/]/;
-const WIN32_PATH_TERMINATOR_RE = /\.(?:exe|cmd|bat|com|mjs|cjs|js|ts|py)$/i;
+const WIN32_PATH_TERMINATOR_RE = /\.(?:exe|cmd|bat|com|[cm]?[jt]s|py)$/i;
 
 const inFlightProcessSnapshots = new Map<
   Win32ExecFn,
@@ -348,7 +348,7 @@ function stripOuterQuotes(token: string): string {
   return token;
 }
 
-function tokenizeHolderCommandLine(command: string): string[] {
+export function tokenizeProcessCommand(command: string): string[] {
   const tokens: string[] = [];
   let current = "";
   let quote: "\"" | "'" | null = null;
@@ -377,34 +377,57 @@ function tokenizeHolderCommandLine(command: string): string[] {
   return coalesceUnquotedWin32PathTokens(tokens);
 }
 
-function coalesceUnquotedWin32PathTokens(tokens: readonly string[]): string[] {
-  const out: string[] = [];
-  for (let i = 0; i < tokens.length; i++) {
-    const tok = tokens[i]!;
-    if (
-      !tok.startsWith("\"") &&
-      !tok.startsWith("'") &&
-      WIN32_DRIVE_PREFIX_RE.test(tok) &&
-      !WIN32_PATH_TERMINATOR_RE.test(tok)
-    ) {
-      let end = -1;
-      for (let j = i + 1; j < Math.min(tokens.length, i + 8); j++) {
-        const next = tokens[j]!;
-        if (next.startsWith("\"") || next.startsWith("'") || next.startsWith("-")) break;
-        if (WIN32_PATH_TERMINATOR_RE.test(next)) {
-          end = j;
+// Some process listings lose the quotes around an executable. Reconstruct
+// only program positions, including a wrapper's child. Nothing beyond the
+// target program can turn a directory, prompt or session id into a filename.
+const PATH_WRAPPERS = new Set([
+  ...CODEX_WRAPPER_RUNTIMES, "env", "sudo", "uv", "python", "python3", "py", "pnpm",
+]);
+const VALUE_OPTIONS = new Set([...HOLDER_RUNTIME_VALUE_FLAGS, ...HOLDER_ENV_VALUE_FLAGS,
+  "--project", "--chdir", "--unset", "--directory", "--cwd", "--workspace", "--add-dir", "--env-file-if-exists"]);
+
+export function coalesceUnquotedWin32PathTokens(tokens: readonly string[]): string[] {
+  if (!tokens.some(token => WIN32_DRIVE_PREFIX_RE.test(token))) return [...tokens];
+  const result: string[] = [];
+  let wrapper = "";
+  let pos = 0;
+  while (pos < tokens.length) {
+    let word = tokens[pos++]!;
+    if (wrapper && VALUE_OPTIONS.has(word)) {
+      result.push(word);
+      if (pos < tokens.length) result.push(tokens[pos++]!);
+      continue;
+    }
+    if (wrapper && HOLDER_RUNTIME_INLINE_FLAGS.has(word)) {
+      result.push(word);
+      break;
+    }
+    if (/^[a-z_]\w*=/i.test(word) || (wrapper && word.startsWith("-")) ||
+        (wrapper === "cmd" && /^\/[dsqck]$/i.test(word)) ||
+        (word === "run" && ["deno", "bun", "uv"].includes(wrapper))) {
+      result.push(word);
+      continue;
+    }
+    if (WIN32_DRIVE_PREFIX_RE.test(word) && !WIN32_PATH_TERMINATOR_RE.test(word)) {
+      // Never cross another absolute path, a shell operator, a switch or a
+      // command boundary when guessing where a program name might end.
+      const stop = Math.min(tokens.length, pos + 7);
+      for (let i = pos; i < stop; i++) {
+        const part = tokens[i]!;
+        if (/^[-/'"\\]|^[a-z]:|^[a-z_]\w*=|^(?:resume|continue|exec|run|fork)$/i.test(part)
+            || HOLDER_SHELL_METACHAR_RE.test(part)) break;
+        if (WIN32_PATH_TERMINATOR_RE.test(part)) {
+          word += " " + tokens.slice(pos, i + 1).join(" ");
+          pos = i + 1;
           break;
         }
       }
-      if (end !== -1) {
-        out.push(tokens.slice(i, end + 1).join(" "));
-        i = end;
-        continue;
-      }
     }
-    out.push(tok);
+    result.push(word);
+    wrapper = normalizeHolderBinaryBase(word);
+    if (!PATH_WRAPPERS.has(wrapper)) break;
   }
-  return out;
+  return result.concat(tokens.slice(pos));
 }
 
 function normalizeHolderBinaryBase(rawToken: string): string {
@@ -424,7 +447,7 @@ function isHolderTestTarget(rawToken: string): boolean {
 }
 
 function resolveHolderTargetToken(command: string): string | null {
-  let tokens: readonly string[] = tokenizeHolderCommandLine(command);
+  let tokens: readonly string[] = tokenizeProcessCommand(command);
   if (tokens.length === 0) return null;
   let idx = 0;
   let cmdUnwraps = 0;
@@ -476,10 +499,10 @@ function resolveHolderTargetToken(command: string): string | null {
         const single = remaining[0]!;
         const unwrapped = stripOuterQuotes(single);
         tokens = unwrapped !== single && /\s/.test(unwrapped)
-          ? tokenizeHolderCommandLine(unwrapped)
+          ? tokenizeProcessCommand(unwrapped)
           : remaining;
       } else if (remaining[0]!.startsWith("\"\"") && remaining[remaining.length - 1]!.endsWith("\"")) {
-        tokens = tokenizeHolderCommandLine(remaining.join(" ").slice(1, -1));
+        tokens = tokenizeProcessCommand(remaining.join(" ").slice(1, -1));
       } else {
         tokens = remaining;
       }

@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {
@@ -15,9 +15,20 @@ import {
   type PtySummary,
 } from "@nexting/managed-pty";
 import type { ManagedPtyManager } from "@nexting/managed-pty/host";
+import {
+  codexProcessThreads,
+  inspectCodexRolloutParent,
+  primaryThread,
+  readCodexRolloutParentId,
+  type ThreadIdentity,
+  type CodexOpenFile,
+  type CodexRolloutParentReader,
+} from "./codex-open-threads.js";
 import { isCodexCliManagedDaemonCommand } from "./codex-daemon-probe.js";
 import { isProcessAlive } from "./endpoint.js";
 import {
+  collectCodexSessionRoots,
+  tokenizeProcessCommand,
   findCodexRolloutFiles,
   isCodexRolloutHolderProcess,
   isCodexWrapperRuntimeName,
@@ -25,8 +36,16 @@ import {
   scanCodexRolloutFiles,
   snapshotWin32ProcessesWithStatus,
   type Win32ExecFn,
+  type Win32OpenFileHolder,
   type Win32ProcessEntry,
 } from "./win32-probes.js";
+
+export {
+  inspectCodexRolloutParent,
+  readCodexRolloutParentId,
+  type CodexRolloutParentInspectResult,
+  type CodexRolloutParentReader,
+} from "./codex-open-threads.js";
 
 /**
  * Read-only, zero-global-hook live session identity reconciler.
@@ -38,9 +57,7 @@ import {
 
 const MAX_ANCESTOR_HOPS = 6;
 
-export interface LiveSessionRecord {
-  pid: number;
-  sessionId: string;
+export interface LiveSessionRecord extends ThreadIdentity {
   cwd?: string;
 }
 
@@ -67,6 +84,7 @@ export interface LoadCodexSessionsOptions {
   nowMs?: number;
   win32Exec?: Win32ExecFn;
   processes?: readonly Win32ProcessEntry[];
+  readCodexRolloutParentId?: CodexRolloutParentReader;
 }
 
 export interface CreateParentPidLookupOptions {
@@ -84,15 +102,53 @@ export function extractCodexSessionIdFromPath(filePath: string): string | null {
 
 // Codex chooses the thread UUID after launch. Match an open rollout on the
 // exact process tree, never the newest file in a shared working directory.
-export function codexOpenSessions(output: string): LiveSessionRecord[] {
-  const records: LiveSessionRecord[] = [];
+export function codexOpenSessions(output: string, reader?: CodexRolloutParentReader): LiveSessionRecord[] {
+  const records: CodexOpenFile[] = [];
   let pid = 0;
   for (const line of output.split(/\r?\n/)) {
     if (line.startsWith("p")) pid = Number(line.slice(1));
     const match = CODEX_ROLLOUT_LSOF_LINE_RE.exec(line);
-    if (pid > 0 && match) records.push({ pid, sessionId: match[1]! });
+    if (Number.isSafeInteger(pid) && pid > 0 && match) {
+      records.push({ pid, sessionId: match[1]!, file: line.slice(1) });
+    }
   }
-  return records;
+  return codexProcessThreads(records, reader);
+}
+
+function windowsThreads(
+  holders: readonly Win32OpenFileHolder[],
+  processes?: readonly Win32ProcessEntry[],
+  reader?: CodexRolloutParentReader,
+): LiveSessionRecord[] {
+  const byId = new Map(processes?.map(proc => [proc.pid, proc]));
+  const files: CodexOpenFile[] = [];
+  for (const holder of holders) {
+    const proc = byId.get(holder.pid);
+    if (!isCodexRolloutHolderProcess(holder.command, proc?.command, proc?.name)) continue;
+    const sessionId = extractCodexSessionIdFromPath(holder.path);
+    if (sessionId && holder.pid > 0) files.push({ pid: holder.pid, sessionId, file: holder.path });
+  }
+  return codexProcessThreads(files, reader);
+}
+
+// A system-wide process listing may include another installation. It can
+// tell us that a thread is busy, never where we are allowed to read content.
+function profileReader(options?: Pick<LoadCodexSessionsOptions,
+  "codexHomeDir" | "readCodexRolloutParentId">): CodexRolloutParentReader {
+  const inspect = options?.readCodexRolloutParentId ?? inspectCodexRolloutParent;
+  const roots = collectCodexSessionRoots(options?.codexHomeDir ?? process.env.CODEX_HOME)
+    .map(dir => path.join(dir, "sessions"));
+  return (file, id) => {
+    if (!path.isAbsolute(file)) return { ok: false };
+    const dir = realpathSync.native(path.dirname(file));
+    if (!roots.some(root => {
+      const rel = path.relative(root, dir);
+      return rel !== ".." && !rel.startsWith(".." + path.sep) && !path.isAbsolute(rel);
+    })) return { ok: false };
+    const pathInProfile = path.join(dir, path.basename(file));
+    return inspect === readCodexRolloutParentId
+      ? inspectCodexRolloutParent(pathInProfile, id) : inspect(pathInProfile, id);
+  };
 }
 
 export async function loadCodexSessions(
@@ -127,35 +183,14 @@ export async function loadCodexSessions(
       }
     }
 
-    const procByPid = new Map<number, Win32ProcessEntry>();
-    if (processes) {
-      for (const proc of processes) {
-        procByPid.set(proc.pid, proc);
-      }
-    }
-
-    const records: LiveSessionRecord[] = [];
-    const seen = new Set<string>();
-    for (const holder of probe.entries) {
-      const proc = procByPid.get(holder.pid);
-      if (!isCodexRolloutHolderProcess(holder.command, proc?.command, proc?.name)) {
-        continue;
-      }
-      const sessionId = extractCodexSessionIdFromPath(holder.path);
-      if (holder.pid > 0 && sessionId) {
-        const key = `${holder.pid}\0${sessionId.toLowerCase()}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        records.push({ pid: holder.pid, sessionId });
-      }
-    }
-    return records;
+    return windowsThreads(probe.entries, processes, profileReader(options));
   }
   const lsofBin = platform === "darwin" && existsSync("/usr/sbin/lsof") ? "/usr/sbin/lsof" : "lsof";
   const files = spawnSync(lsofBin, ["-nP", "-Fpn", "-c", "codex", "-c", "Codex"], {
     timeout: 1500, maxBuffer: 8 * 1024 * 1024, encoding: "utf8",
   });
-  return (files.status === 0 || files.status === 1) && !files.error ? codexOpenSessions(files.stdout) : [];
+  if (files.error || (files.status !== 0 && files.status !== 1)) return [];
+  return codexOpenSessions(files.stdout, profileReader(options));
 }
 
 function defaultClaudeSessionsDir(): string {
@@ -274,10 +309,9 @@ export function resolveSessionForPtyPid(
     direct.length > 0
       ? direct
       : live.filter((rec) => descendsFrom(rec.pid, ptyPid, parentOf));
-  const ids = new Set(owned.map((r) => r.sessionId));
-  if (ids.size === 0) return { state: "unknown" };
-  if (ids.size > 1) return { state: "ambiguous" };
-  return { state: "verified", sessionId: [...ids][0]! };
+  if (!owned.length) return { state: "unknown" };
+  const sessionId = primaryThread(owned);
+  return sessionId ? { state: "verified", sessionId } : { state: "ambiguous" };
 }
 
 export interface ShellProcessEntry {
@@ -305,6 +339,7 @@ export interface ReconcileManagedSessionsOptions {
   win32Exec?: Win32ExecFn;
   /** The one session a managed terminal has open right now, and those of Codex elsewhere. */
   onLiveSessions?: LiveSessionsListener;
+  readCodexRolloutParentId?: CodexRolloutParentReader;
 }
 
 export type LiveSessionsListener = (
@@ -315,7 +350,6 @@ export type LiveSessionsListener = (
 
 const PS_PROCESS_LINE_RE = /^\s*(\d+)\s+(\d+)\s+(.+?)\s*$/;
 const WIN32_DRIVE_PREFIX_RE = /^[A-Za-z]:[\\/]/;
-const WIN32_PATH_TERMINATOR_RE = /\.(?:exe|cmd|bat|com|mjs|cjs|js|ts|mts|cts|py)$/i;
 const TEST_FILE_RE = /\.(?:test|spec)\.[cm]?[jt]sx?$/i;
 const ENV_VALUE_FLAGS = new Set<string>(["-u", "-C", "--unset", "--chdir"]);
 const WRAPPER_RUNTIMES = new Set<string>([
@@ -438,66 +472,6 @@ function unquoteArgToken(token: string): string {
   return unquoted;
 }
 
-function tokenizeShellCommand(command: string): string[] {
-  const rawTokens: string[] = [];
-  let current = "";
-  let quote: '"' | "'" | null = null;
-
-  for (let i = 0; i < command.length; i++) {
-    const ch = command[i]!;
-    if (quote) {
-      current += ch;
-      if (ch === quote) quote = null;
-      continue;
-    }
-    if (ch === '"' || ch === "'") {
-      quote = ch;
-      current += ch;
-      continue;
-    }
-    if (/\s/.test(ch)) {
-      if (current.length > 0) {
-        rawTokens.push(current);
-        current = "";
-      }
-      continue;
-    }
-    current += ch;
-  }
-  if (current.length > 0) {
-    rawTokens.push(current);
-  }
-
-  // Rejoin unquoted Windows drive paths containing spaces (e.g. `C:\Program Files\nodejs\node.exe`).
-  const out: string[] = [];
-  for (let i = 0; i < rawTokens.length; i++) {
-    const tok = rawTokens[i]!;
-    if (
-      !tok.startsWith('"') &&
-      !tok.startsWith("'") &&
-      WIN32_DRIVE_PREFIX_RE.test(tok) &&
-      !WIN32_PATH_TERMINATOR_RE.test(tok)
-    ) {
-      let end = -1;
-      for (let j = i + 1; j < Math.min(rawTokens.length, i + 8); j++) {
-        const next = rawTokens[j]!;
-        if (next.startsWith('"') || next.startsWith("'") || next.startsWith("-")) break;
-        if (WIN32_PATH_TERMINATOR_RE.test(next)) {
-          end = j;
-          break;
-        }
-      }
-      if (end !== -1) {
-        out.push(rawTokens.slice(i, end + 1).join(" "));
-        i = end;
-        continue;
-      }
-    }
-    out.push(tok);
-  }
-  return out;
-}
-
 function normalizeCommandBase(rawToken: string): string {
   const clean = stripOuterQuotes(rawToken).trim().replace(/\\/g, "/");
   if (!clean) return "";
@@ -582,7 +556,7 @@ export function extractObservedAgentFromCommand(
   if (!trimmed) return null;
   if (isCodexCliManagedDaemonCommand(trimmed)) return null;
 
-  const tokens = tokenizeShellCommand(trimmed);
+  const tokens = tokenizeProcessCommand(trimmed);
   if (tokens.length === 0) return null;
 
   let idx = 0;
@@ -922,42 +896,20 @@ export async function reconcileManagedSessions(
         codexHomeDir: options?.codexHomeDir,
       });
       if (rolloutFiles.length > 0) {
-        const [procSnap, openSnap] = await Promise.all([
-          sharedWin32Processes
-            ? Promise.resolve({ ok: true, entries: sharedWin32Processes })
-            : snapshotWin32ProcessesWithStatus({
-                platform: "win32",
-                ...(options?.win32Exec ? { exec: options.win32Exec } : {}),
-              }),
-          probeWin32OpenFileHoldersWithStatus(rolloutFiles, {
-            platform: "win32",
-            ...(options?.win32Exec ? { exec: options.win32Exec } : {}),
-          }),
-        ]);
-        if (procSnap.ok) sharedWin32Processes = procSnap.entries;
+        const openSnap = await probeWin32OpenFileHoldersWithStatus(rolloutFiles, {
+          platform: "win32", exec: options?.win32Exec,
+        });
         if (openSnap.ok && openSnap.entries.length > 0) {
-          const procByPid = new Map<number, Win32ProcessEntry>();
-          for (const proc of sharedWin32Processes ?? []) {
-            procByPid.set(proc.pid, proc);
+          if (!sharedWin32Processes && openSnap.entries.some(item => isCodexWrapperRuntimeName(item.command))) {
+            const snapshot = await snapshotWin32ProcessesWithStatus({ platform: "win32", exec: options?.win32Exec });
+            if (snapshot.ok) sharedWin32Processes = snapshot.entries;
           }
-          const seen = new Set<string>();
-          for (const holder of openSnap.entries) {
-            const proc = procByPid.get(holder.pid);
-            if (!isCodexRolloutHolderProcess(holder.command, proc?.command, proc?.name)) {
-              continue;
-            }
-            const sessionId = extractCodexSessionIdFromPath(holder.path);
-            if (holder.pid > 0 && sessionId) {
-              const key = `${holder.pid}\0${sessionId.toLowerCase()}`;
-              if (seen.has(key)) continue;
-              seen.add(key);
-              codex.push({ pid: holder.pid, sessionId });
-            }
-          }
+          codex = windowsThreads(openSnap.entries, sharedWin32Processes, profileReader(options));
         }
       }
     } else {
       codex = await loadCodexSessions(platform, {
+        readCodexRolloutParentId: options?.readCodexRolloutParentId,
         codexHomeDir: options?.codexHomeDir,
       });
     }
@@ -965,6 +917,13 @@ export async function reconcileManagedSessions(
 
   if (live.length === 0 && codex.length === 0 && !hasRunningShell) return;
 
+  // Direct holders need no process tree. Query only if a wrapper or an
+  // unmatched managed process could require a parent lookup.
+  if (platform === "win32" && !sharedWin32Processes && running.every(session => {
+    const engine = session.metadata.engine?.trim().toLowerCase();
+    const records = engine === "codex" ? codex : live;
+    return !records.length || records.some(record => record.pid === session.pid);
+  })) sharedWin32Processes = [];
   const parentOf =
     options?.parentOf ??
     processParentOf ??

@@ -1,10 +1,6 @@
 import path from "node:path";
 
-/**
- * Explicit build/runtime daemon version constant so bundled code never needs to
- * read `package.json` from disk.
- */
-export const MANAGED_PTY_DAEMON_VERSION = "0.2.0";
+export { MANAGED_PTY_DAEMON_VERSION } from "@nexting/managed-pty";
 
 export type DaemonAdoptionAction =
   | "current"
