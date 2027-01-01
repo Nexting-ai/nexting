@@ -83,7 +83,7 @@ test.each([
           if (message.method === "initialize") reply({ userAgent: "codex/synthetic" });
           if (message.method === "account/login/start") reply({ type: "chatgptAuthTokens" });
           if (message.method === "account/read") reply({ account: { type: "chatgpt" } });
-          if (message.method === "thread/start") reply({ thread: { id: canonical, cwd, turns: [], status: { type: "idle" } } });
+          if (["thread/start", "thread/read", "thread/resume"].includes(message.method)) reply({ thread: { id: canonical, cwd, turns: [], status: { type: "idle" } } });
           if (message.method === "turn/start") reply({ turn: { id: "synthetic-native-turn", items: [], status: "inProgress" } });
         });
       } }, stdout, stderr: new EventEmitter(), on: events.on.bind(events), kill: () => events.emit("exit", 0),
@@ -137,4 +137,15 @@ test.each([
   if (visible) expect(restored.sessions.find((row: Frame) => row.sessionId === canonical)).toMatchObject({ cwd, status: "idle", origin: "bridge" });
   expect(writes.filter(frame => frame.method === "turn/start")).toHaveLength(executions);
   expect(writes.filter(frame => frame.method === "thread/start")).toHaveLength(1);
+  const external = "019ef7f4-7978-7d51-9e5a-b54e6c6081ea";
+  const baseline = fixture.spawn.mock.calls.length;
+  restarted.send({ type: "cc_send", sessionId: external, requestId: "external", cwd, content: "Do not run" });
+  await eventually(() => restarted.frames.some(frame => frame.kind === "send_receipt" &&
+    frame.payload?.requestId === "external" && frame.payload?.error === "external_session_unavailable"),
+    "unloaded external session stays external");
+  expect(fixture.spawn).toHaveBeenCalledTimes(baseline);
+  restarted.send({ type: "cc_send", sessionId: canonical, requestId: "owned", cwd, content: "Resume" });
+  await eventually(() => writes.some(frame => frame.method === "thread/resume" &&
+    frame.params?.threadId === canonical), "a native creation receipt survives restart");
+  expect(writes.filter(frame => frame.method === "thread/resume")).toHaveLength(1);
 }, 20_000);

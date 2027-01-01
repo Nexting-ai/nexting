@@ -104,6 +104,18 @@ const CODEX_MCP_ENV_VARS = [
 ] as const;
 
 /**
+ * Nobody sits at a terminal that was opened from a phone, so nobody can answer
+ * Codex's update menu there. Only this child gets the setting, also on resume.
+ * Approvals, trust prompts and the user's own Codex settings stay as they are.
+ */
+function skipCodexUpdateMenu(spec: { engine: string; command: string; args: string[] }): void {
+  const binary = path.basename(spec.command).toLowerCase().replace(/\.(?:exe|cmd|bat)$/, "");
+  if (spec.engine === "codex" && binary === "codex") {
+    spec.args.unshift("-c", "check_for_update_on_startup=false");
+  }
+}
+
+/**
  * Probes whether a Codex binary supports `--no-daemon` (introduced in Codex 0.180+
  * to bypass the shared `app-server --managed-daemon` that otherwise leaks env vars
  * across PTYs). Cached per `(platform, command)`.
@@ -1792,6 +1804,7 @@ export class ManagedPtyDaemon {
             commandOverride: msg.commandOverride,
             metadata: effectiveMetadata,
           });
+          if (conn.clientKind === "mobile_relay") skipCodexUpdateMenu(spec);
           const mode = msg.mode ?? "new";
           const checkOccupancy = msg.checkOccupancy !== false;
           const lockKey = spec.metadata.nativeSessionId

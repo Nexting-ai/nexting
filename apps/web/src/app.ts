@@ -12,7 +12,7 @@ import { CursorReplayWindow } from './cursor-replay.js';
 import { bindSessionRowIdentity, sessionRowIdentity } from './session-identity.js';
 import * as storage from './storage.js';
 import { HistoryWindow, HistoryBudget, historyFailureMessage, captureHistoryAnchor, restoreHistoryAnchor } from './history.js';
-import { sessionCapabilities, type CapabilityState } from './session-capabilities.js';
+import { refusalMessage, sessionCapabilities, type CapabilityState } from './session-capabilities.js';
 import { NativeControlState, type NativeControlIdentity } from './native-control-state.js';
 import { mountSchedulerPanel } from './scheduler-panel.js';
 
@@ -55,6 +55,7 @@ let attachmentDraft: AttachmentDraft = { items: [] };
 let terminalId = '';
 let terminalReady = false;
 let terminalOpening = false;
+let terminalRefusal = '';
 let sendBusy = false;
 let creatingSession: string | undefined;
 let creationReceiptReceived = false;
@@ -263,7 +264,8 @@ function renderCapabilities(capabilities = currentCapabilities()): void {
     const row = node('div', undefined, 'capability'); row.dataset.capability = key; row.dataset.state = capability.state;
     row.append(node('strong', `${labels[key]} · ${state}`), node('p', capability.reason + ' ' + capability.nextStep)); target.append(row);
   }
-  element('capability-summary').textContent = summaries.slice(0, 2).join(' · ');
+  // A conversation that cannot continue here says what to do without being opened.
+  element('capability-summary').textContent = `${summaries[0]} · ${capabilities.continue.blocksAction ? capabilities.continue.nextStep : summaries[1]}`;
 }
 function renderControlStatus(fallback = ''): void {
   if (engine === 'codex') { renderCodexControl(); return; }
@@ -545,7 +547,7 @@ function receiveInactiveReceipt(frame: Frame, payload: Frame): void {
   if (create) saved.creationReceiptReceived = true;
   if (frame.kind === 'send_receipt' || create) message.state = receiptState(message.state ?? 'sending', payload);
   else if (frame.type === 'cursor_event' && frame.kind === 'delivery') {
-    message.state = payload.state === 'completed' ? 'completed' : payload.state === 'acceptedByACP' ? 'received' : payload.state === 'failedBeforeHandoff' ? 'refused' : payload.state === 'unknown' ? 'unknown' : message.state;
+    message.state = payload.state === 'completed' ? 'completed' : ['acceptedByACP', 'handedOff'].includes(String(payload.state)) ? 'received' : payload.state === 'failedBeforeHandoff' ? 'refused' : payload.state === 'unknown' ? 'unknown' : message.state;
   }
   if (create && typeof payload.canonicalSessionId === 'string') {
     const oldId = String(saved.selected.sessionId); saved.creatingSession = undefined;
@@ -665,7 +667,7 @@ async function receive(frame: Frame): Promise<void> {
     const canonical = nativeIdentity(selected);
     if (canonical && typeof payload.intentId === 'string' && pending.has(payload.intentId)) nativeControl.trackSend(nativeConnection, canonical, payload.intentId);
   }
-  if (frame.type === 'cc_term_bye' && frame.termId === terminalId) { terminalReady = terminalOpening = false; terminalId = ''; notice('Conversation terminal closed. Your draft is kept.'); updateControls(); return; }
+  if (frame.type === 'cc_term_bye' && frame.termId === terminalId) { terminalReady = terminalOpening = false; terminalId = ''; notice((terminalRefusal || 'Conversation terminal closed.') + ' Your draft is kept.'); terminalRefusal = ''; updateControls(); return; }
   if (!appliesToSelected) {
     receiveInactiveReceipt(frame, payload);
     if (usesAgentChannel(engine) && frame.kind === 'send_receipt' && typeof payload.requestId === 'string' && typeof payload.sessionId === 'string' && payload.ok === true) {
@@ -722,10 +724,10 @@ async function receive(frame: Frame): Promise<void> {
     if (frame.kind === 'delivery') {
       if (['completed', 'failedBeforeHandoff', 'unknown'].includes(String(payload.state))) streaming = undefined;
       const message = pending.get(String(payload.intentId));
-      if (message) message.state = payload.state === 'completed' ? 'completed' : payload.state === 'acceptedByACP' ? 'received' : payload.state === 'failedBeforeHandoff' ? 'refused' : payload.state === 'unknown' ? 'unknown' : message.state;
+      if (message) message.state = payload.state === 'completed' ? 'completed' : ['acceptedByACP', 'handedOff'].includes(String(payload.state)) ? 'received' : payload.state === 'failedBeforeHandoff' ? 'refused' : payload.state === 'unknown' ? 'unknown' : message.state;
       renderMessages(); return;
     }
-    if (frame.kind === 'request_error') { notice(String(payload.error ?? 'Cursor refused the request')); return; }
+    if (frame.kind === 'request_error') { notice(refusalMessage(payload.error) ?? String(payload.error ?? 'Cursor refused the request')); return; }
   }
   if (frame.type === 'cc_transcript_result') {
     if (frame.requestId !== readRequest) return;
@@ -768,7 +770,7 @@ async function receive(frame: Frame): Promise<void> {
     if (frame.kind === 'create_turn_receipt' && (payload.ok === true || typeof payload.canonicalSessionId === 'string')) { creatingSession = undefined; updateControls(); }
     if (payload.ok === false && outcome !== 'completed') notice(outcome === 'unknown'
       ? `The computer has not confirmed this action: ${String(payload.error ?? 'result unknown')}. Refresh the conversation before sending again.`
-      : `The computer refused this action: ${String(payload.error ?? 'not accepted')}`);
+      : refusalMessage(payload.error) ?? `The computer refused this action: ${String(payload.error ?? 'not accepted')}`);
     if (typeof payload.canonicalSessionId === 'string' && selected) selected = { ...selected, sessionId: payload.canonicalSessionId };
     renderMessages();
     if (frame.kind === 'create_turn_receipt' && payload.ok === true && typeof payload.canonicalSessionId === 'string') await refresh().catch(reportForCurrentView());
@@ -776,7 +778,9 @@ async function receive(frame: Frame): Promise<void> {
   }
   if (frame.kind === 'result_error' || frame.kind === 'auth_expired') {
     streaming = undefined;
-    notice(frame.kind === 'auth_expired' ? 'Sign in to your agent on the computer, then refresh this conversation.' : messageText(payload.errors) || 'The agent could not finish this turn.');
+    const reason = frame.kind === 'auth_expired' ? 'Sign in to your agent on the computer, then refresh this conversation.' : messageText(payload.errors) || 'The agent could not finish this turn.';
+    if (terminalOpening) terminalRefusal = reason;
+    notice(reason);
     return;
   }
   if (frame.kind === 'assistant') {
@@ -923,7 +927,7 @@ async function submit(): Promise<void> {
   if (engine === 'cc') {
     if (!terminalReady) {
       if (terminalOpening) throw new Error('Waiting for the conversation terminal; your draft is kept.');
-      terminalOpening = true; terminalId ||= `web-${crypto.randomUUID()}`;
+      terminalOpening = true; terminalRefusal = ''; terminalId ||= `web-${crypto.randomUUID()}`;
       const generation = viewGeneration; const sender = client;
       try { await sender.send({ type: 'cc_term_start', sessionId, termId: terminalId, cwd: selected.cwd ?? selected.projectPath ?? '', cols: 100, rows: 30, permissionMode: 'default' }); } catch (error) { if (generation === viewGeneration && sender === client) terminalOpening = false; throw error; }
       throw new Error('Opening the conversation terminal. Send when its terminal appears; your draft is kept.');

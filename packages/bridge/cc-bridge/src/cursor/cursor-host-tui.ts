@@ -1,3 +1,4 @@
+import type { SessionOwnership } from "../session-ownership.js";
 import { bridgeStateDir, hostTerminalAutomationEnabled } from "../bridge-profile.js";
 import { resolveCliForLaunch } from "../cli-paths.js";
 // Nexting-owned Cursor TUI: Ghostty tab nexting-cu-<short>, same idea as
@@ -225,6 +226,7 @@ export async function defaultInjectCursorTui(input: {
   model?: string;
   transcriptPath?: string;
   spawn?: boolean;
+  ownership?: Pick<SessionOwnership, "owns">;
   egress?: { policy?: EngineEgressPolicy; resolve?: EngineEgressResolver };
   runScript?: (script: string) => void;
   prove?: (input: {
@@ -237,6 +239,8 @@ export async function defaultInjectCursorTui(input: {
     ok: false, reason: "host-automation-disabled", typed: false,
     message: liveTuiMissMessage("host-automation-disabled"),
   };
+  if (input.spawn !== false && !input.ownership?.owns(input.threadId))
+    return { ok: false, reason: "no-live-tui", typed: false };
   const cwd = ensureCursorTuiCwd(input.threadId);
   const agent = resolveCliForLaunch("cursor");
   if (input.spawn !== false) {

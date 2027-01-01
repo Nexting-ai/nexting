@@ -26,7 +26,7 @@ import {
 } from "./prompt-receipt.js";
 import { createGrokPromptFifo } from "./prompt-fifo.js";
 import { createPendingSendQueue } from "./pending-send.js";
-import { firstNewGrokSessionId } from "./create-watch.js";
+import { sessionOwnership, RELAY_UNAVAILABLE } from "../../session-ownership.js";
 import { applyGrokUseLeaderConfig } from "./leader.js";
 import { assertGrokSharedLeaderAllowed, grokAcpArgs, grokSelfhostProfile,
   GROK_SESSION_ACTIVE_ELSEWHERE, GROK_SESSION_ACTIVE_ELSEWHERE_MESSAGE } from "./selfhost-policy.js";
@@ -749,18 +749,6 @@ export async function startGrokRuntime(
     return blocked ? blocked.message : null;
   }
   const pendingCreateReceipts = createPendingSendQueue();
-  const createInFlight = new Map<string, Promise<void>>();
-
-  function sessionIdsForCwd(cwd: string): string[] {
-    const dir = path.join(sessionRoot, encodeURIComponent(cwd));
-    try {
-      return fs.readdirSync(dir).filter((name) =>
-        fs.existsSync(path.join(dir, name, "summary.json")),
-      );
-    } catch {
-      return [];
-    }
-  }
   const promptTurns = createGrokPromptTurns();
   const unread = new Set<string>();
   const permissionBySession = new Map<string, string>();
@@ -1003,6 +991,8 @@ export async function startGrokRuntime(
     .update(opts.token)
     .digest("hex")
     .slice(0, 16);
+  const ownership = sessionOwnership("grok", process.env.NEXTING_SELF_HOSTED_ACCOUNT_SCOPE ||
+    createHash("sha256").update(opts.token).digest("hex"), opts.sourceDeviceId ?? "local");
   const historyMediaCache = new Map<string, Promise<GrokHistoryMediaV2>>();
   const mediaUploader = createBridgeMediaUploader({
     bridgeUrl: opts.url,
@@ -1078,7 +1068,8 @@ export async function startGrokRuntime(
         const peerRevision = opts.e2eKeys?.peerRevision?.();
         const elsewhere = activeElsewhereIds();
         const snapshotRows = grokCloudSnapshot(rows, opts.sourceDeviceId ?? "", maybeSealTitle).map(row => ({ ...row,
-          ...(elsewhere.has(row.sessionId) ? { controlDisabledReason: GROK_SESSION_ACTIVE_ELSEWHERE } : {}) }));
+          ...(elsewhere.has(row.sessionId) ? { controlDisabledReason: GROK_SESSION_ACTIVE_ELSEWHERE }
+            : !ownership.owns(row.sessionId) ? { controlDisabledReason: RELAY_UNAVAILABLE } : {}) }));
         // Capture only controls represented by this catalog. Recheck their
         // identity after key synchronization: native answers/turns can finish
         // or replace a request while that asynchronous work is in flight.
@@ -1752,21 +1743,17 @@ export async function startGrokRuntime(
         });
         return;
       }
-      const existing = sessionIdsForCwd(cwd);
       let published = "";
-      let settleCreate = () => {};
-      const createDone = new Promise<void>((resolve) => {
-        settleCreate = resolve;
-      });
       const publish = (sessionId: string) => {
+        // Directory changes can belong to an unrelated Grok terminal.
         if (!sessionId || published) return;
+        ownership.created(sessionId);
         published = sessionId;
         loaded.add(sessionId);
         permissionBySession.set(sessionId, permissionMode);
         if (typeof msg.effort === "string" && msg.effort) {
           effortBySession.set(sessionId, msg.effort);
         }
-        createInFlight.set(sessionId, createDone);
         sendCreateReceipt({
           requestId,
           ok: true,
@@ -1774,10 +1761,6 @@ export async function startGrokRuntime(
           permissionMode,
         });
       };
-      const poll = setInterval(() => {
-        const next = firstNewGrokSessionId(existing, sessionIdsForCwd(cwd));
-        if (next) publish(next);
-      }, 250);
       try {
         const result = (await client.sessionNew({
           cwd,
@@ -1808,10 +1791,6 @@ export async function startGrokRuntime(
           });
         }
         return;
-      } finally {
-        clearInterval(poll);
-        settleCreate();
-        if (published) createInFlight.delete(published);
       }
       pushSnapshot();
       return;
@@ -1819,8 +1798,6 @@ export async function startGrokRuntime(
     if (msg.type === "gb_prompt") {
       const sessionId = String(msg.sessionId ?? "");
       const requestId = String(msg.requestId ?? "");
-      const creating = createInFlight.get(sessionId);
-      if (creating) await creating;
       if (sessionId && opts.e2eKeys) {
         try {
           await opts.e2eKeys.ensureSession(sessionId);
@@ -1857,6 +1834,10 @@ export async function startGrokRuntime(
           }
           sendReceipt(ok, error);
         };
+        if (!ownership.owns(sessionId)) {
+          emitReceipt(false, RELAY_UNAVAILABLE);
+          return;
+        }
         if (!action.send) {
           emitReceipt(false, action.reason);
           return;
@@ -2125,6 +2106,11 @@ export async function startGrokRuntime(
     if (msg.type === "gb_session_cancel") {
       const sessionId = String(msg.sessionId ?? "");
       const requestId = String(msg.requestId ?? "");
+      if (!loaded.has(sessionId) || !ownership.owns(sessionId)) {
+        sendJson({ type: GB_EVENT, sessionId, kind: "send_receipt",
+          payload: { requestId, ok: false, error: RELAY_UNAVAILABLE } });
+        return;
+      }
       try {
         await withTimeout(
           client.sessionCancel(sessionId),

@@ -187,6 +187,11 @@ async function fixture() {
     return received.find(value => value.kind === "send_receipt" && (value.payload as Record<string, unknown>).requestId === requestId)!.payload as Record<string, unknown>;
   }
   return {
+    /** What a bridge started later reads. */
+    async recorded(sessionId: string) {
+      const { sessionOwnership } = await import("../src/session-ownership.js");
+      return sessionOwnership("grok", owner.accountScope, connection.bridgeId, profile).owns(sessionId);
+    },
     async prompt(sessionId: string) {
       const requestId = crypto.randomUUID();
       const frame = await browser.encrypt({ type: "selfhost_grok_request", sessionId: "__grok_control__", requestId,
@@ -245,6 +250,15 @@ test("valid Grok permission modes and omitted legacy default preserve native met
   expect(payload).toMatchObject({ requestId, ok: false, _meta: { permissionMode: "default" } });
   expect(payload.error).toContain("synthetic_native_failure");
   expect(native.calls.filter(call => call.method === "session/prompt")).toHaveLength(0);
+});
+
+test("Grok keeps a record of what it creates and never runs another conversation", async () => {
+  const f = await fixture();
+  const created = String((await f.create({ permissionMode: "ask" })).payload.sessionId), before = native.calls.length;
+  expect(await f.recorded(created)).toBe(true);
+  expect(await f.prompt("somebody-elses")).toMatchObject({ ok: false, error: "external_session_unavailable" });
+  expect(await f.recorded("somebody-elses")).toBe(false);
+  expect(native.calls).toHaveLength(before);
 });
 
 test.skipIf(process.platform === "win32")("a session another local Grok process holds is refused before any native call", async () => {

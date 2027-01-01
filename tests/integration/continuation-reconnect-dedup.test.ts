@@ -26,7 +26,7 @@ const waitUntil = async <T>(label: string, check: () => T | undefined | false, t
 };
 
 async function startPairedHarness(t: TestContext, opts: {
-  prefix: string; relayEngine: EngineId; bridgeEngine: "claude" | "codex";
+  createdId: string; prefix: string; relayEngine: EngineId; bridgeEngine: "claude" | "codex";
   setupHome: (paths: { root: string; home: string; cwd: string; bin: string }) => Promise<Record<string, string>>;
   codexSpawnForTesting?: import("../../packages/bridge/cc-bridge/src/session-runner.js").SpawnFn; onCleanup?: () => Promise<void> | void;
 }) {
@@ -61,6 +61,8 @@ async function startPairedHarness(t: TestContext, opts: {
   const profile = path.join(root, "profile"); await mkdir(profile, { mode: 0o700 });
   const connection = { ...owner.bridges[opts.relayEngine], serverUrl: origin, accountScope: owner.accountScope };
   configureSelfHostedEnvironment(connection, profile, process.env);
+  const { sessionOwnership } = await import("../../packages/bridge/cc-bridge/src/session-ownership.js");
+  sessionOwnership(opts.bridgeEngine, connection.accountScope, connection.accountDeviceId, profile).created(opts.createdId);
   const phoneIdentity = await createIdentity();
   assert.equal((await fetch(`${origin}/api/v1/${opts.relayEngine}/device-keys`, { method: "POST", headers: { authorization: `Bearer ${owner.web.token}`, "content-type": "application/json" }, body: JSON.stringify({ deviceId: owner.web.deviceId, deviceKind: "phone", publicKey: phoneIdentity.publicKey }) })).status, 200);
 
@@ -119,7 +121,7 @@ test("Claude Code existing thread continuation and reconnect replay deliver stri
   const sessionId = "40000000-0000-4000-8000-000000000001";
   let sessionFile = "", invocationsLog = "", releaseGate = "";
   const harness = await startPairedHarness(t, {
-    prefix: "nac-cc-cont-dedup-", relayEngine: "cc", bridgeEngine: "claude",
+    createdId: sessionId, prefix: "nac-cc-cont-dedup-", relayEngine: "cc", bridgeEngine: "claude",
     onCleanup: async () => { if (releaseGate) await writeFile(releaseGate, "done").catch(() => {}); },
     setupHome: async ({ root, home, cwd, bin }) => {
       const bucket = path.join(home, ".claude", "projects", "-synthetic-workspace"); await mkdir(bucket, { recursive: true });
@@ -177,7 +179,7 @@ test("Codex off-page thread lookup, isolated TMPDIR, continuation, and reconnect
   resetCodexSessionPathCacheForTests();
 
   const harness = await startPairedHarness(t, {
-    prefix: "nac-codex-cont-dedup-", relayEngine: "codex", bridgeEngine: "codex", onCleanup: () => releaseTurn(),
+    createdId: targetThreadId, prefix: "nac-codex-cont-dedup-", relayEngine: "codex", bridgeEngine: "codex", onCleanup: () => releaseTurn(),
     setupHome: async ({ home, cwd, bin }) => {
       const sessionsDir = path.join(home, ".codex", "sessions", "2024", "11"); await mkdir(sessionsDir, { recursive: true });
       const claims = { exp: Math.floor(Date.now() / 1000) + 3600, "https://api.openai.com/auth": { chatgpt_account_id: "synthetic-account", user_id: "synthetic-user" } };
@@ -327,7 +329,7 @@ test("bridge dedupe enforces sender-scoped settlement & cap safety, Codex fence 
   const codexSid = "50000000-0000-4000-8000-000000000009";
   let releaseBaseline!: () => void, fenceCurrent = true, codexTurns = 0, baselineWait: Promise<void> | undefined = new Promise<void>(r => { releaseBaseline = r; });
   const codexReceipts: Array<Record<string, any>> = [], codexMgr = createAttachManager({
-    engine: "codex", adapterFactory: () => createCodexAdapter({ externalRuntimeProbe: async () => "idle" }), onDispatchStarted: () => baselineWait,
+    engine: "codex", ownership: { owns: id => id === codexSid, created() {} }, adapterFactory: () => createCodexAdapter({ externalRuntimeProbe: async () => "idle" }), onDispatchStarted: () => baselineWait,
     send: frame => { const ev = frame as Record<string, any>; if (ev.kind === "send_receipt") codexReceipts.push(ev.payload); },
     spawn: () => {
       const child = new EventEmitter(), stdout = new EventEmitter(), emit = (m: Record<string, unknown>) => stdout.emit("data", Buffer.from(JSON.stringify(m) + "\n"));
@@ -371,7 +373,10 @@ test("bridge dedupe enforces sender-scoped settlement & cap safety, Codex fence 
   await channel.synchronize();
   const cek = keyStore.cekFor(SELF_HOSTED_GROK_SESSION), bridgeEpoch = String((channel.hello() as Record<string, unknown>).e2eBridgeEpoch);
   let acpSeq = 0; const acpClientCodec = new BrowserCodec(async () => cek, "phone-A", async () => ++acpSeq), acpEvents: Array<Record<string, any>> = [];
-  const acp = createAcpSessions("kimi", f => acpEvents.push(f), () => {}, { log: () => {} });
+  const { sessionOwnership } = await import("../../packages/bridge/cc-bridge/src/session-ownership.js");
+  const ownership = sessionOwnership("kimi", "acp-scope", "synthetic", acpWork);
+  ownership.created("s1");
+  const acp = createAcpSessions("kimi", f => acpEvents.push(f), () => {}, { log: () => {}, ownership });
   try {
     await acp.list();
     const wrapOuter = async (inner: Record<string, unknown>) => channel.decrypt(await acpClientCodec.encrypt({ type: "selfhost_grok_request", sessionId: SELF_HOSTED_GROK_SESSION, requestId: randomUUID(), payload: inner }, bridgeEpoch, 1, keyStore.currentRevision(SELF_HOSTED_GROK_SESSION)));

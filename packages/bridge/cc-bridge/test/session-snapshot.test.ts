@@ -495,6 +495,7 @@ test("Claude bridge projects managed term turns through first transcript and run
   const manager = created.value;
   const card = (id: string) => handle.sessionSnapshotService!.enumerateAuthorizedSnapshots(scope).cards.find(c => c.ref.sessionId === id);
   const id = "managed";
+  createManager.mock.calls[0][0].ownership!.created(id);
   manager.attachLocal({ sessionId: id, cwd: "/work" });
   const runner = createRunner.mock.calls[0][0];
   const turn = (running: boolean) => runner.onFrame({ type: "event", kind: "term_turn", payload: { running } });
@@ -522,6 +523,7 @@ test("Claude bridge projects managed term turns through first transcript and run
   expect(manager.runningIds()).toEqual([]);
   expect(card(id)).toMatchObject({ lifecycle: "closed_recoverable", readStatus: "fresh" });
 
+  createManager.mock.calls[0][0].ownership!.created("no-record");
   manager.attachLocal({ sessionId: "no-record", cwd: "/work" });
   const early = createRunner.mock.calls[1][0];
   early.onFrame({ type: "event", kind: "term_turn", payload: { running: true } });
@@ -866,6 +868,7 @@ test("Codex runner completion reaches the bridge before a newer Desktop approval
   const created = createManager.mock.results[0];
   if (created.type !== "return") throw new Error("missing attach manager");
   const manager = created.value;
+  createManager.mock.calls[0][0].ownership!.created(id);
   manager.attachLocal({ sessionId: id, cwd: "/work" });
   const runner = createRunner.mock.calls[0][0];
   const turn = (running: boolean) => runner.onFrame({ type: "event", kind: "term_turn", payload: { running } });
@@ -1286,7 +1289,8 @@ for (const engine of ["cc", "codex"] as const) {
     expect(send("first").status).toBe("dispatched");
     expect(send("second").status).toBe("queued");
     const manager = createManager.mock.results[0].value;
-    const provisional = mode === "rekey" ? "new:short" : id;
+    createManager.mock.calls[0][0].ownership!.created(id);
+    const provisional = mode === "rekey" ? "new" : id;
     manager.attachLocal({ sessionId: provisional, cwd: "/work" });
     const runner = createRunner.mock.calls[0][0];
     const turn = (running: boolean) => runner.onFrame({ type: "event", kind: "term_turn", payload: { running } });
@@ -1542,6 +1546,7 @@ test("Claude exit during discovery supersedes the earlier process sample", async
     e2eEnabled: false, e2ePolicyMigrated: true, e2eSessionKeyPersistence: memorySessionKeyPersistence(), onLog: () => {} });
   const service = handle.sessionSnapshotService as SessionSnapshotService;
   const reconcile = vi.spyOn(service, "triggerSnapshotLiveReconcile");
+  manager.mock.calls[0][0].ownership!.created(id);
   manager.mock.results[0].value.attachLocal({ sessionId: id, cwd: "/work" });
   runner.mock.calls[0][0].onFrame({ type: "event", kind: "term_turn", payload: { running: true } });
   await vi.waitFor(() => expect(sample).toHaveBeenCalled());

@@ -72,8 +72,7 @@ function setup(changes: Partial<TrustedAdmissionState> = {}, trusted = true,
   let emit: Parameters<NonNullable<typeof adapter.setEventSink>>[0];
   const readState = vi.fn(() => state);
   const healMuteManagedDaemon = vi.fn(async () => "stdio" as const);
-  const forceManagedRuntime = vi.fn();
-  const manager = createAttachManager({ engine: "codex", spawn, onDispatchStarted, healMuteManagedDaemon, forceManagedRuntime, consumeAdmission: consumeAdmission ?? undefined, adapterFactory: () => native ? createCodexAdapter() : ({
+  const manager = createAttachManager({ engine: "codex", ownership: { owns: id => id === state.nativeSessionId, created() {} }, spawn, onDispatchStarted, healMuteManagedDaemon, consumeAdmission: consumeAdmission ?? undefined, adapterFactory: () => native ? createCodexAdapter() : ({
     ...adapter, setEventSink(sink) { emit = sink; }, encodeUserTurn(text, _id, _immediate, token) { correlation = token; return text; },
   }), send(raw) {
     const frame = raw as { kind: string; payload: Record<string, unknown> };
@@ -81,7 +80,7 @@ function setup(changes: Partial<TrustedAdmissionState> = {}, trusted = true,
     if (frame.kind === "send_receipt" || frame.kind === "create_turn_receipt") receipts.push(frame.payload);
   }, getTrustedAdmissionState: trusted ? readState : undefined });
   return { manager, state, readState, spawn, write, stdout, events, receipts, errors,
-    running() { emit({ type: "event", kind: "term_turn", payload: { running: true } }); }, healMuteManagedDaemon, forceManagedRuntime,
+    running() { emit({ type: "event", kind: "term_turn", payload: { running: true } }); }, healMuteManagedDaemon,
     missDesktop() {
       emit({ type: "event", kind: "send_receipt", payload: { requestId: "request", ok: false, error: "desktop_thread_not_open" } });
     }, adopt() {
@@ -627,7 +626,7 @@ test.each(["ready", "follow", "allowed", "unsupported"])("Desktop checks authori
     onBroadcast: vi.fn(),
   } });
   const consumeAdmission = vi.fn(() => true);
-  const manager = createAttachManager({ engine: "codex", adapterFactory: () => createCodexDesktopAdapter(),
+  const manager = createAttachManager({ engine: "codex", canForward: id => id === sessionId, adapterFactory: () => createCodexDesktopAdapter(),
     spawn: () => createCodexDesktopChild({ cwd: process.cwd(),
       driver: stage === "unsupported" ? { ...driver, submitTurnGuarded: undefined } :
         stage === "follow" ? { ...driver, followThread: undefined } : driver }),
@@ -822,7 +821,7 @@ test("controlled send cannot fall back to an unguarded runner after revocation",
     await vi.waitFor(() => expect(f.receipts[0]?.transportStatus).toBe("revoked"));
     f.missDesktop();
     await new Promise(resolve => setImmediate(resolve));
-    expect(f.forceManagedRuntime).not.toHaveBeenCalled();
+    expect(f.readState).toHaveBeenCalled();
     expect(f.spawn).toHaveBeenCalledOnce();
     expect(f.write).not.toHaveBeenCalledWith(message.content);
     expect(f.receipts).toHaveLength(1);
@@ -851,7 +850,7 @@ test.each(["queued", "safeToRetry"])("ordinary Codex synchronous %s receipt reso
     emit({ type: "event", kind: "send_receipt", payload });
     return "";
   });
-  const manager = createAttachManager({ engine: "codex",
+  const manager = createAttachManager({ engine: "codex", ownership: { owns: id => id === "native", created() {} },
     spawn: () => ({ stdin: { write() {} }, stdout: new EventEmitter(), on() {}, kill() {} }),
     adapterFactory: () => ({ ...adapter, setEventSink(sink) { emit = sink; }, encodeUserTurn: encode }),
     send(raw) {
@@ -931,7 +930,7 @@ test("a closing managed socket refuses admission before consuming it", async () 
   const f = setup();
   try {
     const { createCodexManagedSocketChild } = await import("../../src/codex-daemon-transport.js");
-    const manager = createAttachManager({ engine: "codex", spawn: () => createCodexManagedSocketChild("unused"),
+    const manager = createAttachManager({ engine: "codex", ownership: { owns: id => id === "native", created() {} }, spawn: () => createCodexManagedSocketChild("unused"),
       adapterFactory: () => ({ ...createCodexDesktopAdapter(), encodeUserTurn: text => text }),
       getTrustedAdmissionState: f.readState, consumeAdmission, send: raw => {
         const event = raw as { kind: string; payload: Record<string, unknown> };
@@ -1320,7 +1319,7 @@ test.each(["receipt", "activity", "restart"])("probe reentry stops stale events 
 
 test.each(["error", "handshake"])("managed runner release without exit: %s", stage => {
   const events = new EventEmitter(), kill = vi.fn();
-  const select = createCodexEngineSelect({ isAvailable: () => false, canUseManagedAccount: () => true,
+  const select = createCodexEngineSelect({ ownership: { owns: id => id === rpcSession }, isAvailable: () => false, canUseManagedAccount: () => true,
     fallbackSpawn: () => ({ stdin: { write() { if (stage === "handshake") throw new Error("handshake failed"); } },
       stdout: new EventEmitter(), on: events.on.bind(events), kill }), fallbackAdapter: () => createCodexAdapter() });
   const adapter = select.adapterFactory(undefined, undefined, undefined, rpcSession, rpcSession);

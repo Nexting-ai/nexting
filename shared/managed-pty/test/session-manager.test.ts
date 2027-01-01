@@ -71,7 +71,10 @@ class FakePty implements PtyProcessHandle {
   }
 }
 
-const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+// In steps, so the event loop gets its turns even when a busy computer stops the process for a while.
+const wait = async (ms: number) => {
+  for (let passed = 0; passed < ms; passed += 5) await new Promise<void>((r) => setTimeout(r, 5));
+};
 
 test("Mac agent PTYs pin each session's palette for OSC probes and later viewers", async (t) => {
   let fake!: FakePty;
@@ -1081,8 +1084,8 @@ test("sendPrompt and interrupt honor controllerFence: false, survive unowned sta
   const manager = new ManagedPtyManager({
     spawnPty: (opts) => (fake = new FakePty(opts)),
     readyMaxWaitMs: 60,
-    submitDelayMs: 40,
-    escapeIntervalMs: 40,
+    submitDelayMs: 200,
+    escapeIntervalMs: 200,
   });
   const { ptyId } = await manager.spawn({
     command: "claude",
