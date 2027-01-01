@@ -76,14 +76,16 @@ const targets = {
     writeFileSync(spec, 'include: [project.yml]\nname: SelfBuildSimulator\n', { flag: 'wx' });
     try { run('apps/ios', 'xcodegen', 'generate', '--spec', '.self-build.yml'); }
     finally { unlinkSync(spec); }
+    // Both phone targets store pairing grants in the Keychain. A simulator
+    // build without a signed app identity compiles but cannot save them.
     const args = ['-project', 'SelfBuildSimulator.xcodeproj', '-scheme', scheme,
       '-destination', 'generic/platform=iOS Simulator', '-configuration', 'Debug',
-      'CODE_SIGNING_ALLOWED=NO', 'build'];
+      'CODE_SIGNING_ALLOWED=YES', 'CODE_SIGN_IDENTITY=-', 'DEVELOPMENT_TEAM=', 'build'];
     if (env.SIMULATOR_DERIVED_DATA) args.push('-derivedDataPath', resolve(env.SIMULATOR_DERIVED_DATA));
     if (env.XCODEBUILD_WRAPPER) run('apps/ios', env.XCODEBUILD_WRAPPER,
       scheme === 'NextingCommunity' ? 'oss-community-simulator' : 'oss-client-simulator', ...args);
     else run('apps/ios', 'xcodebuild', ...args);
-    console.log('Simulator build only. Use your own team and separate bundle ID in Xcode for a phone.');
+    console.log('Ad hoc signed for the simulator only. Use your own team and separate bundle ID in Xcode for a phone.');
   },
   terminal() {
     for (const dir of ['shared/managed-pty', 'packages/managed-pty-host', 'shared/remote-terminal', 'packages/terminal-host']) {

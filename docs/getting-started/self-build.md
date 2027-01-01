@@ -23,6 +23,10 @@ npm run computer -- check
 | iPhone Community · iPhone 社区版 | `npm run self-build -- ios-community` | Same prerequisites. [Native sessions, tasks, approvals and integration tests](../../apps/nexting/ios/). Use scheme `NextingCommunity` for this target. |
 | Terminal · 终端 | `npm run self-build -- terminal` | Builds and tests both terminal libraries and local hosts. macOS requires Xcode command line tools. Linux requires a C compiler, pkg-config, libsystemd and PAM headers. Windows helpers require a separate native toolchain, see [their build notes](../../packages/terminal-host/native/windows/README.md). |
 
+Both iOS simulator targets use local ad hoc signing so they can save and replace pairing credentials in the Keychain. No developer team is needed. Keep signing enabled if you run the simulator tests from Xcode.
+
+两个 iOS 模拟器版本都用本地临时签名，才能在钥匙串里保存和更新配对凭证。模拟器无需选择开发团队。在 Xcode 中运行测试时请保留签名设置。
+
 ## Install on your own test device · 在自己的测试设备上安装
 
 - **Android Community** — Check the signature and `org.nexting.community.android` before installing `apps/nexting/android/build/outputs/apk/personal/NextingCommunity-personal.apk`. Retain the local signing key for updates. See [USB and HTTPS pairing](../../apps/nexting/android/).

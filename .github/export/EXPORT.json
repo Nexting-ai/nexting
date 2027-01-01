@@ -867,6 +867,10 @@
       "sha256": "688d4f33f584579daf7b39f491c6e04bb4b392058f8931e9ee0e0b374f599476"
     },
     {
+      "target": "apps/ios/Tests/SessionKeychainTests.swift",
+      "sha256": "0239ec1e41c2fbc290de553253f76b3c78a49e18e50eb10be33d4d5f37da52c5"
+    },
+    {
       "target": "apps/ios/Tests/SessionLinkStatusTests.swift",
       "sha256": "1a4c7984406ebed00708962f577593227880dd71a42f37343da35d8bd280bede"
     },
@@ -2852,7 +2856,7 @@
     },
     {
       "target": "docs/getting-started/self-build.md",
-      "sha256": "410c6db53d6109f91267bad4aeedcceb650e7c8483804e59be93c9c97399ef73"
+      "sha256": "69aa46203d07f7eb331b60120eba430793f3471ab089af35d9860a35352de6a4"
     },
     {
       "target": "docs/licenses/DEPENDENCIES.md",
@@ -8684,7 +8688,7 @@
     },
     {
       "target": "scripts/self-build.mjs",
-      "sha256": "43ea87ec8216218b12c93a8ead48fbe50e9594166e49379213c3cccb25e8dc28"
+      "sha256": "f9bfe9ef2397bfe39e8a81bacdfd7669647af0c4139815c1fd427459099b7338"
     },
     {
       "target": "scripts/test-webrtc-screen-recovery.sh",
