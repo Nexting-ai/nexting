@@ -15,6 +15,11 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 3
+    ignore:
+      # Node 22.13 cannot load undici 8, and the built-in fetch of Node 22 and 24
+      # rejects its dispatchers. This rule does not hold back security updates.
+      - dependency-name: undici
+        update-types: ["version-update:semver-major"]
     groups:
       security-npm:
         applies-to: security-updates
