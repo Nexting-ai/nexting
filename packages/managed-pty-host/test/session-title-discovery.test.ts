@@ -1225,6 +1225,73 @@ test("fail-closed board.resolve handles exact match, multiple_matches, fuzzy_onl
   }
 });
 
+test("a terminal that moved to another listed conversation no longer answers for its old entry", async () => {
+  const dir = makeTempDir("moved");
+  const workspaceRoot = path.join(dir, "ws");
+  mkdirSync(workspaceRoot, { recursive: true });
+  const fake = createFakeSpawner();
+  const daemon = new ManagedPtyDaemon({
+    dir,
+    spawnPty: fake.spawner,
+    reconcileIntervalMs: 0,
+    foregroundSweepIntervalMs: 0,
+    boardStallCheckIntervalMs: 0,
+  });
+
+  try {
+    await daemon.start();
+    const root = await ManagedPtyClient.connect({ dir, clientId: "root" });
+    try {
+      const workspaceId = "bench-moved";
+      const scopeId = `ws:${workspaceId}`;
+      const login = randomUUID();
+      const refactor = randomUUID();
+      new CliCreations(dir).created("claude", login);
+      const { summary } = await root.launchSession({
+        engine: "claude",
+        cwd: workspaceRoot,
+        mode: "resume",
+        nativeSessionId: login,
+        metadata: { workspaceId, workspaceRoot, conversationId: "conv-login" },
+        ownership: { rootWorkspaceId: workspaceId },
+      });
+      await root.boardSyncSessionDirectory({
+        scopeId,
+        entries: [
+          { conversationId: "conv-login", displayTitle: "Fix login", nativeSessionId: login, ptyId: summary.ptyId },
+          { conversationId: "conv-refactor", displayTitle: "Refactor", nativeSessionId: refactor },
+        ].map((entry) => ({ ...entry, engine: "claude", workspaceRoot, sessionKind: "top_level_user" as const, resumable: true })),
+      });
+      const resolve = async (title: string) => {
+        const found = await root.boardResolve({ scopeId, title });
+        assert.equal(found.status, "resolved", `${title}: ${found.status}`);
+        const { nativeSessionId, ptyId, state } = (found as Extract<typeof found, { status: "resolved" }>).target;
+        return { nativeSessionId, live: ptyId === summary.ptyId && state !== "parked_retired" && state !== "parked_historical" };
+      };
+      assert.deepEqual(await resolve("Fix login"), { nativeSessionId: login, live: true });
+
+      // `/resume` inside the program. The desktop keeps the old entry because the other one is listed too.
+      daemon.manager.updateMetadata(summary.ptyId, { nativeSessionId: refactor, nativeSessionVerified: true });
+      assert.deepEqual(await resolve("Refactor"), { nativeSessionId: refactor, live: true });
+      const old = await root.boardResolve({ scopeId, title: "Fix login" });
+      assert.equal(old.status, "resolved");
+      const target = (old as Extract<typeof old, { status: "resolved" }>).target;
+      assert.equal(target.nativeSessionId, login);
+      assert.equal(target.ptyId, undefined, "the open terminal belongs to the other conversation");
+
+      fake.ptys[0]!.exit(0);
+      await new Promise((r) => setTimeout(r, 30));
+      assert.deepEqual(await resolve("Fix login"), { nativeSessionId: login, live: false });
+      assert.deepEqual(await resolve("Refactor"), { nativeSessionId: refactor, live: false });
+    } finally {
+      root.close();
+    }
+  } finally {
+    await daemon.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("native transcript tail reader supports Codex/Claude/Pi, strips base64 images, rejects symlinks & traversal, and bounds tail bytes/lines", () => {
   const dir = makeTempDir("transcript-reader");
   try {

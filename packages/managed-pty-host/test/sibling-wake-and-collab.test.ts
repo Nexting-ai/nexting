@@ -100,8 +100,9 @@ function createCapturingSpawner(opts?: { failNext?: boolean }) {
       spawnOpts.envOverrides,
     );
     ptys.push(pty);
-    // Emit initial prompt output quickly so ManagedPtyManager's sendPrompt ready gate settles fast
-    setImmediate(() => pty.emitOutput("ready> "));
+    // Emit initial prompt output quickly so ManagedPtyManager's sendPrompt ready gate settles fast.
+    // Report idle like an engine with status hooks: siblings may not type into an unknown state.
+    setImmediate(() => pty.emitOutput("\x1b]7501;state=idle\x1b\\ready> "));
     return pty;
   };
   return {
@@ -132,6 +133,14 @@ async function waitForWrites(pty: CapturingFakePty, pattern: RegExp, timeoutMs =
     await wait(15);
   }
   throw new Error(`Timed out waiting for PTY writes matching ${pattern}; got: ${pty.writes.join("")}`);
+}
+
+async function waitForIdleReport(daemon: ManagedPtyDaemon, ptyId: string): Promise<void> {
+  for (let i = 0; i < 100; i++) {
+    if (daemon.manager.inspect(ptyId).metadata.oscStatus?.state === "idle") return;
+    await wait(10);
+  }
+  throw new Error(`${ptyId} never reported idle`);
 }
 
 async function runCliCapture(
@@ -378,7 +387,8 @@ test("1. Top-level sibling wakes parked_retired & parked_historical sessions: re
         });
         assert.equal(wake4.status, "woken");
         assert.match(wake4.handle, /^codex-[a-f0-9]+$/);
-        assert.equal(wake4.delivered, true);
+        // Typed once Codex reports idle. Until then it may be asking something, and the result says so.
+        if (!wake4.delivered) assert.match(wake4.note ?? "", /waits on the board/);
         assert.ok(typeof wake4.seq === "number" && wake4.seq > queuedPost.event.seq);
         assert.equal(wake4.target.displayTitle, "4");
         assert.equal(wake4.target.sidebarOrder, 3);
@@ -527,6 +537,7 @@ test("2. Already-running sibling reuse, human_intervened block, reuseIfRunning=f
 
       try {
         // 1. Send prompt to already-running sibling "2" -> reuses PTY and delivers doorbell!
+        await waitForIdleReport(daemon, s2.summary.ptyId);
         const res1 = await c1.boardWakeSession({
           scopeId,
           title: "2",
@@ -1667,9 +1678,9 @@ test("7. P1-2 regression: concurrent Desktop resume resolves live PTY handle & h
         assert.equal(raceWakeRes.target.handle, expectedLiveHandle);
         assert.equal(raceWakeRes.target.ptyId, desktopRes.summary.ptyId);
         assert.equal(raceWakeRes.target.state, "idle_alive");
-        assert.equal(raceWakeRes.delivered, true);
+        assert.ok(raceWakeRes.seq);
 
-        // Doorbell MUST actually be delivered (text + CR submit) to the live PTY!
+        // Doorbell MUST actually be delivered (text + CR submit) to the live PTY once it reports idle!
         await waitForWrites(livePty3, /DELIVER_ME_RACE[\s\S]*\r/);
 
         // Human intervenes on the live PTY -> subsequent send via title "3" MUST block with human_intervened!

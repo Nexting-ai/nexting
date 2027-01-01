@@ -2136,7 +2136,9 @@ test("Daemon emits observedAgent for shell PTYs and updates managed nativeSessio
 
 test("Bug #1, #2 & #4: Codex --no-daemon probe/injection, non-bench macOS login-shell + runtime env/PATH, and inline Codex MCP server injection", async () => {
   const dir = makeIsolatedDir("e2e-hardening");
-  new CliCreations(path.join(dir, "d-a")).created("codex", "019c7e1b-6b25-7a98-94bc-3a35b7c56411");
+  for (const id of ["019c7e1b-6b25-7a98-94bc-3a35b7c56411", "019c7e1b-6b25-7a98-94bc-3a35b7c56412"]) {
+    new CliCreations(path.join(dir, "d-a")).created("codex", id);
+  }
   const fakeRuntimeDist = path.join(dir, "runtime", "terminal-host", "dist");
   const fakeRuntimeBin = path.join(dir, "runtime", "terminal-host", "bin");
   const fakeAgentScript = path.join(fakeRuntimeDist, "nexting-agent.mjs");
@@ -2358,6 +2360,50 @@ test("Bug #1, #2 & #4: Codex --no-daemon probe/injection, non-bench macOS login-
       assert.equal(spawnedA[4]!.command, "/bin/zsh");
       assert.equal(spawnedA[4]!.args[0], "-lic");
       assert.equal(spawnedA[4]!.args[3], "claude");
+    }
+
+    // 3e. Nobody sits at a phone-launched PTY to answer an update menu. The setting goes
+    //     to that child only. A global change would reach the user's own desktop terminal.
+    const updateSetting = "check_for_update_on_startup=false";
+    assert.equal(effNew.args.includes(updateSetting), false);
+    assert.equal(effResume.args.includes(updateSetting), false);
+    const mobile = await ManagedPtyClient.connect({
+      dir: path.join(dir, "d-a"),
+      clientId: "hardening-tester-phone",
+      clientKind: "mobile_relay",
+    });
+    try {
+      for (const mode of ["new", "resume"] as const) {
+        const launched = await mobile.launchSession({
+          engine: "codex",
+          mode,
+          cwd: dir,
+          permissionMode: "default",
+          ...(mode === "resume"
+            ? { nativeSessionId: "019c7e1b-6b25-7a98-94bc-3a35b7c56412" }
+            : {}),
+          metadata: { workspaceId: "global-main" },
+        });
+        assert.equal(launched.created, true);
+        const { args } = effectiveArgsOf(spawnedA.at(-1)!);
+        assert.equal(args.filter((arg) => arg === updateSetting).length, 1);
+        assert.equal(args[args.indexOf(updateSetting) - 1], "-c");
+        assert.equal(args[args.indexOf("--ask-for-approval") + 1], "on-request");
+        assert.equal(args[args.indexOf("--sandbox") + 1], "workspace-write");
+        assert.equal(args.includes("resume"), mode === "resume");
+      }
+      // Neither another engine nor a test script in place of Codex gets a Codex setting.
+      await mobile.launchSession({ engine: "claude", mode: "new", cwd: dir });
+      assert.equal(spawnedA.at(-1)!.args.includes(updateSetting), false);
+      await mobile.launchSession({
+        engine: "codex",
+        mode: "new",
+        cwd: dir,
+        commandOverride: "/tmp/fake-codex-harness",
+      });
+      assert.deepEqual(spawnedA.at(-1)!.args, []);
+    } finally {
+      mobile.close();
     }
 
     clientA.close();

@@ -81,6 +81,7 @@ import {
   isPathWithinWorkspaceRoot,
   isSessionArchivedInDirectory,
   normalizeCanonicalWorkspaceRoot,
+  nativeTranscriptExists,
   readNativeTranscriptTail,
   resolveSessionByTitle,
   stripAnsiEscapeSequences,
@@ -120,6 +121,7 @@ import {
   reconcileManagedSessions,
   reconcileOscResumeSpec,
   extractNativeSessionIdFromResumeArgv,
+  type LiveSessionsListener,
 } from "./session-reconciler.js";
 import { WorkspaceProvisioner } from "./workspace-provisioner.js";
 
@@ -149,6 +151,18 @@ const CODEX_MCP_ENV_VARS = [
   "NEXTING_MANAGED_PTY_DIR",
   "NEXTING_DAEMON_SOCKET",
 ] as const;
+
+/**
+ * Nobody sits at a terminal that a phone opened or another agent woke, so nobody
+ * can answer Codex's update menu there. Only this child gets the setting, also on resume.
+ * Approvals, trust prompts and the user's own Codex settings stay as they are.
+ */
+function skipCodexUpdateMenu(spec: { engine: string; command: string; args: string[] }): void {
+  const binary = path.basename(spec.command).toLowerCase().replace(/\.(?:exe|cmd|bat)$/, "");
+  if (spec.engine === "codex" && binary === "codex") {
+    spec.args.unshift("-c", "check_for_update_on_startup=false");
+  }
+}
 
 /**
  * Probes whether a Codex binary supports `--no-daemon` (introduced in Codex 0.180+
@@ -275,6 +289,11 @@ function findKeyCaseInsensitive(obj: Record<string, string>, target: string): st
   return Object.keys(obj).find((k) => k.toUpperCase() === upper);
 }
 
+type SessionReconciler = (
+  manager: ManagedPtyManager,
+  onLiveSessions: LiveSessionsListener,
+) => void | Promise<void>;
+
 export interface ManagedPtyDaemonOptions {
   dir?: string;
   workspacesDir?: string;
@@ -295,7 +314,7 @@ export interface ManagedPtyDaemonOptions {
   foregroundGuardDeps?: ForegroundStatusGuardDeps;
   occupancyDeps?: SessionOccupancyDeps;
   transcriptReaderDirs?: NativeTranscriptReaderDirs;
-  reconcileSessions?: (manager: ManagedPtyManager) => void | Promise<void>;
+  reconcileSessions?: SessionReconciler;
   coalesceMs?: number;
   resizeDebounceMs?: number;
   creditBytes?: number;
@@ -370,6 +389,26 @@ function hasCodexReadOnlySandbox(args: readonly string[]): boolean {
   return args.some((a) => a === "--sandbox=read-only");
 }
 
+// Launch switches that turn an engine's approval prompts off: those of
+// `resolveAgentLaunchSpec`, then other spellings for a command the user typed.
+const NO_APPROVAL_LAUNCH_ARGS = new Set([
+  "--dangerously-skip-permissions",
+  "danger-full-access",
+  "--auto",
+  "yolo",
+  "--dangerously-bypass-approvals-and-sandbox",
+  "--yolo",
+  "bypassPermissions",
+]);
+
+function runsWithoutApprovals(args: readonly string[] = []): boolean {
+  // `--sandbox=danger-full-access` says the same as `--sandbox danger-full-access`.
+  return args.some((arg) => NO_APPROVAL_LAUNCH_ARGS.has(arg.slice(arg.indexOf("=") + 1)));
+}
+
+/** These report `idle` once they are ready. Until then they load, or ask something without reporting it. */
+const REPORTS_WHEN_READY = new Set(["claude", "codex"]);
+
 export class ManagedPtyDaemon {
   readonly paths: DaemonEndpointPaths;
   readonly daemonId = `daemon_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
@@ -383,7 +422,9 @@ export class ManagedPtyDaemon {
   readonly foregroundGuard: ForegroundStatusGuard;
   readonly attachments: AttachmentStore;
   private readonly creations: CliCreations;
-  private readonly newLaunches = new Map<string, { engine: string; requested?: string; start: number }>();
+  private readonly newLaunches = new Map<string, {
+    engine: string; requested?: string; start: number; reported?: string; elsewhere: Set<string>;
+  }>();
   readonly resumeJournal: ResumeJournal;
   readonly board: AgentBoardService;
   readonly workspaceProvisioner: WorkspaceProvisioner;
@@ -401,6 +442,8 @@ export class ManagedPtyDaemon {
       autoDerived: boolean;
       lastOscState?: AgentOscState;
       explicitStop?: boolean;
+      /** Resumed for a message and nothing typed yet. */
+      untouched?: boolean;
     }
   >();
   private readonly reconcileIntervalMs: number;
@@ -411,7 +454,7 @@ export class ManagedPtyDaemon {
   private readonly transcriptReaderDirs?: NativeTranscriptReaderDirs;
   private readonly suppressAutoBoardMetaProjection = new Set<string>();
   private readonly pendingBoardMetaProjections = new Set<Promise<void>>();
-  private readonly reconcileSessions: (manager: ManagedPtyManager) => void | Promise<void>;
+  private readonly reconcileSessions: SessionReconciler;
   private readonly supportsCodexNoDaemonProbe: (command: string) => boolean;
   private readonly codexNoDaemonCache = new Map<string, boolean>();
   private readonly agentBinDir?: string;
@@ -444,9 +487,10 @@ export class ManagedPtyDaemon {
     this.transcriptReaderDirs = options.transcriptReaderDirs;
     this.reconcileSessions =
       options.reconcileSessions ??
-      ((manager) =>
+      ((manager, onLiveSessions) =>
         reconcileManagedSessions(manager, {
           codexHomeDir: this.occupancyDeps?.codexHomeDir,
+          onLiveSessions,
         }));
     this.supportsCodexNoDaemonProbe =
       options.supportsCodexNoDaemon ?? probeCodexNoDaemonSupport;
@@ -485,6 +529,16 @@ export class ManagedPtyDaemon {
       initialDeliverySettleMs:
         options.boardInitialDeliverySettleMs ?? (options.spawnPty ? 0 : 1500),
       maxResponseBytes: options.boardMaxResponseBytes,
+      // Every terminal opened from the app or the phone shares one access
+      // profile, so compare how the two were launched as well.
+      canInstruct: (authorPtyId, targetPtyId) => {
+        const live = this.manager.list({ includeExited: false });
+        const argsOf = (ptyId?: string) =>
+          live.find((summary) => summary.ptyId === ptyId)?.args;
+        return (
+          !runsWithoutApprovals(argsOf(targetPtyId)) || runsWithoutApprovals(argsOf(authorPtyId))
+        );
+      },
       deliverToPty: async (ptyId, text, context) => {
         try {
           const summary = this.manager.inspect(ptyId);
@@ -503,14 +557,19 @@ export class ManagedPtyDaemon {
               this.isBoardAgent(live);
           };
           if (!canDeliver()) return { ok: false, error: "board_access_denied" };
+          // The text ends with Enter, which would also accept an approval the
+          // receiving program has open. Sessions side by side may not do that.
+          const mayType = () => !context.fromSibling || this.hasNoOpenApproval(ptyId);
+          if (!mayType()) return { ok: false, error: "approval_state_unknown" };
           const ack = await this.manager.sendPrompt({
             requestId: `board_${randomUUID()}`,
             ptyId,
             text,
             submit: true,
             bracketedPaste: "auto",
-            canWrite: canDeliver,
+            canWrite: () => canDeliver() && mayType(),
           });
+          if (binding) binding.untouched = false;
           return {
             ok: ack.ok === true,
             ...(ack.error ? { error: ack.error } : {}),
@@ -594,14 +653,13 @@ export class ManagedPtyDaemon {
         try {
           const summary = this.manager.inspect(ptyId);
           const launch = this.newLaunches.get(ptyId);
-          this.newLaunches.delete(ptyId);
-          if (launch && summary.pid === resume.pid && launch.engine === summary.metadata.engine &&
-              summary.metadata.nativeSessionVerified) {
+          if (launch && summary.pid === resume.pid && launch.engine === summary.metadata.engine) {
             const id = extractNativeSessionIdFromResumeArgv(launch.engine, resume.argv);
-            if (id && id === summary.metadata.nativeSessionId &&
-                matchesNewLaunch(launch.engine, launch.requested, id, launch.start, Date.now())) {
-              try { this.creations.created(launch.engine, id); }
-              catch { console.warn("Could not persist CLI creation. Independent resume disabled."); }
+            // A program may report before its own record exists. The session that it
+            // opens then has to be this one.
+            if (id) launch.reported ??= id;
+            if (id && id === summary.metadata.nativeSessionId && summary.metadata.nativeSessionVerified) {
+              this.confirmNewLaunch(ptyId, id);
             }
           }
           this.resumeJournal.record({
@@ -728,6 +786,7 @@ export class ManagedPtyDaemon {
     autoDerived: boolean;
     lastOscState?: AgentOscState;
     explicitStop?: boolean;
+    untouched?: boolean;
   } | null {
     const existing = this.ptyBoardBindings.get(summary.ptyId);
     const scopeId = this.boardScopeForPty(summary);
@@ -828,6 +887,21 @@ export class ManagedPtyDaemon {
     }
   }
 
+  /** Some programs never report their state. Without a report, assume a question may be open. */
+  private hasNoOpenApproval(ptyId: string): boolean {
+    if (!this.isPtyRunning(ptyId)) return false;
+    const live = this.manager.inspect(ptyId);
+    const reported = live.metadata.oscStatus?.state;
+    if (reported !== undefined) return reported !== "blocked";
+    // On start, Claude Code may ask about a new MCP server and Codex about changed hooks.
+    if (REPORTS_WHEN_READY.has(live.metadata.engine?.trim().toLowerCase() ?? "")) return false;
+    return runsWithoutApprovals(live.args) || this.ptyBoardBindings.get(ptyId)?.untouched === true;
+  }
+
+  private waitsOnBoardNote(seq: number, handle: string): string {
+    return `Not delivered yet: #${seq} waits on the board and is typed in once "${handle}" reports that it is idle. Do not send it again.`;
+  }
+
   private projectPtyOscToBoard(summary: PtySummary, status: OscProgramStatus): void {
     try {
       const binding = this.ensurePtyBoardBinding(summary);
@@ -881,6 +955,7 @@ export class ManagedPtyDaemon {
       const summary = this.manager.inspect(ptyId);
       const binding = this.ensurePtyBoardBinding(summary);
       if (!binding) return;
+      binding.untouched = false;
       void (async () => {
         if (!this.board.hasMemberForPty(binding.scopeId, summary.ptyId)) {
           await this.board.registerMember(
@@ -1274,13 +1349,30 @@ export class ManagedPtyDaemon {
     return this.descriptor;
   }
 
+  // The first session of a new launch decides. Evidence is the signed report or the
+  // session that the launched process itself has open, never a directory entry. A
+  // session that another program had open since the launch was opened there.
+  private confirmNewLaunch(ptyId: string, id: string): void {
+    const launch = this.newLaunches.get(ptyId);
+    if (!launch) return;
+    this.newLaunches.delete(ptyId);
+    if ((launch.reported ?? id) !== id || launch.elsewhere.has(id) ||
+        !matchesNewLaunch(launch.engine, launch.requested, id, launch.start, Date.now())) return;
+    try { this.creations.created(launch.engine, id); }
+    catch { console.warn("Could not persist CLI creation. Independent resume disabled."); }
+  }
+
   // Timer and on-demand inspections share one snapshot, including on Windows
   // where both process and open-file queries are asynchronous.
   private reconcileOnce(): Promise<void> {
     if (this.stopped) return Promise.resolve();
     if (this.reconcileInFlight) return this.reconcileInFlight;
     const work = Promise.resolve()
-      .then(() => this.reconcileSessions(this.manager))
+      .then(() => this.reconcileSessions(this.manager, (ptyId, own, elsewhere) => {
+        const launch = this.newLaunches.get(ptyId);
+        for (const id of elsewhere) launch?.elsewhere.add(id);
+        if (own) this.confirmNewLaunch(ptyId, own);
+      }))
       .then(async () => {
         if (this.pendingBoardMetaProjections.size > 0) {
           await Promise.allSettled([...this.pendingBoardMetaProjections]);
@@ -1930,7 +2022,9 @@ export class ManagedPtyDaemon {
             engine: msg.engine,
             cwd: msg.cwd,
             mode: msg.mode,
-            nativeSessionId: msg.nativeSessionId,
+            // Claude Code runs a new session under the ID that it is given.
+            nativeSessionId: msg.nativeSessionId ??
+              (msg.engine === "claude" && msg.mode !== "resume" && !msg.commandOverride ? randomUUID() : undefined),
             model: msg.model,
             permissionMode: effectivePermissionMode,
             ...(spawnPlan.hasExplicitOwnership || conn.principal.role === "member"
@@ -1941,6 +2035,7 @@ export class ManagedPtyDaemon {
             commandOverride: msg.commandOverride,
             metadata: effectiveMetadata,
           });
+          if (conn.clientKind === "mobile_relay") skipCodexUpdateMenu(spec);
           const mode = msg.mode ?? "new";
           const checkOccupancy = msg.checkOccupancy !== false;
           const lockKey = spec.metadata.nativeSessionId
@@ -2160,7 +2255,13 @@ export class ManagedPtyDaemon {
 
             // Live targets returned above. An idle target is still external
             // without a native creation record, even with occupancy disabled.
-            if (mode === "resume") this.creations.require(spec.engine, spec.metadata.nativeSessionId!);
+            // The same goes for a new launch with the ID of a stored session: Pi
+            // continues it, and Claude Code accepts the ID again in another folder.
+            const launchId = spec.metadata.nativeSessionId;
+            if (launchId && (mode === "resume" || ((spec.engine === "claude" || spec.engine === "pi") &&
+                nativeTranscriptExists(spec.engine, launchId, this.transcriptReaderDirs)))) {
+              this.creations.require(spec.engine, launchId);
+            }
             // Launch through the user's provider preflight on macOS. Never type
             // into a shell or interpolate a model, path or session id as code.
             const launchCmd = this.buildEngineSpawnCommandAndArgs(spec, msg.commandOverride);
@@ -2177,6 +2278,7 @@ export class ManagedPtyDaemon {
             if (mode === "new" && spec.engine !== "shell" && !msg.commandOverride) {
               this.newLaunches.set(summary.ptyId, {
                 engine: spec.engine, requested: spec.metadata.nativeSessionId, start: summary.createdAt,
+                elsewhere: new Set(),
               });
             }
             const workspaceIsolation = summary.metadata.workspaceIsolation;
@@ -3439,19 +3541,27 @@ export class ManagedPtyDaemon {
         ...(validated.refs ? { refs: validated.refs } : {}),
         ...(validated.idempotencyKey ? { idempotencyKey: validated.idempotencyKey } : {}),
       });
-      const member = this.board.store
-        .loadScopeSync(accountKey, validated.scopeId)
-        .members.get(canonicalHandle);
+      const scope = this.board.store.loadScopeSync(accountKey, validated.scopeId);
+      const member = scope.members.get(canonicalHandle);
+      const delivered =
+        member !== undefined &&
+        (member.cursors.lastDeliveredSeq >= posted.event.seq ||
+          (member.state === "idle_alive" &&
+            (!this.board.isSiblingRoute(scope, author.handle, canonicalHandle) ||
+              this.hasNoOpenApproval(runningSummary.ptyId))));
       return {
         status: "already_running",
         target: buildRefreshedTarget(),
         ptyId: runningSummary.ptyId,
         handle: canonicalHandle,
-        delivered: true,
+        delivered,
         seq: posted.event.seq,
         ...(member?.pendingWakeSeq !== undefined
           ? { pendingWakeSeq: member.pendingWakeSeq }
           : {}),
+        ...(delivered
+          ? {}
+          : { note: this.waitsOnBoardNote(posted.event.seq, canonicalHandle) }),
       };
     }
 
@@ -3725,6 +3835,19 @@ export class ManagedPtyDaemon {
       };
     }
 
+    // The session's folder below is the project itself, not the copy it worked in.
+    const workedIn = targetSession.ptyId
+      ? this.workspaceProvisioner.findByPtyId(targetSession.ptyId)
+      : null;
+    if (workedIn && workedIn.mode !== "inherit") {
+      return {
+        status: "blocked",
+        reason: "not_resumable",
+        target: targetSession,
+        note: "This helper worked in its own copy of the project",
+      };
+    }
+
     const cwd = targetSession.workspaceRoot?.trim();
     if (!cwd) {
       return {
@@ -3984,6 +4107,7 @@ export class ManagedPtyDaemon {
             : {}),
         },
       });
+      skipCodexUpdateMenu(spec);
       const launchCmd = this.buildEngineSpawnCommandAndArgs(spec);
 
       const newPtyId = this.ownershipAuth.allocatePtyId();
@@ -4016,6 +4140,7 @@ export class ManagedPtyDaemon {
         scopeId: validated.scopeId,
         handle: canonicalHandle,
         autoDerived: targetSession.handle === null,
+        untouched: true,
       });
 
       let summary: PtySummary;
@@ -4112,20 +4237,26 @@ export class ManagedPtyDaemon {
           accessProfile: effectiveAccessProfile,
           sessionKind: wakeSessionKind,
         };
-      const latestMember = this.board.store
-        .loadScopeSync(accountKey, validated.scopeId)
-        .members.get(canonicalHandle);
+      const scope = this.board.store.loadScopeSync(accountKey, validated.scopeId);
+      const latestMember = scope.members.get(canonicalHandle);
+      const delivered =
+        Boolean(validated.prompt) &&
+        (!this.board.isSiblingRoute(scope, author.handle, canonicalHandle) ||
+          this.hasNoOpenApproval(summary.ptyId));
 
       return {
         status: "woken",
         target: updatedTarget,
         ptyId: summary.ptyId,
         handle: canonicalHandle,
-        delivered: Boolean(validated.prompt),
+        delivered,
         ...(postedSeq !== undefined ? { seq: postedSeq } : {}),
         ...(latestMember?.pendingWakeSeq !== undefined
           ? { pendingWakeSeq: latestMember.pendingWakeSeq }
           : {}),
+        ...(postedSeq === undefined || delivered
+          ? {}
+          : { note: this.waitsOnBoardNote(postedSeq, canonicalHandle) }),
       };
     });
   }

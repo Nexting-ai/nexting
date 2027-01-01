@@ -55,6 +55,8 @@ export interface BoardDeliveryContext {
   events: BoardEvent[];
   latestSeq: number;
   doorbellText: string;
+  /** Only sessions the user opened side by side wrote here: nobody who leads or owns this member. */
+  fromSibling?: boolean;
 }
 
 export interface BoardDeliveryResult {
@@ -125,6 +127,8 @@ export interface AgentBoardServiceOptions {
   nudgeSettleMs?: number;
   initialDeliverySettleMs?: number;
   maxResponseBytes?: number;
+  /** Extra check before one top-level session may instruct another; `false` refuses. */
+  canInstruct?: (authorPtyId: string | undefined, targetPtyId: string | undefined) => boolean;
 }
 
 interface ActiveWaiter {
@@ -202,7 +206,10 @@ export class AgentBoardService {
   private stallTimer?: ReturnType<typeof setInterval>;
   private disposed = false;
 
+  private readonly canInstruct: AgentBoardServiceOptions["canInstruct"];
+
   constructor(options: AgentBoardServiceOptions) {
+    this.canInstruct = options.canInstruct;
     this.clock = options.clock ?? (() => Date.now());
     this.store = new BoardStore({
       stateDir: options.stateDir,
@@ -1359,6 +1366,9 @@ export class AgentBoardService {
             events,
             latestSeq: targetSeq,
             doorbellText,
+            fromSibling: events
+              .filter((ev) => ev.kind !== "nudge" && matchesWaiter(ev, member.handle, true))
+              .every((ev) => this.isSiblingRoute(scope, ev.author.handle, member.handle)),
           });
         } catch {
           result = { delivered: false, error: "delivery_threw" };
@@ -1420,6 +1430,34 @@ export class AgentBoardService {
     return false;
   }
 
+  private isHierarchyRoute(
+    scope: LoadedBoardScope,
+    authorHandle: string,
+    target: string,
+    electedLeaderHandle?: string,
+  ): boolean {
+    if (isBoardCoordinatorHandle(authorHandle) || isBoardHubTargetHandle(target)) return true;
+    if (
+      electedLeaderHandle !== undefined &&
+      (authorHandle === electedLeaderHandle || target === electedLeaderHandle)
+    ) {
+      return true;
+    }
+    return (
+      scope.members.get(authorHandle)?.ownerHandle === target ||
+      this.isOwnedDescendantHandle(scope, target, authorHandle)
+    );
+  }
+
+  /** Neither side leads or owns the other: two sessions the user opened side by side. */
+  isSiblingRoute(scope: LoadedBoardScope, authorHandle: string, target: string): boolean {
+    if (authorHandle === target) return false;
+    const leader = this.coordinator
+      ? this.coordinator.getLeadershipState(scope.scopeId, scope.accountKey)
+      : this.store.readLeaderState(scope.scopeId, scope.accountKey);
+    return !this.isHierarchyRoute(scope, authorHandle, target, leader?.leaderHandle);
+  }
+
   private isTopLevelSameWorkspaceSibling(
     scope: LoadedBoardScope,
     authorHandle: string,
@@ -1444,6 +1482,9 @@ export class AgentBoardService {
     const authorProfile = authorMember.accessProfile ?? "workspace_write";
     const targetProfile = targetMember.accessProfile ?? "workspace_write";
     if (!canGrantAccessProfile(authorProfile, targetProfile)) {
+      return false;
+    }
+    if (this.canInstruct?.(authorMember.binding.ptyId, targetMember.binding.ptyId) === false) {
       return false;
     }
     const authorWs = normalizeCanonicalWorkspaceRoot(authorMember.workspaceRoot);
@@ -1474,18 +1515,9 @@ export class AgentBoardService {
     electedLeaderHandle?: string,
   ): void {
     if (scope.routingPolicy === "peer_mesh") return;
-    if (isBoardCoordinatorHandle(authorHandle)) return;
-    if (electedLeaderHandle !== undefined && authorHandle === electedLeaderHandle) return;
-
-    const authorMember = scope.members.get(authorHandle);
-    const ownerHandle = authorMember?.ownerHandle;
-
     for (const target of to) {
       const allowed =
-        isBoardHubTargetHandle(target) ||
-        (electedLeaderHandle !== undefined && target === electedLeaderHandle) ||
-        (ownerHandle !== undefined && target === ownerHandle) ||
-        this.isOwnedDescendantHandle(scope, target, authorHandle) ||
+        this.isHierarchyRoute(scope, authorHandle, target, electedLeaderHandle) ||
         this.isTopLevelSameWorkspaceSibling(scope, authorHandle, target);
       if (!allowed) {
         throw new ManagedPtyError(
@@ -1992,6 +2024,8 @@ export class AgentBoardService {
           Boolean(toDeliver.member.binding.ptyId))
       ) {
         try {
+          const scope = this.store.loadScopeSync(accountKey, scopeId);
+          const reminded = scope.events.find((ev) => ev.seq === expectedDeliveredSeq);
           await deliverer.deliver({
             ...(accountKey ? { accountKey } : {}),
             scopeId,
@@ -1999,6 +2033,8 @@ export class AgentBoardService {
             events: [toDeliver.nudgeEvent],
             latestSeq: toDeliver.nudgeEvent.seq,
             doorbellText: toDeliver.doorbellText,
+            fromSibling:
+              reminded !== undefined && this.isSiblingRoute(scope, reminded.author.handle, handle),
           });
         } catch {
           // Best-effort doorbell delivery; board nudge event and 1x cap are already committed.

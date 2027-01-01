@@ -11,9 +11,12 @@ by this daemon can be restarted. Closing the original app never changes this rul
 An independent launch requires a local creation receipt and the existing access
 and occupancy checks. A receipt requires a new managed launch, a matching process
 and its first authenticated native report, with a matching new-only ID or an
-engine-issued UUIDv7 dating from that launch. Engines without this evidence
-remain live-only. Metadata, title matches, old resume journals and idle sessions
-cannot authorize a second process. Neither can a direct raw CLI resume.
+engine-issued UUIDv7 dating from that launch. For Claude Code and Codex, the first
+session that this process itself has open counts like a report. Engines without
+this evidence remain live-only. Metadata, title matches, old resume journals and
+idle sessions cannot authorize a second process. Neither can a direct raw CLI
+resume, or a new launch with the ID of an existing session. Pi would continue that
+session, and Claude Code accepts its ID again in another folder.
 
 ## Quick Verification
 ```sh
@@ -78,3 +81,27 @@ The helper returns a reference and performs no action. Ask for clarification
 on ambiguous titles and stop on unavailable or unauthorized results. The
 host checks ownership again on wake or send. See the
 [collaboration skill](skills/nexting-agent-collab/SKILL.md) for CLI examples.
+
+### Messages between sessions the user opened
+
+A board message is typed into the receiving program and ends with Enter.
+Enter would also accept an approval that is open there. When neither session
+leads or owns the other, the host therefore types a message only after the
+receiving program has reported a state other than `blocked`, and checks again
+right before Enter.
+
+- Claude Code and Codex must have reported once, also after a resume. Before
+  that they may be asking about a new MCP server or changed hooks.
+- A program that never reports its state gets a message only when it runs
+  without approvals or was just resumed for that message.
+- Otherwise the message waits on the board. The sender is told
+  `delivered: false` with a note and does not need to send it again.
+- A session that asks before it acts cannot instruct a session beside it that
+  runs without approvals.
+- Messages from the coordinator, an owner or a helper are not held back.
+
+The host goes by the launch command. It cannot see approvals that are turned
+off in a program's own settings or while the program is running.
+
+A session that worked in its own copy of the project is not woken in the
+original folder.

@@ -2,6 +2,8 @@
 
 Nexting distinguishes strictly between **verified** behavior (backed by recorded automated or live-engine runs) and **not yet verified** behavior. Synthetic tests never count as live-engine or physical-phone qualification.
 
+Continuation results below apply within the [session ownership rules](architecture-and-security.md#5-native-engine-isolation--coexistence-with-official-nexting). Historical resume tests do not qualify external takeover or a live Desktop relay.
+
 ## 1. Scheduler, MCP & Skill
 
 | Capability / Platform | Status | Recorded evidence | Remaining qualification |
@@ -34,7 +36,9 @@ All native engines run under the user's own local CLI installation and login.
 | **OpenCode** (`opencode`) | Verified | Real ACP E2EE session creation, multi-turn continuation, requestId dedupe, iOS Simulator live sync with desktop edits | Physical iPhone & cellular switch |
 | **Kimi Code** (`kimi`) | Verified | Real ACP `initialize` & `session/list` enumeration; iOS Simulator & browser live send/reopen | Physical iPhone & cellular switch |
 | **Pi** (`pi` + `pi-acp`) | Verified | Real physical iPhone self-hosted QR pairing, send/receive, and continuous session run | Cellular switch & push wake-up |
-| **Antigravity** (`antigravity`) | Verified | Real ACP `initialize` & `session/list` enumeration | Message send, history, follow-up & cellular switch |
+| **Antigravity** (`antigravity`) | Verified | Real ACP `initialize` & `session/list` enumeration of both the desktop App's and the CLI's conversations (macOS, CLI 1.6.7, App 2.43.1) | Message send, history, follow-up & cellular switch |
 | **Hermes** (`hermes`) | Verified (probe) | Native directory detection & read-only probe | End-to-end send/reply & cellular switch |
 | **OpenClaw** (`openclaw`) | Verified (probe) | Native directory detection & read-only probe | End-to-end send/reply & cellular switch |
 | **DeepSeek Harness** (`dsh`) | Verified (probe) | Native directory detection & session creation probe | Model login, history replay, follow-up & cellular switch |
+
+**Antigravity App conversations.** The desktop App and `agy` keep separate conversation stores. The bridge lists both, App first and in the App's own order, with `store: "app" | "cli"` on each row. Every Antigravity process keeps loaded conversations in memory and overwrites what another process added, so only the App itself reads out and continues its conversations. The bridge therefore adds a small [sidecar](https://antigravity.google/docs/sidecars/) named Nexting to `~/.gemini/config/sidecars/nexting`. Turn it on once on the App's Automations page: history, phone messages, stop and command approvals then go through the open App and appear in it. While the App is closed or Nexting is off there, history and messages are refused with the next step to take. An `agy` process only lists these conversations and never loads one. Text only, and questions the agent asks are answered on the computer. To remove it, turn it off there and delete that folder. On Windows App conversations are only listed. New conversations use the CLI. See `antigravity-stores.ts` and `antigravity-companion.ts` in `packages/bridge/cc-bridge/src/acp/`.

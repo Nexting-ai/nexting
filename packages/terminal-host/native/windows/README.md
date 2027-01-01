@@ -3,8 +3,12 @@
 This helper is a user-session component of `packages/terminal-host`, not a service,
 terminal selector or user-facing CLI. It requires Windows 10 ConPTY and a
 non-elevated interactive account. The signed packaging owner ships
-`bin/terminal-conpty.exe` next to the compiled manager; `build.ps1` uses the same
-SHA-pinned JSON dependency as `windows-remote-native`.
+`bin/terminal-conpty.exe` next to the compiled manager.
+
+Build it with `build.ps1 -VcVars <path to vcvars64.bat>`. The script needs one
+public header, which it checks against a pinned SHA-256: save `json.hpp` from the
+[nlohmann/json](https://github.com/nlohmann/json) 3.11.3 release (MIT) as
+`.deps/json.hpp` in this folder or pass `-JsonHeader`.
 
 `adapter.ts` spawns one helper per owned Job. A private inherited pipe supplies
 random named-pipe path, nonce and expected parent PID. Native creates a protected
@@ -31,7 +35,8 @@ and OS session; Node additionally verifies the secret nonce. A supervisor
 connection loss recreates only the pipe broker and detaches peers. It does not
 restart the manager or Jobs. The manager's parent owns explicit confirmed shutdown.
 
-Portable checks: `tsx --test native/windows/adapter.test.ts` and strict tsc.
+Portable checks: `tsx --test native/windows/adapter.test.ts`, strict tsc, and
+`bootstrap.test.cpp`, which any C++17 compiler builds with `.deps` on its include path.
 Windows-only verification (never inferred from portable checks): build helper,
 then explicitly opt in with `NEXTING_TERMINAL_WINDOWS_TEST=1` and run
 `tsx --test native/windows/conpty.integration.ts` in an authorized test account.

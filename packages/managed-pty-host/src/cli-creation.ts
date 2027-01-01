@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { MANAGED_ENGINE_PROFILES, ManagedPtyError, resolveManagedCliEngineByBinary } from "@nexting/managed-pty";
+import { MANAGED_ENGINE_PROFILES, ManagedPtyError, resolveManagedCliEngineByBinary,
+  type ManagedCliEngine } from "@nexting/managed-pty";
 import { ensurePrivateDirectory } from "./endpoint.js";
 
 // The daemon's private directory is its local user/device partition. Board
@@ -52,16 +53,25 @@ export function matchesNewLaunch(engine: string, requested: string | undefined, 
   return issued >= start && issued <= now;
 }
 
+// Other spellings of the resume switches, as the programs document them.
+const OTHER_RESUME_FLAGS: Partial<Record<ManagedCliEngine, readonly string[]>> = {
+  claude: ["-r"],
+  gemini: ["-r"],
+  kimi: ["-S", "-r", "--resume", "-C"],
+  pi: ["-r", "--resume"],
+};
+
 // Direct native resume requests must pass through launch_session's target,
-// privilege, workspace, origin and occupancy checks.
+// privilege, workspace, origin and occupancy checks. For --session-id, Claude Code
+// starts a new session and Pi opens the one it finds.
 export function rejectRawResume(command: string, args: readonly string[] = []) {
   const engine = resolveManagedCliEngineByBinary(command);
   if (!engine) return;
   const profile = MANAGED_ENGINE_PROFILES[engine].resume;
   const resume = profile.kind === "subcommand"
     ? args.includes(profile.keyword)
-    : args.some(arg => profile.acceptedFlags.some(flag =>
-      flag !== "--session-id" && (arg === flag || arg.startsWith(flag + "="))));
+    : args.some(arg => [...profile.acceptedFlags, ...OTHER_RESUME_FLAGS[engine] ?? []].some(flag =>
+      (flag !== "--session-id" || engine === "pi") && (arg === flag || arg.startsWith(flag + "="))));
   if (resume || args.some(arg => arg === "--continue" || arg === "-c" && engine !== "codex"))
     throw new ManagedPtyError("resume_requires_launch_session", "Use launch_session to continue a CLI session.");
 }

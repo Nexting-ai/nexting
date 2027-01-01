@@ -54,9 +54,17 @@ describe("Cursor session catalog", () => {
     return { root, workspace, sessions, file, client };
   }
 
-  it.each(["load", "resume"] as const)("admits native v1 metadata without sessionId only after ACP %s confirms the canonical directory", async method => {
+  it("does not probe a discovered external thread by loading or resuming it", async () => {
     const f = nativeMetadata();
     await expect(discoverCursorSessions({ client: f.client, acpSessionsRoot: f.sessions,
+      capabilities: capabilities({ list: false }) })).resolves.toEqual([]);
+    expect(f.client.loadSession).not.toHaveBeenCalled();
+    expect(f.client.resumeSession).not.toHaveBeenCalled();
+  });
+
+  it.each(["load", "resume"] as const)("admits native v1 metadata without sessionId only after ACP %s confirms the canonical directory", async method => {
+    const f = nativeMetadata();
+    await expect(discoverCursorSessions({ ownsSession: () => true, client: f.client, acpSessionsRoot: f.sessions,
       capabilities: capabilities({ list: false, load: method === "load", resume: method === "resume" }),
     })).resolves.toEqual([{ sessionId: nativeId, cwd: fs.realpathSync(f.workspace), title: "Native session", source: "filesystem", verified: true }]);
     expect(f.client[method === "load" ? "loadSession" : "resumeSession"]).toHaveBeenCalledWith({ sessionId: nativeId, cwd: fs.realpathSync(f.workspace) });
@@ -69,24 +77,24 @@ describe("Cursor session catalog", () => {
     { schemaVersion: 2, sessionId: nativeId },
   ])("rejects unsupported versions and explicit identity conflicts before ACP: %j", async metadata => {
     const f = nativeMetadata(nativeId, metadata);
-    await expect(discoverCursorSessions({ client: f.client, capabilities: capabilities({ list: false }), acpSessionsRoot: f.sessions })).resolves.toEqual([]);
+    await expect(discoverCursorSessions({ ownsSession: () => true, client: f.client, capabilities: capabilities({ list: false }), acpSessionsRoot: f.sessions })).resolves.toEqual([]);
     expect(f.client.loadSession).not.toHaveBeenCalled(); expect(f.client.resumeSession).not.toHaveBeenCalled();
   });
 
   it.each(["not-a-uuid", nativeId.toUpperCase(), nativeId.replace("-4abc-", "-7abc-"), nativeId.replace("-8def-", "-7def-"), `${nativeId}.backup`])(
     "never infers native identity from a noncanonical directory: %s", async directory => {
       const f = nativeMetadata(directory);
-      await expect(discoverCursorSessions({ client: f.client, capabilities: capabilities({ list: false }), acpSessionsRoot: f.sessions })).resolves.toEqual([]);
+      await expect(discoverCursorSessions({ ownsSession: () => true, client: f.client, capabilities: capabilities({ list: false }), acpSessionsRoot: f.sessions })).resolves.toEqual([]);
       expect(f.client.loadSession).not.toHaveBeenCalled();
     },
   );
 
   it("keeps v1 metadata without a successful ACP load out of the catalog", async () => {
     const f = nativeMetadata(); f.client.loadSession.mockRejectedValue(new Error("native session unavailable"));
-    await expect(discoverCursorSessions({ client: f.client, capabilities: capabilities({ list: false }), acpSessionsRoot: f.sessions })).resolves.toEqual([]);
+    await expect(discoverCursorSessions({ ownsSession: () => true, client: f.client, capabilities: capabilities({ list: false }), acpSessionsRoot: f.sessions })).resolves.toEqual([]);
     expect(f.client.loadSession).toHaveBeenCalledTimes(1);
     f.client.loadSession.mockClear();
-    await expect(discoverCursorSessions({ client: f.client, capabilities: capabilities({ list: false, load: false, resume: false }), acpSessionsRoot: f.sessions })).resolves.toEqual([]);
+    await expect(discoverCursorSessions({ ownsSession: () => true, client: f.client, capabilities: capabilities({ list: false, load: false, resume: false }), acpSessionsRoot: f.sessions })).resolves.toEqual([]);
     expect(f.client.loadSession).not.toHaveBeenCalled(); expect(f.client.resumeSession).not.toHaveBeenCalled();
   });
 
@@ -95,14 +103,14 @@ describe("Cursor session catalog", () => {
     const source = target === "metadata" ? f.file : target === "directory" ? path.dirname(f.file) : f.sessions;
     const moved = path.join(f.root, `moved-${target}`);
     fs.renameSync(source, moved); fs.symlinkSync(moved, source, target === "metadata" ? "file" : "junction");
-    await expect(discoverCursorSessions({ client: f.client, capabilities: capabilities({ list: false }), acpSessionsRoot: f.sessions })).resolves.toEqual([]);
+    await expect(discoverCursorSessions({ ownsSession: () => true, client: f.client, capabilities: capabilities({ list: false }), acpSessionsRoot: f.sessions })).resolves.toEqual([]);
     expect(f.client.loadSession).not.toHaveBeenCalled();
   });
 
   it.each(["relative", "missing", "file"] as const)("rejects invalid native cwd %s before ACP", async kind => {
     const f = nativeMetadata();
     fs.writeFileSync(f.file, JSON.stringify({ schemaVersion: 1, cwd: kind === "relative" ? "workspace" : kind === "missing" ? path.join(f.root, "missing") : f.file }));
-    await expect(discoverCursorSessions({ client: f.client, capabilities: capabilities({ list: false }), acpSessionsRoot: f.sessions })).resolves.toEqual([]);
+    await expect(discoverCursorSessions({ ownsSession: () => true, client: f.client, capabilities: capabilities({ list: false }), acpSessionsRoot: f.sessions })).resolves.toEqual([]);
     expect(f.client.loadSession).not.toHaveBeenCalled();
   });
 
@@ -119,7 +127,7 @@ describe("Cursor session catalog", () => {
     const client = { listSessions } as unknown as CursorAcpClient;
 
     await expect(
-      discoverCursorSessions({
+      discoverCursorSessions({ ownsSession: () => true,
         client,
         capabilities: capabilities(),
         acpSessionsRoot: path.join(tempRoot(), "does-not-exist"),
@@ -156,7 +164,7 @@ describe("Cursor session catalog", () => {
 
     const loadSession = vi.fn(async () => undefined);
     const client = { loadSession } as unknown as CursorAcpClient;
-    const entries = await discoverCursorSessions({
+    const entries = await discoverCursorSessions({ ownsSession: () => true,
       client,
       capabilities: capabilities({ list: false }),
       acpSessionsRoot: sessions,
@@ -191,14 +199,14 @@ describe("Cursor session catalog", () => {
     } as unknown as CursorAcpClient;
 
     await expect(
-      discoverCursorSessions({
+      discoverCursorSessions({ ownsSession: () => true,
         client,
         capabilities: capabilities({ list: false }),
         acpSessionsRoot: sessions,
       }),
     ).resolves.toEqual([]);
     await expect(
-      discoverCursorSessions({
+      discoverCursorSessions({ ownsSession: () => true,
         client,
         capabilities: capabilities({ list: false }),
         acpSessionsRoot: sessions,

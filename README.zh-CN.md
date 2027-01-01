@@ -111,7 +111,7 @@ sh nexting/skills/nexting/install.sh --uninstall
 
 ## 支持的 Agent
 
-Nexting 既能通过 CLI 启动 Agent，也能**读取已有会话，接着上次的进度继续工作**。
+Nexting 既能通过 CLI 启动 Agent，也能**读取已有会话，并接着由它新开的会话继续工作**。
 
 ![Claude Code](.github/assets/agents/claude-code.svg)
 ![Codex](.github/assets/agents/codex.svg)

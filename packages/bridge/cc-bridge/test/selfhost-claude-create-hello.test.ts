@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -7,6 +8,7 @@ import { WebSocketServer, type WebSocket } from "ws";
 import { generateDeviceKeyPair } from "../src/e2e/crypto.js";
 import { memorySessionKeyPersistence } from "../src/e2e/key-store.js";
 import type { PtyLike } from "../src/pty-mirror.js";
+import { sessionOwnership } from "../src/session-ownership.js";
 import { BrowserCodec } from "../../../../apps/web/src/crypto.js";
 import { wrap } from "../../../../apps/web/src/crypto-platform.js";
 
@@ -18,7 +20,7 @@ vi.mock("../src/pty-spawn.js", async original => ({
 vi.mock("../src/scanner.js", () => ({
   discoverSessions: async () => [], discoverCodexSessions: async () => [],
   readFullTranscript: async () => [], listDir: async () => ({ path: "", parent: "", entries: [] }),
-  findSessionFile: async () => "",
+  findSessionFile: async () => "", projectsDir: () => path.join(os.homedir(), ".claude", "projects"),
 }));
 vi.mock("../src/engine/claude-adapter.js", async original => ({
   ...await original<typeof import("../src/engine/claude-adapter.js")>(),
@@ -46,7 +48,7 @@ async function until(test: () => boolean, timeout: number, label: string) {
 // the catalog is deferred for up to 15 s (and an unchanged or churn-limited
 // catalog ends without releasing queued frames), which outlasted the phone's
 // 20 s wait on a busy computer and left "电脑尚未确认".
-it("a new conversation's terminal hello reaches the phone while an open conversation defers the catalog", async () => {
+it("a new conversation's terminal hello reaches the phone while an open conversation defers the catalog, and a later bridge continues it", async () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "selfhost-cc-create-hello-"));
   vi.spyOn(os, "homedir").mockReturnValue(home);
   const server = new WebSocketServer({ port: 0 });
@@ -65,7 +67,8 @@ it("a new conversation's terminal hello reaches the phone while an open conversa
   const uploads: string[] = [];
   let socket: WebSocket | undefined, epoch = "", sequence = 0;
   let onData: ((data: string) => void) | undefined;
-  const pty: PtyLike = { pid: 987654, onData: fn => { onData = fn; }, onExit() {}, write() {}, resize() {}, kill() {} };
+  const claude = spawn(process.execPath, ["-e", "setInterval(() => {}, 1e6)"], { stdio: "ignore" });
+  const pty: PtyLike = { pid: claude.pid, onData: fn => { onData = fn; }, onExit() {}, write() {}, resize() {}, kill() {} };
   mocks.spawn.mockReturnValue(pty);
   vi.stubGlobal("fetch", async (input: string | Request | URL, init?: RequestInit) => {
     const url = new URL(typeof input === "object" && "url" in input ? input.url : String(input));
@@ -93,7 +96,7 @@ it("a new conversation's terminal hello reaches the phone while an open conversa
   const send = async (frame: Record<string, any>) => socket!.send(JSON.stringify(await webCodec.encrypt(frame, epoch, 1, 1)));
   const logs: string[] = [];
   const { startBridge } = await import("../src/bridge.js");
-  const handle = startBridge({ url: origin.replace("http:", "ws:"), token: "synthetic-token", bridgeId: "synthetic-cc",
+  const start = () => startBridge({ url: origin.replace("http:", "ws:"), token: "synthetic-token", bridgeId: "synthetic-cc",
     accountDeviceId: "synthetic-device", engine: "claude", home, snapshotIntervalMs: 60_000,
     e2eEnabled: true, e2ePolicyMigrated: true, e2eIdentityStore: { load: () => identity, save() {} }, e2eSessionKeyPersistence: persistence,
     e2eDiscoverSessions: async () => [], controlPlaneEnv: { NEXTING_CC_PROXY: "" },
@@ -101,6 +104,7 @@ it("a new conversation's terminal hello reaches the phone while an open conversa
     harnessSessionsDir: path.join(home, "harness"),
     resolveEngineEgress: engine => ({ ok: true, engine, category: "direct", source: "direct-default", env: {} }), onLog: line => logs.push(line),
   });
+  let handle = start();
   try {
     await until(() => wire.some(frame => frame.type === "e2e_policy_ack") && wire.some(frame => frame.type === "cc_snapshot"), 4_000, "catalog");
     // The phone has a conversation open: anonymous catalogs are now deferred.
@@ -117,8 +121,30 @@ it("a new conversation's terminal hello reaches the phone while an open conversa
     // Opening a conversation sends nothing the end-to-end codec must refuse
     // (the official route's local harness command line stayed blocked here).
     expect(logs.filter(line => line.includes("e2e outbound blocked"))).toEqual([]);
+
+    // Not the request but Claude's own report of the conversation it runs proves who created it.
+    const owned = (id: string) => sessionOwnership("claude", "account-test", "synthetic-device", state).owns(id);
+    expect(owned(newId)).toBe(false);
+    fs.mkdirSync(path.join(home, "harness"));
+    fs.writeFileSync(path.join(home, "harness", `${claude.pid}.json`), JSON.stringify({ pid: claude.pid, sessionId: newId, kind: "interactive" }));
+    await send({ type: "cc_term_input", sessionId: newId, termId, requestId: "first", data: "hello\r" });
+    await until(() => owned(newId), 4_000, "creation record");
+    handle.stop(); wire.length = 0; mocks.spawn.mockClear();
+    handle = start();
+    await until(() => wire.some(frame => frame.type === "e2e_policy_ack"), 4_000, "second bridge");
+    // Asking for somebody's existing conversation "as new" starts nothing and proves nothing.
+    const project = path.join(home, ".claude", "projects", "-work");
+    fs.mkdirSync(project, { recursive: true }); fs.writeFileSync(path.join(project, `${openId}.jsonl`), "");
+    const terminal = { type: "cc_term_start", cwd: home, cols: 100, rows: 30 };
+    await send({ ...terminal, sessionId: openId, termId: "claimed", announceAsNew: true });
+    await until(() => wire.some(frame => frame.type === "cc_term_bye" && frame.termId === "claimed"), 4_000, "refusal");
+    expect(mocks.spawn).not.toHaveBeenCalled();
+    await send({ ...terminal, sessionId: newId, termId: "continued" });
+    await until(() => mocks.spawn.mock.calls.length > 0, 4_000, "resume");
+    expect(mocks.spawn.mock.calls.map(([options]) => options.args.slice(0, 2))).toEqual([["--resume", newId]]);
+    expect(owned(openId)).toBe(false);
   } finally {
-    handle.stop(); for (const peer of server.clients) peer.terminate();
+    claude.kill(); handle.stop(); for (const peer of server.clients) peer.terminate();
     await new Promise<void>(resolve => server.close(() => resolve()));
     fs.rmSync(home, { recursive: true, force: true });
   }
