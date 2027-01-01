@@ -46,7 +46,7 @@ function Settings({info,t,applied}:{info:Summary;t:Translate;applied:()=>void}) 
     </div>
     <div className="cm-row cm-save"><button className="cm-primary" disabled={saving||!draft.length} onClick={()=>void apply()}>{saving?t("重启中…","Restarting…"):t("应用并重启电脑桥","Apply and restart bridge")}</button>
       <span role="status">{message}</span></div>
-    <p>{t("应用后会中断社区版正在执行的任务。停用工具不会撤销配对，请到「手机」中单独撤销。","Applying interrupts Community tasks. Disabling a tool keeps existing phone grants. Revoke them under Phones.")}</p>
+    <p>{t("应用后会中断社区版正在执行的任务。已有 Scheduler 权限的手机也能派发和审批任务。停用工具会保留配对，请在「手机」中撤销不再使用的授权。","Applying interrupts Community tasks. Phones with Scheduler access can dispatch and approve work. Disabling tools preserves pairing. Revoke unused grants under Phones.")}</p>
     <div className="cm-bottom">MIT · Nexting Community · {info.origin}</div>
   </div></div>
 }

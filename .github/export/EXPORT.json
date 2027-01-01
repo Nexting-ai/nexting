@@ -1668,7 +1668,7 @@
     },
     {
       "target": "apps/nexting/desktop/electron/community/host.mjs",
-      "sha256": "d762ba7fc0c26e4c47a5c62e9bd5da5a3f12032a39f74ed0c4bdb60923712d8c"
+      "sha256": "a95ece881900b5b8c04cf53f4fc9b848ca2bfbd9727756e17740de93c5e5b9c0"
     },
     {
       "target": "apps/nexting/desktop/electron/community/local-speech.mjs",
@@ -1684,7 +1684,7 @@
     },
     {
       "target": "apps/nexting/desktop/electron/community/runtime.mjs",
-      "sha256": "d9c9fd0cbf26c560c2c2e31f33304a9f88db2edd6f3820e9c4a7f87da5d46e02"
+      "sha256": "01aa090ca30f155e722fbea5523016aa5f31726f3a81b3d3b695a43a6c25c31c"
     },
     {
       "target": "apps/nexting/desktop/electron/community/terminal.mjs",
@@ -1772,7 +1772,7 @@
     },
     {
       "target": "apps/nexting/desktop/README.md",
-      "sha256": "a54ead400a02d67931f82935c168dc5f43f14ed034ae662179bf163109e34aef"
+      "sha256": "c84d5341c27027afaf94d3ef0b761d835228696464e57e114b0bd87ed5c95660"
     },
     {
       "target": "apps/nexting/desktop/scripts/build.mjs",
@@ -1868,7 +1868,7 @@
     },
     {
       "target": "apps/nexting/desktop/src/community/App.tsx",
-      "sha256": "5ed1d5d00db4bb5f4accca49e0729f57817d93f3417bd3316c09d6857a0f2db2"
+      "sha256": "045e18645a8f28dccaba74570dd1210cbb7f014c8cb7973e0622b79fd4ddffbe"
     },
     {
       "target": "apps/nexting/desktop/src/community/bridge.ts",
@@ -1876,7 +1876,7 @@
     },
     {
       "target": "apps/nexting/desktop/src/community/community.css",
-      "sha256": "1e4ba5055bbf3ea00ab61770f59c8fa6d230f07578c3e96bd53e09d44e5d22c4"
+      "sha256": "d4792e6ffa2966cbd3f621e6c361c816815173b871d8c6c728ce532108aabdf3"
     },
     {
       "target": "apps/nexting/desktop/src/community/History.tsx",
@@ -1884,7 +1884,7 @@
     },
     {
       "target": "apps/nexting/desktop/src/community/Tools.tsx",
-      "sha256": "1716ca37722082b3448039df3a0bda84cdb809f8b70aaae7e51d198931f89a40"
+      "sha256": "697642dc609fbf1a14001f36d635f622bbe777bafcc406a4d47f3fa4911481ed"
     },
     {
       "target": "apps/nexting/desktop/src/features/agent-control/agent-model.ts",
@@ -2332,11 +2332,11 @@
     },
     {
       "target": "apps/nexting/desktop/test/runtime.test.mjs",
-      "sha256": "9d3d75945a81b5529768bdcbcf8c785d965b4ead7949b7e9a445a7277add53ed"
+      "sha256": "1e158311fec58a5c6fb536bd6175d52aa1144a2bbb54ac718e706b779ec798de"
     },
     {
       "target": "apps/nexting/desktop/test/smoke.mjs",
-      "sha256": "83458000bae29d5a514ab0f40fd5859c5a89674a0d99b257a22ffebb26fcc9c3"
+      "sha256": "5346369b8feb05e406c66d91f2f9cc10fab601d4765f1da928586948fccc0c9e"
     },
     {
       "target": "apps/nexting/desktop/test/terminal.test.mjs",
@@ -2844,7 +2844,7 @@
     },
     {
       "target": "docs/getting-started/connect-phone.md",
-      "sha256": "8899beafc48574ab516ee043f98c927f7b9c1a574486686ce462285d44f6e79f"
+      "sha256": "109d432bb723301938255bdd64017c51dc189836ff0cbfb2cbd344f6ba2168ea"
     },
     {
       "target": "docs/getting-started/quickstart-scheduler.md",
@@ -2928,7 +2928,7 @@
     },
     {
       "target": "docs/zh/connect-phone.md",
-      "sha256": "6e5106793b248edd663b1dd2a84967d7a6c73721182dac97e790c4284b3d7ffc"
+      "sha256": "8dd7c0924ee9ab7dd5655d3d5d80d42978aee6893a9d314728ddf635f88c23d5"
     },
     {
       "target": "docs/zh/open-vs-closed.md",

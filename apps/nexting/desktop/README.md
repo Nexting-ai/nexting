@@ -27,7 +27,7 @@ The separate home, ports, keys and process lifetime isolate app state. A shell o
 
 For native tasks on an [iPhone](../ios/), use the Community target and an HTTPS invitation. It supports both scheduler-only and mixed grants.
 
-The relay only binds to IPv4 loopback. Phones lets you choose the engines a device may access. Scheduler access includes control over work using the planners you have enabled. Codes expire in five minutes, are single-use and are canceled on leaving the page. Canceling a code does not revoke an already paired device.
+The relay only binds to IPv4 loopback. In Phones, select the engines for this device. Each invitation starts with no permissions selected. Scheduler grants dispatch and approval rights with enabled planners, including planners enabled later. Codes expire in five minutes, are single-use and are canceled on leaving or reloading the page. Revoke already paired devices separately.
 
 - **USB with Android**. Connect one trusted, USB-debugging-authorized device. Run the exact `adb reverse --no-rebind` command shown in Phones. Scan the code with [Android Community](../android/) or open the link in the phone browser. The forwarded port must match on both sides. When finished, revoke access, then remove only the mapping you added with `adb reverse --remove tcp:<port>`.
 - **iPhone or Android over HTTPS**. Use a domain and a private reverse proxy you control. Forward the HTTPS and WebSocket traffic to the displayed loopback address and preserve the original Host and Origin headers. Configure the HTTPS origin without a path in Phones, quit and reopen the app, and check it from the phone before creating a code. Do not forward a port directly over unencrypted HTTP. The app never creates a tunnel automatically. The [iPhone](../ios/) and [Android](../android/) Community apps and phone browser support Scheduler. For the [Lite clients](../../README.md), select supported chat tools without Scheduler.
@@ -49,7 +49,9 @@ The hidden Electron check uses an isolated profile with a test credential store.
 
 ## 中文上手
 
-在装有 Xcode 和 Node.js 24 以上版本的 Apple 芯片 Mac 上，从仓库根目录执行 `npm run self-build -- mac`。构建产物在 `apps/nexting/desktop/release/Nexting Community.app`。保留原有应用，单独打开社区版。默认只启用任务调度。先在社区版终端配置命令行工具，再到设置中勾选需要的工具并应用。
+在装有 Xcode 和 Node.js 24 以上版本的 Apple 芯片 Mac 上，从仓库根目录执行 `npm run self-build -- mac`。构建产物在 `apps/nexting/desktop/release/Nexting Community.app`。保留原有应用，单独打开社区版。默认只启用任务调度。
+
+首次[配对测试](../../../docs/zh/connect-phone.md#用社区版连接手机)建议先保持默认设置。在「手机」页只勾选 Scheduler。测试后撤销手机访问，再在社区版终端配置命令行工具，到设置中勾选需要的工具并应用。此前持有 Scheduler 权限的手机如果没有撤销，也能通过调度器派发和审批任务。
 
 [安卓社区版](../android/)通过 USB 测试时，按电脑「手机」页显示的命令转发端口，再用手机社区版扫码。iPhone 和安卓也可以通过你自己管理的 HTTPS 代理连接，代理要保留原始 Host 和 Origin，并支持 WebSocket。切换网址后重启社区版。配对时只选需要的权限。能在手机上看到任务状态、刷新重连、第二次扫码被拒、电脑撤销后手机断开，才算完成配对测试。真实发消息另用测试项目和有权限的测试账号验证。
 

@@ -77,6 +77,7 @@ test('real invitation can be redeemed once, scoped to an enabled engine and revo
   }
   assert.deepEqual(await app.phones(), [])
   await assert.rejects(app.revoke(pairing.deviceId), /unknown_mobile/)
+  await assert.rejects(app.invite([]), /invalid_channel_selection/)
   await assert.rejects(app.invite(['cc']), /channel_not_enabled/)
   const url = new URL((await app.invite(['scheduler'])).url)
   assert.equal(url.origin, app.origin)
@@ -120,10 +121,16 @@ test('new codes supersede old ones, and leaving pairing or changing engines revo
   const third = await issue()
   await app.cancelInvite(third.id)
   assert.equal(await attempt(third),410)
+  // Renderer teardown can race an in-flight request, before the UI knows its ID.
+  const [orphan] = await Promise.all([issue(), app.abandonInvitation()])
+  assert.equal(await attempt(orphan),410)
+  const fresh = await issue()
+  await app.cancelInvite(orphan.id)
+  assert.equal(await attempt(fresh),201)
   const last = await issue()
   await app.configure(['cc'])
   assert.equal(await attempt(last),410)
-  assert.equal((await app.phones()).length,1)
+  assert.equal((await app.phones()).length,2)
 })
 
 test('phone HTTPS is opt-in, persists on restart and never changes local bridge or desktop origin', async t => {

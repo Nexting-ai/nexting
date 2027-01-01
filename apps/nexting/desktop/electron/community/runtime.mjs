@@ -291,6 +291,12 @@ export class CommunityRuntime {
     })
   }
 
+  // Main process only. A lost renderer may never receive the ID of an
+  // invitation it requested. Serialize teardown behind the pending issue.
+  abandonInvitation() {
+    return this.#update(() => this.#cancelCurrent())
+  }
+
   async invite(engines) {
     const selected = selectedEngines(engines)
     return this.#update(async () => {

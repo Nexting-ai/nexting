@@ -1,6 +1,8 @@
 # Connect a Phone (or Browser)
 
-Use your phone’s browser for the **Scheduler** board. The commands below explicitly grant access to the shared scheduler, including dispatch and approvals. Open single-use invitations only on trusted devices. For chat alone or the self-built native apps, omit `,scheduler` throughout. Pair again with a new invitation if an existing chat pairing lacks the Scheduler button.
+For [Mac Community](../../apps/nexting/desktop/) and a native phone, go directly to [Community on iPhone and Android](#community-on-iphone-and-android). The Mac app already runs its own local relay and computer bridge.
+
+For the command-line setup, the examples below grant **Scheduler** access, including dispatch and approvals. Use a one-time invitation only on a trusted device. Keep `scheduler` for tasks in the browser or Community apps. Omit `,scheduler` for chat alone or Lite. An existing chat pairing needs a new invitation to add Scheduler access.
 
 ## Choose your networking path
 
@@ -139,7 +141,9 @@ The open-source phone clients are built and signed with your own developer certi
 
 ### Community on iPhone and Android
 
-For the [Mac workspace](../../apps/nexting/desktop/), open **Phones** and choose which tools to share. Use a separate single-use code for each device. A task-only grant shows the task board. To run tasks, configure and enable a planner on the computer. An empty task list with a confirmed refresh is a valid connection.
+In [Mac Community](../../apps/nexting/desktop/), open **Phones** and select the tools for this device. Every invitation starts with an empty selection. For the first test, leave execution tools disabled on the Mac and select just **Scheduler**. Generate a code and scan it in the Community app within five minutes. Confirm the address. An empty task list with a confirmed refresh is a valid connection.
+
+Scheduler includes dispatch and approval rights when execution tools become available, including tools enabled later. Keep the page open until the phone appears. Check that a second redemption fails, reopen the phone app, then revoke access on the Mac and verify the phone disconnects. Disabling a tool on the Mac or clearing a phone's data leaves its grant on the Mac.
 
 - Build [iPhone Community](../../apps/nexting/ios/) with `npm run self-build -- ios-community`. Use the NextingCommunity scheme and your own signing team for a physical iPhone. Pair over HTTPS.
 - Build [Android Community](../../apps/nexting/android/) with `npm run self-build -- android-community`. Use HTTPS or the forwarded loopback port shown in Phones for USB testing.

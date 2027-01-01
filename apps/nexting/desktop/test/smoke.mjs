@@ -103,9 +103,29 @@ try {
   await see('speech')
   await tab('phones')
   await until('mobile',()=>evaluate("!!document.querySelector('.cm-qr')"))
+  const nothingSelected = () => evaluate("document.querySelectorAll('.cm-split input:checked').length===0 && document.querySelector('.cm-split .cm-primary')?.disabled===true")
+  const chooseScheduler = () => evaluate("document.querySelector('.cm-split input[value=scheduler]').click()")
+  assert.ok(await nothingSelected())
+  // Exercise Copy without changing the developer's clipboard.
+  const usb = await evaluate(`(async()=>{
+    let text
+    Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>{text=value}}})
+    try {document.querySelector('.cm-usb button').click();return text}
+    finally {delete navigator.clipboard}
+  })()`)
+  const port = new URL(runtime.origin).port
+  assert.equal(usb,`adb reverse --no-rebind tcp:${port} tcp:${port}`)
+  assert.equal(usb,await evaluate("document.querySelector('.cm-usb code').textContent"))
+  await chooseScheduler()
+  await until('explicit task permission',()=>evaluate("!!document.querySelector('#scheduler-grant-notice') && !document.querySelector('.cm-split .cm-primary')?.disabled"))
   await see('phones')
   await evaluate("document.querySelector('.cm-split .cm-primary').click()")
   await until('QR',()=>evaluate("!!document.querySelector('.cm-qr img[src^=\"data:image/png\"]')"))
+  await evaluate("document.querySelector('.cm-split .cm-button').click()")
+  await until('cancel clears permissions',nothingSelected)
+  await chooseScheduler()
+  await evaluate("document.querySelector('.cm-split .cm-primary').click()")
+  await until('fresh code',()=>evaluate("!!document.querySelector('.cm-qr img')"))
   console.log('terminal, history, speech, phone code ready')
   mobile = fork(join(import.meta.dirname,'mobile.mjs'),[],{execPath:node,timeout:85000})
   const states=[]
@@ -119,6 +139,7 @@ try {
   mobile.send({origin:runtime.origin,pixels:await evaluate("document.querySelector('.cm-qr img').src")})
   await marked('connected')
   await until('phone listed',()=>evaluate("!!document.querySelector('.cm-page .cm-line .cm-button')"))
+  assert.ok(await nothingSelected())
   assert.equal((await runtime.phones()).length,1)
   await evaluate("document.querySelector('.cm-page .cm-line .cm-button').click()")
   await marked('revoked')
@@ -138,6 +159,18 @@ try {
   await tab('terminal')
   assert.equal(await evaluate("document.querySelectorAll('.xterm').length"),1)
   console.log('isolated frame and encrypted scheduler connected')
+  // Lose the renderer before it could cancel its own pending invitation.
+  const orphan = await runtime.invite(['scheduler'])
+  const loaded = once(wc,'did-finish-load')
+  wc.reload()
+  await loaded
+  await until('workspace reloaded',()=>evaluate("!!document.querySelector('.cm-home')"))
+  const stale = await fetch(runtime.origin + '/selfhost/invitations/redeem', {
+    method:'POST', headers:{authorization:'Bearer ' + new URL(orphan.url).hash.slice(8)}
+  })
+  assert.equal(stale.status,410)
+  assert.equal((await runtime.phones()).length,0)
+  console.log('reload invalidated the pending invitation')
   result=0
 } catch (err) {
   console.log('UI check failed',err.message,err.stack?.split('\n').slice(1,3))

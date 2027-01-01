@@ -9,19 +9,42 @@ type Props = {t:Translate; info:Summary}
 export function Phones({t,info}:Props) {
   const [grant,setGrant]=useState<Invitation>()
   const [devices,setDevices]=useState<Phone[]>([])
-  const [selection,select] = useState(info.engines)
+  const [selection,select] = useState<Engine[]>([])
   const [error,showError]=useState("")
   const [busy,setBusy]=useState(false)
   const [now,tick]=useState(Date.now)
   const [copied,setCopied]=useState(false)
+  const [commandCopied,setCommandCopied]=useState(false)
   const url = new URL(info.origin)
   const usb=info.origin===info.phoneOrigin
+  const usbCommand=`adb reverse --no-rebind tcp:${url.port} tcp:${url.port}`
   const pending=info.nextPhoneOrigin!==info.phoneOrigin
   const saved=info.nextPhoneOrigin===info.origin?"":info.nextPhoneOrigin
   const [address,setAddress]=useState(saved)
   const mounted=useRef(false)
   const ticket=useRef<string>()
   const known=useRef<Phone[]>([])
+  useEffect(()=>{
+    if (!commandCopied) return
+    const timer=window.setTimeout(()=>setCommandCopied(false),2200)
+    return ()=>clearTimeout(timer)
+  },[commandCopied])
+  const copyUsb=async()=>{
+    showError("")
+    try {
+      await navigator.clipboard.writeText(usbCommand)
+      setCommandCopied(true)
+    } catch {
+      setCommandCopied(false)
+      showError(t("无法访问剪贴板，请选中命令手动复制。","Select the command to copy it manually."))
+    }
+  }
+  const clearCode=()=>{
+    ticket.current=undefined
+    setGrant(undefined)
+    setCopied(false)
+    select([])
+  }
   useEffect(()=>{
     mounted.current=true
     return ()=>{
@@ -35,7 +58,7 @@ export function Phones({t,info}:Props) {
       try {
         const rows = await window.community.phones()
         if (alive) {
-          if (rows.some(row=>!known.current.some(d=>d.deviceId===row.deviceId))) setGrant(undefined)
+          if (ticket.current && rows.some(row=>!known.current.some(d=>d.deviceId===row.deviceId))) clearCode()
           setDevices(known.current=rows)
         }
       } catch { if(alive) showError(t("无法读取设备列表。","Could not read paired devices.")) }
@@ -45,7 +68,7 @@ export function Phones({t,info}:Props) {
     const clock=window.setInterval(()=>tick(Date.now()),1000)
     return ()=>{alive=false;clearInterval(timer);clearInterval(clock)}
   },[t])
-  useEffect(()=>{ if(grant && now>=grant.expiresAt) setGrant(undefined) },[now,grant])
+  useEffect(()=>{ if(grant && now>=grant.expiresAt) clearCode() },[now,grant])
   const issue = async ()=>{
     setBusy(true); showError(""); setCopied(false)
     try {
@@ -65,8 +88,7 @@ export function Phones({t,info}:Props) {
     setBusy(true);showError("")
     try {
       await window.community.cancelInvite(grant.id)
-      ticket.current=undefined
-      setGrant(undefined)
+      clearCode()
       setDevices(known.current=await window.community.phones())
     }
     catch {showError(t("请检查已配对设备。未取消的配对码最长 5 分钟后失效。","Check paired devices. An uncancelled code expires within 5 minutes."))}
@@ -93,15 +115,24 @@ export function Phones({t,info}:Props) {
     {pending&&<p role="status">{t("已保存。请退出并重新打开社区版，新的配对地址才会生效。","Saved. Quit and reopen Community to apply the new phone address.")}</p>}
     <div className="cm-split">
       <div>
-        {usb?<><div className="cm-command"><code>adb reverse --no-rebind tcp:{url.port} tcp:{url.port}</code></div>
+        {usb?<><div className="cm-command cm-usb"><code>{usbCommand}</code>
+          <button type="button" className="cm-link" aria-live="polite" onClick={copyUsb}>
+            {commandCopied?t("已复制","Copied"):t("复制命令","Copy command")}
+          </button>
+        </div>
         <p>{t("需要已授权的 USB 调试。请确认只连接了要配对的手机。该地址不能通过普通 Wi-Fi 扫码访问。","Use authorized USB debugging with only your intended phone connected. This address is not reachable over Wi-Fi.")}</p></>:<div className="cm-command"><code>{info.phoneOrigin}</code></div>}
-        <h3>{t("本次允许访问","Allow access to")}</h3>
+        <h3>{t("选择这部手机能用的工具","Choose tools for this phone")}</h3>
         <div className="cm-choices">{info.engines.map(engine=>
-          <label key={engine}><input type="checkbox" disabled={busy||!!grant} checked={selection.includes(engine)}
+          <label key={engine}><input type="checkbox" value={engine} disabled={busy||!!grant} checked={selection.includes(engine)}
+            aria-describedby={engine==="scheduler"&&selection.includes(engine)?"scheduler-grant-notice":undefined}
             onChange={ev=>select(before=>ev.target.checked?[...before,engine]:before.filter(e=>e!==engine))}/>{agents[engine]}</label>)}</div>
+        {selection.includes("scheduler")&&<p id="scheduler-grant-notice" role="status">
+          {t("Scheduler 允许手机查看任务。电脑启用执行工具后，这部手机还可以派发和审批任务，包括使用以后启用的工具。",
+            "Scheduler grants access to tasks. Once execution tools are enabled, this phone can dispatch and approve work with them, including tools enabled later.")}
+        </p>}
         {!grant && <button className="cm-primary" disabled={busy||pending||!selection.length} onClick={issue}>{t("生成一次性配对码","Create one-time code")}</button>}
         {grant && <button className="cm-button" disabled={busy} onClick={cancel}>{t("取消配对码","Cancel code")}</button>}
-        <p>{t("只给可信手机扫码。离开本页会取消未使用的码。已配对设备可操作所选工具，直到你撤销访问。","Only pair trusted phones. Leaving cancels an unused code. A paired device can operate the selected tools until revoked.")}</p>
+        <p>{t("只给可信手机扫码。离开本页会取消未使用的码。测试后请在下方撤销访问。","Pair only trusted phones. Leaving cancels an unused code. Revoke access below after testing.")}</p>
       </div>
       <div className="cm-qr">{grant ? <>
         <img alt={t("一次性配对码","One-time code")} src={grant.qr}/>

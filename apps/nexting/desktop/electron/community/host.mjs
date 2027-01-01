@@ -157,10 +157,16 @@ export async function openCommunity({root,profile,desktopRoot,background=false,s
     wc.on('will-frame-navigate',(event,details) => {
       if (!frameDocument(details?.url ?? event.url)) event.preventDefault()
     })
-    wc.on('did-start-navigation',(_event,details) => {
-      if (details?.isMainFrame ?? _event.isMainFrame) { terminals.clear(); local.cancel(); speech = null }
+    const resetRenderer = () => {
+      terminals.clear()
+      local.cancel()
+      speech = null
+      if (!quitting) void runtime.abandonInvitation().catch(() => console.warn('invite_cancel_failed'))
+    }
+    wc.on('did-start-navigation',(event,details,_inPlace,mainFrame) => {
+      if (details?.isMainFrame ?? event.isMainFrame ?? mainFrame) resetRenderer()
     })
-    wc.on('render-process-gone',() => { terminals.clear(); local.cancel(); speech = null })
+    wc.on('render-process-gone',resetRenderer)
     window.on('hide',()=>{local.cancel();send('community:dictation',{state:'cancelled'})})
     window.on('minimize',()=>{local.cancel();send('community:dictation',{state:'cancelled'})})
     window.on('closed',() => { if (!quitting) app.quit() })
