@@ -6,9 +6,15 @@ import {
 } from "../src/host-terminal-inject.js";
 
 const RULE = "─".repeat(40);
-const HINTS = ["Send a message to try again", "Resend your message to try again"];
+const HINTS = [
+  "Send a message to try again",
+  "Resend your message to try again",
+  "Once fixed, send a message",
+  "Once fixed, resend your message",
+  "Run /rewind to go back",
+];
 
-/** Claude Code after a reply stalls: the empty composer shows a faint hint,
+/** Claude Code after a reply fails: the empty composer shows a faint hint,
  * which a plain-text screen dump cannot tell apart from typed text. */
 function stalledScreen(composer: string, reply = "⏺ Checking now.\n\n"): string {
   return [
@@ -65,7 +71,13 @@ describe("composer hint after a stalled reply", () => {
   });
 
   it.each(["Ghostty", "iTerm2"] as const)("still protects a real draft in %s", (app) => {
-    for (const draft of ["half a thought", `${HINTS[0]} with the logs`]) {
+    const drafts = [
+      "half a thought",
+      `${HINTS[0]} with the logs`,
+      `${HINTS[0]}\n  with the logs`,
+      `${HINTS[0]}\n\n  with the logs`,
+    ];
+    for (const draft of drafts) {
       const { result, typed } = send(stalledScreen(draft), app);
       expect(result).toEqual({ status: "miss", reason: "composer-dirty", typed: false });
       expect(typed).toHaveLength(0);

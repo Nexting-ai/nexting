@@ -7284,6 +7284,7 @@ function startClaudeOrCodexBridge(opts: BridgeOptions): BridgeHandle {
             requestId:
               typeof ready.requestId === "string" ? ready.requestId : undefined,
             cwd: harness?.cwd || os.homedir(),
+            localOrigin: ready.localOrigin,
           });
           if (send) {
             if (typeof ready.e2eSenderDeviceId === "string" && ready.e2eSenderDeviceId) {

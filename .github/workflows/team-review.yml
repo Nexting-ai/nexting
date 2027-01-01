@@ -1,0 +1,36 @@
+name: Evaluate team review
+
+on:
+  workflow_run:
+    workflows: [CI, PR review event]
+    types: [requested]
+  workflow_dispatch:
+
+# Recompute from GitHub on the default branch. The triggering workflow is
+# only a wake-up signal, even when its author controls the whole fork.
+permissions:
+  contents: read
+  pull-requests: read
+  checks: write
+concurrency:
+  group: team-review-policy
+  cancel-in-progress: false
+jobs:
+  evaluate:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       github.event.workflow_run.event == 'pull_request' ||
+       github.event.workflow_run.event == 'pull_request_review')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Evaluate open PRs from trusted policy and live metadata only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          POLICY_SHA: ${{ github.workflow_sha }}
+        run: |
+          gh api "repos/$GH_REPO/contents/.github/review-policy.mjs?ref=$POLICY_SHA" \
+            -H 'Accept: application/vnd.github.raw+json' > "$RUNNER_TEMP/review-policy.mjs"
+          node "$RUNNER_TEMP/review-policy.mjs" --publish
