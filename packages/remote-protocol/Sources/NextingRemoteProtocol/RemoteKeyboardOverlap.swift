@@ -3,12 +3,14 @@ import Foundation
 public enum RemoteKeyboardOverlap {
     /// Keep some desktop visible on short landscape/tabletop canvases, while
     /// leaving room for the switching header and any dictation feedback.
+    /// Removing the bottom page-dots bar lets landscape sit at 55% height so
+    /// more remote desktop remains visible while keeping all 5 key rows intact.
     public static func computerPanelHeight(
         containerHeight: Double,
         reservedChromeHeight: Double
     ) -> Double {
         guard containerHeight.isFinite, reservedChromeHeight.isFinite else { return 0 }
-        return max(0, min(324, min(containerHeight * 0.6,
+        return max(0, min(324, min(containerHeight * 0.55,
             containerHeight - max(0, reservedChromeHeight))))
     }
 

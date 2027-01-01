@@ -1,0 +1,2 @@
+# Preserve the context marker on blank unified diff lines and exact patch digests.
+*.patch text eol=lf whitespace=-blank-at-eol,-blank-at-eof

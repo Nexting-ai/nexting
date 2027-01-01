@@ -1,7 +1,7 @@
 import Foundation
 
 /// Local IPC between the computer harness and the remote-host process for
-/// Agent screen control (NN-C39–NN-C42). Frames are a 4-byte big-endian
+/// Agent screen control. Frames are a 4-byte big-endian
 /// length plus UTF-8 JSON. Nothing here is ever written to disk.
 public enum AgentControlWireError: Error, Equatable, Sendable {
     case badFrame
@@ -57,12 +57,12 @@ public enum AgentControlReason: String, Codable, Sendable {
         self == .screenLocked || self == .secureInput || self == .systemDialog
     }
 
-    /// Reasons the IPC `end` op accepts from the harness (NN-C39).
+    /// Reasons the IPC `end` op accepts from the harness.
     public static let ipcEndReasons: Set<AgentControlReason> = [
         .stoppedBySource, .stoppedByTarget, .linkDisabled, .accessLost, .stopAll, .runtimeClosed, .signedOut,
     ]
 
-    /// Cloud's NN-C36 close set has no `runtime_closed`: the target's own
+    /// The server's close set has no `runtime_closed`: the target's own
     /// runtime ending the session is a target-side stop.
     public var cloudCloseReason: String {
         self == .runtimeClosed ? AgentControlReason.stoppedByTarget.rawValue : rawValue
@@ -128,7 +128,7 @@ public struct AgentControlState: Codable, Equatable, Sendable {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(sessionId, forKey: .sessionId)
         try c.encode(phase, forKey: .phase)
-        // NN-C42 writes `reason: null` explicitly.
+        // Writes `reason: null` explicitly.
         try c.encode(reason, forKey: .reason)
         try c.encode(epoch, forKey: .epoch)
         try c.encode(startedAt, forKey: .startedAt)

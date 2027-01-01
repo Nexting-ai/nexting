@@ -1,0 +1,20 @@
+{
+  "remote-mac.indicatorActive": "{agent} steuert diesen Mac",
+  "remote-mac.indicatorLocked": "Handlungsbedarf · Dieser Mac ist gesperrt",
+  "remote-mac.indicatorNoPasswords": "Der Agent von Nexting gibt keine Passwörter ein",
+  "remote-mac.indicatorOtherComputer": "einem anderen Computer",
+  "remote-mac.indicatorPassword": "Handlungsbedarf · Das System verlangt ein Passwort",
+  "remote-mac.indicatorPaused": "Pausiert · Dieser Mac wird gerade benutzt",
+  "remote-mac.indicatorResume": "Weiter",
+  "remote-mac.indicatorSource": "Von {source}",
+  "remote-mac.indicatorStop": "Stoppen",
+  "remote-mac.indicatorStopped": "{agent} hat die Steuerung dieses Macs beendet",
+  "remote-mac.indicatorUnlock": "Entsperren und auf „Weiter“ klicken",
+  "remote-mac.privacyCountdown": "Dieser Hinweis verschwindet in {seconds} s. Der Bildschirm bleibt schwarz.",
+  "remote-mac.privacyInvalidShortcut": "Verwenden Sie ⌃ oder ⌘ mit einer normalen Taste. ⌃⌥L ist bereits belegt.",
+  "remote-mac.privacyLocalHint": "Sichtschutz aktiv · Agenten arbeiten weiter",
+  "remote-mac.privacyLocked": "Tastatur und Maus sind gesperrt",
+  "remote-mac.privacyPressKeys": "Zum Entsperren diese Tasten drücken",
+  "remote-mac.privacyRemoteHint": "Fernsteuerung · Sichtschutz aktiv · {shortcut} zum Aufheben drücken",
+  "remote-mac.privacyUnlockFromPhone": "In Nexting auf Ihrem Smartphone entsperren"
+}

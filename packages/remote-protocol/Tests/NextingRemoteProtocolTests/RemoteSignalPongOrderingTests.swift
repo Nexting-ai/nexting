@@ -83,6 +83,7 @@ private func ping(_ task: URLSessionWebSocketTask, timeout: Duration) async thro
     }
 }
 
+/// Root cause of a seven minute host signaling outage: the host's
 /// recovery awaited a ping before its first `receive()`. URLSession delivers
 /// a pong only to a pending reader, after earlier frames, so every recovered
 /// socket failed its 5-second probe and was discarded.

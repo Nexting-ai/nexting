@@ -6,7 +6,24 @@ The OpenClaw plugin under `plugin/` also uses `ws` (MIT, `^8.23.4`, locked at `8
 
 ## Terminal and protocol modules
 
-The local hosts in `packages/terminal-host` and `packages/managed-pty-host` use node-pty 1.1.0 (MIT) and the respective local shared package. Both `shared/managed-pty` and `shared/remote-terminal` use @xterm/headless 6.0.0 (MIT). Remote terminal also uses @xterm/xterm 6.0.0 (MIT). Preserve the [xterm notice](../../shared/remote-terminal/NOTICE) and installed dependency notices when bundling. The build uses TypeScript, tsx, @types/node and, for the browser and terminal host, esbuild. Linux native helpers link against system PAM and libsystemd. The Windows helper compiles nlohmann/json 3.11.3 (MIT), one header that you download yourself. The [Swift package](../../packages/remote-protocol/Package.swift) has no external package dependencies.
+The local hosts in `packages/terminal-host` and `packages/managed-pty-host` use node-pty 1.1.0 (MIT) and the respective local shared package. Both `shared/managed-pty` and `shared/remote-terminal` use @xterm/headless 6.0.0 (MIT). Remote terminal also uses @xterm/xterm 6.0.0 (MIT). Preserve the [xterm notice](../../shared/remote-terminal/NOTICE) and installed dependency notices when bundling. The build uses TypeScript, tsx, @types/node and, for the browser and terminal host, esbuild. Linux native helpers link against system PAM and libsystemd. The Windows helper compiles nlohmann/json 3.11.3 (MIT), one header that you download yourself. The [Swift package](../../packages/remote-protocol/Package.swift) pins its external transport dependency below.
+
+## Remote control
+
+| Dependency | Version | Declared license | Used by | How it arrives |
+| --- | --- | --- | --- | --- |
+| `LiveKitWebRTC` (`livekit/webrtc-xcframework`) | `144.7559.11` | MIT package, WebRTC under BSD-3-Clause with a patent grant | `packages/remote-protocol` on macOS and iOS | SwiftPM, public GitHub release, checksum pinned |
+| `io.github.webrtc-sdk:android` | `144.7559.15` | BSD-3-Clause per published POM | Android community development | Maven Central, size and checksum pinned |
+| WebRTC Android custom build | `144.7559.11-nexting3` | BSD-3-Clause with a patent grant and notices in the archive | Optional custom build | `scripts/prepare-webrtc-android.py`, checksum pinned |
+| `webrtc-sdk/libwebrtc` Windows build | `m144.7559.09`, one patch | MIT wrapper, WebRTC BSD-3-Clause. Contains FFmpeg `libavcodec` (LGPL 2.1 or later) and OpenH264 (BSD-2-Clause) | `apps/nexting/clients/windows-remote-native` | `scripts/build.ps1` of that folder, checksum pinned |
+| `nlohmann/json` | `3.11.3` on Windows, system package on Linux | MIT | Windows and Linux hosts | Downloaded by the build script, checksum pinned |
+| GStreamer, GLib, libnice, PipeWire | system packages | LGPL 2.1 or later, PipeWire MIT | `apps/nexting/clients/linux-remote-native` | Installed by you, linked dynamically |
+
+No compiled library is committed. Keep the notices of each one when you hand out an app that contains it. H.264 and H.265 can need a patent licence where you distribute.
+
+## Bridge parts
+
+`apps/nexting/clients/nexting-origin` has no dependencies. `apps/nexting/clients/hermes-bridge` ships `ws` 8.23.4 (MIT). Its build and tests use typescript 5.9.3 (Apache-2.0), tsx 4.23.5, @types/node 22.20.1 and @types/ws 8.18.1 (all MIT).
 
 ## Package Summary
 

@@ -4,7 +4,7 @@ import XCTest
 
 final class TerminalWireCodecTests: XCTestCase {
     private var fixtures: URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("shared/remote-terminal/fixtures")
+        repositoryRoot.appendingPathComponent("shared/remote-terminal/fixtures")
     }
     private func hex(_ s: String) -> Data { Data(stride(from: 0, to: s.count, by: 2).map { i in let a = s.index(s.startIndex, offsetBy: i); return UInt8(s[a..<s.index(a, offsetBy: 2)], radix: 16)! }) }
     func testFrozenApplicationVectors() throws {

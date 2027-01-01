@@ -1,5 +1,6 @@
 import Foundation
 
+/// What a controller may offer for the negotiated protocol.
 public struct RemoteFileTransferCapabilities: Equatable, Sendable {
     /// Any absolute host path (v2) vs. the three v1 roots.
     public let canBrowseAnyPath: Bool
@@ -48,6 +49,7 @@ public enum RemoteFileTaskDirection: String, Codable, Equatable, Sendable {
     public var hostDirection: RemoteFileHostDirection { self == .upload ? .toHost : .fromHost }
 }
 
+/// Row state. `waiting` covers queued and "interrupted by a link
 /// loss, resumes when the channel returns".
 public enum RemoteFileTaskState: Codable, Equatable, Sendable {
     /// 等待中
@@ -185,6 +187,7 @@ public struct RemoteFileTask: Identifiable, Codable, Equatable, Sendable {
         totalBytes == 0 ? (state == .done ? 1 : 0) : min(1, Double(transferredBytes) / Double(totalBytes))
     }
 
+    /// Pieces of `8.0MB/s - 25% (剩余00:00:14)`.
     public var remainingClock: String {
         guard let eta = etaSeconds, eta.isFinite, eta >= 0 else { return "00:00:00" }
         let seconds = Int(eta.rounded(.up))
@@ -192,6 +195,7 @@ public struct RemoteFileTask: Identifiable, Codable, Equatable, Sendable {
     }
 }
 
+/// Persisted per account × host by the controller window.
 public struct RemoteFileTaskSnapshot: Codable, Equatable, Sendable {
     public static let currentVersion = 1
     public let version: Int
@@ -218,6 +222,7 @@ public struct RemoteFileUploadRequest: Sendable {
     public let localURL: URL
     public let remoteDirectory: String
     public let conflict: RemoteFileConflictStrategy
+    /// Phones sending from 此电脑: `put` omits `dest`, so the host
     /// stores into its 移动设备传输文件存储路径. `remoteDirectory` is `""`.
     public let usesReceiverDefault: Bool
 

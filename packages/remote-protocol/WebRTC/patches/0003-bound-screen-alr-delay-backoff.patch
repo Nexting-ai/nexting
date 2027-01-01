@@ -1,0 +1,345 @@
+diff --git a/modules/remote_bitrate_estimator/aimd_rate_control.cc b/modules/remote_bitrate_estimator/aimd_rate_control.cc
+--- a/modules/remote_bitrate_estimator/aimd_rate_control.cc
++++ b/modules/remote_bitrate_estimator/aimd_rate_control.cc
+@@ -80,7 +80,9 @@
+       rtt_(kDefaultRtt),
+       send_side_(send_side),
+       no_bitrate_increase_in_alr_(
+-          key_value_config.IsEnabled("WebRTC-DontIncreaseDelayBasedBweInAlr")) {
++          key_value_config.IsEnabled("WebRTC-DontIncreaseDelayBasedBweInAlr")),
++      bound_screen_alr_backoff_(send_side && key_value_config.IsEnabled(
++          "Nexting-ScreenTransportRecovery")) {
+   ParseFieldTrial(
+       {&disable_estimate_bounded_increase_,
+        &use_current_estimate_as_min_upper_bound_},
+@@ -124,6 +126,11 @@
+     return true;
+   }
+   if (ValidEstimate()) {
++    // Sparse desktop traffic is not a measurement of link capacity. Do not
++    // use it to bypass the RTT-sized feedback window after a backoff.
++    if (ThroughputIsApplicationLimited(estimated_throughput)) {
++      return false;
++    }
+     // TODO(terelius/holmer): Investigate consequences of increasing
+     // the threshold to 0.95 * LatestEstimate().
+     const DataRate threshold = 0.5 * LatestEstimate();
+@@ -284,12 +291,21 @@
+ 
+     case RateControlState::kRcDecrease: {
+       DataRate decreased_bitrate = DataRate::PlusInfinity();
++      const bool application_limited =
++          ThroughputIsApplicationLimited(estimated_throughput);
+ 
+       // Set bit rate to something slightly lower than the measured throughput
+       // to get rid of any self-induced delay.
+       decreased_bitrate = estimated_throughput * beta_;
+       if (decreased_bitrate > DataRate::KilobitsPerSec(5)) {
+         decreased_bitrate -= DataRate::KilobitsPerSec(5);
++      }
++      if (application_limited) {
++        // Like the no-throughput fallback in DelayBasedBwe, still halve the
++        // estimate on overuse. One jitter episode must not collapse a validated
++        // budget to the idle picture's bitrate. Sustained overuse repeats this
++        // reduction each RTT; loss/RTT limits and busy-sender backoff still apply.
++        decreased_bitrate = std::max(decreased_bitrate, current_bitrate_ / 2);
+       }
+ 
+       if (decreased_bitrate > current_bitrate_) {
+@@ -312,14 +328,17 @@
+           last_decrease_ = current_bitrate_ - *new_bitrate;
+         }
+       }
+-      if (estimated_throughput < link_capacity_.LowerBound()) {
++      if (!application_limited &&
++          estimated_throughput < link_capacity_.LowerBound()) {
+         // The current throughput is far from the estimated link capacity. Clear
+         // the estimate to allow an immediate update in OnOveruseDetected.
+         link_capacity_.Reset();
+       }
+ 
+       bitrate_is_initialized_ = true;
+-      link_capacity_.OnOveruseDetected(estimated_throughput);
++      if (!application_limited) {
++        link_capacity_.OnOveruseDetected(estimated_throughput);
++      }
+       // Stay on hold until the pipes are cleared.
+       rate_control_state_ = RateControlState::kRcHold;
+       time_last_bitrate_change_ = at_time;
+@@ -331,6 +350,10 @@
+   }
+ 
+   current_bitrate_ = ClampBitrate(new_bitrate.value_or(current_bitrate_));
++}
++
++bool AimdRateControl::ThroughputIsApplicationLimited(DataRate throughput) const {
++  return bound_screen_alr_backoff_ && in_alr_ && throughput < current_bitrate_ / 2;
+ }
+ 
+ DataRate AimdRateControl::ClampBitrate(DataRate new_bitrate) const {
+diff --git a/modules/remote_bitrate_estimator/aimd_rate_control.h b/modules/remote_bitrate_estimator/aimd_rate_control.h
+--- a/modules/remote_bitrate_estimator/aimd_rate_control.h
++++ b/modules/remote_bitrate_estimator/aimd_rate_control.h
+@@ -80,6 +80,7 @@
+   void ChangeBitrate(const RateControlInput& input, Timestamp at_time);
+ 
+   DataRate ClampBitrate(DataRate new_bitrate) const;
++  bool ThroughputIsApplicationLimited(DataRate throughput) const;
+   DataRate MultiplicativeRateIncrease(Timestamp at_time,
+                                       Timestamp last_ms,
+                                       DataRate current_bitrate) const;
+@@ -105,6 +106,7 @@
+   // Allow the delay based estimate to only increase as long as application
+   // limited region (alr) is not detected.
+   const bool no_bitrate_increase_in_alr_;
++  const bool bound_screen_alr_backoff_;
+   // If "Disabled",  estimated link capacity is not used as upper bound.
+   FieldTrialFlag disable_estimate_bounded_increase_{"Disabled"};
+   FieldTrialParameter<bool> use_current_estimate_as_min_upper_bound_{"c_upper",
+diff --git a/modules/remote_bitrate_estimator/aimd_rate_control_unittest.cc b/modules/remote_bitrate_estimator/aimd_rate_control_unittest.cc
+--- a/modules/remote_bitrate_estimator/aimd_rate_control_unittest.cc
++++ b/modules/remote_bitrate_estimator/aimd_rate_control_unittest.cc
+@@ -316,4 +316,75 @@
+             network_estimate.link_capacity_upper);
+ }
+ 
++
++namespace {
++constexpr auto kNow = Timestamp::Seconds(10);
++constexpr auto kCapacity = DataRate::KilobitsPerSec(8000);
++constexpr auto kIdleTraffic = DataRate::KilobitsPerSec(180);
++
++TEST(ScreenAlrDelayTest, TransientDelayCannotTreatIdleTrafficAsCapacity) {
++  auto trials = CreateTestFieldTrials("Nexting-ScreenTransportRecovery/Enabled/");
++  AimdRateControl control(trials, true);
++  control.SetEstimate(kCapacity, kNow);
++  control.SetInApplicationLimitedRegion(true);
++  const auto rate = control.Update({BandwidthUsage::kBwOverusing, kIdleTraffic},
++                                   kNow + TimeDelta::Millis(200));
++  EXPECT_GE(rate, kCapacity / 2);
++  EXPECT_LT(rate, kCapacity);
++}
++
++TEST(ScreenAlrDelayTest, SparseFeedbackCannotRepeatBackoffWithinOneRtt) {
++  auto trials = CreateTestFieldTrials("Nexting-ScreenTransportRecovery/Enabled/");
++  AimdRateControl control(trials, true);
++  control.SetRtt(TimeDelta::Millis(140));
++  control.SetEstimate(kCapacity, kNow);
++  control.SetInApplicationLimitedRegion(true);
++  EXPECT_FALSE(control.TimeToReduceFurther(kNow + TimeDelta::Millis(10),
++                                          kIdleTraffic));
++  EXPECT_TRUE(control.TimeToReduceFurther(kNow + TimeDelta::Millis(140),
++                                         kIdleTraffic));
++}
++
++TEST(ScreenAlrDelayTest, SustainedCongestionStillReachesMeasuredCapacity) {
++  auto trials = CreateTestFieldTrials("Nexting-ScreenTransportRecovery/Enabled/");
++  AimdRateControl control(trials, true);
++  control.SetEstimate(kCapacity, kNow);
++  control.SetInApplicationLimitedRegion(true);
++  for (int i = 1; i <= 10; ++i) {
++    const auto now = kNow + i * TimeDelta::Millis(200);
++    ASSERT_TRUE(control.TimeToReduceFurther(now, kIdleTraffic));
++    const auto previous = control.LatestEstimate();
++    control.Update({BandwidthUsage::kBwOverusing, kIdleTraffic}, now);
++    EXPECT_LE(control.LatestEstimate(), previous);
++  }
++  EXPECT_LT(control.LatestEstimate(), kIdleTraffic);
++}
++
++TEST(ScreenAlrDelayTest, BusySenderStillRespondsImmediatelyToCapacityLoss) {
++  auto trials = CreateTestFieldTrials("Nexting-ScreenTransportRecovery/Enabled/");
++  AimdRateControl control(trials, true);
++  control.SetEstimate(kCapacity, kNow);
++  control.SetInApplicationLimitedRegion(true);
++  control.SetInApplicationLimitedRegion(false);
++  EXPECT_TRUE(control.TimeToReduceFurther(kNow + TimeDelta::Millis(10),
++                                         kIdleTraffic));
++  EXPECT_LT(control.Update({BandwidthUsage::kBwOverusing, kIdleTraffic},
++                            kNow + TimeDelta::Millis(10)), kIdleTraffic);
++}
++
++TEST(ScreenAlrDelayTest, DefaultAndReceiveSidePoliciesRemainUnchanged) {
++  for (bool send_side : {false, true}) {
++    auto trials = CreateTestFieldTrials(send_side ? "" :
++        "Nexting-ScreenTransportRecovery/Enabled/");
++    AimdRateControl control(trials, send_side);
++    control.SetEstimate(kCapacity, kNow);
++    control.SetInApplicationLimitedRegion(true);
++    EXPECT_TRUE(control.TimeToReduceFurther(kNow + TimeDelta::Millis(10),
++                                           kIdleTraffic));
++    EXPECT_LT(control.Update({BandwidthUsage::kBwOverusing, kIdleTraffic},
++                              kNow + TimeDelta::Millis(10)), kIdleTraffic);
++  }
++}
++}  // namespace
++
+ }  // namespace webrtc
+diff --git a/modules/remote_bitrate_estimator/BUILD.gn b/modules/remote_bitrate_estimator/BUILD.gn
+--- a/modules/remote_bitrate_estimator/BUILD.gn
++++ b/modules/remote_bitrate_estimator/BUILD.gn
+@@ -196,3 +196,23 @@
+     ]
+   }
+ }
++
++# Focused product regression; does not enable upstream's complete test graph.
++rtc_executable("nexting_alr_delay_unittests") {
++  testonly = true
++  sources = [ "aimd_rate_control_unittest.cc", "nexting_alr_queue_unittest.cc" ]
++  deps = [
++    ":remote_bitrate_estimator",
++    "../congestion_controller/goog_cc:goog_cc",
++    "../../api/environment:environment_factory",
++    "../../system_wrappers",
++    "../../api:field_trials",
++    "../../api/transport:network_control",
++    "../../api/units:data_rate",
++    "../../api/units:time_delta",
++    "../../api/units:timestamp",
++    "../../test:create_test_field_trials",
++    "//testing/gtest",
++    "//testing/gtest:gtest_main",
++  ]
++}
+diff --git a/modules/remote_bitrate_estimator/nexting_alr_queue_unittest.cc b/modules/remote_bitrate_estimator/nexting_alr_queue_unittest.cc
+new file mode 100644
+--- /dev/null
++++ b/modules/remote_bitrate_estimator/nexting_alr_queue_unittest.cc
+@@ -0,0 +1,77 @@
++// Nexting screen transport regressions. WebRTC BSD license; see LICENSE.
++#include "api/environment/environment_factory.h"
++#include "modules/congestion_controller/goog_cc/goog_cc_network_control.h"
++#include "system_wrappers/include/clock.h"
++#include "test/create_test_field_trials.h"
++#include "test/gtest.h"
++
++namespace webrtc {
++namespace {
++DataRate FirstSparseTrafficBackoff(std::optional<DataSize> queue,
++                                  bool refresh_queue = true) {
++  auto trials = CreateTestFieldTrials("Nexting-ScreenTransportRecovery/Enabled/");
++  SimulatedClock clock(Timestamp::Seconds(10));
++  auto now = clock.CurrentTime();
++  NetworkControllerConfig config(CreateEnvironment(&trials, &clock));
++  config.constraints.at_time = now;
++  config.constraints.starting_rate = DataRate::KilobitsPerSec(8000);
++  config.constraints.min_data_rate = DataRate::KilobitsPerSec(32);
++  config.constraints.max_data_rate = DataRate::KilobitsPerSec(16000);
++  GoogCcNetworkController controller(config, {});
++  controller.OnNetworkAvailability({.at_time = now, .network_available = true});
++  controller.OnProcessInterval({.at_time = now, .pacer_queue = queue});
++  SentPacket first;
++  first.sequence_number = 1;
++  first.send_time = now;
++  first.size = DataSize::Bytes(1000);
++  controller.OnSentPacket(first);
++  clock.AdvanceTime(TimeDelta::Seconds(2));
++  now = clock.CurrentTime();
++  controller.OnProcessInterval({.at_time = now, .pacer_queue = queue});
++  // 160 kbit/s of picture traffic with increasing receive delay. Return the
++  // first native reduction so sustained-overuse convergence is tested apart
++  // from whether a single sparse feedback interval destroys the budget.
++  for (int i = 0; i < 100; ++i) {
++    clock.AdvanceTime(TimeDelta::Millis(50));
++    now = clock.CurrentTime();
++    if (refresh_queue) {
++      controller.OnProcessInterval({.at_time = now, .pacer_queue = queue});
++    }
++    PacketResult packet;
++    packet.sent_packet.sequence_number = i + 2;
++    packet.sent_packet.send_time = now - TimeDelta::Millis(100 + 2 * i);
++    packet.sent_packet.size = DataSize::Bytes(1000);
++    packet.receive_time = now - TimeDelta::Millis(20);
++    controller.OnSentPacket(packet.sent_packet);
++    TransportPacketsFeedback report;
++    report.feedback_time = now;
++    report.packet_feedbacks.push_back(packet);
++    controller.OnTransportPacketsFeedback(report);
++    const auto rate = controller.GetNetworkState(now).target_rate->target_rate;
++    if (rate < DataRate::KilobitsPerSec(7600)) return rate;
++  }
++  ADD_FAILURE() << "Fixture did not produce native delay overuse";
++  return DataRate::Zero();
++}
++
++TEST(ScreenAlrQueueTest, EmptyQueueProtectsSparsePictureBudget) {
++  EXPECT_GE(FirstSparseTrafficBackoff(DataSize::Zero()),
++            DataRate::KilobitsPerSec(4000));
++}
++
++TEST(ScreenAlrQueueTest, PacerBacklogKeepsNormalFastCongestionResponse) {
++  EXPECT_LT(FirstSparseTrafficBackoff(DataSize::Bytes(256000)),
++            DataRate::KilobitsPerSec(512));
++}
++
++TEST(ScreenAlrQueueTest, MissingQueueEvidenceCannotProtectTheBudget) {
++  EXPECT_LT(FirstSparseTrafficBackoff(std::nullopt),
++            DataRate::KilobitsPerSec(512));
++}
++
++TEST(ScreenAlrQueueTest, StaleQueueEvidenceCannotProtectTheBudget) {
++  EXPECT_LT(FirstSparseTrafficBackoff(DataSize::Zero(), false),
++            DataRate::KilobitsPerSec(512));
++}
++}  // namespace
++}  // namespace webrtc
+diff --git a/modules/congestion_controller/goog_cc/goog_cc_network_control.cc b/modules/congestion_controller/goog_cc/goog_cc_network_control.cc
+--- a/modules/congestion_controller/goog_cc/goog_cc_network_control.cc
++++ b/modules/congestion_controller/goog_cc/goog_cc_network_control.cc
+@@ -154,6 +154,8 @@
+ 
+ NetworkControlUpdate GoogCcNetworkController::OnNetworkRouteChange(
+     NetworkRouteChange msg) {
++  screen_pacer_queue_.reset();
++  screen_pacer_queue_at_ = Timestamp::MinusInfinity();
+   if (safe_reset_on_route_change_) {
+     std::optional<DataRate> estimated_bitrate;
+     if (safe_reset_acknowledged_rate_) {
+@@ -191,6 +193,8 @@
+ NetworkControlUpdate GoogCcNetworkController::OnProcessInterval(
+     ProcessInterval msg) {
+   NetworkControlUpdate update;
++  screen_pacer_queue_ = msg.pacer_queue;
++  screen_pacer_queue_at_ = msg.at_time;
+   if (initial_config_) {
+     update.probe_cluster_configs =
+         ResetConstraints(initial_config_->constraints);
+@@ -508,10 +512,23 @@
+   NetworkControlUpdate update;
+   bool recovered_from_overuse = false;
+ 
++  // A paced/congested sender can also enter ALR: low sent bytes alone do not
++  // prove the desktop is idle. Protect its sparse throughput estimate only
++  // with a fresh queue observation and at most 100 ms of pending media at the
++  // actual native budget. Backlog/unknown evidence keeps normal fast backoff.
++  bool delay_in_alr = alr_start_time.has_value();
++  if (delay_in_alr &&
++      env_.field_trials().IsEnabled("Nexting-ScreenTransportRecovery")) {
++    const TimeDelta age = report.feedback_time - screen_pacer_queue_at_;
++    delay_in_alr = screen_pacer_queue_ && age >= TimeDelta::Zero() &&
++        age <= TimeDelta::Millis(100) &&
++        *screen_pacer_queue_ <=
++            bandwidth_estimation_->target_rate() * TimeDelta::Millis(100);
++  }
+   DelayBasedBwe::Result result;
+   result = delay_based_bwe_->IncomingPacketFeedbackVector(
+       report, acknowledged_bitrate, probe_bitrate, estimate_,
+-      alr_start_time.has_value());
++      delay_in_alr);
+ 
+   if (result.updated) {
+     if (result.probe) {
+diff --git a/modules/congestion_controller/goog_cc/goog_cc_network_control.h b/modules/congestion_controller/goog_cc/goog_cc_network_control.h
+--- a/modules/congestion_controller/goog_cc/goog_cc_network_control.h
++++ b/modules/congestion_controller/goog_cc/goog_cc_network_control.h
+@@ -133,6 +133,9 @@
+ 
+   bool previously_in_alr_ = false;
+ 
++  std::optional<DataSize> screen_pacer_queue_;
++  Timestamp screen_pacer_queue_at_ = Timestamp::MinusInfinity();
++
+   std::optional<DataSize> current_data_window_;
+ };
+ 

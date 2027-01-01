@@ -16,6 +16,7 @@ You may say that your work is based on or compatible with Nexting Agent Control.
 - Use your own product name and display name (`INFOPLIST_KEY_CFBundleDisplayName` in `apps/ios/project.yml`), and replace the two icon files above.
 - Use your own bundle identifier instead of `ai.nexting.opensource.sessions` (`PRODUCT_BUNDLE_IDENTIFIER` in `apps/ios/project.yml`; `PushPolicy.officialBundleID` in `apps/ios/Lite/PushNotifications.swift`; `APNS_TOPIC` in `packages/push/src/contract.ts`; `OFFICIAL_PUSH_BUNDLE_ID` in `packages/bridge/cc-bridge/src/selfhost/push-protocol.ts`), and your own Android `applicationId` in `apps/android/build.gradle.kts`.
 - Use your own Keychain service names instead of `ai.nexting.opensource.sessions.native.v1` (`apps/ios/Lite/SessionKeys.swift`) and `ai.nexting.selfhost.*` (`packages/bridge/cc-bridge/src/selfhost-cli.ts`), and your own URL scheme instead of `nexting-agent-control-oss` (`apps/ios/Config/Lite-Info.plist`, `apps/ios/Shared/HostedPairingCode.swift`, `apps/web/src/client.ts`, `deploy/hosted.mjs`).
+- Set your own names, service address and signing team in `packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteProductIdentity.swift`. It ships with placeholders.
 
 Changing these identifiers is also what keeps your build's credentials, Keychain items and notifications separate from Nexting's.
 
@@ -42,6 +43,7 @@ The app shows small marks so you can tell which Agent or model provider a conver
 - **Lucide** icons (`Lucide-*.symbolset`), ISC License, including work derived from Feather (MIT). The license text is in [docs/licenses/THIRD-PARTY-LUCIDE.txt](docs/licenses/THIRD-PARTY-LUCIDE.txt), which the iOS app also carries in its bundle. The icon paths in `shared/lucide` come from `lucide-static` with the notice in [shared/lucide/LICENSE](shared/lucide/LICENSE).
 - **Highlightr** (MIT, bundling highlight.js under BSD-3-Clause) and **SwiftMath** (MIT, bundling math fonts under their own licenses) are resolved by Xcode as Swift packages. Their license files are in those packages.
 - **Android**: AndroidX Browser and ZXing Android Embedded (which depends on ZXing core), all Apache-2.0.
+- **WebRTC** for remote control: `LiveKitWebRTC` (MIT package, WebRTC under BSD-3-Clause with a patent grant) is resolved by SwiftPM. The Android and Windows builds carry their own licence files in the archive. The Windows build contains FFmpeg `libavcodec` (LGPL 2.1 or later) and OpenH264 (BSD-2-Clause). Notices for the Windows host are in `apps/nexting/clients/windows-remote-native/third-party`.
 - **JavaScript** packages resolve through the checked-in lockfiles. [docs/licenses/DEPENDENCIES.md](docs/licenses/DEPENDENCIES.md) lists runtime dependencies and their licenses. Each package keeps its upstream copyright notices.
 
 ## Design acknowledgements

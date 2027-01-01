@@ -5,8 +5,8 @@ import Foundation
 /// session type, as a second process of the same signed binary.
 public enum RemoteLockAgentPolicy {
     public static let argument = "--remote-agent"
-    public static let label = "ai.nexting.remote-lock"
-    public static let plistName = "ai.nexting.remote-lock.plist"
+    public static let label = RemoteProductIdentity.lockAgentLabel
+    public static let plistName = label + ".plist"
 
     public static func isAgentProcess(arguments: [String]) -> Bool {
         arguments.contains(argument)

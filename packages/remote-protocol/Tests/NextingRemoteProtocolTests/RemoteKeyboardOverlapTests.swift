@@ -7,6 +7,10 @@ struct RemoteKeyboardOverlapTests {
     func landscapeComputerKeyboardLeavesDesktopAboveItsHeader() {
         let panel = RemoteKeyboardOverlap.computerPanelHeight(containerHeight: 354, reservedChromeHeight: 66)
         #expect(354 - panel - 54 >= 80)
+
+        let phoneLandscape = RemoteKeyboardOverlap.computerPanelHeight(containerHeight: 390, reservedChromeHeight: 56)
+        #expect(abs(phoneLandscape - 214.5) < 0.001)
+        #expect(390 - phoneLandscape - 44 >= 131)
     }
     @Test
     func computerKeyboardLeavesControlsVisibleOnShortCanvases() {

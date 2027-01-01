@@ -52,3 +52,4 @@ export type GbControlResponse = {
   allow: boolean;
   payload?: unknown;
 };
+export const GB_SESSION_PERMISSION_MODE = "gb_session_permission_mode";

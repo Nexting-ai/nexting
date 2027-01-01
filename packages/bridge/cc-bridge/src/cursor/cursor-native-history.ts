@@ -86,7 +86,7 @@ export function withCursorNativeSnapshot<T>(
   if (!stat.isFile() || stat.isSymbolicLink() || (process.getuid && stat.uid !== process.getuid())) {
     throw new Error("cursor_desktop_history_unsafe");
   }
-  const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
+  const { DatabaseSync } = createRequire(process.execPath)("node:sqlite") as typeof import("node:sqlite");
   const db = new DatabaseSync(filename, { readOnly: true });
   try {
     db.exec("PRAGMA busy_timeout = 250; PRAGMA query_only = ON; BEGIN");
@@ -143,6 +143,7 @@ export async function readCursorNativeHistory(
     file?: string;
     before?: CursorDesktopHistoryCursor;
     windowBytes?: number;
+    preservePromptLayout?: boolean;
     /** Live follow: keep the already-published window start (`null` = from
      * the first bubble) while the window from it still fits the budget, so
      * steady growth stays an append instead of a moved window. */
@@ -174,7 +175,7 @@ export async function readCursorNativeHistory(
     for (let index = end - 1; index >= floor; index--) {
       let bubbleEvents: CursorProtectedEvent[];
       try {
-        bubbleEvents = nativeBubbleEvents(nativeId, readBubble(index));
+        bubbleEvents = nativeBubbleEvents(nativeId, readBubble(index), options.preservePromptLayout);
       } catch (error) {
         const hasEvents = newestFirst.some(group => group.length > 0);
         if (hasEvents && error instanceof Error && error.message === "cursor_desktop_history_too_large") break;
@@ -196,14 +197,14 @@ export async function readCursorNativeHistory(
   });
 }
 
-function nativeBubbleEvents(sessionId: string, bubble: RecordValue): CursorProtectedEvent[] {
+function nativeBubbleEvents(sessionId: string, bubble: RecordValue, preservePromptLayout = false): CursorProtectedEvent[] {
   if (bubble.isSimulatedMsg === true) return [];
   const events: CursorProtectedEvent[] = [];
   const id = `cursor-native:${text(bubble.bubbleId)}`;
   const add = (suffix: string, block: RecordValue) => events.push({
     v: 1, kind: "content", sessionId, block: { id: `${id}:${suffix}`, ...block, replace: true, historical: true },
   });
-  const body = bubble.type === 1 ? cleanCursorUserText(text(bubble.text)) : text(bubble.text);
+  const body = bubble.type === 1 ? cleanCursorUserText(text(bubble.text), preservePromptLayout) : text(bubble.text);
   if (body) add("text", { sessionUpdate: bubble.type === 1 ? "user_message_chunk" : "agent_message_chunk", content: { type: "text", text: body } });
   if (bubble.type === 2 && record(bubble.thinking) && text(bubble.thinking.text)) {
     add("thought", { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: bubble.thinking.text } });

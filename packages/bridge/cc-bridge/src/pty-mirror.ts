@@ -34,7 +34,7 @@ export type MirrorOptions = {
   onLocal: (data: string) => void;
   /** → cloud → phone */
   onOutput: (data: string) => void;
-  onExit?: () => void;
+  onExit?: (processExited: boolean) => void;
   env?: Record<string, string>;
   /** rolling buffer cap in chars (default 256KB) */
   maxBuffer?: number;
@@ -76,10 +76,10 @@ export function createMirror(o: MirrorOptions): Mirror {
     rows: o.rows,
     env: o.env,
   });
-  const finish = () => {
+  const finish = (processExited = false) => {
     if (exited) return;
     exited = true;
-    o.onExit?.();
+    o.onExit?.(processExited);
   };
 
   // [query, answer] pairs observed from claude's startup handshake. Order of
@@ -144,7 +144,7 @@ export function createMirror(o: MirrorOptions): Mirror {
     buf += d;
     if (buf.length > cap) buf = buf.slice(buf.length - cap);
   });
-  pty.onExit(finish);
+  pty.onExit(() => finish(true));
   return {
     ...(typeof pty.pid === "number" && pty.pid > 0 ? { pid: pty.pid } : {}),
     writeInput: (d) => {

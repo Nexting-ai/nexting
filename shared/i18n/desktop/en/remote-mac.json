@@ -1,0 +1,20 @@
+{
+  "remote-mac.indicatorActive": "{agent} is controlling this Mac",
+  "remote-mac.indicatorLocked": "Needs you · This Mac is locked",
+  "remote-mac.indicatorNoPasswords": "Nexting Agent never types passwords",
+  "remote-mac.indicatorOtherComputer": "another computer",
+  "remote-mac.indicatorPassword": "Needs you · The system is asking for a password",
+  "remote-mac.indicatorPaused": "Paused · Someone is using this Mac",
+  "remote-mac.indicatorResume": "Continue",
+  "remote-mac.indicatorSource": "From {source}",
+  "remote-mac.indicatorStop": "Stop",
+  "remote-mac.indicatorStopped": "{agent} stopped controlling this Mac",
+  "remote-mac.indicatorUnlock": "Unlock, then click Continue",
+  "remote-mac.privacyCountdown": "This hint hides in {seconds} s; the screen stays black",
+  "remote-mac.privacyInvalidShortcut": "Use ⌃ or ⌘ with a regular key, other than ⌃⌥L",
+  "remote-mac.privacyLocalHint": "Privacy screen on · Agents keep working",
+  "remote-mac.privacyLocked": "Keyboard and mouse are locked",
+  "remote-mac.privacyPressKeys": "Press these keys to unlock",
+  "remote-mac.privacyRemoteHint": "Remote session · Privacy screen on · Press {shortcut} to release",
+  "remote-mac.privacyUnlockFromPhone": "Unlock from Nexting on your phone"
+}

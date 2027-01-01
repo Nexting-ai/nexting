@@ -7,7 +7,7 @@ public enum RemoteAgentEngine: String, Codable, CaseIterable, Sendable {
         switch bundleId {
         case "com.openai.codex": .codex
         case "com.todesktop.230313mzl4w4u92": .cursor
-        case "org.example.selfhost.desktop": .computer
+        case RemoteProductIdentity.desktopBundleIdentifier: .computer
         default: nil
         }
     }

@@ -1,0 +1,33 @@
+--- a/pc/sdp_offer_answer.cc
++++ b/pc/sdp_offer_answer.cc
+@@ -2612,13 +2612,9 @@
+   codec_lookup_helper_->GetCodecVendor()->ModifyVideoCodecs(
+       codecs_mangled_to_raw);
+ 
+-  if (local_description()->GetType() == SdpType::kAnswer) {
++  const bool was_answer = local_description()->GetType() == SdpType::kAnswer;
++  if (was_answer) {
+     RemoveStoppedTransceivers();
+-
+-    // TODO(deadbeef): We already had to hop to the network thread for
+-    // MaybeStartGathering...
+-    context_->network_thread()->BlockingCall(
+-        [this] { port_allocator()->DiscardCandidatePool(); });
+   }
+ 
+   // Clear last created offer/answer and update SDP munging type.
+@@ -2653,6 +2649,14 @@
+   // that we don't signal any candidates before signaling that
+   // SetLocalDescription completed.
+   transport_controller_s()->MaybeStartGathering();
++
++  if (was_answer) {
++    // Gathering takes the matching pooled session. Only discard unused pools
++    // afterwards; doing this before gathering destroys the answerer's warm
++    // TURN allocations and forces another network round trip.
++    context_->network_thread()->BlockingCall(
++        [this] { port_allocator()->DiscardCandidatePool(); });
++  }
+ }
+ 
+ void SdpOfferAnswerHandler::DoCreateOffer(

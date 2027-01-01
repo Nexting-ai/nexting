@@ -10,3 +10,4 @@ The components that run on your computer, your server, or a Cloudflare Worker. E
 | [connect/](connect/README.md) | Lightweight Cloudflare Worker bootstrap that assigns each computer one stable HTTPS hostname and Cloudflare Tunnel (with edge anti-phishing & cookie stripping) so phones connect without a dedicated VPS. |
 | [relay/](relay/) | End-to-end encrypted relay you host yourself (single-computer or multi-computer). Routes ciphertext frames and never holds decryption keys. |
 | [push/](push/README.md) | Self-hosted APNs push gateway for wake-up notifications on your own iPhone build. |
+| [remote-protocol/](remote-protocol/README.md) | Swift packages for remote control: protocol, WebRTC peer, Mac host and computer-to-computer streams. |

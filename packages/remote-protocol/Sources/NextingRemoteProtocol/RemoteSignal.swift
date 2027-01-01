@@ -123,7 +123,7 @@ public enum RemoteSignalMessage: Equatable, Sendable {
     case leave(sessionId: String)
     /// Cloud → host: a controller created a session for this computer.
     case sessionOffered(sessionId: String, hostId: String)
-    /// Nexting Network only (NN-C20); remote desktop ignores it.
+    /// Nexting Network only; remote desktop ignores it.
     case identity(RemoteNetworkIdentity)
     case ignored
 }

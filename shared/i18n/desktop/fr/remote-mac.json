@@ -1,0 +1,20 @@
+{
+  "remote-mac.indicatorActive": "{agent} contrôle ce Mac",
+  "remote-mac.indicatorLocked": "Intervention requise · Ce Mac est verrouillé",
+  "remote-mac.indicatorNoPasswords": "L’agent Nexting ne saisit jamais de mot de passe",
+  "remote-mac.indicatorOtherComputer": "un autre ordinateur",
+  "remote-mac.indicatorPassword": "Intervention requise · Le système demande un mot de passe",
+  "remote-mac.indicatorPaused": "En pause · Ce Mac est en cours d’utilisation",
+  "remote-mac.indicatorResume": "Continuer",
+  "remote-mac.indicatorSource": "Depuis {source}",
+  "remote-mac.indicatorStop": "Arrêter",
+  "remote-mac.indicatorStopped": "{agent} a arrêté de contrôler ce Mac",
+  "remote-mac.indicatorUnlock": "Déverrouillez le Mac, puis cliquez sur « Continuer »",
+  "remote-mac.privacyCountdown": "Ce message disparaît dans {seconds} s. L’écran reste noir",
+  "remote-mac.privacyInvalidShortcut": "Utilisez ⌃ ou ⌘ avec une touche ordinaire. Le raccourci ⌃⌥L est réservé",
+  "remote-mac.privacyLocalHint": "Écran de confidentialité actif · Les agents continuent de travailler",
+  "remote-mac.privacyLocked": "Le clavier et la souris sont bloqués",
+  "remote-mac.privacyPressKeys": "Appuyez sur ces touches pour désactiver le mode confidentialité",
+  "remote-mac.privacyRemoteHint": "Session à distance · Écran de confidentialité actif · Appuyez sur {shortcut} pour le désactiver",
+  "remote-mac.privacyUnlockFromPhone": "Désactivez le mode confidentialité depuis Nexting sur votre téléphone"
+}

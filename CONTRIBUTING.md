@@ -16,7 +16,8 @@ See the [self-build guide / 自助构建](docs/getting-started/self-build.md) fo
 | --- | --- | --- |
 | `skills/`, `packages/`, `apps/`, `spec/`, `bench/`, `deploy/`, `docs/`, `tests/`, `scripts/` | Scheduler core, MCP & Skill, bridge, Connect bootstrap, relay, push, and self-built clients | `npm test` at the root |
 | `shared/`, `packages/terminal-host/`, `packages/managed-pty-host/` | Presentation, terminal state and local hosts | `npm run test:shared` after deps, `npm run self-build -- terminal` |
-| `packages/remote-protocol/` | Swift protocol and synthetic fixtures | `swift test` in that package on macOS |
+| `packages/remote-protocol/` | Remote control: protocol, WebRTC peer, Mac host | `swift test` in that package on macOS |
+| `apps/nexting/clients/` | Remote control and helpers for Windows and Linux, bridge parts | See the README of each folder |
 | `devices/` | Open device SDK and wire protocol | `npm run check` in `devices/` |
 | `hardware-opensource/`, `plugin/` | DIY voice PIN and OpenClaw plugin | Reviewed by hand |
 

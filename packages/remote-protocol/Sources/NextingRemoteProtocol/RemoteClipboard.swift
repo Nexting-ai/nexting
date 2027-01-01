@@ -3,7 +3,7 @@ import Foundation
 
 /// Clipboard sync over the encrypted peer's optional `clipboard` data channel.
 /// Content never touches Cloud, logs or diagnostics: callers may record only
-/// counters, kinds and byte sizes. Wire contract:
+/// counters, kinds and byte sizes.
 public enum RemoteClipboardPolicy {
     public static let channelLabel = "clipboard"
     public static let scope = "clipboard"

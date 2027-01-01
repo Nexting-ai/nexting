@@ -1,0 +1,347 @@
+diff --git a/modules/congestion_controller/goog_cc/BUILD.gn b/modules/congestion_controller/goog_cc/BUILD.gn
+--- a/modules/congestion_controller/goog_cc/BUILD.gn
++++ b/modules/congestion_controller/goog_cc/BUILD.gn
+@@ -315,3 +315,24 @@
+     }
+   }
+ }
++
++# Nexting outage-restart regression; explicit opt-in target outside the
++# framework dependency graph (scripts/test-webrtc-screen-recovery.sh).
++rtc_executable("nexting_outage_restart_unittests") {
++  testonly = true
++  sources = [ "nexting_outage_restart_unittest.cc" ]
++  deps = [
++    ":goog_cc",
++    "../../../api:field_trials",
++    "../../../api/environment:environment_factory",
++    "../../../api/transport:network_control",
++    "../../../api/units:data_rate",
++    "../../../api/units:data_size",
++    "../../../api/units:time_delta",
++    "../../../api/units:timestamp",
++    "../../../system_wrappers",
++    "../../../test:create_test_field_trials",
++    "//testing/gtest",
++    "//testing/gtest:gtest_main",
++  ]
++}
+diff --git a/modules/congestion_controller/goog_cc/goog_cc_network_control.cc b/modules/congestion_controller/goog_cc/goog_cc_network_control.cc
+--- a/modules/congestion_controller/goog_cc/goog_cc_network_control.cc
++++ b/modules/congestion_controller/goog_cc/goog_cc_network_control.cc
+@@ -60,6 +60,10 @@
+ // below the current throughput estimate to drain the network queues.
+ constexpr double kProbeDropThroughputFraction = 0.85;
+ 
++// Sent media without any transport feedback for this long (and for two RTTs)
++// is an outage, not a slow path: no RTCP arrived to describe the link at all.
++constexpr TimeDelta kScreenOutageSilence = TimeDelta::Seconds(2);
++
+ BandwidthLimitedCause GetBandwidthLimitedCause(LossBasedState loss_based_state,
+                                                bool is_rtt_above_limit,
+                                                BandwidthUsage bandwidth_usage) {
+@@ -124,6 +128,9 @@
+       acknowledged_bitrate_estimator_(
+           AcknowledgedBitrateEstimatorInterface::Create(&env_.field_trials())),
+       initial_config_(config),
++      screen_outage_recovery_(
++          env_.field_trials().IsEnabled("Nexting-ScreenTransportRecovery")),
++      outage_start_rate_(config.constraints.starting_rate),
+       last_loss_based_target_rate_(*config.constraints.starting_rate),
+       last_pushback_target_rate_(last_loss_based_target_rate_),
+       last_loss_base_state_(LossBasedState::kDelayBasedEstimate),
+@@ -174,7 +181,14 @@
+       }
+     }
+   }
++  return ResetEstimators(msg);
++}
+ 
++NetworkControlUpdate GoogCcNetworkController::ResetEstimators(
++    NetworkRouteChange msg) {
++  screen_pacer_queue_.reset();
++  screen_pacer_queue_at_ = Timestamp::MinusInfinity();
++  unacknowledged_since_.reset();
+   acknowledged_bitrate_estimator_ =
+       AcknowledgedBitrateEstimatorInterface::Create(&env_.field_trials());
+   probe_bitrate_estimator_.reset(new ProbeBitrateEstimator(&env_.event_log()));
+@@ -271,6 +285,9 @@
+ 
+ NetworkControlUpdate GoogCcNetworkController::OnSentPacket(
+     SentPacket sent_packet) {
++  if (screen_outage_recovery_ && !unacknowledged_since_) {
++    unacknowledged_since_ = sent_packet.send_time;
++  }
+   alr_detector_.OnBytesSent(sent_packet.size, sent_packet.send_time);
+   acknowledged_bitrate_estimator_->SetAlr(
+       alr_detector_.GetApplicationLimitedRegionStartTime().has_value());
+@@ -340,6 +357,9 @@
+ 
+ NetworkControlUpdate GoogCcNetworkController::OnTargetRateConstraints(
+     TargetRateConstraints constraints) {
++  if (constraints.starting_rate) {
++    outage_start_rate_ = constraints.starting_rate;
++  }
+   NetworkControlUpdate update;
+   update.probe_cluster_configs = ResetConstraints(constraints);
+   MaybeTriggerOnNetworkChanged(&update, constraints.at_time);
+@@ -419,6 +439,35 @@
+     // TODO(bugs.webrtc.org/10125): Design a better mechanism to safe-guard
+     // against building very large network queues.
+     return NetworkControlUpdate();
++  }
++
++  NetworkControlUpdate outage_update;
++  if (screen_outage_recovery_) {
++    const std::optional<Timestamp> silent_since = unacknowledged_since_;
++    unacknowledged_since_.reset();
++    const TimeDelta silence = silent_since
++        ? report.feedback_time - *silent_since : TimeDelta::Zero();
++    // After an outage the safe route-change reseed (acknowledged rate of the
++    // weak path) or a pre-outage collapse would leave the restored link at
++    // the floor until additive increase. Restart estimation as a fresh route
++    // at the configured start rate instead; normal congestion control and
++    // the initial exponential probes then measure the path that came back.
++    if (outage_start_rate_ && silence >= kScreenOutageSilence &&
++        silence >= 2 * bandwidth_estimation_->round_trip_time() &&
++        bandwidth_estimation_->target_rate() < *outage_start_rate_) {
++      RTC_LOG(LS_INFO) << "Nexting outage recovery silence_ms=" << silence.ms()
++                       << " target_bps=" << bandwidth_estimation_->target_rate().bps()
++                       << " start_bps=" << outage_start_rate_->bps();
++      NetworkRouteChange restart;
++      restart.at_time = report.feedback_time;
++      restart.constraints.at_time = report.feedback_time;
++      restart.constraints.min_data_rate = min_target_rate_;
++      restart.constraints.max_data_rate = max_data_rate_;
++      restart.constraints.starting_rate = outage_start_rate_;
++      // The reseed opens a fresh loss epoch, so packets reported lost from
++      // the outage itself cannot pull the restored estimate back down.
++      outage_update = ResetEstimators(restart);
++    }
+   }
+ 
+   if (congestion_window_pushback_controller_) {
+@@ -578,6 +627,15 @@
+     update.congestion_window = current_data_window_;
+   }
+ 
++  if (!update.target_rate) {
++    update.target_rate = outage_update.target_rate;
++  }
++  if (!update.pacer_config) {
++    update.pacer_config = outage_update.pacer_config;
++  }
++  update.probe_cluster_configs.insert(update.probe_cluster_configs.begin(),
++                                      outage_update.probe_cluster_configs.begin(),
++                                      outage_update.probe_cluster_configs.end());
+   return update;
+ }
+ 
+diff --git a/modules/congestion_controller/goog_cc/goog_cc_network_control.h b/modules/congestion_controller/goog_cc/goog_cc_network_control.h
+--- a/modules/congestion_controller/goog_cc/goog_cc_network_control.h
++++ b/modules/congestion_controller/goog_cc/goog_cc_network_control.h
+@@ -77,6 +77,7 @@
+   friend class GoogCcStatePrinter;
+   std::vector<ProbeClusterConfig> ResetConstraints(
+       TargetRateConstraints new_constraints);
++  NetworkControlUpdate ResetEstimators(NetworkRouteChange msg);
+   void ClampConstraints();
+   void MaybeTriggerOnNetworkChanged(NetworkControlUpdate* update,
+                                     Timestamp at_time);
+@@ -108,6 +109,12 @@
+ 
+   std::optional<NetworkControllerConfig> initial_config_;
+ 
++  // Outage restart: configured (not safe-reset) start rate and the first
++  // packet sent since the latest transport feedback.
++  const bool screen_outage_recovery_;
++  std::optional<DataRate> outage_start_rate_;
++  std::optional<Timestamp> unacknowledged_since_;
++
+   DataRate min_target_rate_ = DataRate::Zero();
+   DataRate min_data_rate_ = DataRate::Zero();
+   DataRate max_data_rate_ = DataRate::PlusInfinity();
+diff --git a/modules/congestion_controller/goog_cc/nexting_outage_restart_unittest.cc b/modules/congestion_controller/goog_cc/nexting_outage_restart_unittest.cc
+new file mode 100644
+--- /dev/null
++++ b/modules/congestion_controller/goog_cc/nexting_outage_restart_unittest.cc
+@@ -0,0 +1,179 @@
++// Nexting regression tests for the pinned WebRTC SDK.
++// Distributed under its BSD license; see LICENSE and PATENTS.
++
++#include <algorithm>
++#include <memory>
++#include <vector>
++#include <string>
++
++#include "api/environment/environment_factory.h"
++#include "api/field_trials.h"
++#include "api/units/data_size.h"
++#include "modules/congestion_controller/goog_cc/goog_cc_network_control.h"
++#include "system_wrappers/include/clock.h"
++#include "test/create_test_field_trials.h"
++#include "test/gtest.h"
++
++namespace webrtc {
++namespace {
++constexpr DataRate kStart = DataRate::KilobitsPerSec(2000);
++constexpr DataRate kFloor = DataRate::KilobitsPerSec(300);
++
++// One sender with packet feedback every 50 ms, like a screen stream.
++class OutageRestart {
++ public:
++  explicit OutageRestart(const std::string& trials)
++      : trials_(CreateTestFieldTrials(trials)) {
++    NetworkControllerConfig config(CreateEnvironment(&trials_, &clock_));
++    config.constraints.at_time = now_;
++    config.constraints.starting_rate = kStart;
++    config.constraints.min_data_rate = kFloor;
++    config.constraints.max_data_rate = DataRate::KilobitsPerSec(16000);
++    controller_ = std::make_unique<GoogCcNetworkController>(config,
++                                                            GoogCcConfig());
++    controller_->OnNetworkAvailability({.at_time = now_, .network_available = true});
++    Collect(controller_->OnProcessInterval({.at_time = now_}));
++  }
++
++  // Sends `rate` of 1000-byte packets for `duration` through a drop-tail
++  // bottleneck of `capacity` (500 ms queue) with `one_way` propagation delay.
++  // `deliver` false is a complete outage: nothing arrives and no feedback
++  // returns; the first feedback afterwards reports those packets as lost.
++  void Run(TimeDelta duration, DataRate rate, TimeDelta one_way,
++           DataRate capacity = DataRate::PlusInfinity(), bool deliver = true) {
++    const Timestamp end = now_ + duration;
++    const TimeDelta spacing = DataSize::Bytes(1000) / rate;
++    Timestamp next_send = std::max(now_, last_send_ + spacing);
++    while (now_ < end) {
++      now_ += TimeDelta::Millis(5);
++      clock_.AdvanceTime(TimeDelta::Millis(5));
++      while (next_send <= now_) {
++        SentPacket sent;
++        sent.sequence_number = sequence_++;
++        sent.send_time = next_send;
++        sent.size = DataSize::Bytes(1000);
++        Collect(controller_->OnSentPacket(sent));
++        PacketResult result;
++        result.sent_packet = sent;
++        const Timestamp start = std::max(next_send, link_free_);
++        if (!deliver || start - next_send > TimeDelta::Millis(500)) {
++          result.receive_time = Timestamp::PlusInfinity();
++        } else {
++          link_free_ = capacity.IsFinite() ? start + sent.size / capacity : start;
++          result.receive_time = link_free_ + one_way;
++        }
++        pending_.push_back(result);
++        last_send_ = next_send;
++        next_send += spacing;
++      }
++      if (deliver && (now_ - Timestamp::Zero()).ms() % 50 == 0) {
++        Feedback(one_way);
++      }
++      if ((now_ - Timestamp::Zero()).ms() % 25 == 0) {
++        Collect(controller_->OnProcessInterval({.at_time = now_}));
++      }
++    }
++  }
++
++  void Feedback(TimeDelta one_way) {
++    TransportPacketsFeedback report;
++    report.feedback_time = now_;
++    std::vector<PacketResult> later;
++    for (const auto& packet : pending_) {
++      // Feedback returns one propagation delay after arrival (or loss).
++      const Timestamp arrival = packet.receive_time.IsFinite()
++          ? packet.receive_time : packet.sent_packet.send_time + one_way;
++      if (arrival + one_way <= now_) {
++        report.packet_feedbacks.push_back(packet);
++      } else {
++        later.push_back(packet);
++      }
++    }
++    pending_ = later;
++    if (!report.packet_feedbacks.empty()) {
++      Collect(controller_->OnTransportPacketsFeedback(report));
++    }
++  }
++
++  DataRate Target() {
++    return controller_->GetNetworkState(now_).target_rate->target_rate;
++  }
++  DataRate MaxProbe() const { return max_probe_; }
++  void ResetProbes() { max_probe_ = DataRate::Zero(); }
++
++ private:
++  void Collect(const NetworkControlUpdate& update) {
++    for (const auto& probe : update.probe_cluster_configs) {
++      max_probe_ = std::max(max_probe_, probe.target_data_rate);
++    }
++  }
++
++  FieldTrials trials_;
++  Timestamp now_ = Timestamp::Seconds(10);
++  SimulatedClock clock_{now_};
++  int64_t sequence_ = 1;
++  Timestamp link_free_ = Timestamp::MinusInfinity();
++  Timestamp last_send_ = Timestamp::MinusInfinity();
++  std::vector<PacketResult> pending_;
++  DataRate max_probe_ = DataRate::Zero();
++  std::unique_ptr<GoogCcNetworkController> controller_;
++};
++
++constexpr char kEnabled[] = "Nexting-ScreenTransportRecovery/Enabled/";
++constexpr TimeDelta kOneWay = TimeDelta::Millis(120);
++constexpr DataRate kWeak = DataRate::KilobitsPerSec(256);
++constexpr DataRate kSend = DataRate::KilobitsPerSec(1000);
++
++TEST(ScreenOutageRestartTest, OutageAfterWeakPathRestartsAtConfiguredStart) {
++  OutageRestart link(kEnabled);
++  link.Run(TimeDelta::Seconds(3), kStart, kOneWay);
++  // A weak path collapses the estimate to the floor.
++  link.Run(TimeDelta::Seconds(8), kSend, kOneWay, kWeak);
++  ASSERT_LT(link.Target(), DataRate::KilobitsPerSec(700));
++  link.Run(TimeDelta::Seconds(3), kSend, kOneWay, kWeak, /*deliver=*/false);
++  link.ResetProbes();
++  link.Run(TimeDelta::Millis(400), kSend, kOneWay);
++  // Restarted near the configured start (normal control may trim it), not
++  // left at the weak path's floor.
++  EXPECT_GE(link.Target(), kStart / 2);
++  // Same initial probing as a new route: 3x and 6x the start rate.
++  EXPECT_GE(link.MaxProbe(), kStart * 6);
++  // The packets reported lost from the outage itself must not then drive
++  // the fresh loss estimate back down on the restored path.
++  link.Run(TimeDelta::Seconds(3), kStart, kOneWay);
++  EXPECT_GE(link.Target(), kStart / 2);
++}
++
++TEST(ScreenOutageRestartTest, SlowButContinuousFeedbackIsNotAnOutage) {
++  OutageRestart link(kEnabled);
++  link.Run(TimeDelta::Seconds(3), kStart, kOneWay);
++  link.Run(TimeDelta::Seconds(8), kSend, kOneWay, kWeak);
++  const DataRate weak = link.Target();
++  ASSERT_LT(weak, DataRate::KilobitsPerSec(700));
++  // A bloated 1.6 s RTT still returns feedback every 50 ms.
++  link.Run(TimeDelta::Seconds(4), kFloor, TimeDelta::Millis(800), kWeak);
++  EXPECT_LT(link.Target(), DataRate::KilobitsPerSec(700));
++}
++
++TEST(ScreenOutageRestartTest, IdleSenderIsNotAnOutage) {
++  OutageRestart link(kEnabled);
++  link.Run(TimeDelta::Seconds(3), kStart, kOneWay);
++  link.Run(TimeDelta::Seconds(8), kSend, kOneWay, kWeak);
++  ASSERT_LT(link.Target(), DataRate::KilobitsPerSec(700));
++  // No media at all (static desktop), then sending resumes.
++  link.Run(TimeDelta::Seconds(4), DataRate::BitsPerSec(100), kOneWay);
++  link.Run(TimeDelta::Millis(400), kSend, kOneWay);
++  EXPECT_LT(link.Target(), DataRate::KilobitsPerSec(700));
++}
++
++TEST(ScreenOutageRestartTest, DefaultControllerKeepsUpstreamBehavior) {
++  OutageRestart link("");
++  link.Run(TimeDelta::Seconds(3), kStart, kOneWay);
++  link.Run(TimeDelta::Seconds(8), kSend, kOneWay, kWeak);
++  ASSERT_LT(link.Target(), DataRate::KilobitsPerSec(700));
++  link.Run(TimeDelta::Seconds(3), kSend, kOneWay, kWeak, /*deliver=*/false);
++  link.Run(TimeDelta::Millis(400), kSend, kOneWay);
++  EXPECT_LT(link.Target(), DataRate::KilobitsPerSec(700));
++}
++}  // namespace
++}  // namespace webrtc

@@ -1,0 +1,10 @@
+{
+  "name": "nexting-origin",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Verified dial plan for the hosts of the service.",
+  "scripts": {
+    "test": "node --test \"test/**/*.test.mjs\""
+  }
+}

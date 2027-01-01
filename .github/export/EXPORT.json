@@ -88,7 +88,7 @@
     },
     {
       "target": ".gitignore",
-      "sha256": "297bff15e6c731609dc0ea9332b3cef103c7d40800b0fb9c7d7021677453c199"
+      "sha256": "c3508ddf7ba02cd3fa65a1b702acd2991315163a3970d25074e0dc17fb794dd2"
     },
     {
       "target": "AGENTS.md",
@@ -867,8 +867,712 @@
       "sha256": "1a4c7984406ebed00708962f577593227880dd71a42f37343da35d8bd280bede"
     },
     {
+      "target": "apps/nexting/clients/hermes-bridge/.gitignore",
+      "sha256": "ed19d3c9c8a5e34d0179e0b1a9c2907d2e657738733e4a432a8cf81c76ce56f1"
+    },
+    {
+      "target": "apps/nexting/clients/hermes-bridge/package-lock.json",
+      "sha256": "8e39234427b3974a382d7499a6dab62d087bf94d8c1716fdaa5276b31a1b6e59"
+    },
+    {
+      "target": "apps/nexting/clients/hermes-bridge/package.json",
+      "sha256": "4aeaefe78436a5110eecf7ffc0fec4b882fb09dd3bbe8bab287541aa5b0db4aa"
+    },
+    {
+      "target": "apps/nexting/clients/hermes-bridge/README.md",
+      "sha256": "354aa9920a43f4da855716037167f8cfb5e6109df392f8c8424be8b0129163cd"
+    },
+    {
+      "target": "apps/nexting/clients/hermes-bridge/scripts/copy-receipt.mjs",
+      "sha256": "48d22a5d75e2df500e594f6b49ffd62e4ece9758504b6ef3bc6d7c41737609a2"
+    },
+    {
+      "target": "apps/nexting/clients/hermes-bridge/src/boot-secrets.ts",
+      "sha256": "1a35b52d606d68f50ed57199b9394e8bc3da80b877856fdf5c0c12146031b020"
+    },
+    {
+      "target": "apps/nexting/clients/hermes-bridge/src/config.ts",
+      "sha256": "a6f3b51851adeb0bcbbc0735c4fa81e98c41b7a82d69c8550cf8f5ca7932f61f"
+    },
+    {
+      "target": "apps/nexting/clients/hermes-bridge/src/main.ts",
+      "sha256": "1f861796649c9ff8f7f8fc14d7c50aa5cea39e15ca5ef895c3d455a5c2772542"
+    },
+    {
+      "target": "apps/nexting/clients/hermes-bridge/src/network-recovery-watch.ts",
+      "sha256": "cad8257a3cc2b441ceac6de617e6114289ae36811838b106b15ed8b31acfedde"
+    },
+    {
+      "target": "apps/nexting/clients/hermes-bridge/src/product.ts",
+      "sha256": "cf46e7433dbb79eaeaabac4cac514de2eff2f8b39ea41e8c8a03d49180d61825"
+    },
+    {
+      "target": "apps/nexting/clients/hermes-bridge/src/provider.ts",
+      "sha256": "a18fdbd2422cf8ef33f685a345508187d3ce738509ee48ab18ed8ed2d16a70c2"
+    },
+    {
+      "target": "apps/nexting/clients/hermes-bridge/src/receipt-path.mjs",
+      "sha256": "26927883c460c22039e1d6ca37a98e62b2d7a5cde59b8e45686b3d72339f712d"
+    },
+    {
+      "target": "apps/nexting/clients/hermes-bridge/src/relay-client.ts",
+      "sha256": "6f75a60af3da8ae3f7adaa750915bf5f297bff29ca5143bffac67b1a640ec3b4"
+    },
+    {
+      "target": "apps/nexting/clients/hermes-bridge/src/session-store.ts",
+      "sha256": "f2f8f92bcb60b23c910f17391d7e4f957a3c658b7ebe5ab74b3a5cc103ce0b52"
+    },
+    {
+      "target": "apps/nexting/clients/hermes-bridge/src/startup-secrets.ts",
+      "sha256": "51706d589449127433a7a30d78eb0cb157940cc7e0a498e06d0168f5bf84fec2"
+    },
+    {
+      "target": "apps/nexting/clients/hermes-bridge/src/terminal-evidence.ts",
+      "sha256": "7ba95cd33c8e7433e9e316f162ed19d37cf1c6265dfa5a55d1a2a36c065e7c49"
+    },
+    {
+      "target": "apps/nexting/clients/hermes-bridge/src/text-handler.ts",
+      "sha256": "37d8dd26ae856f26cb24008d2f7473a60779d64a4f84c50e23d598db9a477336"
+    },
+    {
+      "target": "apps/nexting/clients/hermes-bridge/src/turn-receipt.d.mts",
+      "sha256": "c6e94b6c250bab2d77e4fe4cdf05157a5a32fd5b431bca56cb70f4760eb7c5ea"
+    },
+    {
+      "target": "apps/nexting/clients/hermes-bridge/src/turn-receipt.mjs",
+      "sha256": "ab9501868867f78aac67043d294c90f7895677c653a24dbc55059a012fcac274"
+    },
+    {
+      "target": "apps/nexting/clients/hermes-bridge/test/config.test.ts",
+      "sha256": "239ebb5fed2ee153e05fb635f0432b488140c193c1bf6dad6f3ea5eedc4b7adf"
+    },
+    {
+      "target": "apps/nexting/clients/hermes-bridge/test/product.test.ts",
+      "sha256": "25d25d5c9f2fe119ae899a3f231575215afb2962d1db2fc64b5715f04edc2166"
+    },
+    {
+      "target": "apps/nexting/clients/hermes-bridge/test/provider.test.ts",
+      "sha256": "789a799c60a34553337d6f54eb9977df01e014e8f68078f68d8d0b24da2dbb52"
+    },
+    {
+      "target": "apps/nexting/clients/hermes-bridge/test/relay-client.test.ts",
+      "sha256": "ab8703158e25470227eb5bf0daaf3e85af0146dd6688bef742c272ff861b4446"
+    },
+    {
+      "target": "apps/nexting/clients/hermes-bridge/test/startup-secrets.test.ts",
+      "sha256": "3ff3fb69bd0465d7e6951091cb6b0f35287d497a06ce8ac913f0ec43b2125325"
+    },
+    {
+      "target": "apps/nexting/clients/hermes-bridge/test/terminal-evidence.test.ts",
+      "sha256": "eedee5009b765b346d3a3d25bcb9802744b10af914a6ea93f4f7c7857558717f"
+    },
+    {
+      "target": "apps/nexting/clients/hermes-bridge/tsconfig.json",
+      "sha256": "79f94bcc1d534482a403409817f31427f90931777f92b07910afca7bc15b88e5"
+    },
+    {
+      "target": "apps/nexting/clients/linux-remote-native/.gitignore",
+      "sha256": "020c2606e8ed484089c2083e0be438b9d0736bee1558a6b76af0d58bd23f69cf"
+    },
+    {
+      "target": "apps/nexting/clients/linux-remote-native/Makefile",
+      "sha256": "a681d48bcf296b6d78bc1f1cffa02ea4c14f3c55a0a2c6c885ab51148509bb75"
+    },
+    {
+      "target": "apps/nexting/clients/linux-remote-native/README.md",
+      "sha256": "d7b7206aa9ac6a2e18aee03079e817045abbc8c811773689302826f910165794"
+    },
+    {
+      "target": "apps/nexting/clients/linux-remote-native/src/clipboard.cpp",
+      "sha256": "7b2e398dbba90369ea8dcac8d9e0fb67a42f9b549fc9164993b176da12a5cd2c"
+    },
+    {
+      "target": "apps/nexting/clients/linux-remote-native/src/clipboard.hpp",
+      "sha256": "9c29ca0efbc0dd5b37e30fc00c2636be631862b6f7dd83be147e3e8064eedef9"
+    },
+    {
+      "target": "apps/nexting/clients/linux-remote-native/src/input.cpp",
+      "sha256": "ffb77c234c6c2ad9c7357e8bf5cff58478a782d31389bebd7309d9450d0bd1e8"
+    },
+    {
+      "target": "apps/nexting/clients/linux-remote-native/src/input.hpp",
+      "sha256": "f4d58e947904534337422ed652cb726845010ab99901a5907d10b7c204290fea"
+    },
+    {
+      "target": "apps/nexting/clients/linux-remote-native/src/json.hpp",
+      "sha256": "6a5c82aa4746551a428d37fc961032dd8ebd7623d0f92b4a61289b61e8fe6544"
+    },
+    {
+      "target": "apps/nexting/clients/linux-remote-native/src/main.cpp",
+      "sha256": "e1fa8d09eee953e491d4baa1bfbfd329d4f939f88062363437b88a3c710b5593"
+    },
+    {
+      "target": "apps/nexting/clients/linux-remote-native/src/peer.cpp",
+      "sha256": "1927daa6a6fd8f5a944ebf6fff078174b20382ab288f9e71c8613a859d9b022e"
+    },
+    {
+      "target": "apps/nexting/clients/linux-remote-native/src/peer.hpp",
+      "sha256": "233dc8bdbae3a5e38190f686a3abad5c8663f066ca5912d8e3af49042f95182b"
+    },
+    {
+      "target": "apps/nexting/clients/linux-remote-native/src/pipewire_control.cpp",
+      "sha256": "8d053f682976242dc85a183d0893c576ee7f9d5c11f3aaae3d2b1ffed4591941"
+    },
+    {
+      "target": "apps/nexting/clients/linux-remote-native/src/pipewire_control.hpp",
+      "sha256": "cf6389ca403c758751866c70d473df470f343ac526746204a21ef67140e7ac71"
+    },
+    {
+      "target": "apps/nexting/clients/linux-remote-native/src/portal.cpp",
+      "sha256": "409c809c1be4bac9d8ed8ef72fd31f52e824052930b61832910dc52c176f081a"
+    },
+    {
+      "target": "apps/nexting/clients/linux-remote-native/src/portal.hpp",
+      "sha256": "87286a52f90b78c8c7389d5d3d572ad451ac69d04bb8ec01c5cca31c59dc5688"
+    },
+    {
+      "target": "apps/nexting/clients/linux-remote-native/src/remote_mic_gate_policy.hpp",
+      "sha256": "3327ce5228882821b1d433957878757a705c249652f5eed53c187ab6f5a47f07"
+    },
+    {
+      "target": "apps/nexting/clients/linux-remote-native/src/remote_mic_wire.hpp",
+      "sha256": "3b8dee3c3e92f2aaa414b453dab6f444c39ebea3e6571e64fd1749bc86b0267f"
+    },
+    {
+      "target": "apps/nexting/clients/linux-remote-native/src/screen_lock.cpp",
+      "sha256": "3023e39c58f6d7c56f0f2db23bf5332a466c37f5979da67688e34f1a50499709"
+    },
+    {
+      "target": "apps/nexting/clients/linux-remote-native/src/screen_lock.hpp",
+      "sha256": "157411fdb98501578f92e19da11e83c6df1b9ba61bb489575fb412cea2ea9493"
+    },
+    {
+      "target": "apps/nexting/clients/linux-remote-native/src/scroll_axis.hpp",
+      "sha256": "98c3921d3dcab6b99849a4d8db16c3609d9a8c31debd28e8918ebb1ffd7b3021"
+    },
+    {
+      "target": "apps/nexting/clients/linux-remote-native/src/terminal.cpp",
+      "sha256": "2006814b964964a7d3349c3efc0d17fa67880bc77b7a74faec5b664b45d12d0e"
+    },
+    {
+      "target": "apps/nexting/clients/linux-remote-native/src/terminal.hpp",
+      "sha256": "348efd9f19431194e580db463a7bff18879f907bee754907779478d97a1c9e28"
+    },
+    {
+      "target": "apps/nexting/clients/linux-remote-native/src/terminal_auth.cpp",
+      "sha256": "a4bf269e947fffcaadfafd75d5e6895b36743131fe8f91bdf80a71ef7b6df6ea"
+    },
+    {
+      "target": "apps/nexting/clients/linux-remote-native/src/terminal_auth.hpp",
+      "sha256": "90b6731d6c333307f8e0d0c217a09d2ff58ef39926bdc5399379cfb354402864"
+    },
+    {
+      "target": "apps/nexting/clients/linux-remote-native/src/virtual_mic.cpp",
+      "sha256": "5000b74af9c72416c61efed64485a55f3bb2392c3e4f3fb9b87c7e5191c91e1f"
+    },
+    {
+      "target": "apps/nexting/clients/linux-remote-native/src/virtual_mic.hpp",
+      "sha256": "29c373c19e16425fdf64a8ff98e15f97d78d8bd6e6134df3986448361c080835"
+    },
+    {
+      "target": "apps/nexting/clients/linux-remote-native/tests/adaptive-policy-test.cpp",
+      "sha256": "7e7e68c6bbb86380a79dce72b8f454073352a17462c82f0deedd5923066c1e99"
+    },
+    {
+      "target": "apps/nexting/clients/linux-remote-native/tests/audio-pipeline-test.py",
+      "sha256": "31c7cd1fed01fc82dbfb155976d743693fde85dc3c0641c1f4769390e8085691"
+    },
+    {
+      "target": "apps/nexting/clients/linux-remote-native/tests/ice-restart-rejected.py",
+      "sha256": "1dcaadddcc925fe3485f3f645a8e9d9558f7fdcd8d41db7fd114f179e99b7f25"
+    },
+    {
+      "target": "apps/nexting/clients/linux-remote-native/tests/loopback.py",
+      "sha256": "bb1db927a689888c5550f37994da3741e112caa808735983b62ea0eb4b9821fe"
+    },
+    {
+      "target": "apps/nexting/clients/linux-remote-native/tests/native-owner-exit.py",
+      "sha256": "28e831f81df47b72575c9a6ace5befb9cf447661bd872e73996b0e3775b56a1f"
+    },
+    {
+      "target": "apps/nexting/clients/linux-remote-native/tests/remote-mic-pipeline-test.py",
+      "sha256": "a788ce4b8c592477e60ae5b8c6a40f881bacec55cbe7c23e9a9e196b45c7783c"
+    },
+    {
+      "target": "apps/nexting/clients/linux-remote-native/tests/remote_mic_policy_test.cpp",
+      "sha256": "0a49cb3495e5d649a81599d87ee8431b2a98053e797a4dc29e36a3dbbb06fc4d"
+    },
+    {
+      "target": "apps/nexting/clients/linux-remote-native/tests/scroll-axis-test.cpp",
+      "sha256": "4e270eab1c6f749734629821766dadcdcba8f6add0fea1db05cbbf414c112df1"
+    },
+    {
+      "target": "apps/nexting/clients/linux-remote-native/tests/terminal-auth-fixture.cpp",
+      "sha256": "7cf3882f71916c08485cf516265a5bfe6aa660dbc746168e6ede9aa41e2e9804"
+    },
+    {
+      "target": "apps/nexting/clients/linux-remote-native/tests/terminal-auth.py",
+      "sha256": "f514e17422a76827d257c273093367573feb2ecb56904cd2c3262da60ba6e75f"
+    },
+    {
+      "target": "apps/nexting/clients/linux-remote-native/tests/terminal-loopback.mjs",
+      "sha256": "bb49a41c794e124f129fa62293dea0635b6bc9ef4219d5bc69d84dca6060dac6"
+    },
+    {
+      "target": "apps/nexting/clients/linux-remote-native/tests/terminal-wire-resilience.cpp",
+      "sha256": "f9b28fbb1370ede9e3c05fc12c583c8248bfadd4518be7d4ed2716edeb1f3526"
+    },
+    {
+      "target": "apps/nexting/clients/nexting-origin/package.json",
+      "sha256": "39e0fb71c022b1475bfdf64574a2aa797ec9acc1a7dbe672a140ddad4c44440d"
+    },
+    {
+      "target": "apps/nexting/clients/nexting-origin/README.md",
+      "sha256": "32811c9d96e15cfdfbd4b79c851afab0c5190532d938a22f3c19208ad4398f97"
+    },
+    {
+      "target": "apps/nexting/clients/nexting-origin/src/node-dial.d.mts",
+      "sha256": "d9043342987d4dda7fd7de99a27af9a1fbb8a8626842c66e4863cb0f534f1163"
+    },
+    {
+      "target": "apps/nexting/clients/nexting-origin/src/node-dial.mjs",
+      "sha256": "5fd45f291933e098bfd2f9bcedb87f10459362ac45810d13a56be67bee92e5f0"
+    },
+    {
+      "target": "apps/nexting/clients/nexting-origin/src/policy.d.mts",
+      "sha256": "6b5c8a34dfef883f7ce9022e9b6e51cda90c1f1b81c01a4fa8f1f27b8f8353a9"
+    },
+    {
+      "target": "apps/nexting/clients/nexting-origin/src/policy.mjs",
+      "sha256": "acf84dd61fc48c091fc4ae64ffd47d0fea9d20fa862d4ff298ed0218fb9999c4"
+    },
+    {
+      "target": "apps/nexting/clients/nexting-origin/src/preload.mjs",
+      "sha256": "a0e05185a359d4965fbb242e4a7a12e57a4d04d0cc1fa0779a57eaa8191c07ea"
+    },
+    {
+      "target": "apps/nexting/clients/nexting-origin/src/probe.d.mts",
+      "sha256": "b678b8bdf16694cc13ba3ea863d36d3701c53a7100aca7623a1bd33d124f685e"
+    },
+    {
+      "target": "apps/nexting/clients/nexting-origin/src/probe.mjs",
+      "sha256": "fc55c6e8c49e9118651922201405c054fcbbd71daa000a93f32000e79ee02d81"
+    },
+    {
+      "target": "apps/nexting/clients/nexting-origin/src/product.d.mts",
+      "sha256": "6011b9c6717ac5851c0cf29bcb5fb52fd87c65f58964625ddd9ca51dd38245fb"
+    },
+    {
+      "target": "apps/nexting/clients/nexting-origin/src/product.mjs",
+      "sha256": "a8bb2d45b6d9028ba7ff2894bba7e7dca44d11e73179b533ad18576b939fa32c"
+    },
+    {
+      "target": "apps/nexting/clients/nexting-origin/src/register.mjs",
+      "sha256": "5d8b392109ca2add92f32aa4c8d68a0ef1c76ec01d1c166a6d81f057483fcea3"
+    },
+    {
+      "target": "apps/nexting/clients/nexting-origin/src/remember.mjs",
+      "sha256": "69b5daf21e1af3e9227341f7d3667eead7addaa96142d59279ae8bddcbde4a53"
+    },
+    {
+      "target": "apps/nexting/clients/nexting-origin/src/select.mjs",
+      "sha256": "7f6f45a02c9793e8d2952e09b7bdbc71542d1da3a827450abca0ee32cc131008"
+    },
+    {
+      "target": "apps/nexting/clients/nexting-origin/src/telemetry.mjs",
+      "sha256": "7a5d8de46ab9d841ace830dc651c628eaf183beff504db6c8696921aeabb3075"
+    },
+    {
+      "target": "apps/nexting/clients/nexting-origin/test/dial.test.mjs",
+      "sha256": "cc744a2d154c1011615b68281d13cbafbe401cfad2b1de3bb7742e3d88ea2d8c"
+    },
+    {
+      "target": "apps/nexting/clients/nexting-origin/test/policy.test.mjs",
+      "sha256": "0a1627187a3478b39958cab165756e1df181d762d687feb698e18896e48ecaa4"
+    },
+    {
+      "target": "apps/nexting/clients/nexting-origin/test/probe.test.mjs",
+      "sha256": "409563b0b7c5999f4f79a8c2ddf90ff2c20d191b563d6b860500ec695238af53"
+    },
+    {
+      "target": "apps/nexting/clients/nexting-origin/test/product.test.mjs",
+      "sha256": "f0d1837668cf3da5042ccfcbad88171e35f7bb8579e558569a691e1a57e1bb3d"
+    },
+    {
+      "target": "apps/nexting/clients/nexting-origin/test/remember.test.mjs",
+      "sha256": "11f99904500d8f96b15ebee7d66c9e505b578e099a1d9e45e211aef24b97c5e4"
+    },
+    {
+      "target": "apps/nexting/clients/nexting-origin/test/select.test.mjs",
+      "sha256": "249d84d009519702dd5a63fc6395d0edf74b90c42eca933a2c2107852960643c"
+    },
+    {
+      "target": "apps/nexting/clients/nexting-origin/test/telemetry.test.mjs",
+      "sha256": "ce7ba847ccfe2682539fb5fe5463da83697b46b54748c1ab74e1296d3b826ca8"
+    },
+    {
+      "target": "apps/nexting/clients/windows-computer-use-native/.gitignore",
+      "sha256": "89e69901af2a01eced6f20f4f85d045f55ff4c1448232b0853fe6dcb42eec210"
+    },
+    {
+      "target": "apps/nexting/clients/windows-computer-use-native/README.md",
+      "sha256": "0864ee02168f9c8822bfd0ae4f548bc3f3a335cfab61d25ce3376a8707553972"
+    },
+    {
+      "target": "apps/nexting/clients/windows-computer-use-native/scripts/build.ps1",
+      "sha256": "c7642cb80c58eb06665ce9f06e0d942534c43066638b2acb4fff6a74c23a2a8b"
+    },
+    {
+      "target": "apps/nexting/clients/windows-computer-use-native/src/main.cpp",
+      "sha256": "317ae0d710714691171d805e09700f66c65e51b0713b0ff066a8ed67d5717021"
+    },
+    {
+      "target": "apps/nexting/clients/windows-computer-use-native/tests/fixture.cpp",
+      "sha256": "d344137fc9e3aa9365374a58a6f72d6d8ef554b97bb99f6031d729d85295e901"
+    },
+    {
+      "target": "apps/nexting/clients/windows-computer-use-native/tests/headless.test.mjs",
+      "sha256": "362ac3551312b637371fe3438c9a04fc311276021d19a2e7e3e6022f2407b5ca"
+    },
+    {
+      "target": "apps/nexting/clients/windows-computer-use-native/tests/native.test.mjs",
+      "sha256": "e5f608fb4c59de8730253c736dc9b4a63fce5597023838b625d3a8ee3d248395"
+    },
+    {
+      "target": "apps/nexting/clients/windows-device-process/.gitignore",
+      "sha256": "89e69901af2a01eced6f20f4f85d045f55ff4c1448232b0853fe6dcb42eec210"
+    },
+    {
+      "target": "apps/nexting/clients/windows-device-process/build.ps1",
+      "sha256": "5b6be99ea1aa17cb2910fbab1bc9bb932826b7ff13380e65387a531397e9a204"
+    },
+    {
+      "target": "apps/nexting/clients/windows-device-process/README.md",
+      "sha256": "b5729a563a2b4f384ac7da7928cfad8c37b233e34d36b22c0c0f2b1f3ec23993"
+    },
+    {
+      "target": "apps/nexting/clients/windows-device-process/src/main.cpp",
+      "sha256": "ed30c04e57479aa0b9dc2f9b5f2ce5c0834c5a49c53b75322617fefaf21ba085"
+    },
+    {
+      "target": "apps/nexting/clients/windows-device-process/src/stdio-supervisor.h",
+      "sha256": "dd8e8e7a844a966d98984686ed11b88c94d2b9fe46682aeee79958e494e4654e"
+    },
+    {
+      "target": "apps/nexting/clients/windows-device-process/test/native.test.mjs",
+      "sha256": "ba78859f8635a9406c1b640888a05d31e5a725ee497e5fa6e0704ca5012bd971"
+    },
+    {
+      "target": "apps/nexting/clients/windows-device-process/test/parent.mjs",
+      "sha256": "5d465fc8738aa9c74f0d20db759da764b95df27a796543323e97c50e7c853fe3"
+    },
+    {
+      "target": "apps/nexting/clients/windows-device-process/test/tree.mjs",
+      "sha256": "3b38bddceab4aac36af0681fc4407be80af482b5f5ee27cd40016957419bc197"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/.gitignore",
+      "sha256": "dd6572c46b99098f54b7362480ed23c5b685a6e66e3da246743b206dc607682c"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/docs/input.md",
+      "sha256": "4a789cdfde744d8f156acb94e05b162acdc1171583eb861dac3b6cbd141c8e5e"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/README.md",
+      "sha256": "b8f77ff3d75335c88db1d9f1b10b56fd695b696673b48e1734f18ac2765b7385"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/scripts/build.ps1",
+      "sha256": "ce3c752f77c778cfe1ab844f73367ac66873922bce6eae6e9c28635e9e55820c"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/scripts/package-sdk.py",
+      "sha256": "c7579e052492ade6b106cabf3620aa1bfa2bb5ea05cbcc8a1ca5b7e7a681cc93"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/scripts/terminal-schema.mjs",
+      "sha256": "8fa7432b3fb03a31091cca878630524f077dad08b76e7ca6418556373452846f"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/src/audio_buffer.hpp",
+      "sha256": "6c0be483bd9d0900a36de4dc2d32c08589de2017122698704cdb1e406cf65d37"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/src/capture_recovery.hpp",
+      "sha256": "96d76065d82c7d9ba6b2baa698005c7926dbae49f8b536d5f82884b6aab7bda7"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/src/clipboard_protocol.hpp",
+      "sha256": "d9e19cec1f4c8dfd2171763389309b183dffaf5cbf7be56503f20df2fb961cb6"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/src/clipboard_win32.hpp",
+      "sha256": "809b7fcb09ecbc4b00373a2c5f3739d9463c426f0d06cc367547cfcd7e93933b"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/src/display_switch.hpp",
+      "sha256": "098c2e27f506abce14bce7d6bfda77f035889a1f45abc12b8f264290cbc1e47b"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/src/file_channel.hpp",
+      "sha256": "00d925bb0c5ee8335ad132d95464217a86c65fbc72ab28faf3d90ad572ecf026"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/src/frame_marker.hpp",
+      "sha256": "24fa2ad25f669fca470d69143f066a94fcd119d2a2692a9fba78838c3afea990"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/src/host_input.hpp",
+      "sha256": "165a527eed6aca4fa3bc0d9326d4b41cece9c647ba3106c230c2d27e23ec5a27"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/src/input.hpp",
+      "sha256": "6ea2f9dc5812b54fc6790afcf7c17300c45a7c3774ee95f2d7fcb37ab501ade1"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/src/main.cpp",
+      "sha256": "e347cc9593247f09c196618cc464f25b092223b426744683433c0fced181ce03"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/src/server.hpp",
+      "sha256": "362b60cf402075d36490ba247f8128968db49576c0988629c21046f3fa2e8105"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/src/system_audio_capture.hpp",
+      "sha256": "743ab548b3602e2977cc996a1257c597e448dc07e246da10adf9deb538e0f002"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/src/system_audio_sender.hpp",
+      "sha256": "b9530321225c7c1ac864011a44807e00a67a80003002f6d9185db22e69d98d38"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/src/terminal_buffer.hpp",
+      "sha256": "291b47d78928a63a4b3a514fa4bb6b3b392beed20acc0b4c99e5e51570fb439d"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/src/terminal_protocol.hpp",
+      "sha256": "636885fa467f85ea920e66695fd08d7851698892e428158289c046e5c8ee79da"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/src/terminal_schema.hpp",
+      "sha256": "9e184c314b83b844aa3229d8247ff5cde1d57f18cad4eb0f109f1380ed640325"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/src/terminal_security.hpp",
+      "sha256": "f5b6fdc687670b5a992c4528aa21d602a3d460585b15ac95edc5b16f6e7bc6b2"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/src/video_adaptive_policy.hpp",
+      "sha256": "95348e65cf0de502192c9472a84044bce3597031356ca5df37a8b114c96c5953"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/src/virtual_mic_default_input.hpp",
+      "sha256": "80377ec344beaaa016fda2d38a870d323ef6b89ca8524d7556dc175abed555dd"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/src/virtual_mic_feeder.hpp",
+      "sha256": "536fcc1998e2b3d87eb858b4ffbf6ac06909479843f327b865153ddf17b1b47d"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/src/virtual_mic_protocol.hpp",
+      "sha256": "8b63a032a78cc7d0474f2a6c22899a4f722341646acbeaded4b54afc01030a88"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/src/wallpaper_win32.hpp",
+      "sha256": "13ad45d8f1b1c6e79411a0f07cbb0d83ed17a6ffee43d463c5f3ba094d8a43f2"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/tests/arguments.ps1",
+      "sha256": "d096371c2bf26360b9c179dee4e30fabe77046ee0d76c8de97684a72e7c659cf"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/tests/audio-phase0.ps1",
+      "sha256": "0c1f009bd484a4eac757b104c38f2d5c5344b21b5d7e98b8587ec6b412f7cb05"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/tests/audio-uplink.ps1",
+      "sha256": "6a515a84b1b02cdd243adadabfca18827c453f8a18bca07ea1efd8e9879fbae5"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/tests/audio.ps1",
+      "sha256": "238a0ee867e4e2d175f22aa6c47bb3f687f539b63860a3a298107be8f7fc63bd"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/tests/audio_phase0.cpp",
+      "sha256": "195650fc4c6171893b795e7dac2e396c7effd9453c38412663ee6af890024551"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/tests/audio_uplink.cpp",
+      "sha256": "a5221e29fcdc704c37d101e23afe3158e2d2e97dd307cca1f492e5a06cfbc57b"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/tests/bounds.ps1",
+      "sha256": "9e6c25d5c8d65e2bce24f09ed161eeb55ebc8796571351b132c31246e206b43c"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/tests/build-script.test.mjs",
+      "sha256": "b770e8210cfbf3408e4b0ccfdb75a9907c400112734af3ee9ac4b18773b39c61"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/tests/capture-recovery.ps1",
+      "sha256": "b93e5239e853eea336513bdc97c1653dfe08890fa473927cf78529a1df6ea2b1"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/tests/capture_recovery.cpp",
+      "sha256": "fa9881c270dabd2a634574bb31caa7576c333c9ef2d1e70d2b710d374b531025"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/tests/clipboard.cpp",
+      "sha256": "3fa91080f990e62deb41272fc1d35614d72ed5a026566c3d140e3da367b844ba"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/tests/clipboard.ps1",
+      "sha256": "ee54d686125d57b71346e8b02c04b88457fe2743adf40ebae2ed52861ec88f42"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/tests/dependency.ps1",
+      "sha256": "1e23966f5fea39be33fcb762a99a09b0270654769ba2a710e58c48ca87926bca"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/tests/display-switch.ps1",
+      "sha256": "4a8fb63236e8693662f5b44034b38b0c560e379a1d6afd43232c293ee7974c9b"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/tests/display_switch.cpp",
+      "sha256": "777cb54f7ec3e26d022dd2a0e47a2bd54379926f7cbddedc13cd2f527a378b8b"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/tests/file-channel.ps1",
+      "sha256": "b28d72472b16ed6156cc2adecac4ea3c6a2a557673b1031de73ed9028a27ec87"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/tests/file-channel.test.mjs",
+      "sha256": "800d7ff25481c7de20ef2715bc5ab06225b3608c2e4d46f9b100e7ed7d89b5c8"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/tests/file_channel.cpp",
+      "sha256": "5aa8a7c1a20895794234f48ee6d8e5c462ded502a40f2e4fb416111665e9b108"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/tests/fixtures/GenerateInputFixtures.swift",
+      "sha256": "e7b9380b475459c24278b5ec797fa7c397f8c146a00c40f94de282bfe540e84d"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/tests/fixtures/swift_input.hpp",
+      "sha256": "01f4ce4f68804a106cdaa9f1bc24ff56a08fe03f4a98a596cbbfb0bcad733c3f"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/tests/frame-marker.ps1",
+      "sha256": "4998625290ad7273688c4609be7a910d8ca3938b63761ce25971f531b06a944e"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/tests/frame_marker.cpp",
+      "sha256": "506da62d577b5643df72fe690ab9a66704f3c2411c3f5479f6a841b2c6aa1700"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/tests/host-input.ps1",
+      "sha256": "80ffa336dd313e29f2419abd138bb1e9db98ca5e9d47ca00a054ec327fe3d850"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/tests/host_input.cpp",
+      "sha256": "4d37abfe9513f493c2754e36897d4c0e8d380c45beeea29c6b4f15ed699b56b0"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/tests/input.cpp",
+      "sha256": "a35078e69bb1f46aa17a7363818ec8edc89f3cc8ef36268280b4e2910570d352"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/tests/input.ps1",
+      "sha256": "532b59a8317c9039e1fb5daa37d03f86142765b81caaf6d10c9bea5385f1b601"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/tests/output-watchdog.test.mjs",
+      "sha256": "b10a64a1498ab52f96d801165f7c039a62e8273f04d6d693dffaf1afc71b6150"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/tests/protocol.test.mjs",
+      "sha256": "ed3e6a492053c139b41055f4025e27e1f634b833c0fc489e06069e73702d9735"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/tests/smoke.ps1",
+      "sha256": "a59c4a32fa0be87d600137480274ec774dec2b16f6d7855e4b0acc5af17d6ff1"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/tests/system-audio.ps1",
+      "sha256": "18b4b9049ae2350e0af0bec8e8b6fe951ff5ccdb02bbbcf3396938b9a162f65e"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/tests/system_audio.cpp",
+      "sha256": "12bfb56310cf3dc03fd66ef2f872c264c0fc15a7d52d3c4fb2f54be02109aa1e"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/tests/terminal-data-only.test.mjs",
+      "sha256": "c25ea47ff8ba1c085b58d245338a0224b9b4bcfe0fef214f9f7ee03ca8385215"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/tests/terminal-secret.test.mjs",
+      "sha256": "cf6e160a4d37c9b219e35641d32c31de4baaacc21e7b5c5bb7a74010f085330f"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/tests/terminal.ps1",
+      "sha256": "6e85ceaffda2ba8f35e6c0ae912b8f79281778bc4819d671b434521338527fa2"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/tests/terminal_protocol.cpp",
+      "sha256": "b615d0a719a7f800730ad48ef0dcb6b41f627f95b8308d7da7e220037fb2e7bd"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/tests/video-adaptive-policy.ps1",
+      "sha256": "38b76992f6fdaf215e17a01737195e1455062f66c59f32b36b0a0649bfa1a064"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/tests/video_adaptive_policy.cpp",
+      "sha256": "379e294f022e8b33e10fffbed81c8c8132246284c4af0d9f7cebbae3be792b1f"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/tests/virtual-mic.ps1",
+      "sha256": "08b87b089d9776bdf93276d093153f9ef38c02dd25d76aeaf3424c692c29c451"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/tests/virtual_mic.cpp",
+      "sha256": "cc3c3ccd50dd00a1fa72b9d791e07f152606e090a0a64ddfd654ad24fa4fb5f1"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/third-party/.gitattributes",
+      "sha256": "fbd6da43371ec5b7d19b260663273749dccd6bb28522926bbb216d44e49e7611"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/third-party/json.LICENSE",
+      "sha256": "62176251affdda17bece4ddd44271d68019e2448ca721d2c1af4c650f29c9898"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/third-party/libwebrtc-no-audio-devices.patch",
+      "sha256": "2a1c6a1da7af13bee5ed069c8d0e0e9882d66c23c26c91370f973268b0da1ad8"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/third-party/libwebrtc.LICENSE",
+      "sha256": "5b22e252fcf23d0e5c1a69a62881b898989d37da3815cab668704388f925ff30"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/third-party/libwebrtc.NOTICE",
+      "sha256": "424fb28c10652969ff75122daabf4155b8a50e93133c02b1b1e705bfe146038a"
+    },
+    {
+      "target": "apps/nexting/clients/windows-remote-native/third-party/README.md",
+      "sha256": "f400d337f6172afcefc0afd3077c1d17755ac6aab874de04dfafdaf23819e626"
+    },
+    {
+      "target": "apps/nexting/README.md",
+      "sha256": "d02ee273f8a9bf05e784005df369a2d8c0337dc8b3370a3f2ff1bff7afea1d43"
+    },
+    {
+      "target": "apps/nexting/windows/NextingMicDriver/include/NextingMicIoctl.h",
+      "sha256": "f9625d23e1cab9737487eff608e17ffd8af58ade6f0372fed22b682a5d9e0ff6"
+    },
+    {
       "target": "apps/README.md",
-      "sha256": "fd9b37b8e4dfb4cc1e403efa521182cd0e8a123ec3c04d8c7573a7c7f32f35a6"
+      "sha256": "f2e91cada501c03e5c0efc3f8bc3923dc35c153f8cf0db5980e0b68ed3cb90f7"
     },
     {
       "target": "apps/web/build-native.mjs",
@@ -1184,7 +1888,7 @@
     },
     {
       "target": "CONTRIBUTING.md",
-      "sha256": "8ad7a293634d0db7759ed3d04309057540c38316f351c5f170021bde25b8fd9a"
+      "sha256": "9b4c7ce355ab18f10a5eb0e1a2ab51f573b46b0aa388a0e97e7ae2dd4551b8bf"
     },
     {
       "target": "deploy/Caddyfile",
@@ -1252,7 +1956,7 @@
     },
     {
       "target": "docs/concepts/open-vs-closed.md",
-      "sha256": "2e1f259ca75cb618be5902a3d95b1fd5f90c0bc0d628d46b5f450398f044c0d5"
+      "sha256": "dbc38b67db7ec2bb646a15eb0c631fa9a9623cdb7e0d807c4a561f5da5b34d92"
     },
     {
       "target": "docs/getting-started/connect-phone.md",
@@ -1264,11 +1968,11 @@
     },
     {
       "target": "docs/getting-started/self-build.md",
-      "sha256": "442120b909f97b4221eca8b00977bef81ff5f470de5be77711342a076f14f5cc"
+      "sha256": "c29963177e4de904e02bbfcfe5c7359fd131b057350363474d524241b9cf6d5f"
     },
     {
       "target": "docs/licenses/DEPENDENCIES.md",
-      "sha256": "45a804b4791184d93a08398c2318868adab0f076cc5ef8c2d24a4e12eb492e1a"
+      "sha256": "9d13b206091519408fa1e43e5ea608a863320681ecdf5807756ed5f87606a449"
     },
     {
       "target": "docs/licenses/THIRD-PARTY-LUCIDE.txt",
@@ -1276,7 +1980,7 @@
     },
     {
       "target": "docs/maintainers/release-and-export.md",
-      "sha256": "fb246ce013002ec96ce36927adcfa884b4a1095839acaf989d7ada5a628de0ce"
+      "sha256": "959841d4173e1b65e8ab259cf0b64b7c5bc21f562bf442b3209cd9bb9866d9e2"
     },
     {
       "target": "docs/README.md",
@@ -1344,7 +2048,7 @@
     },
     {
       "target": "docs/zh/open-vs-closed.md",
-      "sha256": "2feac5b86c9ccb7dd5d65d06960fce9c503398b427e18e878d1d62cfeff5dfc5"
+      "sha256": "4c59163309dcd80d412c20d9b47b02a91848f81ec82a7bcdb1a6fb6819eafbfd"
     },
     {
       "target": "docs/zh/quickstart-scheduler.md",
@@ -1360,11 +2064,11 @@
     },
     {
       "target": "NOTICE.md",
-      "sha256": "1aafb075a512001d380b92dce471b5c64be4bf3e85cb248c05679bff30633456"
+      "sha256": "cbce6086ef23af2371119e89874a9905fd8100988f8f9ca290e37f1ac8de204c"
     },
     {
       "target": "package.json",
-      "sha256": "373c0a1f98a6083905c44cbef7a588d8247b450a3398df78e1a1f81314d56a82"
+      "sha256": "a7f451c3aa8ec78fe566b9504cfa2c3eae83a6f0eaf8e180d52edfdb96fc8625"
     },
     {
       "target": "packages/bridge/cc-bridge/package-lock.json",
@@ -1424,7 +2128,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/bridge-dial-deadline.ts",
-      "sha256": "85e580c4690990667282e512a1c6a632ca3252cf69e21add14e404b5ef334029"
+      "sha256": "e59a9c37ea0e954f025cc97f659a98bb5c17baff63077236b65e9d121b966bb4"
     },
     {
       "target": "packages/bridge/cc-bridge/src/bridge-handshake-liveness.ts",
@@ -1608,7 +2312,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/codex-prompts.ts",
-      "sha256": "1fa092948875997297cc19a423918f79957fc53686ea18e14fa8835a61eb6014"
+      "sha256": "ee00913f126c7c0414f147ec8dd35536e9aab43bfab7b197000ce24676334f2d"
     },
     {
       "target": "packages/bridge/cc-bridge/src/codex-query-bin.ts",
@@ -1732,7 +2436,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/cursor/cursor-desktop-transcript.ts",
-      "sha256": "9d0b2d0f7ce93211a2f7d0ab5ae85cd6e4ee7ec42ec0f105c78e5b4f84b20002"
+      "sha256": "11157531e05992f7dc0f6d9cbfb64f00f6a4b859ec5d3e573b5b7e9df815c325"
     },
     {
       "target": "packages/bridge/cc-bridge/src/cursor/cursor-history-media.ts",
@@ -1768,7 +2472,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/cursor/cursor-native-history.ts",
-      "sha256": "a1f029dd1c60521ec36e5a84bc30e974ac69ce50555b97618fa83262f8a00fea"
+      "sha256": "ce9fadf1f01aef6b11d2b797698dae781e4d91c9623c6cf4108239fdb871e58e"
     },
     {
       "target": "packages/bridge/cc-bridge/src/cursor/cursor-native-protobuf.ts",
@@ -1864,11 +2568,11 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/e2e/storage-event-log.ts",
-      "sha256": "0708eda80c203118e3d3554b448bd5306049e95dd4fd790074e3de6033fab00a"
+      "sha256": "5f95fda0243aaeef5648765710750704087f79d9bf56bcc0c14dbb351500f6cb"
     },
     {
       "target": "packages/bridge/cc-bridge/src/e2e/storage-seal.ts",
-      "sha256": "48b953795f8cc0b055cd7bce21654fc057a336c5df80bb304c5506a71c8b72ab"
+      "sha256": "908ac4bd23f72bf8de6537deff5f70d1940943a9034108bb10cf910a1875941c"
     },
     {
       "target": "packages/bridge/cc-bridge/src/engine-egress-selection.ts",
@@ -2004,7 +2708,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/engine/codex-notification-terminal.ts",
-      "sha256": "a953735e7041a0a2737d2a8e4bfcd16adbaceed401db4cdb888036a47b66a10a"
+      "sha256": "062a7cd677d34c861f5fe0b0742831b1760cee6d262b1565a5decef23bf326d5"
     },
     {
       "target": "packages/bridge/cc-bridge/src/engine/codex-observation-source.ts",
@@ -2080,7 +2784,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/engine/codex-runtime-orchestrator.ts",
-      "sha256": "4fcd8e9f9ff4c017af3bfd6fcece5f70f9c731fd28291367902595f4ef42857b"
+      "sha256": "899ae2d595d7d3b8d1a9b65f6c139210dcd27b6f2c857d632a41f0c10bf45dfe"
     },
     {
       "target": "packages/bridge/cc-bridge/src/engine/codex-send-trigger.ts",
@@ -2156,7 +2860,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/engine/grok/event-phase.ts",
-      "sha256": "811689428db000bed76acf6d624cb4c051edd4e90cbee6689780a693d77219c4"
+      "sha256": "31fc8204ba33b169f475b8270fe486e75f2ad78a74f4b928eb9e31c0a7ab33fb"
     },
     {
       "target": "packages/bridge/cc-bridge/src/engine/grok/file-preview-rpc.ts",
@@ -2184,7 +2888,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/engine/grok/history-record.ts",
-      "sha256": "68aaef389efe775c05929e9bb598fa0cafd245f766c9de4eeabcb1d786f30444"
+      "sha256": "edd0dca15c951cd77f796456ae488c03bf485c99a22822d42212879bcc7476f0"
     },
     {
       "target": "packages/bridge/cc-bridge/src/engine/grok/history-result.ts",
@@ -2212,7 +2916,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/engine/grok/occupancy.ts",
-      "sha256": "d67902e010ac3e69d79df8923577acb6c9ba2c5d65d01a6ce955f8192e56bc9a"
+      "sha256": "144fce8d47d939edf4cf9697f29176eb267c15cf54079b3e49388fa955ee9b93"
     },
     {
       "target": "packages/bridge/cc-bridge/src/engine/grok/pending-send.ts",
@@ -2220,7 +2924,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/engine/grok/permission.ts",
-      "sha256": "e7deb186cac466826c5a8bb6830f17c58ba0ba6b4773973ec227c04da6fea759"
+      "sha256": "cab10019ff182d78ca86b1192363ef28d20a974f6332c10ba0002f4534dfcf4b"
     },
     {
       "target": "packages/bridge/cc-bridge/src/engine/grok/prompt-dedupe.ts",
@@ -2236,7 +2940,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/engine/grok/protocol.ts",
-      "sha256": "b820bcd75960a2939ad7db5e93ccb358598b7d1d2c66ccb971d9c71bf2658c0b"
+      "sha256": "0e43b1de5f7599f48396935ee5bf8e122ee44f8dde82605db6c143e4f1101dd2"
     },
     {
       "target": "packages/bridge/cc-bridge/src/engine/grok/resolve-bin.ts",
@@ -2320,7 +3024,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/harness-sessions.ts",
-      "sha256": "d1f27e6e0de2a62fa512e6ba8b87b2e0c2b1937e2805748c2c3abbbd5533d569"
+      "sha256": "7e05225fd5dfa0f2300c163f36ad419a27c58b0b56fdede301e8f7805424e67f"
     },
     {
       "target": "packages/bridge/cc-bridge/src/host-terminal-inject.ts",
@@ -2348,7 +3052,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/hub.ts",
-      "sha256": "a6324906d095566668fa07fd51b586307921415c77d32879bcbdb3461ffdcea5"
+      "sha256": "e7edb7ebb951df179a1c1ed53b33a1a36156c8cd8c4114658d798a909d139afc"
     },
     {
       "target": "packages/bridge/cc-bridge/src/image-compress.ts",
@@ -2484,7 +3188,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/pty-mirror.ts",
-      "sha256": "8df210614225cdf77ca89221f6b8c781d0d0b4e9390c22a7d318e989564e7f16"
+      "sha256": "428737752d813fbbc814fe5801ace51f7941e0ba6dbd4d884571ac0d8f72d122"
     },
     {
       "target": "packages/bridge/cc-bridge/src/pty-send-guard.ts",
@@ -2780,7 +3484,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/transcript.ts",
-      "sha256": "96943fcb75ea51509eb589a0e2b3bb868e5cafdcc59bd81d28f8b8beddee0e4a"
+      "sha256": "dcdfbb458dc6645df93319e680beef7ce198d3363f8242cb8186f38cc264e3a9"
     },
     {
       "target": "packages/bridge/cc-bridge/src/turn-probe.ts",
@@ -2815,6 +3519,10 @@
       "sha256": "9dd1660be9bbe49fa7c08a6b0b6bd2f4df513d90533e11a91cb22410a7abc737"
     },
     {
+      "target": "packages/bridge/cc-bridge/test/bridge-dial-deadline.test.ts",
+      "sha256": "074baf0b97661ec0945aae4e84f089222cd4848ae3a69535b65df710eda97a2f"
+    },
+    {
       "target": "packages/bridge/cc-bridge/test/claude-notification-tracker.test.ts",
       "sha256": "ec99d1820f7aed2bcc1f62eddbe256b34889cdc15e7c3a330e9718cbcff39c98"
     },
@@ -2825,6 +3533,18 @@
     {
       "target": "packages/bridge/cc-bridge/test/codex-item-projection.test.ts",
       "sha256": "542051b1714f53178cafc28dfa5ba5833af9a0fe1fb3f4ae5f241ea9a9d361c1"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/test/codex-notification-terminal.test.ts",
+      "sha256": "be61af15a3b051e890d621cb7f9ef319c82559dc6adba6c406c4d11ae51eeab3"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/test/codex-prompts.test.ts",
+      "sha256": "9880730dd75dd5dd6cfe9da26041d1f12ae7591d20f3311da4e899d42b8db9f9"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/test/codex-runtime-orchestrator.test.ts",
+      "sha256": "d3ceffcec98e8115ad69fe588231937c0f4791c884736137cebd7a37352f48c0"
     },
     {
       "target": "packages/bridge/cc-bridge/test/codex-sidebar-unread.test.ts",
@@ -2841,6 +3561,10 @@
     {
       "target": "packages/bridge/cc-bridge/test/cursor-catalog.test.ts",
       "sha256": "97044fd966e5c8c1c2734476ac4ac2df47936e1f5e3f39a612749ad4e62135ab"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/test/cursor-native-history.test.ts",
+      "sha256": "3b30aa30096039a1a8d7140d4f1d51c6defd3f83fc9251c9cdb23f7c0e5af411"
     },
     {
       "target": "packages/bridge/cc-bridge/test/cursor-scm.test.ts",
@@ -2867,8 +3591,28 @@
       "sha256": "265b5a19e8f288c2da8a6100b1ca510230634a7e48df5cc462e3c6060932f40a"
     },
     {
+      "target": "packages/bridge/cc-bridge/test/e2e-storage-seal.test.ts",
+      "sha256": "f0789c31b475503b9f51e74651d2e91f6a0b41649d0401d5283e16aed3c644b3"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/test/engine/grok/event-phase.test.ts",
+      "sha256": "6bfd47a71c7b516aed19313fe871e614debf0b247f57e6b5cf00c21f778d2346"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/test/engine/grok/occupancy.test.ts",
+      "sha256": "5f5782297f526e386b4a5a1b6b3843ab1a6ffa11b58829f4e8d31b5146a3aa98"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/test/engine/grok/permission.test.ts",
+      "sha256": "ff8423bff3f3aaf96b5d489c1082725602995f272137e939b76e68aa01322132"
+    },
+    {
       "target": "packages/bridge/cc-bridge/test/engine/grok/selfhost-isolation.test.ts",
       "sha256": "f93a8cfafa080bec805ad2cb15e1931af916951feed561afc0d7682cfef8bf5a"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/test/engine/grok/turn-lifecycle.test.ts",
+      "sha256": "382091f6d1c812b79fe83a1ed363facf2e664293e16a2d087629fe42df599b88"
     },
     {
       "target": "packages/bridge/cc-bridge/test/file-preview-workspace.test.ts",
@@ -2899,6 +3643,14 @@
       "sha256": "4338605b849c03a1885e49365adce9ab462ee9a68819e90e3ad2570d94a05a75"
     },
     {
+      "target": "packages/bridge/cc-bridge/test/hub-send-receipt.test.ts",
+      "sha256": "4ee1c60399dab1176cb0a6fdf2546a6323a4b1fa28b3be02363964d68ab88a51"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/test/hub.test.ts",
+      "sha256": "819428225ac6a419a0336ad0e6c8273b8aa471bbaf8f1524c7c25e6acd3d4368"
+    },
+    {
       "target": "packages/bridge/cc-bridge/test/local-channel-allowlist.test.ts",
       "sha256": "25305319900c4174b987e920f27c0be261545f9afca32b770622e77e641d67ed"
     },
@@ -2917,6 +3669,10 @@
     {
       "target": "packages/bridge/cc-bridge/test/protocol-vectors.test.ts",
       "sha256": "0dd97c8d9845cde68e3bef79893bbddb4c816ad8ad2d7e3588ddcbc34504eede"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/test/pty-mirror.test.ts",
+      "sha256": "10f952b702b08689bccf273a9a175afe3ae95b5c86b50eb983103c7ca3353ddd"
     },
     {
       "target": "packages/bridge/cc-bridge/test/scheduler-runners/dispatch-quota.test.ts",
@@ -3117,6 +3873,10 @@
     {
       "target": "packages/bridge/cc-bridge/test/session-ownership.test.ts",
       "sha256": "79bd775d7b2854dc4486745fef664ab33d5c85a222a1d58730bea5e5dc933bfb"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/test/session-reading.test.ts",
+      "sha256": "1ae05b66156ba6487a1afa6c943538d3aa62a8b57ca70481cd6f9b67cae853de"
     },
     {
       "target": "packages/bridge/cc-bridge/test/session-snapshot.test.ts",
@@ -4584,7 +5344,7 @@
     },
     {
       "target": "packages/README.md",
-      "sha256": "7b62d2f3c73a26e61db1b2caa764084cfc3d773754b1377a51b4b5d4c4bd72c6"
+      "sha256": "af843b4e8aefb22166ed614877b9ce33e0c261a4b23213abec11b2230eaa6453"
     },
     {
       "target": "packages/relay/.gitignore",
@@ -4719,20 +5479,404 @@
       "sha256": "12e67a034d21586dd5787534916a26a0cc2fe5ae4172c0cbb4404fb13fa66b61"
     },
     {
+      "target": "packages/remote-protocol/Package.resolved",
+      "sha256": "051a1d28bdff3f1b985783635c65036525815c918d9f32eb656642badb4553c7"
+    },
+    {
       "target": "packages/remote-protocol/Package.swift",
-      "sha256": "9d3adb1bda96956aaed5a1ea634f45f6ae65da92145f26da5605c5458ba86bfe"
+      "sha256": "40b819e3907477a317074d4d63c60dbfef59e1496f6838bbbc6cf9185d58bd1d"
+    },
+    {
+      "target": "packages/remote-protocol/README.md",
+      "sha256": "5e70786de8b6e46e7369decea7aaad2115332b9df85144b91b42d6c6de44a546"
     },
     {
       "target": "packages/remote-protocol/scripts/terminal-schema.mjs",
-      "sha256": "60ba71b09bb8e0d1d1ce7a2df09147513307fda3ce198431d9f8524dadfca7b3"
+      "sha256": "996bafc7177da22867d920da32218930b21b663d875fd4712a806c4c31cb140c"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingNetwork/NetworkActivityWriter.swift",
+      "sha256": "8913bdd0cf07e83f8e250126a88fdb858b5a5f5778da0ac2db13de8aa6793f83"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingNetwork/NetworkAgentCore.swift",
+      "sha256": "6702e0483422ba09c5e00ab30ea9591601918829b4cb0144f808fe69652391fc"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingNetwork/NetworkControlClient.swift",
+      "sha256": "1f97464504e20f5b973a8d5dff8bb3358183e78a298e0b88c561956f8aadce52"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingNetwork/NetworkIdentityProof.swift",
+      "sha256": "bfbf2167696c092d169d1fdcb7db3c74d4699b2316b44587e58a04bb1d912d4b"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingNetwork/NetworkIdentityStore.swift",
+      "sha256": "221959e3a3de65a6e6dd0f9714fd316cff8dfda0881af580ac66a2e8ae5c93bf"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingNetwork/NetworkLocalServer.swift",
+      "sha256": "799f7143661b63205ae61c023da21bd5b9e50a0b98f50746786a8a5ba230ab36"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingNetwork/NetworkPathClassifier.swift",
+      "sha256": "8b1c5772bd6929e040a930c9f80404c4e5bc8972bd5109e1409955f128d88f57"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingNetwork/NetworkPeer.swift",
+      "sha256": "fd105e0bc4ddb102e7a6a5ee56a05b87afb26b18f69ecc5a57679a3ee6688ebb"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingNetwork/NetworkPeerPins.swift",
+      "sha256": "5dc6c15e679928e00c43e3811e6f78e7b8118eb8c5921efb9fcbee0ce643d8b4"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingNetwork/NetworkStreamFrame.swift",
+      "sha256": "da6b7cb60a91aaf25ecc1a0b6090c82fb73b859e532f5990e580ee9a6c75a143"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRealtime/main.swift",
+      "sha256": "2c38b5cb6856c3f7825c8a4e0567cec0f58bb64d82c8e3a14c97556827347a07"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteCaptureProbe/CaptureMetrics.swift",
+      "sha256": "fba3cbcfa63d95382090870f1e6c41265d8f93fad8ae655f943290cabe9d3e68"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteCaptureProbe/DisplayCapture.swift",
+      "sha256": "e6c6108ae371834d95fd0c1d3a0cbf8063c648baaabef4baed68dfd48b87bbc2"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteCaptureProbe/HardwareEncoder.swift",
+      "sha256": "0c89804c6ff1f2a79b9c2bd1e33ab493470b81d6f6ffa0c6601fe02e2c6d6fb8"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteCaptureProbe/main.swift",
+      "sha256": "ccf88a7fc576854f4db47a323ecfd2235f2d47209fbc5d3330f4bbb313d3ec66"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/GhosttyAutomationAdmission.swift",
+      "sha256": "275bbbc69e77d3efaa4eae745eb6136b3b8cffa012783732f01f845f8a81acd0"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/GhosttyScriptExecution.swift",
+      "sha256": "199079a5f01140b17f45444774d24626094804bc41989d48735c0a24a44d61d7"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostAgentActionMapper.swift",
+      "sha256": "91d466f080fcfff5eaa159cfc5cebcc7ef6a7b955e076136e0e990d49cc3bc04"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostAgentContextProbe.swift",
+      "sha256": "3c186bc205fc50d330d1bc95ae7830d8fc27c0b0dd6961561e6262353a3db38e"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostAgentControlCoordinator.swift",
+      "sha256": "295dab238823dc640853a5ebf650bdc464ff480e8341d3d07767842ef27b4ab8"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostAgentControlLive.swift",
+      "sha256": "8ba8046235d5bd620600f7733018b9e20a0d08300f10b574946e91770f619532"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostAgentControlServer.swift",
+      "sha256": "21a5c9640e19d910750ae7d43d25b156b28f41772bd011e6e26f632185fc4a88"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostAgentControlSession.swift",
+      "sha256": "3c3cb5fcc0dec7a1d454d161cb94df12d7c378d3e7af5cc03f86f2da4c1387c5"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostAgentFocusObserver.swift",
+      "sha256": "1126550c0fc6e5f6c967300390b6544daf94d1844e65dd2e5ec3ee39d3932d93"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostAgentFrameEncoder.swift",
+      "sha256": "5e1c2c5b363f38cf82ce75889c16445f5419bd8e7b55d8588ebfabc9a8110402"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostAgentIndicator.swift",
+      "sha256": "bfb1dcb8fcf266b9881e7d0d69bde0d91357e17394120e19c06bfc9f7594509b"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostAgentObservationSignals.swift",
+      "sha256": "75dcb886b96519f1d00eb94180ce4ce2dcc0b36cbc7d51d865e18d606a6c4ac8"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostAgentPaneBindingFile.swift",
+      "sha256": "282c7848673787aadc261bc75cf28bf77e325a14ae23510bf986dea507cc38eb"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostAgentTerminalBindings.swift",
+      "sha256": "4b455d935783d7671baa573cb6e1ccfe590cd86b624c80fa3cb5ecf76c0d47ac"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostAgentVisualProbe.swift",
+      "sha256": "7f9513557ded8d6b5b7230b7725b683baa98961ea40346443b9d0cb7d6c20011"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostAppAccessibility.swift",
+      "sha256": "89bb6133b2938f13afcb7148a6247ee418b17e706a6835d784a226248fde5a59"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostAppControlCoordinator.swift",
+      "sha256": "ae076451a77b4014ffd6dfb741b57e3c8ed4eee087cfe3456666ed5c0029f62a"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostAppControlEndpoint.swift",
+      "sha256": "d4f62e159d5ea820672684d8988bf32e530a8b405d607cefd874336f48d44ab0"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostAppHumanSignals.swift",
+      "sha256": "a7e105759effa56ff090b48ecb6a632714e740db8d50c22a4bf3b7d69803f27d"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostAutoUnlockCoordinator.swift",
+      "sha256": "1909f9f77045932fc468c4352b2d87927e4a8d9ee7fbfc682ac48bcd61ebaaca"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostAutoUnlockCredentialStore.swift",
+      "sha256": "f4982a5fdbf054a547ab53c7c5d928b30dafb9122e0da6a5eda4fcb25c41a311"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostCaptureStartRace.swift",
+      "sha256": "9e3105b6307b753ae8ce6c4fb8aff95da2c558092d7bd4240c7dd89fecb2feed"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostCaptureStreamPolicy.swift",
+      "sha256": "f6ac8cedcd90c76062f0f32700cc7b0c583e4f79323e831c0bd2a7a5ffe3584b"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostCodexCopyCatalog.swift",
+      "sha256": "ab0ff8e4c33bbb4e66b8e78ffe06d35d5a556b862235da602ad738b0e8362f72"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostCodexSessionResolver.swift",
+      "sha256": "1b7b8dbdd03d7744912f16eac9946026ff37e49fc35270707f89a85f5f159621"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostComputerFocusProbe.swift",
+      "sha256": "94f3837aee69d16e5784a2ebfcae40535e18266fcf58af5612d9dba324101bdb"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostControlPlaneClient.swift",
+      "sha256": "eb40a276cb91e4bffb9c0b6be3b6b64dade9aa6146398c866e9121a45177cd11"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostCoverCapture.swift",
+      "sha256": "810df8987262730609c3b54b2c8a7aabcdd523f021b4b78f65277a0a08c0e0a2"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostCoverPublisher.swift",
+      "sha256": "5a62664cb4bcc9de9407f74b9cfd855374bf1e070edaeb5e89a2592c061483ee"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostCursorAppearance.swift",
+      "sha256": "885002766933e41a1c0e6f7813a6df6dfe7192db51b73498aaa267386f4bd70f"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostCursorSessionResolver.swift",
+      "sha256": "42fa2602c5643dd2bb1be1b08f74586da0d96c62cc6bc1a0f727aecef2b5186e"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostDiag.swift",
+      "sha256": "6dd87c64f5aaac0cf16a591b9fc07d40646a2dbc0e7a493ad3becf58b83c0ac0"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostDirectDisplayFrame.swift",
+      "sha256": "619762cf44159ec81a114171fffcf5ac6a82caa4dcc2021eb79f797eae8fe948"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostDirectSignalReplay.swift",
+      "sha256": "9790b835bacd27431cafbaad0bccd92cd279be7523e6755c6de4a5302dcfbb7f"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostDisplayCapture.swift",
+      "sha256": "277e2c091d203d1d059fafd36c04556f6a4cede24f9ff121f834057db3ed1625"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostEnrollmentCoordinator.swift",
+      "sha256": "83c445d380abc771e66f51eda82fcbf4e5e1123bc0fad51413249ffd5df9995a"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostFileTransfer.swift",
+      "sha256": "553bc21eaf1d9e21f7d46fb546b5600dfd83191934bbc389e7658a2c04603671"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostFrameCadencePacer.swift",
+      "sha256": "6d13a4bd0d2c597c4703708efdc957ece1b0ad89bd4fec0f62c17f466dfd25d5"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostGhosttyPaneHandshake.swift",
+      "sha256": "49e8eb0841477fed0a275d75c1900d9071f0aee29cbeea6f95c4ef2f067bf880"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostGrokSessionResolver.swift",
+      "sha256": "964c4bacc2142741130959c9a9685ce3cda30254db268de8ef55c72355ce6af8"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostHumanInputMonitor.swift",
+      "sha256": "43300e550ac1be63ee1be40704c67c7598f3c9266342e64317c38c0e569f67a2"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostIceCredentialRefresh.swift",
+      "sha256": "cc4cd335e6bc98ed606c7baec11021131093d319de69895956aa675faf582ebf"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostIdentityStore.swift",
+      "sha256": "bafd86fbc8e1daa1d99308c11b1d7f970aa016321b3784494a7b96a0f87316c2"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostInputInjector.swift",
+      "sha256": "5d087deb102820b7b162e24e806270948e0de0f940fa87e19fb4989975fc2c9e"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostLocalPrivacyMode.swift",
+      "sha256": "b93346946dcc5e14639f619bb690e8b9fac79a5ed35aef3f62576a504a37b76f"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostMachineIdentity.swift",
+      "sha256": "abcd7e944ffcada48ff58dae67d0fe69330e49d18c6dac02ebb73084b5bc880f"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostNearbyPrivacy.swift",
+      "sha256": "437b5eb119be908b55d1bd479ad9897d487a983b26b08062cef3bba202fe4891"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostNextingSessionResolver.swift",
+      "sha256": "d5fd5ff8035c03262c24ef25d481a72aab7a38fe68d68f0a7ef80a471a271188"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostPermissions.swift",
+      "sha256": "a28433909226db66b98475b504221fe5c1f40e31e114c76321dbdaf60ce1ea92"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostPowerCoordinator.swift",
+      "sha256": "f5a203ec652da36a4000028a5b7b5abc6bbc1d512727004eee1ee2c8a1d4d1f5"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostPrivacyCoordinator.swift",
+      "sha256": "c6fd01aa2b1b7054bcfbc47fc6032c08531cbf88d08ab612a4e839bf6f03bf78"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostPrivacyKeycaps.swift",
+      "sha256": "2d7c5cb1d0ab87b0f5cebfece2cfda6451a65ab9f54cbcf1403810d0f5f70f46"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostPrivacyPolicy.swift",
+      "sha256": "32438a780ac7cc2878e0b07593fcd5bd5f2cec4af07f400d3485419147940657"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostPrivacySystem.swift",
+      "sha256": "326638f23f15d2a3a8cc7daeaca1f39b87b245061a44d24aec4595a4c14d3dce"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostRealtimeWindow.swift",
+      "sha256": "7727062419d05b4dba9f2c5a0513f8dce68cd0d79ba56dd43e3a0773c6caf02f"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostRemoteMicIndicator.swift",
+      "sha256": "981371bdaca6f7899f4b8c750389c2c58b6a6a4c5bd16b981fb7e39a2a5db454"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostRemoteMicIndicatorPolicy.swift",
+      "sha256": "239cffa1fbb4e7a1f4d89cab579220ee2dd42032ccd4f611e62513a0d4768516"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostReplayBufferPool.swift",
+      "sha256": "a1f3e21d032ed0afa4c663dc71bedd9d46f263630d65c1c05aecedcd5d063b2f"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostScreenLockMonitor.swift",
+      "sha256": "7b26aa46eb40cb7d544916ce69863ed18376df07bf9e363b91aec67665d915ec"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostSessionCoordinator.swift",
+      "sha256": "a6567de74ca6b889a614982ce609b021a0b14ce0682dd6a42f2490a0b41c7275"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostSessionDiagnosticJournal.swift",
+      "sha256": "7a1164304ca31569904c28d84dde2ef56e1ed8674d3bf8cfe6defff7834e9841"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostSessionStateReporter.swift",
+      "sha256": "fc00919da43e0b5bdfe2505295e89ace83a015bc11ddffaccb0347b6778dcc37"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostSharedKeychain.swift",
+      "sha256": "1b8786e26b1e5e065dad99526f1199224e6d65968233eb63f313e5702112f4aa"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostSignalSessionLifetime.swift",
+      "sha256": "f8f465dc5cf3ff9048fb190226bb90a25ea3c4b0051b71f7d345af2fc9f6ffcc"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostSystemAudioCapture.swift",
+      "sha256": "aa0af72a31f9f7fc058eaebf6eb390a29841b5578e6ec478677ad31bd16105a7"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostSystemDialogPolicy.swift",
+      "sha256": "ec65338a016fb62a3f89d323fc598af395f5b8dd41461062673be360d81b47fb"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostUnicodeKeyboardEvents.swift",
+      "sha256": "43c42091d7120f122aea5180b1151090c63649c6623019123f7f26d300ba146a"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostVirtualMicCoordinator.swift",
+      "sha256": "85d69cbd8fe90c9383007ffbc42318f40b6ea1772de1609984bc705dd15439ca"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostVirtualMicDefaultInput.swift",
+      "sha256": "d37b9caa9601d7d6f508eaad8c8526d24772935d2cb1ac5c422acfa563f0d9a9"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostVoiceApps.swift",
+      "sha256": "c01012ad1ddc9f25f162ab9db0abf1af08313b0bbfcead186983d14ac5951d07"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostVoiceElements.swift",
+      "sha256": "35ba5ed137a9706344b59e9dc22c4e2c0df1cf1d6e437d1a6defc9d47fbbf83d"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/MacPasteboardClipboard.swift",
+      "sha256": "56a73f6d698d683fade961caf89c149cb4c4e6bd85c3e13f7e8b0b79f73f136d"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/RemoteMacL10n.generated.swift",
+      "sha256": "66020335573da99053b35d7f2788bbb7f296b811926bdb57b98256479f0c240c"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/TerminalHostControlPlane.swift",
+      "sha256": "f6d795d8d9e2123c1e9262c3c7dfe2d914d4e95b48eb77c946036b10b5ce3e4e"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/TerminalHostOutputPump.swift",
+      "sha256": "5fb7016e06382b2c63f9b0635fe3d422db68fc6ad9a8708d2ef6da0950af273d"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/TerminalHostRuntime.swift",
+      "sha256": "f2512b54c4898e0f0d487bb81cd655c60decd10a832f69689f1b2756a4421200"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/TerminalHostTransport.swift",
+      "sha256": "505ce402ceed774b76be61b615bb226be7c3b35a3a564d5fa96f5aabd62f7579"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/TerminalManagerIPC.swift",
+      "sha256": "4968717a792a1d4b26c253bc623d86588f632e3aa1e1473afd7fd0d6bafbc017"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteMac/TerminalOSAuthorization.swift",
+      "sha256": "cd1bb5377a2a3fcb6b0ea7c850e580dcb975e7df8cebc92ab60027b992507d71"
     },
     {
       "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/AgentControlMessages.swift",
-      "sha256": "206c7e008d9e0bc8cdf5f7fa872a34885c06ebdc65c7e32419e9d86f4597b2af"
+      "sha256": "1092176eb8eb69731d20b84fcf69d370bf7f6498351eb09fcf70fcf991fa1721"
     },
     {
       "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/NextingLocale.swift",
-      "sha256": "b5e15d946f591fdc45701b852e2f398bb2b84dfaabbc0c3246d18b5c5fbea44e"
+      "sha256": "46b5e7c246ce5389b78fd06e75bb38a6a4183e5d077fc00d245de236185604bc"
     },
     {
       "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteAgentBindingRequest.swift",
@@ -4740,7 +5884,7 @@
     },
     {
       "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteAgentContext.swift",
-      "sha256": "26233bde7d858857210f3e4164ab5948a04540b807ef8c5499a640f34952f616"
+      "sha256": "72146306627684866f31d0d1e70b90fc6308c5929b2ea8061cad67bc48f2312f"
     },
     {
       "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteAgentObservationGate.swift",
@@ -4760,7 +5904,7 @@
     },
     {
       "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteClipboard.swift",
-      "sha256": "c03c75b367872f8a02b6ba587e291abacb39fbf9ac46347886228d2a0cae44b4"
+      "sha256": "8b19dc18a0eeea682718432582ee4acdec01b122c7ea4e2fc8977ce4daa9b73f"
     },
     {
       "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteClipboardSession.swift",
@@ -4816,7 +5960,7 @@
     },
     {
       "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteControlPlaneEndpoints.swift",
-      "sha256": "3cdd31d053efe21fd45584ceed80957dcb5253609aaa309ff36e20d5359c9e96"
+      "sha256": "9243fb41f914b60be12639947a7cf33abedeb4e608423328708d9a38c641a3e7"
     },
     {
       "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteControlReadyRequestPolicy.swift",
@@ -4868,7 +6012,7 @@
     },
     {
       "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteFileSystemService.swift",
-      "sha256": "d988941ccf453778bf71788f0efe52c8e387a629e2a41e9b13d268c2ff1fa8c1"
+      "sha256": "583be8afbaa5e40e03a4ae6090626f28e448d0ce68127f5a971c919ff967eb0b"
     },
     {
       "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteFileTaskEngine.swift",
@@ -4876,7 +6020,7 @@
     },
     {
       "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteFileTaskModel.swift",
-      "sha256": "00961979561f6723b0f47430b8d974a260cd27a66116a8d4857c9f41f40eb424"
+      "sha256": "ab3a9ee8c811ecff177f7e7ba3ba12829f1643954f7cf4e29204346e55c4d084"
     },
     {
       "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteFileTransferEngine.swift",
@@ -4884,7 +6028,7 @@
     },
     {
       "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteFileTransferWire.swift",
-      "sha256": "65ecb29b4c88e93c4b13f3d76e18e58bab0ae59dce375176f2d94272f1dbf3fa"
+      "sha256": "4896aeafeab8819423089244fbce87329ab39ec00c8de3673a0e60e4f56a20d3"
     },
     {
       "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteGeometry.swift",
@@ -4900,7 +6044,7 @@
     },
     {
       "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteHostAgentPolicy.swift",
-      "sha256": "23edf93012f9d5d07dadb356167233b744bb5759b1c4460f3172f7614170b210"
+      "sha256": "d5141810c6911400098bf75cb09c4f3f75d0d6f5dbc18e471276c45128d1447c"
     },
     {
       "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteHostClaimDelivery.swift",
@@ -4948,7 +6092,7 @@
     },
     {
       "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteKeyboardOverlap.swift",
-      "sha256": "8a2e072e5c54db221cd65e38a7fbafcdd2b481954926ad6cc7b78aad4ad6da0d"
+      "sha256": "ef9e65c59bf6cfb26058c4b9a9b90821579fbf95c1718d79a9f5a9cfc22612b2"
     },
     {
       "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteKeyboardPictureLift.swift",
@@ -4960,7 +6104,7 @@
     },
     {
       "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteL10n.generated.swift",
-      "sha256": "170c846f15c9ec8dacd6d202a3d4099917d224b6fee9b7792d5fe316f832e475"
+      "sha256": "2e91a27ff3a5ed44874269388aaf1e612bee1c85024d22ac4da3b383143cfd16"
     },
     {
       "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteLocalCandidatePolicy.swift",
@@ -4968,7 +6112,7 @@
     },
     {
       "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteLockAgentPolicy.swift",
-      "sha256": "20f8dcba8662c06e81b5334d0f7a930dda271cdb03becca4703de78e349c0751"
+      "sha256": "df3002ba3fbd50695dfe2859eb9307d68644a49b4d291bc7aa6268191eb67b01"
     },
     {
       "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteLockScreenInputPolicy.swift",
@@ -4988,7 +6132,7 @@
     },
     {
       "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteMicWire.swift",
-      "sha256": "d529a3415c861ae872d7e440a77d90f3f6a33fd2abcbc4d35baa4168a2d2a5fe"
+      "sha256": "024479f048fc464aa1e5e20c64492cdb790e5c10973880a4a5157d254bb93e6e"
     },
     {
       "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteMobileGestureArbiter.swift",
@@ -5001,6 +6145,10 @@
     {
       "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteNatTraversal.swift",
       "sha256": "76d7cb711a8570cb367f86da99dd8cf0da57d7a272f220237879f47daf860d28"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteNearbyPrivacy.swift",
+      "sha256": "abf4849206ecdb2abd144cd2f98490a9e4d4d8a2fe4e6bdd9d550e7a0093e1b0"
     },
     {
       "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteNetworkQuality.swift",
@@ -5029,6 +6177,10 @@
     {
       "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemotePrivacyChrome.swift",
       "sha256": "8f1512607deb3e65096294ffcec66d05c37941d910c0327adf2e649e9fd7ff9f"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteProductIdentity.swift",
+      "sha256": "2f91972c719c34236f33b56aa0c7bf5fec4492afddfadad495731e83c62f3b19"
     },
     {
       "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteProtocol.swift",
@@ -5060,7 +6212,7 @@
     },
     {
       "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteSignal.swift",
-      "sha256": "3877681d5d6c00ac92e5ec641e5d859c5cdafe5b42569fb38e11654115be8a83"
+      "sha256": "634b529f869933240a1677b7a7be54fc84b5fe959e34c753dc1010d24ca95922"
     },
     {
       "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/RemoteSignalDelivery.swift",
@@ -5136,7 +6288,563 @@
     },
     {
       "target": "packages/remote-protocol/Sources/NextingRemoteProtocol/TerminalWireSchema.swift",
-      "sha256": "c8d55a29ce7baf9255d4d0877d404c9bf556d27c0382220002eb34a8eaa8993d"
+      "sha256": "629a365f9a9754fb80ff32cce46e0206b08202414554f074d042e40e9d5e4ce7"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteWebRTC/DiagnosticVideoDecoder.swift",
+      "sha256": "7dcd828eb017d1c7a36c7ca2ac4cd548eaba6427a99e255905d07cce9d7074c2"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteWebRTC/LatestVideoFrameStore.swift",
+      "sha256": "1f9429a3a37d4f9c2485bc952ecb9c3abc64ca2e7eac5d82b8aa3eaec11c9c1d"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteWebRTC/NativeDataChannelEngine.swift",
+      "sha256": "42f09460468c92be17c672593bc385dfd6f02c0ce19d3d7f83446ed7766a7d48"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteWebRTC/NativePacketLog.swift",
+      "sha256": "ae2db1147fdb23bf8ee81d2bf42430da1a458120a9a4d47ef21d3c7ac63a9853"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteWebRTC/NativeWebRTCEngine.swift",
+      "sha256": "00907588ce0aaff4bc58c628d010a0d5fb196abf40a30907eb0c4f9527173234"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteWebRTC/RemoteAudioPlaybackSession.swift",
+      "sha256": "3fd1355a345efa08741d251dd3f342bf86f694da1e03c4ccdd48a78c1ac5b81f"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteWebRTC/RemoteCellularNetworkState.swift",
+      "sha256": "5aba038a99565de3a86c45e3418f4ff358e55337206aa9fc33f0af1e85c4cf97"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteWebRTC/RemoteDiagnosticUploader.swift",
+      "sha256": "cc10330919ce67f6a49c6b57278ef327d43474b18cef030e7fa472fc783ef153"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteWebRTC/RemoteDiagnosticUploadFailure.swift",
+      "sha256": "f8a37d7866f58d4d32830570e922a2664753d1112545edc059c34d270d88c495"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteWebRTC/RemoteMediaActivity.swift",
+      "sha256": "30d9718f5af41a4a5dc5a2a941b15623f004bf582c381e58836829197035e2f2"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteWebRTC/RemoteNatPmpClient.swift",
+      "sha256": "e9e15a19939f1cce31ad2dfe85aca78cce1fd26adbea2f6ca1eeb89c1f87a716"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteWebRTC/RemoteNatPunchProbe.swift",
+      "sha256": "51b352998ef037359331fdc82e9d253aa617f2cad9953785fcfdedab044ad5bc"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteWebRTC/RemoteNetworkPathClass.swift",
+      "sha256": "154bc6d793bb064733a0dcb723dc951f4c21cd67ab8191881b6bd724e0ce1d14"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteWebRTC/RemotePathArtifactUpload.swift",
+      "sha256": "778a243c4abe7910075e19d0c8c3a54c63c421a74c0a08bfe1590df8e43a4e6b"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteWebRTC/RemotePathTrace.swift",
+      "sha256": "1267d0d11108e608bde688e09cf54c63d8b75fc353d86389acf6a86fe33bfd90"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteWebRTC/RemotePersistentStun.swift",
+      "sha256": "151934ee83d0f5d9ef2e862f53b59cb1cbe4d38c6af76833850c3eccbb238f65"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteWebRTC/RemotePipelineProgress.swift",
+      "sha256": "c9adaf40c996f222b30a3b9366bfaaaac81751114295e4428eb2f25461d8e281"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteWebRTC/RemoteUdpSocket.swift",
+      "sha256": "42edbd6667f9b83b687834ce2791155d1b7f5072eb2a60e65374c8d32f6ca727"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteWebRTC/ScreenFrameAdmission.swift",
+      "sha256": "542c62856ff4aa35ba84acc42121dd0f3ba46ffdb1b25107b97de5633957e8ee"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteWebRTC/TerminalControllerTransport.swift",
+      "sha256": "5937b921151167b4618c07c5111109c504d53591a679bb2b5b3a013bd4953be7"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteWebRTC/WebRTCAdaptiveVideoPolicy.swift",
+      "sha256": "b00adc403bb4e38dfefeb9da6b3eb216dc2ba63bee9298f8bb824583a4a3dbb9"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteWebRTC/WebRTCAudioBuffer.swift",
+      "sha256": "31a69d8699db9cf4a6fd0792e0ebc6947b44db42c2c5065e92ee1f6a49b8d79d"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteWebRTC/WebRTCAudioReceiver.swift",
+      "sha256": "b3d78f7c83f70d3903f365d380d3fe8bb422d077eadc343aaa4ff2ae838aca55"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteWebRTC/WebRTCAudioStatistics.swift",
+      "sha256": "a18fd6b27d568ff6f5def73d9074c2f3bb1cc8bec305259e72f93bb54f0b22ab"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteWebRTC/WebRTCDiag.swift",
+      "sha256": "d982010436cc0605920bbc0ae0bb2beb7a84dc594e1afdd9a56a2690bb5717f0"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteWebRTC/WebRTCEncoderPrewarmer.swift",
+      "sha256": "234ce3cc90594006629baf12c55d275b6bd2947ff67031b27924db05e1da36da"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteWebRTC/WebRTCFrameSink.swift",
+      "sha256": "4b3d1bab48ebd87b20893def6b3a963ba6b33ef58fc0a679acd7c5691f99840c"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteWebRTC/WebRTCIceConfiguration.swift",
+      "sha256": "69af5fce673d7c11d6e7613f6a06ae5b4ad1e5630099da1c769f4fac33dcc82c"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteWebRTC/WebRTCIceDiagnosticJournal.swift",
+      "sha256": "14cc5e1758eccc2c184204d3eed59750bd1a32f44c613322d704a941c88f7c04"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteWebRTC/WebRTCIceDiagnostics.swift",
+      "sha256": "35901e38dd1f0f9fbdec085a764f58ca553cfa16e88f8c57bd96295842c16620"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteWebRTC/WebRTCNativePortProbe.swift",
+      "sha256": "c20fbdaf2a45d03b0a1de772662bf09264d95feddd92e674e8ad671877331245"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteWebRTC/WebRTCPeer.swift",
+      "sha256": "755b98c4937ea253fea107f27cdf33feb10b942ffc3c59643565e0babc05482a"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteWebRTC/WebRTCProgressiveAdaptivePolicy.swift",
+      "sha256": "e8c808220b2907e8178df0d1c1c3f768e9867b23c6fec98287b82d88da10a459"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteWebRTC/WebRTCRelayHealthPolicy.swift",
+      "sha256": "3becb6bb893c0805d8a4b80446145fa3d146299f500e5ccab0578bbdbd72ab27"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteWebRTC/WebRTCRemoteMicSink.swift",
+      "sha256": "f3227ed044127ccbfd8f31400b94f3a6683d4a12e50836bec8b1cdb584e1850c"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteWebRTC/WebRTCStatistics.swift",
+      "sha256": "a5eaa3c806e3a764a9dc252af13e562f31d5a35bb287c4d3070e48e7a6fbc831"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteWebRTC/WebRTCSystemAudioSource.swift",
+      "sha256": "744b0632aa855f18525f8a0e65dd0037aefbdf19b1b53ba8ab2c27bc5b51b396"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteWebRTC/WebRTCTransport.swift",
+      "sha256": "52906dd306edbe8cbd2d322955f548a09a8921e7c88c944fccfbf4e5087b7278"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteWebRTC/WebRTCVideoCodecSupport.swift",
+      "sha256": "8ba116bc21c8afac21c3ebb73ab0a4bf8637ce94a18e1e05ecb8ae92e7187561"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteWebRTC/WebRTCVideoDecodeRecoveryPolicy.swift",
+      "sha256": "c11ee517dc952acd38512fac5854fbf90abd8ef0e4401826e7c50f7a18c7f1ed"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteWebRTC/WebRTCVideoPendingContentPolicy.swift",
+      "sha256": "9e6e7bf08c729903d8ee039409eb14b96c48842683de413598ca116294d31d69"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteWebRTC/WebRTCVideoSenderPolicy.swift",
+      "sha256": "f7fd3696ef9fb99cd27ba1fcc0127dd91b6dfe7614bb015de302bf3ec4cc3368"
+    },
+    {
+      "target": "packages/remote-protocol/Sources/NextingRemoteWebRTC/WebRTCVideoSource.swift",
+      "sha256": "5b5454a8504afecd0138e36f1c76a2404bcf630c44154b27ceaafe29cf96c48c"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/Fixtures/AppControlFixture.swift",
+      "sha256": "54e411131abd3d65865b8a4a16929dbd94d2b89fb4638036f8ba8c80ade66d16"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/GhosttyAutomationSafetyCheck/main.swift",
+      "sha256": "395d3778dd83e0b8740287bd9e338e12c0b9a9dc26788fdd7a789f5a28bdbd73"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingNetworkTests/FakeDataChannelEngine.swift",
+      "sha256": "cff54e35281bf2e7026b64c8c93c61cda89068fb0bb035b613e1dd4d097997dd"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingNetworkTests/NetworkActivityWriterTests.swift",
+      "sha256": "010c055c801e8f577d8d1397404499e2cce2d921f9c4c079868b8d20ca402348"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingNetworkTests/NetworkAgentCoreTests.swift",
+      "sha256": "d0fe6dda1ae59877c8b41c9a67977829923aa343c251153fc0e27e8ac82bf6eb"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingNetworkTests/NetworkControlClientTests.swift",
+      "sha256": "a0c13e72061fdabc83fdad339ad3d587bd180dd807f4fc153aa61e1f0c9b3d67"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingNetworkTests/NetworkIdentityProofTests.swift",
+      "sha256": "4025f23e30a2f0eed893db771ecdfeb8ddcca7536d8c1747da68ed9a732aeee1"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingNetworkTests/NetworkIdentityStoreTests.swift",
+      "sha256": "b9ad57e4c4cf018f1834901b9f0a6064fb3aaefc8380b21fae06c5b519060d4d"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingNetworkTests/NetworkLocalServerTests.swift",
+      "sha256": "7be76b3331815bd087fd42c859617b3c3e0c926c938027353e884bf69cf0930b"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingNetworkTests/NetworkPathClassifierTests.swift",
+      "sha256": "f26f59b99ff15e35ef917042aacd6522060365cf72520da29893273d5e9dc21b"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingNetworkTests/NetworkPeerLoopbackTests.swift",
+      "sha256": "b0cf5e350f6320ad731dbec67f15a70b24d66ae7eb50255fd271ddb1e913b608"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingNetworkTests/NetworkPeerPinsTests.swift",
+      "sha256": "a13ac32d854bff4aedf943d98d8eeec96cadc24e57853bf225e75e0613c76082"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingNetworkTests/NetworkPeerTests.swift",
+      "sha256": "4b66e537aa405b9382c96d986777655000c603032fe959f9203e90009cb950f1"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingNetworkTests/NetworkStreamFrameTests.swift",
+      "sha256": "0965d3194aa67775baafeafd1fb9b79d28e1830afeb4a3727661416259d42cad"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingNetworkTests/NetworkStreamTests.swift",
+      "sha256": "f85b7234c50a6e49cecc8a41d34a53c20af1721ab2320410cf094c31e748275a"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteCaptureProbeTests/CaptureConfigurationTests.swift",
+      "sha256": "095ca89ee1247c9b1b4650aaaee3d6d64ad0133a4dc33e4fc86325b9572a26b5"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteCaptureProbeTests/CaptureMetricsTests.swift",
+      "sha256": "3f8d59c4ca1b67a1167d2ae4a1331330836d18028a9990f1abc7dea2205877a0"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacAgentControlTests/HostAgentActionMapperTests.swift",
+      "sha256": "81f0d7dc80c8ee079a7ea62cf42e31dd8f1f899a8a012a08446e880ecd1b645a"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacAgentControlTests/HostAgentControlCoordinatorTests.swift",
+      "sha256": "3705c84d529837f6fe3c3f33cc4bf2a49b39d32e677b07b543b675cd2e94a8e2"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacAgentControlTests/HostAgentControlServerTests.swift",
+      "sha256": "80ca845ebeea8ef24047cf0ec816b4d8f0ad10a4e8ab976b4f6289264428c2c0"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacAgentControlTests/HostAgentControlSessionTests.swift",
+      "sha256": "1e7620660861be450545e8d78e2c845e807072ece4b2fc80a5707e4de8e71a95"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacAgentControlTests/HostAgentFrameEncoderTests.swift",
+      "sha256": "35207c19afc720f0095957c13a123fa673db6a784b56da64baded017906c0923"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacAgentControlTests/HostAppAccessibilityLiveTests.swift",
+      "sha256": "fcbb8047a8ca5427bda4de18bca6ef3613020e4831a3d5141bdf63df983c82e2"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacAgentControlTests/HostAppControlTests.swift",
+      "sha256": "d6d065af28541e81441382d03854b650b4bba6ac45a10803a7228e20ef3fbbb7"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacAgentControlTests/HostCaptureExclusionRegistryTests.swift",
+      "sha256": "fce4de20fa96e75cfb9382cf5250bca39cae29f7717a72c41378647e96fef788"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacAgentControlTests/HostHumanInputMonitorTests.swift",
+      "sha256": "4691e0e9937faf0b5d63cdf811b3742b08f621bffcc6021d3e2e1f0995fe204a"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacAgentControlTests/HostRealtimeWindowTests.swift",
+      "sha256": "78b81b2c1deb9971f60b8aff03eacd3a647136864a32e98b6521046304231f26"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacAgentControlTests/HostSystemDialogPolicyTests.swift",
+      "sha256": "a51084cf7d86adb6a8dbad19c40d5c02a86ba790782f730dd85acf85114b1c99"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacAgentControlTests/HostVoiceScreenTests.swift",
+      "sha256": "2fbb9ee8de1143ed0d006d547d3ebe3291de1a9bc078ebc65cee10f849dd7108"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacCoordinatorTests/HostCaptureContentEvidenceTests.swift",
+      "sha256": "a11ca81b8da2fefd3f85ef19547d2992c7c9365cd6a94bb4eb66a5a7c4370315"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacCoordinatorTests/HostCaptureEpochProgressTests.swift",
+      "sha256": "40b9f822e271824460e0d818dbbd5c6698b32fb860eff69643e1b29308cacfa9"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacCoordinatorTests/HostCaptureStartCoalescingTests.swift",
+      "sha256": "f1e93306a3b1e0d92ab188709c5a58fc15ddf0579a7302a522c3db4cfb455125"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacCoordinatorTests/HostCaptureStartRaceTests.swift",
+      "sha256": "5b7c7b66603a72c0d7b2250ea06b1c10b09cf141e08577b541d0523b853c8f58"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacCoordinatorTests/HostDeleteRepeatTests.swift",
+      "sha256": "107f20a8f9e4144ac2dd7ee95bac7a375b715b15029ab1d541ac83366ace25bc"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacCoordinatorTests/HostFirstFrameWaiterTimerTests.swift",
+      "sha256": "ffa6d13e4b990153d5ed60f7b8c88ac1bdaed73ba1d697cb964b6dc4e0480cef"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacCoordinatorTests/HostFrameCadencePacerTests.swift",
+      "sha256": "9a4e75fbad7141438be2d059d19652c8d307ab21df6b7f96103278797ee761a9"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacCoordinatorTests/HostHardeningTests.swift",
+      "sha256": "d6d5a28146a37b77adca4cabf8c731fc4200886b8d082f582f2dee63e48fb221"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacCoordinatorTests/HostInputMicHotkeyTests.swift",
+      "sha256": "e624886504595ec61ee1d85210bcc1122e352616fb204f18f6d4dad914caf3ad"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacCoordinatorTests/HostPowerCoordinatorTests.swift",
+      "sha256": "01df5b03df50a0a32c704c9554e424ce446fb1db40c0164c03e0364ee6d1ce62"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacCoordinatorTests/HostRemoteMicIndicatorPolicyTests.swift",
+      "sha256": "db83a25080402bffb7f13680d8adc7a835103b6ac26cf5fd02f187cdd6fd4972"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacCoordinatorTests/HostReplayPoolTests.swift",
+      "sha256": "d3da26afcfb8bbf33ba4e25535b10ff8b9b393dc1000e89dc201bf9d6ad8867e"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacCoordinatorTests/HostVirtualMicCoordinatorTests.swift",
+      "sha256": "3c98737d718493a4dcab2baf37cf6e41604898c995e62c06877ec5965a565a1a"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacCoordinatorTests/HostVirtualMicDefaultInputTests.swift",
+      "sha256": "6e69d6f0123ecf36cdbeb2e293c9b4fb7aa7fc5c215e223f1db7642bd52b18e7"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacCoordinatorTests/MacPasteboardClipboardTests.swift",
+      "sha256": "a6a583c3852b1afade97a1b31ff1514974c16efe60235ab20694e3182a2414da"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacPrivacyTests/HostLocalPrivacyModeTests.swift",
+      "sha256": "a9e695bc8a1a06c15432f6142f010133706b2a104c5518b6992595cd8e1e5bb7"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacPrivacyTests/HostPrivacyCoordinatorTests.swift",
+      "sha256": "051f1b48834c2bc302af260b2760ff2fa5e242df5adddf8c548bb7e9f1cd1ace"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacPrivacyTests/HostPrivacyPolicyTests.swift",
+      "sha256": "39022b09a60214471e17c9b6ffb22cc1ec646167290ee708440b7369ab39bc27"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacPrivacyTests/RealLocalPrivacyModeE2ETests.swift",
+      "sha256": "3a00cb67b41aa723170325dacf5cd5979fc9f2cfb75833415c4255b8406fdba2"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacPrivacyTests/RealPrivacyExclusionE2ETests.swift",
+      "sha256": "cc3a2d9360067b4cf49ca1a3414b6ae7b620d1276d53b9bb766c1eca1738d9e8"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/CGEventPosterTests.swift",
+      "sha256": "7d1da234eceac07daeb2c47fa2498a7055716483cf8733b4a3f2566bc1c17887"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/HostAdaptiveInputCapabilityTests.swift",
+      "sha256": "13312a08c948016f76ad9919238b894c8dcf4996a641c1cc5cf30bb648046471"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/HostAgentObservationWorkTests.swift",
+      "sha256": "1367969275fab1e8df36ba971289c9e802692f224c7ce041303e413cd9282d6a"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/HostAgentPaneBindingFileTests.swift",
+      "sha256": "166d503f767a001af803d651347a4fdba7d62e3ff64d437b91f72c69a7636929"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/HostAgentProcessProbeTests.swift",
+      "sha256": "bc34ca46ab6b4f11eec7f269df5bba19d6107d1660cb1d51839ef2c5e4335659"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/HostAgentTerminalBindingsTests.swift",
+      "sha256": "5f47275bd5ef5ef2a4e695157507d098ebda25f749480278d40aef2737381f71"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/HostAgentVisualProbeTests.swift",
+      "sha256": "6948a490e0d65720d535ded119251cdb85ff85b726f3422882793165e157db96"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/HostAutoUnlockCoordinatorTests.swift",
+      "sha256": "50b6762d98d6e49e6efb690911cb29516ef3f04dea16c108e3e2244fed24f72a"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/HostAutoUnlockCredentialStoreTests.swift",
+      "sha256": "eb3ac3c764eadb8233d946a72b096e580efac7d14b25f8870b4e327c7a9d5c5e"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/HostCaptureRecoveryPolicyTests.swift",
+      "sha256": "47b9671d44990a2fbd916600f196981cc496ee80529b86cc420939624b1eb83b"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/HostCaptureStreamPolicyTests.swift",
+      "sha256": "567ed12ef74d6f3eef06d81b6ebdec2258824cdac8a7819b6cb17094cf476f5a"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/HostClaimDeliveryTests.swift",
+      "sha256": "0abceaf8c2c5172f7131b8f29a17c2b54bc0f387e02bae3152fc4f2f57a88d92"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/HostCodexClipboardTests.swift",
+      "sha256": "026aa0dded322fb4c42786739001af12719b32a9890ff0d4a41bb04a68337362"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/HostCodexCopyCatalogTests.swift",
+      "sha256": "dbf2c7b67f67ebe83e62efef19b4e3bdbaf5612e98827a8a74b7220e4983b35b"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/HostControlPlaneCoordinatorTests.swift",
+      "sha256": "c45f9905097ff6eb2a7d2e9f5491cd21c4479ff9efe27f9b1a3a4c371ee10cb9"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/HostCoverPublisherTests.swift",
+      "sha256": "160be2f390bae90350e0fbf1d4b2229d2d9c3e5b113073f76ec01c48f9b5a041"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/HostCursorSessionResolverTests.swift",
+      "sha256": "0d4b2a0beaa54a42a492fae37fc37e7d81dd7b3fcec3f87a3f40a8eb9e3c8031"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/HostDiagLogPolicyTests.swift",
+      "sha256": "2913d402e74b19f95987964c49b2c5d2e7339fc751bf4408f4f6687f0d402e84"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/HostDirectDisplayFrameTests.swift",
+      "sha256": "7a42f5cf833567e983231816cfaa83be24aa8b017d563855d73fd893f901a2b6"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/HostEnrollmentCoordinatorTests.swift",
+      "sha256": "5d120ce069574f2127a782138373ef456d791d06cc94b615d398f7ad2846a61b"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/HostFileOnlyClaimTests.swift",
+      "sha256": "3d75c949bbede7990e4645c24ffd49819ff1ae63123a7ad0c4356d51f733fa0b"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/HostFileReceiveDirectoryGuardTests.swift",
+      "sha256": "29761510b8dc0161858f38b55bccc57c3a4b863deeeae230eb8b05e70e4d9416"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/HostGrokSessionResolverTests.swift",
+      "sha256": "844bf1156405675ecfccd693b738245a4f75286b5ef8911826ab244a6d6ac1a3"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/HostIceCredentialRefreshTests.swift",
+      "sha256": "2f80efe04d6d950198474b1dd15e62d8adda2786450936c84f53831166bd1694"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/HostIdentityStoreTests.swift",
+      "sha256": "03fca37ebddbc394ba96fd530a99cc8a58e724a535120182889600d88b268ad3"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/HostInputInjectorTests.swift",
+      "sha256": "ab3994de745aeea76ad8f9090c9874958205776b3a9604972abd8ef9030bedab"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/HostLockScreenCapturePolicyTests.swift",
+      "sha256": "ba1dfcd76074cf619237d16bbf56160f7b8bec0b97c260dcdbe2de73920a9fb0"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/HostNextingSessionResolverTests.swift",
+      "sha256": "4798f6a136da386dd602bea1bc6aa3b6e579804fda0c33e11ec474732d2164a6"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/HostPathUploadFailureTests.swift",
+      "sha256": "2d0f28d6b403e26b225484ff92bca39281963a72a1b0284f0f04c8e6dba4aab2"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/HostPermissionEvidenceTests.swift",
+      "sha256": "c1634e7bb2566303ab933ae6afd47772bc29f3709f866d986bef00e22869dd60"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/HostScreenCapturePromptPolicyTests.swift",
+      "sha256": "b6e6a93afabe4e5971d295202b03b7796006420a8aa4ce5b986d27f5eed2a51f"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/HostSessionCoordinatorTests.swift",
+      "sha256": "f99b58713b14a8328f44c6f8fad59767a9f7b234010e7a8339b0b4d08be92c84"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/HostSessionDiagnosticJournalTests.swift",
+      "sha256": "1b945cbb4c222f9d20766dbfe50c7816f6bdde663f52e74f15cd1aacb9bfebd3"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/HostSessionStateReporterTests.swift",
+      "sha256": "dce56f554843ea5aa8f292ca4ee92ecfd52356c8bb2208ae8326a696a8f4d1ed"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/HostSharedKeychainTests.swift",
+      "sha256": "9aaf482d0d1c7ce45a1be4c96c7b272971565148a359df8fd67f252a94eea958"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/HostSignalSessionLifetimeTests.swift",
+      "sha256": "123f2aace056a6ed9b28d4d282ef21816a2ff5a6fab4585e3f955499cb24b1ce"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/HostSystemAudioPCMTests.swift",
+      "sha256": "02cef79ca22d600cbce6a591f0edb2dbf7e7f96961b72725af6df8b74e5b3d38"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/HostUnicodeKeyboardEventsTests.swift",
+      "sha256": "ca776aaa2db8ce3accd0170aaed4f63c97596b11b4daf1f19d055fa1f64f5275"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/HostVideoCodecCapabilityTests.swift",
+      "sha256": "50e27b016b075d7c52e7242fec2177a9c0a14fe026253c8511a6bcce4a28e5f8"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/HostVisibleWallpaperTests.swift",
+      "sha256": "5603078e82d49645090f0742634459942bbf3b48e21b1c7ab84dde34e24ec5c7"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/RealSystemAudioE2ETests.swift",
+      "sha256": "51dff9b89255fac411774eb7d4cf7e1d778d758229c623a921288cece57b8683"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/TerminalCredentialRevocationTests.swift",
+      "sha256": "5fe5d73c778dc9ec2b49a543ab67fc119ef6ae9d3eced79601ed0875b8862dcb"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/TerminalHostOutputPumpTests.swift",
+      "sha256": "abf0a7644d6cc98ea20a33d98177030891cb98b9f4b1132ff3d260b9aa34d9a5"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/TerminalHostSignalingTests.swift",
+      "sha256": "eed433ee6100fc5bff4685dc610046da6b379cfc7d687f229154237dde805e32"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/TerminalManagerIPCTests.swift",
+      "sha256": "efd4518bf4b96a0934fe37599fcddb94577ad6a971b21bd25dbc92cdcc16e102"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/TerminalOSObservationTests.swift",
+      "sha256": "3963565b972fa27ad0a33dd51305eadea6f4438f8b26f784a6c7dbfc7c6d5167"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/TerminalPolicyFreshnessTests.swift",
+      "sha256": "b8cb4077797f2f01bf1f817f0769fad6fb49e4fc0776bfa2eb9012b618a953d4"
     },
     {
       "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/AgentControlMessagesTests.swift",
@@ -5220,7 +6928,7 @@
     },
     {
       "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteControlPlaneEndpointsTests.swift",
-      "sha256": "0b045a775a4ac4b9f380f3aa3990f6ff0a6354ad32df068901ec9a61a8b22f6f"
+      "sha256": "1d9601bf0846a2af72dd3999e65f99dfb9881a65e04b63cef8328ebdcb484b7a"
     },
     {
       "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteControlPolishTests.swift",
@@ -5276,7 +6984,7 @@
     },
     {
       "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteFileWriteGuardTests.swift",
-      "sha256": "6279f09145c4c015642976df422cdb4febc811559cf864a60ec9d9be354f1be3"
+      "sha256": "06c69bb4c0b7c4c9d416e8c2383c0bd45bdfc833113d13fbb6afa387c2e040c7"
     },
     {
       "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteGeometryTests.swift",
@@ -5292,7 +7000,7 @@
     },
     {
       "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteHardeningTests.swift",
-      "sha256": "434e15dcf40ae6c98918784978f4b78da96b0c71324f75c6dfa239f770da55a3"
+      "sha256": "9592044782d4a8337bfa1ba1934fb206b783162ac33e9e528780bdc65e5f8ce5"
     },
     {
       "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteHostAgentPolicyTests.swift",
@@ -5340,7 +7048,7 @@
     },
     {
       "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteKeyboardOverlapTests.swift",
-      "sha256": "a1db4af567a4e7cc77d429459dbd0ba9478004967c3da00ba17acb6836990eee"
+      "sha256": "7053b4bd022923a3ccd4c9afa0b14edf134bbfffe7accb0366f0a9529d8ba9fd"
     },
     {
       "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteKeyboardPictureLiftTests.swift",
@@ -5349,6 +7057,10 @@
     {
       "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteKeyboardPresentationTests.swift",
       "sha256": "10ef68ff56703b1e3c69a767ae8c95ee4245205a48209bb028e43fcb08217de0"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteLocalCandidatePolicyTests.swift",
+      "sha256": "3ebcd9e85da6b3db22af92c58172c6bfd990f751f1ebabad5d374ac4ea2b9489"
     },
     {
       "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteLockAgentPolicyTests.swift",
@@ -5379,12 +7091,24 @@
       "sha256": "4a0fe284b3764c429774ce2f19a9755ddb765d4b40d3fa42678eab48f2e3be21"
     },
     {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteNatPortMapTests.swift",
+      "sha256": "4047a1e86d39021fa11701f7334604bc1387a3b62956ee4041d6fdb546443b4a"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteNatTraversalTests.swift",
+      "sha256": "188abf454b1648c2a4b3e7a5ac265de9c1b82761f2a07a49e953d9f6f18905e8"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteNearbyPrivacyTests.swift",
+      "sha256": "e20f78ac82d34a740f0b5f30c676fc4041fc29f0f08273cea34d79e7a0621085"
+    },
+    {
       "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteNetworkQualityTests.swift",
       "sha256": "3d488f4a51aa09be7eabafc88bbbaafdb47aa6c761ec6d8a7328cbf78f6fe888"
     },
     {
       "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteNextingSessionIdentityTests.swift",
-      "sha256": "1820a05e39bef6807c398c67472b283158ae51d65a1513d91869cf8c945c2b64"
+      "sha256": "bbc38d050efc73c5edf2f55112f1d9e036e16c081b8d1f9e9fdff256c4aa8aad"
     },
     {
       "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemotePointerMotionTests.swift",
@@ -5405,6 +7129,10 @@
     {
       "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemotePrivacyTests.swift",
       "sha256": "1cfbd6ce6554b0b97734cdb2ded1ebddab9fc5aa6d6eedb9097860486f7f6119"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteProductIdentityTests.swift",
+      "sha256": "c777367bd48ff3bd51eb8485b58cf915f3e4d2b3936fdb564b2a3fc069da2ab8"
     },
     {
       "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteProtocolTests.swift",
@@ -5436,7 +7164,7 @@
     },
     {
       "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteSignalPongOrderingTests.swift",
-      "sha256": "b00744c7ab66aad193d67de24aa3d4bf9b64a9574e632d196b3651f7233ec033"
+      "sha256": "e2441dbcbb427b2dc4696418758e5646ce7eef6266ee7ec28f63456274dd6831"
     },
     {
       "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RemoteSignalRecoveryPolicyTests.swift",
@@ -5499,8 +7227,292 @@
       "sha256": "60676a468f10b5624f243107e89417fd92343e8bee448a2fd7f00546f9174694"
     },
     {
+      "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/RepositoryRoot.swift",
+      "sha256": "871dbc92faed4d0c4b2247c182458c6753f2936be7799c6bda03988391f96e95"
+    },
+    {
       "target": "packages/remote-protocol/Tests/NextingRemoteProtocolTests/TerminalWireCodecTests.swift",
-      "sha256": "be40407eeba7cda20c319747d42ead91ed922a5b8df0cae79db5ae6c1eddca36"
+      "sha256": "f647a7e61c2aa6c9d145298e7ddac0e34677bd024abfcfcac8efa7fcf33dbe81"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/DirectEncoderLatencyProbeTests.swift",
+      "sha256": "0a8a143d1db76dbd286c2a76c7f93e4696424ce8cab2c1a34039c74d498e9981"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/DirectFieldCadenceTests.swift",
+      "sha256": "115323a0db759cd12e9b27f1e94b5cce2d975ed2cd760480d72219128430f1f3"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/EncoderPrewarmerTests.swift",
+      "sha256": "8a743277f415aef89b0577a052670ced5f7e0e18ec16cefd2af91664507bd046"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/LatestFramePumpTests.swift",
+      "sha256": "59962da81c413976eb4f5abfe23bcfe7274985c6bd40436f0fec113f0c57e11a"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/LatestVideoFrameStoreTests.swift",
+      "sha256": "2bf89cc0ed9cd822b4a1be3d4039ac0f4bfebed39345339da7347609839e9d93"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/NativeAdaptiveBitrateLoopbackTests.swift",
+      "sha256": "7e03db6d59893fc916d0d150e1f7fe85991f6bd6ac73bf5ef7bf298e51198ffa"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/NativeAnswerPoolTests.swift",
+      "sha256": "60379ffa6c7c4d3ef0c9cc72d9ae964f09259e6a6f06ab5ee8ffae25103c7081"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/NativeAudioLoopbackTests.swift",
+      "sha256": "92da050744047edd3f5b5fc9ffbf681ea80b9fd0e9372e9506e65155f9fc63c7"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/NativeClipboardLoopbackTests.swift",
+      "sha256": "06d4cba56c10e85d23bcfc96c95f476edcd1576579e01709b87c9c2e88e73a4a"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/NativeControlChannelCloseTests.swift",
+      "sha256": "6a8bf2b780fff75f4f5ac948cf79b421574a91680a54b4877b0745841b897099"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/NativeDataChannelLoopbackTests.swift",
+      "sha256": "2b4e436af5f81a710a29527f1b2697d9f73bfb9b5cdb4dd887653ec0650584c6"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/NativeDiagnosticLoopbackTests.swift",
+      "sha256": "59c372aee31bf1b3882b154d80919941a517dc40faaee30749cc4b694f5c98a9"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/NativeEncoderRateReplayTests.swift",
+      "sha256": "b96eab0c3047a965225a6101388df71ef30b56c1b428973937834604101977c6"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/NativeEncoderRecoveryProbeTests.swift",
+      "sha256": "dd9fcee96b4ad6b1865de70c2d3ccd73f5338a6a2ed5c3aac9f59d8dd2b40b0d"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/NativeHEVCLoopbackTests.swift",
+      "sha256": "9364795f71093cb5e07d1dc986d9d39db0469191c45031dd7da79ee3ece059d3"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/NativeMotionBacklogTests.swift",
+      "sha256": "7d11b1fe6ba16040bc107db1121459db7e2176c06bede73249cd8c9303bb045c"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/NativePacketLogTests.swift",
+      "sha256": "027fb63871017b7497f02e454423731accc81dc8a5697dad4194dde27106338c"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/NativePeerFailureCallbackTests.swift",
+      "sha256": "6e756d9aa7e15243053e14ba3e0089b715e7e530796fa7503006d4b09367c000"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/NativeTurnPrewarmTests.swift",
+      "sha256": "98f09eeb8deb81eea579dbe4aaf530c302c7975ca9c6ecfb48ac973f1dbd928d"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/RemoteDiagnosticUploaderTests.swift",
+      "sha256": "579ad78a9ad876a19755e30d1be56bc500e7cc35a98a77d5c2a719c4415895a9"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/RemoteMediaActivityTests.swift",
+      "sha256": "0ca4f9628cd24b63cd17135700cd489f86fbc2254342b15f201f21360a645887"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/RemoteNatPmpClientTests.swift",
+      "sha256": "32c9bd506610c47777fb037a11bed0d43db07889c1843c5d6a5e8360c4de273e"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/RemoteNatPunchProbeTests.swift",
+      "sha256": "ede404dced3bc602bb8f451db4beba394e4e4e32bed56bf42fdf0e0f2cadbb3e"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/RemotePathTraceTests.swift",
+      "sha256": "71ba15aa90ea9b473ef41746d2fc956c6a919be2de52d29a93c9a614a34368da"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/RemotePersistentStunTests.swift",
+      "sha256": "42997b7ef81a21c8105344e23cbcd7894a06e5f7668071c6c7304a3da33d281f"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/RemotePipelineProgressTests.swift",
+      "sha256": "a1d4dc997951f756a073f6c9a5a2d7e66020635dfaccbe39d87a2cd3d85d1925"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/ScreenFrameAdmissionTests.swift",
+      "sha256": "6a7614aca576e58d9af4d95e225d60a25137f418f1e73ffad60f626c5b576343"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/SecureEnclaveSpikeTests.swift",
+      "sha256": "254c7d06f9db7b65092553ee4577b8e9085cad924c78b38b2620d7bd3f3f4e5e"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/TerminalControllerTransportTests.swift",
+      "sha256": "5f19fade8168bb7ac1454561918fc6f38572920bce676187a548f2a6dfa0c426"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/TerminalDataChannelLoopbackTests.swift",
+      "sha256": "acd70e42837b30e91b8d28a5231893cf5e80dee8803130543e0bd7b660905e02"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/TerminalEventQueueTests.swift",
+      "sha256": "ac357f2f35e111b402a39a6262cf3e73545d4e930ceb32573c0ab32d698c38fa"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/VideoDecodeRecoveryTests.swift",
+      "sha256": "22011c0048321810bceb855780d6214c1eea267020a62d97afc2c6f0c0da58ad"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/WebRTCAdaptiveVideoPolicyTests.swift",
+      "sha256": "833211c8224ed7a35f36b2eded9823aff4774d42499dd625cd3744fa8f295c87"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/WebRTCAudioBufferTests.swift",
+      "sha256": "2a118043e4a6694cc668d38f110d78c69f66faf82b0cf67e854a86ca6f391520"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/WebRTCAudioStatisticsTests.swift",
+      "sha256": "aa8917118b2a219432b01f45edbc287154469e7e8262c84bb24aeb10e0dd9bfe"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/WebRTCCellularReadabilityTests.swift",
+      "sha256": "a680c04410d21176d3725eb99dc4287d640ddfa6a3e0f5189a3f77f902c0ec38"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/WebRTCEncoderRateLimitTests.swift",
+      "sha256": "8e0249ff5e0c8544b16adeeabfeae5ad95de534eb7c181fc7c4630cc9ab44a49"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/WebRTCFixedCadenceTests.swift",
+      "sha256": "0f79dcf75c88fb7aedf01f06972910fb8b165f7b021a3aada791ccfd34acb27c"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/WebRTCIceConfigurationTests.swift",
+      "sha256": "6111815f8ebd49da8fd130a6e433eb0d9d141c97be3594e1e3671c802282b621"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/WebRTCIceDiagnosticJournalTests.swift",
+      "sha256": "a96f37f1d96d9cf92563391421c0c30d756a517c968de37e81851571b2528145"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/WebRTCIceDiagnosticsTests.swift",
+      "sha256": "b09ce3688e5bf028a3e6b0a8bf29c50102266932f71f38fa1afae1561505b6f6"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/WebRTCInputRedundancyTests.swift",
+      "sha256": "7b7f21495c5c05e9bbe346f78a4e492626ebdd0c40d21a1e0634d0f463ca2ee1"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/WebRTCNativePortProbeTests.swift",
+      "sha256": "9c7e9ea41ea0438fba8503221f457697b62ee64a3fe2cfab37d739c52ea9a9e7"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/WebRTCNetworkDelayPolicyTests.swift",
+      "sha256": "1c1e0a8932fb0d9275fe6ac113d7fce4ddc547b1e2c413e93d5ee2169b5ab4c9"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/WebRTCPeerPolicyTests.swift",
+      "sha256": "d700a3fd4f6f661e0abe626836eac1b2444a1b13b835590faa79e1f2cc9f5aa9"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/WebRTCProgressiveAdaptivePolicyTests.swift",
+      "sha256": "252d784ca1ae066eb9d8e64a36f75dafb59ae0894853b644429f7bf1278e6bf3"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/WebRTCRelayHealthPolicyTests.swift",
+      "sha256": "df887aad083b19ddb6cf5bc0b39c2f80026a99bff7c42cbd82c38a876bc53687"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/WebRTCRemoteMicPeerTests.swift",
+      "sha256": "49aa584e790cf0de087f74aaddb83c1eef8a3ab2b032f539c8773a7a133b2c50"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/WebRTCScopedDetailPolicyTests.swift",
+      "sha256": "af3bdcb3b303bcf337106ba9fe300022fbb6281e00c765352dae3e9dfff44e77"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/WebRTCSourcePixelCeilingTests.swift",
+      "sha256": "d0f49328ab536d702f4a7afb06bf63a7f5de7e03022b3d49165a7d6d4a98f5ca"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/WebRTCStartupHandoffTests.swift",
+      "sha256": "c85bf02a449467d991cf219110d0a0602a2cf95664f1ee20d1dca9a288dfaa50"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/WebRTCStatisticsTests.swift",
+      "sha256": "eacf3a76e8973025db9e12f65194c58b3c68396b3cbb9f7c22d7245c577abe4d"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/WebRTCValidatedBitrateFloorTests.swift",
+      "sha256": "953adcf813781a7cd79c24f3b1dec758763f6a9d90a70747f0699306879a67b4"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/WebRTCVideoCodecPolicyTests.swift",
+      "sha256": "653db1e0f0e5f2001762350c1fc94a36280555222f491e04efc626e517255f6b"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/WebRTCVideoPendingContentPolicyTests.swift",
+      "sha256": "891458acd4ec889518091a63508236651da9bb3e3ff8280bffdfbf715fbb1976"
+    },
+    {
+      "target": "packages/remote-protocol/Tests/NextingRemoteWebRTCTests/WebRTCWarmDetailGateTests.swift",
+      "sha256": "34aacbb80258c8f4a432def8c16d1a325b9e40d042c42c686f7c61bd222f54aa"
+    },
+    {
+      "target": "packages/remote-protocol/WebRTC/android/artifact.json",
+      "sha256": "24f7294bd12e0dd9ac93978e891760e6a641f60fd85bca073a40a4e988cb2b16"
+    },
+    {
+      "target": "packages/remote-protocol/WebRTC/android/build-aar.py",
+      "sha256": "cbf919d38bea73f25cb5f56ff0e3c67609521e7829e96147e4b0ea62430f8600"
+    },
+    {
+      "target": "packages/remote-protocol/WebRTC/android/depot-tools.version",
+      "sha256": "2bc1aab578e75fe04d20f038e6a2a430721b8d5a0ef87693ef2c00a278db7084"
+    },
+    {
+      "target": "packages/remote-protocol/WebRTC/android/Dockerfile",
+      "sha256": "c9d70f835b0a927de31375eb0a4a06c182fc646b62b5317e3c494b5900c5ae99"
+    },
+    {
+      "target": "packages/remote-protocol/WebRTC/android/fetch-source.py",
+      "sha256": "46925f173883d33fb21d865c69f445262217c42f2ac102988f895f5f87b04628"
+    },
+    {
+      "target": "packages/remote-protocol/WebRTC/android/test_prepare.py",
+      "sha256": "65e7db2b9e721d4c07aad46916f6316510223dc6083964150175d831034350cd"
+    },
+    {
+      "target": "packages/remote-protocol/WebRTC/patches/.gitattributes",
+      "sha256": "03312c8a8cbea9238d1aaaa86ad7f8283cb59c0bd8c58f318af0dcddbdf35762"
+    },
+    {
+      "target": "packages/remote-protocol/WebRTC/patches/0001-consume-answer-ice-pool-before-discard.patch",
+      "sha256": "443a2cd67307c75331d66b28b4da015b4ea9a780f5eb75709204d920333b22cf"
+    },
+    {
+      "target": "packages/remote-protocol/WebRTC/patches/0002-screen-transport-recovery.patch",
+      "sha256": "4ee2b9622b9e756968a585ad6d365fe690b42a89f1c04dd5db234f81029225f8"
+    },
+    {
+      "target": "packages/remote-protocol/WebRTC/patches/0003-bound-screen-alr-delay-backoff.patch",
+      "sha256": "4d7da44ad39ae891eafb7e0f1e37c9e0cb78af2f5524f3a48e7c562083d13489"
+    },
+    {
+      "target": "packages/remote-protocol/WebRTC/patches/0004-restart-screen-estimate-after-outage.patch",
+      "sha256": "bfcd3e54e883836a6a9efee250a2aa53f9bb4cb8c08976cc9bb69b7a725d720e"
+    },
+    {
+      "target": "packages/remote-protocol/WebRTC/README.md",
+      "sha256": "a3e71ca8a80513e31cfdf5f75ab18a97b6ec101e74534cdbbd0f551d7b5c37a2"
+    },
+    {
+      "target": "packages/remote-protocol/WebRTC/webrtc-build.version",
+      "sha256": "56c5cd892d72d633f03e10f325ed6d388d038887fd063edb2834d53c5a5fd728"
+    },
+    {
+      "target": "packages/remote-protocol/WebRTC/webrtc.version",
+      "sha256": "647641874b3d241edad1541b273ae517e6dfa4fc4e64a5b49c3b02b1fa405367"
     },
     {
       "target": "packages/terminal-host/.gitignore",
@@ -5727,8 +7739,48 @@
       "sha256": "77266b51165a48f0ebd2ec3c9ae0c2c4b37a894c7e0ded6824b979908993da14"
     },
     {
+      "target": "scripts/apply-webrtc-patches.py",
+      "sha256": "8e47eb19b1345a023016aba9b3923d73844486415810d51a614d56ca7cc81c40"
+    },
+    {
+      "target": "scripts/build-webrtc-android.py",
+      "sha256": "de9732a8fb803bf1b0e2b9ffd25ec2c3f9e3890691a1baced22444b2b1cd838d"
+    },
+    {
+      "target": "scripts/build-webrtc-apple.sh",
+      "sha256": "7a600d72689c2d4632610a12a64fc3a3436e5aacf336d358e18ebb1d88cf7223"
+    },
+    {
+      "target": "scripts/build-webrtc-diagnostics.sh",
+      "sha256": "a7cde3f7d1a43b16203470786acec647c3f1b21b0515f560010b589d35b8016d"
+    },
+    {
+      "target": "scripts/prepare-webrtc-android.py",
+      "sha256": "3cf4845490f7a9096686bf8114d311276dafafdf186fb607e381a3ad9807406e"
+    },
+    {
+      "target": "scripts/remote-diagnostics/answer-pool-probe.py",
+      "sha256": "877344dc2770df1e231cee436a2e1916683097aa75707f23fe915afbc93cab78"
+    },
+    {
+      "target": "scripts/remote-diagnostics/patch_webrtc.py",
+      "sha256": "de74c5057bc44d1e64f4d327f114920a1228b18ce65a4cb3153bdbe365e5ad87"
+    },
+    {
+      "target": "scripts/remote-diagnostics/test_verify_framework.py",
+      "sha256": "b221e1811df79e773ace0f2bdf787565345046c6c34399f7d5f595775fb92c96"
+    },
+    {
+      "target": "scripts/remote-diagnostics/verify-framework.py",
+      "sha256": "9d97c1eac6b56119273fa98b991bd4d23883f6977062a5d7e3ccd4aa6c5d2258"
+    },
+    {
       "target": "scripts/self-build.mjs",
       "sha256": "c651c6bda47212a8859354b7984d5406ecd66bf1334dfd39b85992e52ee1b526"
+    },
+    {
+      "target": "scripts/test-webrtc-screen-recovery.sh",
+      "sha256": "8183e086279a73807cc31e1a1fabeddce3cc6d5bc31c76b612698d649993b69a"
     },
     {
       "target": "scripts/ui-icons/desktop-generate-icons.py",
@@ -5867,6 +7919,78 @@
       "sha256": "2e6cb97034f03c2458785b6798b6073c6742f36b499984572aa8baa9c0524ede"
     },
     {
+      "target": "shared/i18n/desktop/de/remote-host.json",
+      "sha256": "213314b3ba2fe65db96d54d737b483424bd5a07604d277536233086021b67ce7"
+    },
+    {
+      "target": "shared/i18n/desktop/de/remote-mac.json",
+      "sha256": "2249a66eba5d9f45cf908eeeef51f9184ca6e78ca58247b5e25fc481ee3cf2d6"
+    },
+    {
+      "target": "shared/i18n/desktop/en/remote-host.json",
+      "sha256": "d72a80d8e50bde9207150a68cb8001fb2e6fb54c6e1ba8d9c7ce179efe6cb5db"
+    },
+    {
+      "target": "shared/i18n/desktop/en/remote-mac.json",
+      "sha256": "276fc3cb19d27efea6aad260faa72d8b08003392f7cf6f9b280a537951011207"
+    },
+    {
+      "target": "shared/i18n/desktop/es/remote-host.json",
+      "sha256": "382112066f35a233b09dd88c9371aa8028431f9231902abd4fbc4671cb17211e"
+    },
+    {
+      "target": "shared/i18n/desktop/es/remote-mac.json",
+      "sha256": "623a3a08de47ac728fb1d89c2b3e583b7ce422fd1d9ee995e2181437a99bbb96"
+    },
+    {
+      "target": "shared/i18n/desktop/fr/remote-host.json",
+      "sha256": "39273d5785540b93c2b182e6d3414238bec55c5957559d2083677b16abd0fb34"
+    },
+    {
+      "target": "shared/i18n/desktop/fr/remote-mac.json",
+      "sha256": "680c3314de0eff0314305897ec8fb774a79e858be1ed68de6da345d53d67e093"
+    },
+    {
+      "target": "shared/i18n/desktop/ja/remote-host.json",
+      "sha256": "b8e239ba6885983dc1128f3c7788d38fc33eebdd5e7862d63bf5a6fb9e5f5954"
+    },
+    {
+      "target": "shared/i18n/desktop/ja/remote-mac.json",
+      "sha256": "bf79d2c786f17453d6af923e5d3e36c83080edab1c56747165fcefbbe04910d8"
+    },
+    {
+      "target": "shared/i18n/desktop/ko/remote-host.json",
+      "sha256": "3450ec2ca6e914e87294b88fd4e2d718d95497ed3c050bb42da31226115d6efb"
+    },
+    {
+      "target": "shared/i18n/desktop/ko/remote-mac.json",
+      "sha256": "c3b89e19cbfc15c08edcfb687c2e87ad4a1bb40bc0a9161e60f9684036e28e81"
+    },
+    {
+      "target": "shared/i18n/desktop/ru/remote-host.json",
+      "sha256": "413593648a40e7b242cdb88c876b1a9be3953a065f3a0e67c1c590923db99ee6"
+    },
+    {
+      "target": "shared/i18n/desktop/ru/remote-mac.json",
+      "sha256": "5945db77629e6355f5a8f0fa66c792f23b651ce070d31573436d17a09bc0d568"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hans/remote-host.json",
+      "sha256": "ba9f7c1efdb2efc8be4b668dbec7571ec34e5ca2d16111f26464df30fbaf95cd"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hans/remote-mac.json",
+      "sha256": "0cb77e4222fd7989c182c83229907e02a1e6db8f4df509ab7070263ed766010e"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hant/remote-host.json",
+      "sha256": "aae72862c9e4de7f6b0a42523bf6088e78aba79fc2a79bc3708d80adf926e3b8"
+    },
+    {
+      "target": "shared/i18n/desktop/zh-Hant/remote-mac.json",
+      "sha256": "424caa33827cfb106a9bef95dbbe48d7e155cd18ed0189278b6680eb0b6a4336"
+    },
+    {
       "target": "shared/i18n/locale.ts",
       "sha256": "5916e744e795bbf7c1703f57a5133038f399ba25d96ab05da30de510722b5422"
     },
@@ -5920,7 +8044,7 @@
     },
     {
       "target": "shared/i18n/scripts/generate-desktop-i18n.mjs",
-      "sha256": "519c525936fead699e66c6bb75c9435859331717cdeabf54d85aadc2671cd592"
+      "sha256": "4352017d2b03701940736b2584114f62f3fe4c34bec9a93b9f28fedd372ca782"
     },
     {
       "target": "shared/i18n/scripts/validate-i18n.mjs",
@@ -5929,6 +8053,10 @@
     {
       "target": "shared/i18n/scripts/validate-i18n.test.mjs",
       "sha256": "45a7b3a8cfda1d42ab195419b6418e985d415fc1c8a2ef53923561cf91772ebe"
+    },
+    {
+      "target": "shared/i18n/targets.json",
+      "sha256": "da9fd53983a3cd772082fa06ac575e88b3ef0e64e8a6c2318f2e46a9b568dad2"
     },
     {
       "target": "shared/lucide/icons.ts",

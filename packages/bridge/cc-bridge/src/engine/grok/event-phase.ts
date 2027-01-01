@@ -10,6 +10,8 @@ export type GrokEventPhase = {
   phaseStartedAt?: string;
   turnStartedAt?: string;
   turnEndedAt?: string;
+  /** Latest always-approve bit Grok logged (`turn_started` / `yolo_toggled`). */
+  yolo?: { enabled: boolean; atMs: number };
 };
 
 const PHASE_TO_WORK: Record<string, GrokWorkPhase> = {
@@ -71,6 +73,7 @@ export function grokEventActivity(eventsJsonl: string): GrokEventPhase {
   let currentPhase: string | undefined;
   let lastTool: string | undefined;
   let retry: { attempt: number; max: number } | undefined;
+  let yolo: { enabled: boolean; atMs: number } | undefined;
 
   for (const line of eventsJsonl.split(/\r?\n/)) {
     const trimmed = line.trim();
@@ -83,6 +86,14 @@ export function grokEventActivity(eventsJsonl: string): GrokEventPhase {
     }
     const type = String(rec.type ?? "").trim();
     const ts = typeof rec.ts === "string" ? rec.ts : undefined;
+    const yoloBit =
+      type === "yolo_toggled" ? rec.enabled
+        : type === "turn_started" ? rec.yolo_mode
+          : undefined;
+    if (typeof yoloBit === "boolean") {
+      const atMs = ts ? Date.parse(ts) : NaN;
+      if (Number.isFinite(atMs)) yolo = { enabled: yoloBit, atMs };
+    }
     if (type === "turn_started") {
       activity = "working";
       turnStartedAt = ts ?? turnStartedAt;
@@ -121,6 +132,7 @@ export function grokEventActivity(eventsJsonl: string): GrokEventPhase {
     return {
       activity: "idle",
       ...(turnEndedAt ? { turnEndedAt } : {}),
+      ...(yolo ? { yolo } : {}),
     };
   }
   const tuiLabel = grokTuiStatusLine(currentPhase, lastTool, retry ?? null);
@@ -131,6 +143,7 @@ export function grokEventActivity(eventsJsonl: string): GrokEventPhase {
     ...(tuiLabel ? { tuiLabel } : {}),
     ...(phaseStartedAt ? { phaseStartedAt } : {}),
     ...(turnStartedAt ? { turnStartedAt } : {}),
+    ...(yolo ? { yolo } : {}),
   };
 }
 
@@ -139,6 +152,8 @@ export function grokEventActivityFromDisk(input: {
   sessionRoot: string;
   onlySessionIds: Iterable<string>;
   readTail?: (filePath: string) => string;
+  /** Receives each session's latest yolo bit without widening the result. */
+  yoloOut?: Record<string, { enabled: boolean; atMs: number }>;
 }): Record<string, GrokEventPhase> {
   const wanted = new Set(input.onlySessionIds);
   const readTail = input.readTail ?? ((filePath) => readUtf8Tail(filePath));
@@ -153,6 +168,7 @@ export function grokEventActivityFromDisk(input: {
     );
     try {
       const state = grokEventActivity(readTail(filePath));
+      if (state.yolo && input.yoloOut) input.yoloOut[row.sessionId] = state.yolo;
       if (state.activity !== "working") {
         if (state.turnEndedAt) out[row.sessionId] = state;
         continue;

@@ -9,7 +9,7 @@ import Foundation
 /// names and paths are never logged or sent to Cloud.
 public enum RemoteFileTransferCapability {
     public static let v1 = "file.transfer.v1"
-    /// Whole-disk browsing, folder tasks, mutations, pause/resume
+    /// Whole-disk browsing, folder tasks, mutations, pause/resume.
     /// Hosts list it in claim + presence features; controllers in
     /// `requestedCapabilities.features`. v2 is used only when both sides list it.
     public static let v2 = "file.transfer.v2"

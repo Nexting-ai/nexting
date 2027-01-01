@@ -115,6 +115,20 @@ export class CodexRuntimeOrchestrator {
     }
   }
 
+  /** Reconfirm the current Desktop lease after observing its thread on the
+   * new IPC connection. Keep outstanding execution state and the same token. */
+  confirmDesktopLease(threadId: string, executionLeaseId: string): boolean {
+    const lease = this.leases.get(threadId);
+    const desktop = this.desktop;
+    if (lease?.runtimeKind !== "desktop" || lease.executionLeaseId !== executionLeaseId ||
+        !desktop?.available || lease.runtimeId !== desktop.runtimeId) return false;
+    lease.connectionEpoch = desktop.connectionEpoch;
+    lease.state = "active";
+    delete lease.staleReason;
+    lease.updatedAt = this.now();
+    return true;
+  }
+
   decide(threadId?: string): RouteDecision {
     if (!threadId || threadId === "new") {
       return {

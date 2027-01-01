@@ -55,6 +55,9 @@ export type GrokHistoryTurn = {
   incomplete?: boolean;
   id?: string;
   toolTextMode?: GrokToolTextMode;
+  // Local presentation hints. Never infer a successful read from output text.
+  readTool?: boolean;
+  toolOutcome?: "completed" | "failed";
 };
 
 export type GrokFoldOpts = {
@@ -351,13 +354,23 @@ export type GrokLineClass =
   | { status: "ignore" }
   | { status: "unreadable" }
   | { status: "turn"; turn: GrokHistoryTurn; mergeable: boolean; toolCallId?: string }
-  | { status: "tool_update"; toolCallId: string; text: string; toolText: GrokToolTextUpdate };
+  | { status: "tool_update"; toolCallId: string; text: string; toolText: GrokToolTextUpdate; hints?: GrokToolHints };
 
 function withMedia(
   turn: GrokHistoryTurn,
   media: GrokHistoryMedia[],
 ): GrokHistoryTurn {
   return media.length ? { ...turn, media } : turn;
+}
+
+type GrokToolHints = Pick<GrokHistoryTurn, "readTool" | "toolOutcome">;
+
+// ACP frequently supplies the kind and final status in separate updates.
+function grokToolHints(update: Record<string, unknown>): GrokToolHints {
+  const hints: GrokToolHints = {};
+  if (typeof update.kind === "string") hints.readTool = update.kind === "read";
+  if (update.status === "completed" || update.status === "failed") hints.toolOutcome = update.status;
+  return hints;
 }
 
 export function decodeGrokUpdatesRecord(
@@ -400,7 +413,7 @@ export function decodeGrokUpdatesRecord(
       status: "turn",
       mergeable: false,
       toolCallId: toolCallId || undefined,
-      turn: { kind: "tool_call", text },
+      turn: { kind: "tool_call", text, ...grokToolHints(update) },
     };
   }
   if (kind === "tool_call_update") {
@@ -410,6 +423,7 @@ export function decodeGrokUpdatesRecord(
       toolCallId,
       text: mergeGrokToolText("", toolText),
       toolText,
+      hints: grokToolHints(update),
     };
   }
   if (kind === "plan") {
@@ -535,6 +549,7 @@ function applyClassifiedLine(
       ? toolIndex.get(classified.toolCallId)
       : undefined;
     if (idx !== undefined && idx >= 0 && turns[idx]) {
+      Object.assign(turns[idx]!, classified.hints);
       turns[idx]!.text = mergeGrokToolText(turns[idx]!.text, classified.toolText);
       return;
     }
@@ -542,6 +557,7 @@ function applyClassifiedLine(
       ? opts?.toolTurns?.get(classified.toolCallId)
       : undefined;
     if (outside) {
+      Object.assign(outside, classified.hints);
       if (outside.toolTextMode || !outside.text) {
         Object.assign(outside, mergeGrokPartialToolText(outside.text, outside.toolTextMode ?? "none", classified.toolText));
       } else {

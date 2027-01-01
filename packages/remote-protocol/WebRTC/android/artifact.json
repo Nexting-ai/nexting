@@ -1,0 +1,12 @@
+{
+  "version": "144.7559.11-nexting3",
+  "upstream": {
+    "version": "144.7559.15",
+    "aarBytes": 48665974,
+    "aarSha256": "fc7c8d027eb33860ccbb7847988f7f942d44a92d1f575348bba6c0250cde4071"
+  },
+  "asset": "nexting-webrtc-android-144.7559.11-nexting3.zip",
+  "archiveBytes": 16981575,
+  "archiveSha256": "9397122d35d6fb23ce35808a6b5baa59f04a54370efbba490cedfcbc0e674fc5",
+  "aarSha256": "f161525f2c7ebfd1cf8eeb10dca6349b64efb037f7706b740dfadce966b72835"
+}

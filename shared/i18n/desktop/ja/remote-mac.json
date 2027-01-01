@@ -1,0 +1,20 @@
+{
+  "remote-mac.indicatorActive": "{agent}がこの Mac を操作中",
+  "remote-mac.indicatorLocked": "要対応 · この Mac はロックされています",
+  "remote-mac.indicatorNoPasswords": "Nexting エージェントがパスワードを入力することはありません",
+  "remote-mac.indicatorOtherComputer": "別のコンピュータ",
+  "remote-mac.indicatorPassword": "要対応 · システムがパスワードを求めています",
+  "remote-mac.indicatorPaused": "一時停止中 · この Mac は使用中です",
+  "remote-mac.indicatorResume": "続ける",
+  "remote-mac.indicatorSource": "接続元：{source}",
+  "remote-mac.indicatorStop": "停止",
+  "remote-mac.indicatorStopped": "{agent}がこの Mac の操作を終了しました",
+  "remote-mac.indicatorUnlock": "ロックを解除して「続ける」をクリック",
+  "remote-mac.privacyCountdown": "{seconds}秒後にこの案内が消え、画面は黒いままになります",
+  "remote-mac.privacyInvalidShortcut": "⌃または⌘と通常のキーを組み合わせてください。⌃⌥L は使えません",
+  "remote-mac.privacyLocalHint": "プライバシースクリーンはオン · エージェントは作業を継続中",
+  "remote-mac.privacyLocked": "キーボードとマウスはロックされています",
+  "remote-mac.privacyPressKeys": "次のキーを押してロックを解除",
+  "remote-mac.privacyRemoteHint": "リモート操作中 · プライバシースクリーンはオン · {shortcut}で解除",
+  "remote-mac.privacyUnlockFromPhone": "スマートフォンの Nexting からロックを解除"
+}

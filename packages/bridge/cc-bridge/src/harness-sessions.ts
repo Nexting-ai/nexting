@@ -11,8 +11,13 @@ export type HarnessSessionRecord = {
   sessionId: string;
   cwd?: string;
   kind?: string;
+  /** How the CLI was started: "cli" for a window, "sdk-*" for `-p` and SDK runs. */
+  entrypoint?: string;
   /** Process start (epoch ms) as recorded by the CLI. */
   startedAt?: number;
+  /** The CLI's own activity ("busy", "idle", …) and when it last changed. */
+  status?: string;
+  statusUpdatedAt?: number;
 };
 
 export function parseHarnessSessionRecord(
@@ -31,10 +36,21 @@ export function parseHarnessSessionRecord(
     sessionId,
     cwd: typeof rec.cwd === "string" && rec.cwd ? rec.cwd : undefined,
     kind: typeof rec.kind === "string" ? rec.kind : undefined,
+    ...(typeof rec.entrypoint === "string" && rec.entrypoint ? { entrypoint: rec.entrypoint } : {}),
     ...(typeof rec.startedAt === "number" && Number.isFinite(rec.startedAt) && rec.startedAt > 0
       ? { startedAt: rec.startedAt }
       : {}),
+    ...(typeof rec.status === "string" && rec.status ? { status: rec.status } : {}),
+    ...(typeof rec.statusUpdatedAt === "number" && Number.isFinite(rec.statusUpdatedAt)
+      ? { statusUpdatedAt: rec.statusUpdatedAt }
+      : {}),
   };
+}
+
+/** A `claude -p` or SDK run also records kind "interactive", but it has no
+ * window to type into and may never save a transcript. */
+export function isProgramDrivenHarness(rec: HarnessSessionRecord): boolean {
+  return rec.entrypoint?.startsWith("sdk-") === true;
 }
 
 export function harnessesToAdopt(
@@ -44,6 +60,7 @@ export function harnessesToAdopt(
   const seen = new Set<string>();
   const out: HarnessSessionRecord[] = [];
   for (const rec of live) {
+    if (isProgramDrivenHarness(rec)) continue;
     if (hostedSessionIds.has(rec.sessionId) || seen.has(rec.sessionId))
       continue;
     seen.add(rec.sessionId);
@@ -80,4 +97,20 @@ export function loadLiveHarnessSessions(
     live.push(rec);
   }
   return live;
+}
+
+/** Only a missing process proves an exit; a permission error does not. */
+export function pidIsGone(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ESRCH";
+  }
+}
+
+/** Every record of one session, dead processes included: a killed CLI leaves
+ * its record behind, a clean exit removes it. */
+export function harnessRecordsForSession(dir: string, sessionId: string): HarnessSessionRecord[] {
+  return loadLiveHarnessSessions(dir, () => true).filter(record => record.sessionId === sessionId);
 }

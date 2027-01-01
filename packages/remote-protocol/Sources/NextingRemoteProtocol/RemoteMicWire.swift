@@ -22,9 +22,9 @@ public enum RemoteMicCapability {
     public static let scope = "mic"
     public static let channelLabel = "remote-mic"
 
-    public static let deviceName = "Nexting Mic"
-    public static let publicDeviceUID = "ai.nexting.mic.input"
-    public static let feederDeviceUID = "ai.nexting.mic.feeder"
+    public static let deviceName = RemoteProductIdentity.microphoneName
+    public static let publicDeviceUID = RemoteProductIdentity.microphoneUID
+    public static let feederDeviceUID = RemoteProductIdentity.microphoneFeederUID
     public static let sampleRate = 48_000
     public static let channels = 1
     public static let protocolVersion = 1

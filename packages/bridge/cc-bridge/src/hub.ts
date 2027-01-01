@@ -121,7 +121,7 @@ export function createHub(deps: HubDeps): Hub {
     if (keep.length) receiptWaiters.set(requestId, keep);
     else receiptWaiters.delete(requestId);
   };
-  const cloudSend = (msg: Record<string, unknown>) => {
+  const cloudSend = (termId: string, msg: Record<string, unknown>) => {
     deps.onCloudSend(msg);
     if (msg.type !== "cc_event" || msg.kind !== "send_receipt") return;
     const payload = msg.payload as Record<string, unknown> | undefined;
@@ -131,7 +131,7 @@ export function createHub(deps: HubDeps): Hub {
       ok: payload?.ok === true,
       ...(typeof payload?.error === "string" ? { error: payload.error } : {}),
       ...(payload?.duplicate === true ? { duplicate: true } : {}),
-    });
+    }, termId);
   };
   const terms = new Map<
     string,
@@ -150,9 +150,10 @@ export function createHub(deps: HubDeps): Hub {
     }
   >();
   const SEEN_CAP = 200;
-  /** requestId → the input we forwarded, held until its input_ack arrives so
+  /** (termId, requestId) → the input we forwarded, held until its input_ack arrives so
    * onInputConfirmed can hand the ORIGINAL data (the jsonl needle) to the
    * delivery confirmer. Same FIFO cap as seenRequestIds. */
+  const inputKey = (termId: string, requestId: string) => JSON.stringify([termId, requestId]);
   const pendingInputs = new Map<
     string,
     { termId: string; sessionId: string; data: string }
@@ -161,7 +162,7 @@ export function createHub(deps: HubDeps): Hub {
     requestId: string,
     v: { termId: string; sessionId: string; data: string },
   ) => {
-    pendingInputs.set(requestId, v);
+    pendingInputs.set(inputKey(v.termId, requestId), v);
     if (pendingInputs.size > SEEN_CAP)
       pendingInputs.delete(pendingInputs.keys().next().value!);
   };
@@ -221,6 +222,9 @@ export function createHub(deps: HubDeps): Hub {
         case "input_ack": {
           if (myTermId !== f.termId) break;
           const entry = terms.get(f.termId);
+          const key = inputKey(f.termId, f.requestId);
+          const pending = pendingInputs.get(key);
+          if (entry?.shell !== conn || !pending || pending.sessionId !== f.sessionId) break;
           const outcome = {
             ok: f.ok,
             ...(f.error
@@ -234,7 +238,7 @@ export function createHub(deps: HubDeps): Hub {
           if (entry?.fencedOutcomes.has(f.requestId)) {
             entry.fencedOutcomes.set(f.requestId, outcome);
           }
-          cloudSend({
+          cloudSend(f.termId, {
             type: "cc_event",
             kind: "send_receipt",
             sessionId: f.sessionId,
@@ -243,20 +247,8 @@ export function createHub(deps: HubDeps): Hub {
               ...outcome,
             },
           });
-          if (f.requestId) {
-            const p = pendingInputs.get(f.requestId);
-            // Any ack — ok or failed — retires the pending entry; only a
-            // positive one arms the delivery confirmer.
-            pendingInputs.delete(f.requestId);
-            if (f.ok && p) {
-              deps.onInputConfirmed?.({
-                termId: p.termId,
-                sessionId: p.sessionId,
-                requestId: f.requestId,
-                data: p.data,
-              });
-            }
-          }
+          pendingInputs.delete(key);
+          if (f.ok) deps.onInputConfirmed?.({ ...pending, requestId: f.requestId });
           break;
         }
         // in / resize are hub→shell only; ignore if a shell sends them
@@ -281,11 +273,11 @@ export function createHub(deps: HubDeps): Hub {
       const requestId = msg.requestId as string | undefined;
       const sessionId = msg.sessionId as string | undefined;
       if (msg.type === "cc_term_input" && requestId && sessionId) {
-        cloudSend({
+        cloudSend(termId, {
           type: "cc_event",
           kind: "send_receipt",
           sessionId,
-          payload: { requestId, ok: false, error: "term_not_found" },
+          payload: { requestId, ok: false, error: "term_not_found", safeToRetry: true },
         });
       }
       deps.onCloudSend({ type: "cc_term_bye", termId });
@@ -319,7 +311,7 @@ export function createHub(deps: HubDeps): Hub {
             // Queued input is not a successful delivery. A rejected/partially
             // typed input must never turn into a positive duplicate receipt.
             if (outcome && receiptSession)
-              cloudSend({
+              cloudSend(termId, {
                 type: "cc_event",
                 kind: "send_receipt",
                 sessionId: receiptSession,
@@ -337,7 +329,7 @@ export function createHub(deps: HubDeps): Hub {
           // pending-input entry died with the shell); the phone's local
           // watchdog is the backstop for that narrow case.
           if (receiptSession) {
-            cloudSend({
+            cloudSend(termId, {
               type: "cc_event",
               kind: "send_receipt",
               sessionId: receiptSession,

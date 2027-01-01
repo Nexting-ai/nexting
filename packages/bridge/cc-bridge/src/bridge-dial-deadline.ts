@@ -7,6 +7,7 @@ export function boundBridgeDial(
   socket: WebSocket,
   isCurrent: () => boolean,
   timeoutMs = 20_000,
+  onTimeout?: () => void,
 ): () => void {
   let stopped = false;
   const cancel = () => {
@@ -22,6 +23,7 @@ export function boundBridgeDial(
     if (isCurrent() && socket.readyState === WebSocket.CONNECTING) {
       // ws emits error/close; the existing owner schedules the next attempt.
       noteConnectionTermination(socket, "network_dial_timeout");
+      try { onTimeout?.(); } catch { /* Diagnostics cannot prevent the dial from terminating. */ }
       socket.terminate();
     }
   }, timeoutMs);

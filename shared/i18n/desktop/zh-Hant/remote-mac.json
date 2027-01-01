@@ -1,0 +1,20 @@
+{
+  "remote-mac.indicatorActive": "{agent} 正在控制這台 Mac",
+  "remote-mac.indicatorLocked": "待你處理・這台 Mac 已鎖定",
+  "remote-mac.indicatorNoPasswords": "Nexting Agent 不會輸入密碼",
+  "remote-mac.indicatorOtherComputer": "另一部電腦",
+  "remote-mac.indicatorPassword": "待你處理・系統要求輸入密碼",
+  "remote-mac.indicatorPaused": "已暫停・有人正在使用這台 Mac",
+  "remote-mac.indicatorResume": "繼續",
+  "remote-mac.indicatorSource": "來自 {source}",
+  "remote-mac.indicatorStop": "停止",
+  "remote-mac.indicatorStopped": "{agent} 已停止控制這台 Mac",
+  "remote-mac.indicatorUnlock": "解鎖後，點一下「繼續」",
+  "remote-mac.privacyCountdown": "提示將於 {seconds} 秒後隱藏，螢幕會維持黑屏",
+  "remote-mac.privacyInvalidShortcut": "請使用 ⌃ 或 ⌘ 搭配一般按鍵。⌃⌥L 無法使用。",
+  "remote-mac.privacyLocalHint": "已開啟防窺・Agent 會繼續工作",
+  "remote-mac.privacyLocked": "鍵盤和滑鼠已鎖定",
+  "remote-mac.privacyPressKeys": "按下這組按鍵以解鎖",
+  "remote-mac.privacyRemoteHint": "遠端控制中・防窺已開啟・按 {shortcut} 解除",
+  "remote-mac.privacyUnlockFromPhone": "在手機上的 Nexting 解除防窺"
+}

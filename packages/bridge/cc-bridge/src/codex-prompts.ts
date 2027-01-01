@@ -21,6 +21,12 @@ import {
   sortSkills,
 } from "./skills-scanner.js";
 
+/** These commands have native side effects. Never expand them as custom
+ * prompts or submit them as an ordinary app-server conversation turn. */
+export function isCodexNativeModeCommand(content: string): boolean {
+  return /^\/(?:persistent|goal)(?:\s|$)/i.test(content.trimStart());
+}
+
 export function codexPromptsDir(): string {
   return path.join(os.homedir(), ".codex", "prompts");
 }

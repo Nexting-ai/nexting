@@ -269,15 +269,17 @@ public final class RemoteLocalFileSystem: RemoteFileSystemServing, @unchecked Se
     /// `resolvingSymlinksInPath` strips `/private`.
     static let forbiddenWriteRoots = [
         "/System", "/Library", "/usr", "/bin", "/sbin", "/etc", "/private/etc", "/var/db", "/private/var/db",
-        "/dev", "/cores", "/Users/Shared/Nexting",
+        "/dev", "/cores", "/Users/Shared/Nexting", RemoteProductIdentity.sharedDirectoryPath,
     ]
 
     /// User-home directories that remote file writes/renames/deletes always refuse
-    /// (credentials, persistence LaunchAgents, and Nexting's own app state).
+    /// (credentials, persistence LaunchAgents, and the app's own state). A build with
+    /// its own identity also leaves the official app's folders alone.
     static let forbiddenHomeWriteSubpaths = [
-        ".ssh", ".nexting",
+        ".ssh", ".nexting", RemoteProductIdentity.stateDirectoryName,
         "Library/LaunchAgents", "Library/LaunchDaemons", "Library/Keychains",
         "Library/Cookies", "Library/Application Support/Nexting",
+        "Library/Application Support/" + RemoteProductIdentity.applicationSupportName,
     ]
 
     /// Shell startup files directly inside `home` that remote writes/deletes/renames refuse.
@@ -287,7 +289,7 @@ public final class RemoteLocalFileSystem: RemoteFileSystemServing, @unchecked Se
 
     /// Credential directories that remote file reads/listings/scans always refuse.
     static let forbiddenReadRoots = [
-        "/Users/Shared/Nexting/remote-host",
+        "/Users/Shared/Nexting/remote-host", RemoteProductIdentity.sharedDirectoryPath + "/remote-host",
     ]
 
     static let forbiddenHomeReadSubpaths = [
@@ -309,7 +311,7 @@ public final class RemoteLocalFileSystem: RemoteFileSystemServing, @unchecked Se
     /// `directory`: system trees, credential/persistence directories, the inside
     /// of any code bundle under `/Applications` or `~/Applications`, and the
     /// inside of the running app's own bundle wherever it lives. Writing a
-    /// received file into `Nexting.app/Contents` breaks the app's signature
+    /// received file into `Nexting.app/Contents` breaks the app's signature.
     /// Checked on the given and symlink-resolved path, case-insensitively.
     public static func isForbiddenWriteDirectory(
         _ directory: URL, home: URL = currentUserHome, ownBundle: URL? = Bundle.main.bundleURL

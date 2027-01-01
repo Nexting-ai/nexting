@@ -2,7 +2,7 @@ import Foundation
 
 /// Locale resolution shared by the Mac helper and the remote packages.
 public enum NextingLocale {
-    public static let preferenceKey = "selfhost_language"
+    public static let preferenceKey = RemoteProductIdentity.languagePreferenceKey
 
     public static func legacyLanguage(chinese: Bool) -> String {
         chinese ? "zh-Hans" : defaultLocale

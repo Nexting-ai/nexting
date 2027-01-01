@@ -3,6 +3,7 @@ import Testing
 
 @testable import NextingRemoteProtocol
 
+// A 162 MB video sent into the open remote folder
 // `/Applications/Nexting.app/Contents` broke the app's code signature. No
 // transfer or file operation may write inside a system tree or an installed
 // app bundle; the existing `forbidden` reason is the only outcome.

@@ -54,3 +54,7 @@ state.json
 /packages/remote-protocol/.build/
 /apps/ios/SelfBuildSimulator.xcodeproj/
 /apps/ios/.self-build.yml
+
+# Native remote-control builds and downloads
+/apps/nexting/android/remote-webrtc/vendor/
+__pycache__/

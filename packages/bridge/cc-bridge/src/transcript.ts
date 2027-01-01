@@ -27,15 +27,15 @@ function capText(text: string): { text: string; truncatedChars?: number } {
 
 /** A user message's text with phone attachments moved onto `media` (same
  * entry, so indices never shift). */
-function userTextFields(text: string): {
+function userTextFields(text: string, format: typeof capText): {
   text: string;
   truncatedChars?: number;
   media?: TranscriptEntry["media"];
 } {
   const projected = projectUserAttachments(text);
-  if (!projected) return capText(text);
+  if (!projected) return format(text);
   return {
-    ...capText(projected.text),
+    ...format(projected.text),
     media: {
       attachments: projected.attachments,
       ...(projected.attachmentsOnly ? { attachmentsOnly: true } : {}),
@@ -75,11 +75,11 @@ function inlineImageFields(block: Record<string, unknown>): Record<string, unkno
 /** Image blocks inside a tool_result (`{type:"image", source:{base64…}}`).
  * Only bytes the tool returned: a remote `source.url` is not passed through
  * and a `path` field is not uploaded (it would skip the workspace-root check). */
-function toolResultImages(content: unknown): TranscriptMedia[] {
+function toolResultImages(content: unknown, fullHistory: boolean): TranscriptMedia[] {
   if (!Array.isArray(content)) return [];
   const out: TranscriptMedia[] = [];
   for (const block of content) {
-    if (out.length >= MAX_TOOL_RESULT_IMAGES) break;
+    if (!fullHistory && out.length >= MAX_TOOL_RESULT_IMAGES) break;
     if (!block || typeof block !== "object" || block.type !== "image") continue;
     const media = mediaFromImageBlock(inlineImageFields(block as Record<string, unknown>));
     if (media && media.source === "data_uri" && media.dataBase64) out.push(media);
@@ -132,6 +132,15 @@ export function isAbortedUserContent(content: unknown): boolean {
     }
   }
   return sawInterruptText;
+}
+
+/** Claude Code's auto/manual compaction writes the summary of the dropped
+ * context as a plain `user` row ("This session is being continued from a
+ * previous conversation…") flagged `isCompactSummary`. The person never typed
+ * it: official Claude Code shows only "Conversation compacted". Treat it like
+ * an isMeta injection everywhere a user row is read as the person's words. */
+export function isCompactSummaryRow(o: any): boolean {
+  return o?.type === "user" && o.isCompactSummary === true;
 }
 
 /** Harness-injected wrapper blocks that are NOT human-typed: background-task
@@ -274,7 +283,9 @@ type TranscriptProjectionState = {
 function projectTranscriptRecord(
   o: any,
   state: TranscriptProjectionState,
+  fullHistory: boolean,
 ): TranscriptEntry[] {
+  const format = fullHistory ? (text: string) => ({ text }) : capText;
   const out: TranscriptEntry[] = [];
   o = queuedHumanCommandAsUser(o) ?? o;
   const ts = o.timestamp ?? null;
@@ -315,11 +326,14 @@ function projectTranscriptRecord(
     return out;
   }
   const metaUser =
-    role === "user" && (!!o.isMeta || isHarnessSyntheticUserContent(content));
+    role === "user" &&
+    (!!o.isMeta ||
+      isCompactSummaryRow(o) ||
+      isHarnessSyntheticUserContent(content));
   const slashCommand =
     role === "user" && !o.isMeta ? slashCommandWithArgsText(content) : null;
   if (slashCommand !== null) {
-    out.push({ kind: "user_text", timestamp: ts, ...capText(slashCommand) });
+    out.push({ kind: "user_text", timestamp: ts, ...format(slashCommand) });
     return out;
   }
   // Inline `![](path)` in Agent prose: phones strip the markup and render the
@@ -332,7 +346,7 @@ function projectTranscriptRecord(
       : [];
   if (typeof content === "string") {
     if (metaUser) return out;
-    const c = role === "user" ? userTextFields(content) : capText(content);
+    const c = role === "user" ? userTextFields(content, format) : format(content);
     out.push({
       kind: role === "user" ? "user_text" : "assistant_text",
       timestamp: ts,
@@ -362,7 +376,7 @@ function projectTranscriptRecord(
             ? { hiddenOnOfficialWindow: true }
             : {}),
           ...(role === "assistant" ? nativeErrorFields : {}),
-          ...(role === "user" ? userTextFields(b.text ?? "") : capText(b.text ?? "")),
+          ...(role === "user" ? userTextFields(b.text ?? "", format) : format(b.text ?? "")),
         });
         out.push(...assistantTextImages(b.text));
         break;
@@ -370,7 +384,7 @@ function projectTranscriptRecord(
         out.push({
           kind: "thinking",
           timestamp: ts,
-          ...capText(b.thinking ?? ""),
+          ...format(b.thinking ?? ""),
         });
         break;
       case "tool_use": {
@@ -397,7 +411,7 @@ function projectTranscriptRecord(
         break;
       }
       case "tool_result": {
-        const c = capText(toolResultText(b.content));
+        const c = format(toolResultText(b.content));
         const toolUseId =
           typeof b.tool_use_id === "string" ? b.tool_use_id : undefined;
         out.push({
@@ -420,7 +434,7 @@ function projectTranscriptRecord(
         } else {
           // Read of an image and MCP/tool image results carry the pixels as
           // content blocks; they are Agent output the phone must show.
-          for (const media of toolResultImages(b.content)) {
+          for (const media of toolResultImages(b.content, fullHistory)) {
             out.push({ kind: "image", timestamp: ts, toolUseId, media });
           }
         }
@@ -464,12 +478,12 @@ function projectTranscriptRecord(
   return out;
 }
 
-export function createTranscriptProjector(): TranscriptProjector {
+export function createTranscriptProjector(fullHistory = false): TranscriptProjector {
   const state: TranscriptProjectionState = { taskToolUses: new Map() };
   return {
     projectLine(line: string): TranscriptEntry[] {
       const record = parseLine(line);
-      return record ? projectTranscriptRecord(record, state) : [];
+      return record ? projectTranscriptRecord(record, state, fullHistory) : [];
     },
   };
 }
@@ -527,6 +541,7 @@ export function ccCountEntry(
     const c = o.message?.content;
     if (
       !o.isMeta &&
+      !isCompactSummaryRow(o) &&
       !isToolResultCarrier(c) &&
       !isAbortedUserContent(c) &&
       !isHarnessSyntheticUserContent(c)
@@ -594,6 +609,7 @@ export function userTitleCandidate(
   if (
     o?.type !== "user" ||
     o.isMeta ||
+    isCompactSummaryRow(o) ||
     isToolResultCarrier(c) ||
     isAbortedUserContent(c)
   ) {
@@ -693,11 +709,13 @@ export function summarize(lines: string[]): SessionSummary {
           userSource = derived.source;
         }
       }
-      recent.push({
-        role: o.message?.role ?? o.type,
-        text: text.slice(0, RECENT_TEXT_CAP),
-        timestamp: ts,
-      });
+      if (!isCompactSummaryRow(o)) {
+        recent.push({
+          role: o.message?.role ?? o.type,
+          text: text.slice(0, RECENT_TEXT_CAP),
+          timestamp: ts,
+        });
+      }
     }
   }
 

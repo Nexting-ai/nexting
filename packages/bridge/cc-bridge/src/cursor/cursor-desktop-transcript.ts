@@ -29,6 +29,8 @@ export type CursorDesktopTranscriptDiscoveryOptions = {
   /** When false, skip cwd and official-title overlays. Never read jsonl bodies
    * for list titles. */
   includeDisplayMetadata?: boolean;
+  /** Match an opaque desktop identity against directory names before touching files. */
+  matchesThread?: (nativeThreadId: string) => boolean;
 };
 
 export type CursorDesktopTranscriptEntry = {
@@ -61,6 +63,8 @@ export type CursorDesktopHistoryPage = {
 };
 
 export type CursorDesktopTranscriptReadOptions = {
+  /** Local transcript display only. Compact previews keep their one-line form. */
+  preservePromptLayout?: boolean;
   ownerUid?: number;
   endOffset?: number;
   /** Whole-file guard. Window/page readers that never replay from byte 0 may
@@ -231,11 +235,11 @@ export function isHiddenCursorInjection(text: string): boolean {
   );
 }
 
-export function cleanCursorUserText(raw: string): string {
+export function cleanCursorUserText(raw: string, preservePromptLayout = false): string {
   const queries = [...raw.matchAll(/<user_query>\s*([\s\S]*?)\s*<\/user_query>/gi)]
     .map((match) => match[1]?.trim() ?? "")
     .filter((body) => body.length > 0);
-  const query = queries.length > 0 ? queries.join(" ") : undefined;
+  const query = queries.length > 0 ? queries.join(preservePromptLayout ? "\n" : " ") : undefined;
   if (!query && isStandaloneCursorContext(raw)) return "";
   let text = query ?? stripCursorInjections(raw);
   if (!query && isHiddenCursorInjection(text)) return "";
@@ -245,7 +249,11 @@ export function cleanCursorUserText(raw: string): string {
   text = text.replace(/❯/g, " ");
   const collapsed = text.replace(/[\u0000-\u001f\u007f\s]+/g, " ").trim();
   if (!query && isHiddenCursorInjection(collapsed)) return "";
-  return collapsed;
+  // Make the same redaction and injection decisions as the compact reader.
+  // Only retain printable content, line breaks and tabs in the local view.
+  return preservePromptLayout
+    ? text.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, " ").trim()
+    : collapsed;
 }
 
 function isCursorUserContent(event: { kind: string; block?: unknown }): boolean {
@@ -336,6 +344,7 @@ export async function discoverCursorDesktopTranscripts(
       .sort((left, right) => left.name.localeCompare(right.name))) {
       if (entries.length >= MAX_TRANSCRIPTS) break;
       const nativeThreadId = task.name.toLowerCase();
+      if (options.matchesThread && !options.matchesThread(nativeThreadId)) continue;
       const transcriptPath = path.join(
         transcriptRoot,
         task.name,
@@ -599,6 +608,7 @@ function mapTranscriptRecord(
   value: unknown,
   sessionId: string,
   lineByteOffset: number,
+  preservePromptLayout = false,
 ): CursorProtectedEvent[] {
   if (!isRecord(value)) return [];
   if (value.type === "turn_ended") {
@@ -620,7 +630,7 @@ function mapTranscriptRecord(
     if (rawBlock.type === "text") {
       const rawText = boundedString(rawBlock.text, 100_000);
       if (rawText === undefined) continue;
-      const text = role === "user" ? cleanCursorUserText(rawText) : rawText;
+      const text = role === "user" ? cleanCursorUserText(rawText, preservePromptLayout) : rawText;
       if (text) {
         events.push({
           v: 1,
@@ -835,6 +845,7 @@ export async function readCursorDesktopTranscript(
         decoded,
         nativeThreadIdFromPath(resolvedFile),
         recordOffset,
+        options.preservePromptLayout,
       );
       for (const event of mapped) {
         if (events.length >= MAX_PAGE_EVENTS) break;
@@ -860,6 +871,7 @@ export async function readCursorDesktopTranscript(
             decoded,
             nativeThreadIdFromPath(resolvedFile),
             recordOffset,
+            options.preservePromptLayout,
           );
           for (const event of mapped) {
             if (events.length >= MAX_PAGE_EVENTS) break;

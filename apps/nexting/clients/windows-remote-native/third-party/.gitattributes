@@ -1,0 +1,2 @@
+# Unified patches use a single space for empty context lines; preserve LF hashes.
+*.patch text eol=lf whitespace=-blank-at-eol

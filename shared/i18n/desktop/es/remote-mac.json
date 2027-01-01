@@ -1,0 +1,20 @@
+{
+  "remote-mac.indicatorActive": "{agent} está controlando este Mac",
+  "remote-mac.indicatorLocked": "Requiere tu atención · Este Mac está bloqueado",
+  "remote-mac.indicatorNoPasswords": "El agente de Nexting nunca introduce contraseñas",
+  "remote-mac.indicatorOtherComputer": "otro equipo",
+  "remote-mac.indicatorPassword": "Requiere tu atención · El sistema pide una contraseña",
+  "remote-mac.indicatorPaused": "En pausa · Alguien está usando este Mac",
+  "remote-mac.indicatorResume": "Continuar",
+  "remote-mac.indicatorSource": "Desde {source}",
+  "remote-mac.indicatorStop": "Detener",
+  "remote-mac.indicatorStopped": "{agent} dejó de controlar este Mac",
+  "remote-mac.indicatorUnlock": "Desbloquea el Mac y haz clic en Continuar",
+  "remote-mac.privacyCountdown": "Este aviso se ocultará en {seconds} s. La pantalla seguirá en negro.",
+  "remote-mac.privacyInvalidShortcut": "Usa ⌃ o ⌘ con una tecla normal. Evita la combinación ⌃⌥L.",
+  "remote-mac.privacyLocalHint": "Pantalla de privacidad activa · Los agentes siguen trabajando",
+  "remote-mac.privacyLocked": "El teclado y el ratón están bloqueados",
+  "remote-mac.privacyPressKeys": "Presiona estas teclas para desactivar la pantalla de privacidad",
+  "remote-mac.privacyRemoteHint": "Sesión remota · Pantalla de privacidad activa · Presiona {shortcut} para desactivarla",
+  "remote-mac.privacyUnlockFromPhone": "Desactiva la pantalla de privacidad desde Nexting en tu teléfono"
+}

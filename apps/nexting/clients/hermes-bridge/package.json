@@ -1,0 +1,32 @@
+{
+  "name": "nexting-hermes-bridge",
+  "version": "0.1.0",
+  "description": "Standalone Nexting Hermes bridge — connects a loopback OpenAI-compatible provider to the Nexting cloud relay.",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "nexting-hermes-bridge": "dist/main.js"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/copy-receipt.mjs",
+    "test": "node --test --import tsx test/*.test.ts",
+    "start": "node dist/main.js",
+    "dev": "node --import tsx src/main.ts"
+  },
+  "dependencies": {
+    "ws": "8.23.4"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/ws": "^8.5.12",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0"
+  }
+}

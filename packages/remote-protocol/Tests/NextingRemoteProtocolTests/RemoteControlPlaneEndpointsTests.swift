@@ -133,9 +133,11 @@ private func path(_ base: URL, _ suffix: String = "/api/v1/remote/hosts") -> URL
     endpoints.record(status: 409, url: path(backup))
     #expect(endpoints.baseURL == backup)
 
-    let custom = RemoteControlPlaneEndpoints(endpoints: [backup])
-    #expect(custom.endpoints == [backup])
-
+    #expect(RemoteControlPlaneEndpoints.resolving(override: nil) === RemoteControlPlaneEndpoints.shared)
+    #expect(RemoteControlPlaneEndpoints.resolving(override: RemoteControlPlaneEndpoints.primaryURL.absoluteString) === RemoteControlPlaneEndpoints.shared)
+    let dev = RemoteControlPlaneEndpoints.resolving(override: "http://localhost:3000")
+    #expect(dev.endpoints == [URL(string: "http://localhost:3000")!])
+    #expect(RemoteControlPlaneEndpoints.production == RemoteProductIdentity.controlPlaneURLs)
 }
 
 @Test func handshakeFailureIsJudgedByHTTPStatusWhenPresent() {

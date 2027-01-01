@@ -146,6 +146,7 @@ const SLIM_SNAPSHOT_KEYS = [
   "lastActiveAt",
   "totalMessages",
   "gitBranch",
+  "permissionMode",
 ] as const;
 
 export type GrokCloudSlimSnapshotRow = GrokCloudSnapshotRow & {
@@ -159,6 +160,7 @@ export type GrokCloudSlimSnapshotRow = GrokCloudSnapshotRow & {
   activeFlags?: string[];
   totalMessages?: number;
   gitBranch?: string;
+  permissionMode?: string;
 };
 
 export function slimGrokCloudSnapshotRow(

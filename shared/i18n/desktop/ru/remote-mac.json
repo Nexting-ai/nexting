@@ -1,0 +1,20 @@
+{
+  "remote-mac.indicatorActive": "{agent} управляет этим Mac",
+  "remote-mac.indicatorLocked": "Требуется Ваше действие · Этот Mac заблокирован",
+  "remote-mac.indicatorNoPasswords": "Агент Nexting не вводит пароли",
+  "remote-mac.indicatorOtherComputer": "другой компьютер",
+  "remote-mac.indicatorPassword": "Требуется Ваше действие · Система запрашивает пароль",
+  "remote-mac.indicatorPaused": "Пауза · Кто-то пользуется этим Mac",
+  "remote-mac.indicatorResume": "Продолжить",
+  "remote-mac.indicatorSource": "Источник: {source}",
+  "remote-mac.indicatorStop": "Остановить",
+  "remote-mac.indicatorStopped": "{agent} завершил управление этим Mac",
+  "remote-mac.indicatorUnlock": "Разблокируйте Mac и нажмите «Продолжить»",
+  "remote-mac.privacyCountdown": "Подсказка скроется через {seconds} с. Экран останется чёрным.",
+  "remote-mac.privacyInvalidShortcut": "Используйте ⌃ или ⌘ с обычной клавишей. Сочетание ⌃⌥L уже занято.",
+  "remote-mac.privacyLocalHint": "Приватный экран включён · Агенты продолжают работу",
+  "remote-mac.privacyLocked": "Клавиатура и мышь заблокированы",
+  "remote-mac.privacyPressKeys": "Нажмите эти клавиши, чтобы выключить приватный экран",
+  "remote-mac.privacyRemoteHint": "Удалённый сеанс · Приватный экран включён · Нажмите {shortcut}, чтобы выключить",
+  "remote-mac.privacyUnlockFromPhone": "Выключите приватный экран в Nexting на телефоне"
+}

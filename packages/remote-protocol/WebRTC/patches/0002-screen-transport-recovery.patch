@@ -1,0 +1,1480 @@
+diff --git a/BUILD.gn b/BUILD.gn
+index 4f54d90..b49f18a 100644
+--- a/BUILD.gn
++++ b/BUILD.gn
+@@ -850,3 +850,9 @@ if (!build_with_chromium) {
+           ] + build_gn_logs
+   write_file("$root_build_dir/gn_logs.txt", lines)
+ }
++
++# Explicit opt-in regression target; not part of the framework dependency graph.
++group("nexting_screen_recovery_tests") {
++  testonly = true
++  deps = [ "//nexting_screen_recovery:nexting_screen_recovery_unittests" ]
++}
+diff --git a/call/rtp_transport_controller_send.cc b/call/rtp_transport_controller_send.cc
+index 7d4b354..9f2cedb 100644
+--- a/call/rtp_transport_controller_send.cc
++++ b/call/rtp_transport_controller_send.cc
+@@ -130,6 +130,11 @@ RtpTransportControllerSend::RtpTransportControllerSend(
+   ParseFieldTrial(
+       {&relay_bandwidth_cap_},
+       env_.field_trials().Lookup("WebRTC-Bwe-NetworkRouteConstraints"));
++  // Use the existing RTX-capability-gated padding probe path when a screen
++  // encoder is silent. A recovery probe must not wait for the very media
++  // packet whose bitrate it is meant to restore.
++  bwe_settings_.allow_probe_without_media =
++      env_.field_trials().IsEnabled("Nexting-ScreenTransportRecovery");
+   initial_config_.constraints =
+       ConvertConstraints(config.bitrate_config, &env_.clock());
+   initial_config_.default_pacing_time_window =
+diff --git a/media/engine/webrtc_video_engine.cc b/media/engine/webrtc_video_engine.cc
+index 5f38ff7..d65667e 100644
+--- a/media/engine/webrtc_video_engine.cc
++++ b/media/engine/webrtc_video_engine.cc
+@@ -174,7 +174,8 @@ std::vector<SdpVideoFormat> GetDefaultSupportedFormats(
+   supported_formats.push_back(SdpVideoFormat(kUlpfecCodecName));
+   // flexfec-03 is always supported as receive codec and as send codec
+   // only if WebRTC-FlexFEC-03-Advertised is enabled
+-  if (is_decoder_factory || trials.IsEnabled("WebRTC-FlexFEC-03-Advertised")) {
++  if (is_decoder_factory || (trials.IsEnabled("WebRTC-FlexFEC-03-Advertised") ||
++      trials.IsEnabled("Nexting-ScreenTransportRecovery"))) {
+     SdpVideoFormat flexfec_format(kFlexfecCodecName);
+     // This value is currently arbitrarily set to 10 seconds. (The unit
+     // is microseconds.) This parameter MUST be present in the SDP, but
+@@ -1103,7 +1104,8 @@ bool WebRtcVideoSendChannel::GetChangedSenderParameters(
+   }
+ 
+   // Never enable sending FlexFEC, unless we are in the experiment.
+-  if (!env_.field_trials().IsEnabled("WebRTC-FlexFEC-03")) {
++  if (!env_.field_trials().IsEnabled("WebRTC-FlexFEC-03") &&
++      !env_.field_trials().IsEnabled("Nexting-ScreenTransportRecovery")) {
+     for (VideoCodecSettings& codec : negotiated_codecs)
+       codec.flexfec_payload_type = -1;
+   }
+@@ -1837,7 +1839,8 @@ WebRtcVideoSendChannel::WebRtcVideoSendStream::WebRtcVideoSendStream(
+   // FlexFEC SSRCs.
+   // TODO(brandtr): This code needs to be generalized when we add support for
+   // multistream protection.
+-  if (env_.field_trials().IsEnabled("WebRTC-FlexFEC-03")) {
++  if (env_.field_trials().IsEnabled("WebRTC-FlexFEC-03") ||
++      env_.field_trials().IsEnabled("Nexting-ScreenTransportRecovery")) {
+     uint32_t flexfec_ssrc;
+     bool flexfec_enabled = false;
+     for (uint32_t primary_ssrc : parameters_.config.rtp.ssrcs) {
+diff --git a/modules/congestion_controller/goog_cc/alr_detector.cc b/modules/congestion_controller/goog_cc/alr_detector.cc
+index 2c97e0a..9764bb2 100644
+--- a/modules/congestion_controller/goog_cc/alr_detector.cc
++++ b/modules/congestion_controller/goog_cc/alr_detector.cc
+@@ -10,6 +10,7 @@
+ 
+ #include "modules/congestion_controller/goog_cc/alr_detector.h"
+ 
++#include <algorithm>
+ #include <memory>
+ #include <optional>
+ 
+@@ -60,14 +61,17 @@ AlrDetector::AlrDetector(const Environment& env)
+ AlrDetector::~AlrDetector() = default;
+ 
+ void AlrDetector::OnBytesSent(DataSize bytes_sent, Timestamp send_time) {
+-  if (!last_send_time_.has_value()) {
+-    last_send_time_ = send_time;
++  if (!last_budget_update_time_.has_value()) {
++    last_budget_update_time_ = send_time;
+     // Since the duration for sending the bytes is unknwon, return without
+     // updating alr state.
+     return;
+   }
+-  TimeDelta delta_time = send_time - *last_send_time_;
+-  last_send_time_ = send_time;
++  // A send notification may arrive after a timer with a newer timestamp.
++  // Charge its bytes without rewinding or double-counting elapsed time.
++  send_time = std::max(send_time, *last_budget_update_time_);
++  TimeDelta delta_time = send_time - *last_budget_update_time_;
++  last_budget_update_time_ = send_time;
+ 
+   alr_budget_.UseBudget(bytes_sent.bytes());
+   alr_budget_.IncreaseBudget(delta_time.ms());
+@@ -87,6 +91,15 @@ void AlrDetector::OnBytesSent(DataSize bytes_sent, Timestamp send_time) {
+   }
+ }
+ 
++void AlrDetector::OnProcessInterval(Timestamp at_time) {
++  // Do not manufacture activity before the first real send. Once started,
++  // silence must replenish the budget even if the encoder stops producing
++  // packets, otherwise the ALR probe that could unstick it never starts.
++  if (last_budget_update_time_ && at_time > *last_budget_update_time_) {
++    OnBytesSent(DataSize::Zero(), at_time);
++  }
++}
++
+ void AlrDetector::SetEstimatedBitrate(DataRate bitrate) {
+   RTC_DCHECK_GT(bitrate, DataRate::Zero());
+   alr_budget_.set_target_rate_kbps(
+diff --git a/modules/congestion_controller/goog_cc/alr_detector.h b/modules/congestion_controller/goog_cc/alr_detector.h
+index 5b74c44..36b4df1 100644
+--- a/modules/congestion_controller/goog_cc/alr_detector.h
++++ b/modules/congestion_controller/goog_cc/alr_detector.h
+@@ -39,6 +39,8 @@ class AlrDetector {
+   ~AlrDetector();
+ 
+   void OnBytesSent(DataSize bytes_sent, Timestamp send_time);
++  // Account for silence without requiring a fabricated outgoing packet.
++  void OnProcessInterval(Timestamp at_time);
+ 
+   // Set current estimated bandwidth.
+   void SetEstimatedBitrate(DataRate bitrate);
+@@ -65,7 +67,7 @@ class AlrDetector {
+   const Environment env_;
+   const AlrDetectorConfig conf_;
+ 
+-  std::optional<Timestamp> last_send_time_;
++  std::optional<Timestamp> last_budget_update_time_;
+ 
+   IntervalBudget alr_budget_;
+   std::optional<Timestamp> alr_started_time_;
+diff --git a/modules/congestion_controller/goog_cc/alr_detector_unittest.cc b/modules/congestion_controller/goog_cc/alr_detector_unittest.cc
+index f08fb3b..6dc8ca6 100644
+--- a/modules/congestion_controller/goog_cc/alr_detector_unittest.cc
++++ b/modules/congestion_controller/goog_cc/alr_detector_unittest.cc
+@@ -200,4 +200,40 @@ TEST(AlrDetectorTest, ParseAlrSpecificFieldTrial) {
+   EXPECT_TRUE(alr_detector.GetApplicationLimitedRegionStartTime());
+ }
+ 
++
++TEST(AlrDetectorTest, SilentSenderEntersAlrWithoutAnotherPacket) {
++  SimulatedClock clock(Timestamp::Seconds(1));
++  AlrDetector detector(CreateEnvironment(CreateTestFieldTrialsPtr(), &clock));
++  detector.SetEstimatedBitrate(kEstimatedBitrate);
++  detector.OnProcessInterval(clock.CurrentTime());
++  EXPECT_FALSE(detector.GetApplicationLimitedRegionStartTime());
++  SimulateOutgoingTrafficIn(&detector, &clock)
++      .ForTime(TimeDelta::Seconds(1)).AtPercentOfEstimatedBitrate(100);
++  EXPECT_FALSE(detector.GetApplicationLimitedRegionStartTime());
++  for (int i = 0; i < 20; ++i) {
++    clock.AdvanceTime(TimeDelta::Millis(100));
++    detector.OnProcessInterval(clock.CurrentTime());
++  }
++  EXPECT_TRUE(detector.GetApplicationLimitedRegionStartTime());
++  SimulateOutgoingTrafficIn(&detector, &clock)
++      .ForTime(TimeDelta::Seconds(4)).AtPercentOfEstimatedBitrate(100);
++  EXPECT_FALSE(detector.GetApplicationLimitedRegionStartTime());
++}
++
++TEST(AlrDetectorTest, TimerDoesNotCreateAlrForBusyOrDelayedSendCallbacks) {
++  SimulatedClock clock(Timestamp::Seconds(1));
++  AlrDetector detector(CreateEnvironment(CreateTestFieldTrialsPtr(), &clock));
++  detector.SetEstimatedBitrate(kEstimatedBitrate);
++  detector.OnBytesSent(DataSize::Bytes(100), clock.CurrentTime());
++  for (int i = 0; i < 200; ++i) {
++    clock.AdvanceTime(TimeDelta::Millis(10));
++    detector.OnProcessInterval(clock.CurrentTime());
++    // Native send notifications can arrive behind the process timer. Charge
++    // bytes, but never move the budget clock backwards or count time twice.
++    detector.OnBytesSent(kEstimatedBitrate * TimeDelta::Millis(10),
++                         clock.CurrentTime() - TimeDelta::Millis(5));
++    EXPECT_FALSE(detector.GetApplicationLimitedRegionStartTime());
++  }
++}
++
+ }  // namespace webrtc
+diff --git a/modules/congestion_controller/goog_cc/congestion_window_pushback_controller.cc b/modules/congestion_controller/goog_cc/congestion_window_pushback_controller.cc
+index d3b791d..849aaf6 100644
+--- a/modules/congestion_controller/goog_cc/congestion_window_pushback_controller.cc
++++ b/modules/congestion_controller/goog_cc/congestion_window_pushback_controller.cc
+@@ -23,6 +23,8 @@ CongestionWindowPushbackController::CongestionWindowPushbackController(
+     const FieldTrialsView& key_value_config)
+     : add_pacing_(key_value_config.IsEnabled(
+           "WebRTC-AddPacingToCongestionWindowPushback")),
++      prevent_floor_windup_(key_value_config.IsEnabled(
++          "Nexting-ScreenTransportRecovery")),
+       min_pushback_target_bitrate_bps_(
+           RateControlSettings(key_value_config)
+               .CongestionWindowMinPushbackTargetBitrateBps()),
+@@ -64,6 +66,15 @@ uint32_t CongestionWindowPushbackController::UpdateTargetBitrate(
+   uint32_t adjusted_target_bitrate_bps =
+       static_cast<uint32_t>(bitrate_bps * encoding_rate_ratio_);
+ 
++  if (prevent_floor_windup_ &&
++      adjusted_target_bitrate_bps < min_pushback_target_bitrate_bps_) {
++    // The output already saturates at its floor. Do not keep shrinking an
++    // invisible ratio below that actuator limit: otherwise a normal window
++    // must repay unbounded history before the encoder budget can recover.
++    encoding_rate_ratio_ = bitrate_bps == 0 ? 1.0 : std::min(
++        1.0, static_cast<double>(min_pushback_target_bitrate_bps_) / bitrate_bps);
++  }
++
+   // Do not adjust below the minimum pushback bitrate but do obey if the
+   // original estimate is below it.
+   bitrate_bps = adjusted_target_bitrate_bps < min_pushback_target_bitrate_bps_
+diff --git a/modules/congestion_controller/goog_cc/congestion_window_pushback_controller.h b/modules/congestion_controller/goog_cc/congestion_window_pushback_controller.h
+index 208331f..be32e23 100644
+--- a/modules/congestion_controller/goog_cc/congestion_window_pushback_controller.h
++++ b/modules/congestion_controller/goog_cc/congestion_window_pushback_controller.h
+@@ -36,6 +36,7 @@ class CongestionWindowPushbackController {
+ 
+  private:
+   const bool add_pacing_;
++  const bool prevent_floor_windup_;
+   const uint32_t min_pushback_target_bitrate_bps_;
+   std::optional<DataSize> current_data_window_;
+   int64_t outstanding_bytes_ = 0;
+diff --git a/modules/congestion_controller/goog_cc/congestion_window_pushback_controller_unittest.cc b/modules/congestion_controller/goog_cc/congestion_window_pushback_controller_unittest.cc
+index 76db80e..5d080ef 100644
+--- a/modules/congestion_controller/goog_cc/congestion_window_pushback_controller_unittest.cc
++++ b/modules/congestion_controller/goog_cc/congestion_window_pushback_controller_unittest.cc
+@@ -93,5 +93,37 @@ TEST(CongestionWindowPushbackControllerTest, PushbackDropFrame) {
+   EXPECT_GT(80000u, bitrate_bps);
+ }
+ 
++TEST(CongestionWindowPushbackControllerTest, RecoveryDoesNotPayHiddenFloorDebt) {
++  CongestionWindowPushbackController controller(CreateTestFieldTrials(
++      "Nexting-ScreenTransportRecovery/Enabled/"));
++  controller.SetDataWindow(DataSize::Bytes(50000));
++  controller.UpdateOutstandingData(100000);
++  for (int i = 0; i < 1000; ++i) {
++    EXPECT_GE(controller.UpdateTargetBitrate(128000), 30000u);
++  }
++  EXPECT_EQ(controller.UpdateTargetBitrate(128000), 30000u);
++  // The window is back to normal, not completely empty. This must make
++  // progress immediately regardless of how long pushback was at its floor.
++  controller.UpdateOutstandingData(25000);
++  EXPECT_GT(controller.UpdateTargetBitrate(128000), 30000u);
++  for (int i = 0; i < 40; ++i) controller.UpdateTargetBitrate(128000);
++  EXPECT_EQ(controller.UpdateTargetBitrate(128000), 128000u);
++  controller.UpdateOutstandingData(100000);
++  EXPECT_LT(controller.UpdateTargetBitrate(128000), 128000u);
++}
++
++TEST(CongestionWindowPushbackControllerTest, RecoveryFloorCannotRaiseInputRate) {
++  CongestionWindowPushbackController controller(CreateTestFieldTrials(
++      "Nexting-ScreenTransportRecovery/Enabled/"));
++  controller.SetDataWindow(DataSize::Bytes(50000));
++  controller.UpdateOutstandingData(100000);
++  for (int i = 0; i < 100; ++i) {
++    EXPECT_EQ(controller.UpdateTargetBitrate(0), 0u);
++    EXPECT_LE(controller.UpdateTargetBitrate(10000), 10000u);
++  }
++  controller.UpdateOutstandingData(25000);
++  EXPECT_LE(controller.UpdateTargetBitrate(10000), 10000u);
++}
++
+ }  // namespace test
+ }  // namespace webrtc
+diff --git a/modules/congestion_controller/goog_cc/goog_cc_network_control.cc b/modules/congestion_controller/goog_cc/goog_cc_network_control.cc
+index 65e4d77..edc42f5 100644
+--- a/modules/congestion_controller/goog_cc/goog_cc_network_control.cc
++++ b/modules/congestion_controller/goog_cc/goog_cc_network_control.cc
+@@ -219,6 +219,11 @@ NetworkControlUpdate GoogCcNetworkController::OnProcessInterval(
+     congestion_window_pushback_controller_->UpdatePacingQueue(
+         msg.pacer_queue->bytes());
+   }
++  if (env_.field_trials().IsEnabled("Nexting-ScreenTransportRecovery")) {
++    alr_detector_.OnProcessInterval(msg.at_time);
++    acknowledged_bitrate_estimator_->SetAlr(
++        alr_detector_.GetApplicationLimitedRegionStartTime().has_value());
++  }
+   bandwidth_estimation_->UpdateEstimate(msg.at_time);
+   probe_controller_->SetAlrStartTime(
+       alr_detector_.GetApplicationLimitedRegionStartTime());
+@@ -421,6 +426,9 @@ NetworkControlUpdate GoogCcNetworkController::OnTransportPacketsFeedback(
+   Timestamp max_recv_time = Timestamp::MinusInfinity();
+ 
+   std::vector<PacketResult> feedbacks = report.ReceivedWithSendInfo();
++  if (!feedbacks.empty()) {
++    probe_controller_->SetLastReceivedFeedbackTime(report.feedback_time);
++  }
+   for (const auto& feedback : feedbacks)
+     max_recv_time = std::max(max_recv_time, feedback.receive_time);
+ 
+@@ -488,6 +496,15 @@ NetworkControlUpdate GoogCcNetworkController::OnTransportPacketsFeedback(
+     probe_bitrate = std::max(*probe_bitrate, limit);
+   }
+ 
++  if (env_.field_trials().IsEnabled("Nexting-ScreenTransportRecovery") &&
++      alr_start_time && probe_bitrate &&
++      *probe_bitrate < bandwidth_estimation_->target_rate()) {
++    // An ALR discovery burst is shorter than cellular jitter. A dispersed
++    // burst is not evidence that sustained capacity fell. Leave reductions
++    // to the normal delay/loss/RTT feedback paths; upward probes still apply.
++    probe_bitrate.reset();
++  }
++
+   NetworkControlUpdate update;
+   bool recovered_from_overuse = false;
+ 
+@@ -509,6 +526,14 @@ NetworkControlUpdate GoogCcNetworkController::OnTransportPacketsFeedback(
+   bandwidth_estimation_->UpdateLossBasedEstimator(
+       report, result.delay_detector_state, probe_bitrate,
+       alr_start_time.has_value());
++  if (env_.field_trials().IsEnabled("Nexting-ScreenTransportRecovery") && probe_bitrate) {
++    RTC_LOG(LS_INFO) << "Nexting probe application measured_bps="
++                     << probe_bitrate->bps() << " accepted=" << result.probe
++                     << " delay_state=" << static_cast<int>(result.delay_detector_state)
++                     << " delay_target_bps=" << result.target_bitrate.bps()
++                     << " loss_target_bps=" << bandwidth_estimation_->target_rate().bps()
++                     << " loss_state=" << static_cast<int>(bandwidth_estimation_->loss_based_state());
++  }
+   if (result.updated) {
+     // Update the estimate in the ProbeController, in case we want to probe.
+     MaybeTriggerOnNetworkChanged(&update, report.feedback_time);
+diff --git a/modules/congestion_controller/goog_cc/loss_based_bwe_v2.cc b/modules/congestion_controller/goog_cc/loss_based_bwe_v2.cc
+index 55c7873..1fd741e 100644
+--- a/modules/congestion_controller/goog_cc/loss_based_bwe_v2.cc
++++ b/modules/congestion_controller/goog_cc/loss_based_bwe_v2.cc
+@@ -113,7 +113,7 @@ bool LossBasedBweV2::IsEnabled() const {
+ bool LossBasedBweV2::IsReady() const {
+   return IsEnabled() &&
+          IsValid(current_best_estimate_.loss_limited_bandwidth) &&
+-         num_observations_ >= config_->min_num_observations;
++         (has_validated_probe_ || num_observations_ >= config_->min_num_observations);
+ }
+ 
+ bool LossBasedBweV2::ReadyToUseInStartPhase() const {
+@@ -157,6 +157,13 @@ void LossBasedBweV2::SetAcknowledgedBitrate(DataRate acknowledged_bitrate) {
+   }
+ }
+ 
++void LossBasedBweV2::SetProbeBandwidthEstimate(DataRate bandwidth_estimate) {
++  if (IsValid(bandwidth_estimate)) {
++    SetBandwidthEstimate(bandwidth_estimate);
++    has_validated_probe_ = true;
++  }
++}
++
+ void LossBasedBweV2::SetBandwidthEstimate(DataRate bandwidth_estimate) {
+   if (IsValid(bandwidth_estimate)) {
+     current_best_estimate_.loss_limited_bandwidth = bandwidth_estimate;
+@@ -206,6 +213,10 @@ void LossBasedBweV2::UpdateBandwidthEstimate(
+   if (!PushBackObservation(packet_results)) {
+     return;
+   }
++  if (has_validated_probe_ && num_observations_ < config_->min_num_observations) {
++    return;
++  }
++  has_validated_probe_ = false;
+ 
+   if (!IsValid(current_best_estimate_.loss_limited_bandwidth)) {
+     if (!IsValid(delay_based_estimate)) {
+diff --git a/modules/congestion_controller/goog_cc/loss_based_bwe_v2.h b/modules/congestion_controller/goog_cc/loss_based_bwe_v2.h
+index b088420..3babe8a 100644
+--- a/modules/congestion_controller/goog_cc/loss_based_bwe_v2.h
++++ b/modules/congestion_controller/goog_cc/loss_based_bwe_v2.h
+@@ -76,6 +76,10 @@ class LossBasedBweV2 {
+                                DataRate delay_based_estimate,
+                                bool in_alr);
+ 
++  // Seed from a transport probe already accepted by delay-based BWE. The
++  // caller starts a fresh estimator and preserves its configured limits.
++  void SetProbeBandwidthEstimate(DataRate bandwidth_estimate);
++
+   // For unit testing only.
+   void SetBandwidthEstimate(DataRate bandwidth_estimate);
+ 
+@@ -217,6 +221,7 @@ class LossBasedBweV2 {
+   DataRate min_bitrate_ = DataRate::KilobitsPerSec(1);
+   DataRate max_bitrate_ = DataRate::PlusInfinity();
+   DataRate delay_based_estimate_ = DataRate::PlusInfinity();
++  bool has_validated_probe_ = false;
+   LossBasedBweV2::Result loss_based_result_ = LossBasedBweV2::Result();
+   HoldInfo last_hold_info_ = HoldInfo();
+   PaddingInfo last_padding_info_ = PaddingInfo();
+diff --git a/modules/congestion_controller/goog_cc/probe_controller.cc b/modules/congestion_controller/goog_cc/probe_controller.cc
+index 8debe8d..73e04e5 100644
+--- a/modules/congestion_controller/goog_cc/probe_controller.cc
++++ b/modules/congestion_controller/goog_cc/probe_controller.cc
+@@ -174,6 +174,7 @@ ProbeController::ProbeController(const FieldTrialsView* key_value_config,
+       enable_periodic_alr_probing_(false),
+       in_rapid_recovery_experiment_(
+           key_value_config->IsEnabled(kBweRapidRecoveryExperiment)),
++      nexting_bounded_loss_probe_(key_value_config->IsEnabled("Nexting-ScreenTransportRecovery")),
+       event_log_(event_log),
+       config_(ProbeControllerConfig(key_value_config)) {
+   Reset(Timestamp::Zero());
+@@ -317,6 +318,14 @@ std::vector<ProbeClusterConfig> ProbeController::SetEstimatedBitrate(
+     Timestamp at_time) {
+   bandwidth_limited_cause_ = bandwidth_limited_cause;
+   if (bitrate < kBitrateDropThreshold * estimated_bitrate_) {
++    if (nexting_bounded_loss_probe_) {
++      if (at_time >= recovery_probe_deadline_) {
++        recovery_probe_deadline_ = at_time + TimeDelta::Seconds(30);
++        recovery_probe_target_ = estimated_bitrate_;
++      } else {
++        recovery_probe_target_ = std::max(recovery_probe_target_, estimated_bitrate_);
++      }
++    }
+     time_of_last_large_drop_ = at_time;
+     bitrate_before_last_large_drop_ = estimated_bitrate_;
+   }
+@@ -361,6 +370,12 @@ void ProbeController::EnableRepeatedInitialProbing(bool enable) {
+   repeated_initial_probing_enabled_ = enable;
+ }
+ 
++void ProbeController::SetLastReceivedFeedbackTime(Timestamp at_time) {
++  if (!last_received_feedback_time_ || at_time > *last_received_feedback_time_) {
++    last_received_feedback_time_ = at_time;
++  }
++}
++
+ void ProbeController::SetAlrStartTime(std::optional<Timestamp> alr_start_time) {
+   alr_start_time_ = alr_start_time;
+ }
+@@ -409,6 +424,9 @@ void ProbeController::SetNetworkStateEstimate(NetworkStateEstimate estimate) {
+ }
+ 
+ void ProbeController::Reset(Timestamp at_time) {
++  last_received_feedback_time_.reset();
++  recovery_probe_deadline_ = Timestamp::MinusInfinity();
++  recovery_probe_target_ = DataRate::Zero();
+   bandwidth_limited_cause_ = BandwidthLimitedCause::kDelayBasedLimited;
+   state_ = State::kInit;
+   min_bitrate_to_probe_further_ = DataRate::PlusInfinity();
+@@ -426,9 +444,13 @@ void ProbeController::Reset(Timestamp at_time) {
+ 
+ bool ProbeController::TimeForAlrProbe(Timestamp at_time) const {
+   if (enable_periodic_alr_probing_ && alr_start_time_) {
++    TimeDelta interval = config_.alr_probing_interval;
++    if (nexting_bounded_loss_probe_ && at_time < recovery_probe_deadline_ &&
++        estimated_bitrate_ < recovery_probe_target_ * 0.85) {
++      interval = std::min(interval, TimeDelta::Seconds(1));
++    }
+     Timestamp next_probe_time =
+-        std::max(*alr_start_time_, time_last_probing_initiated_) +
+-        config_.alr_probing_interval;
++        std::max(*alr_start_time_, time_last_probing_initiated_) + interval;
+     return at_time >= next_probe_time;
+   }
+   return false;
+@@ -495,6 +517,19 @@ std::vector<ProbeClusterConfig> ProbeController::Process(Timestamp at_time) {
+         at_time, {estimated_bitrate_ * config_.first_exponential_probe_scale},
+         true);
+   }
++  if (nexting_bounded_loss_probe_ && network_available_ &&
++      recovery_probe_target_ > DataRate::Zero() &&
++      estimated_bitrate_ < recovery_probe_target_ * 0.85 &&
++      at_time < recovery_probe_deadline_ &&
++      at_time - time_last_probing_initiated_ >= TimeDelta::Seconds(1) &&
++      last_received_feedback_time_ &&
++      at_time - *last_received_feedback_time_ <= TimeDelta::Millis(500) &&
++      bandwidth_limited_cause_ != BandwidthLimitedCause::kRttBasedBackOffHighRtt &&
++      bandwidth_limited_cause_ != BandwidthLimitedCause::kDelayBasedLimitedDelayIncreased) {
++    return InitiateProbing(at_time,
++        {std::min(estimated_bitrate_ * config_.loss_limited_probe_scale,
++                  recovery_probe_target_)}, true);
++  }
+   if (TimeForAlrProbe(at_time) || TimeForNetworkStateProbe(at_time)) {
+     return InitiateProbing(
+         at_time, {estimated_bitrate_ * config_.alr_probe_scale}, true);
+@@ -562,9 +597,22 @@ std::vector<ProbeClusterConfig> ProbeController::InitiateProbing(
+   }
+ 
+   switch (bandwidth_limited_cause_) {
+-    case BandwidthLimitedCause::kRttBasedBackOffHighRtt:
+-    case BandwidthLimitedCause::kDelayBasedLimitedDelayIncreased:
+     case BandwidthLimitedCause::kLossLimitedBwe:
++    case BandwidthLimitedCause::kDelayBasedLimitedDelayIncreased:
++      // DelayBasedBwe expires its inter-arrival history after two seconds,
++      // but needs another received packet to observe that timeout. A silent
++      // encoder must still be able to produce one bounded discovery probe.
++      // Fresh delay feedback and RTT backoff continue to prohibit probing.
++      if (nexting_bounded_loss_probe_ &&
++          (bandwidth_limited_cause_ == BandwidthLimitedCause::kLossLimitedBwe ||
++           (alr_start_time_ && last_received_feedback_time_ &&
++            now - *last_received_feedback_time_ > TimeDelta::Seconds(2)))) {
++        max_probe_bitrate = std::min(max_probe_bitrate,
++            estimated_bitrate_ * config_.loss_limited_probe_scale);
++        break;
++      }
++      [[fallthrough]];
++    case BandwidthLimitedCause::kRttBasedBackOffHighRtt:
+       RTC_LOG(LS_INFO) << "Not sending probe in bandwidth limited state. "
+                        << static_cast<int>(bandwidth_limited_cause_);
+       return {};
+diff --git a/modules/congestion_controller/goog_cc/probe_controller.h b/modules/congestion_controller/goog_cc/probe_controller.h
+index 3b74d92..dfc0d0e 100644
+--- a/modules/congestion_controller/goog_cc/probe_controller.h
++++ b/modules/congestion_controller/goog_cc/probe_controller.h
+@@ -147,6 +147,7 @@ class ProbeController {
+   void EnableRepeatedInitialProbing(bool enable);
+ 
+   void SetAlrStartTime(std::optional<Timestamp> alr_start_time);
++  void SetLastReceivedFeedbackTime(Timestamp at_time);
+   void SetAlrEndedTime(Timestamp alr_end_time);
+ 
+   ABSL_MUST_USE_RESULT std::vector<ProbeClusterConfig> RequestProbe(
+@@ -199,6 +200,7 @@ class ProbeController {
+   DataRate max_bitrate_ = DataRate::PlusInfinity();
+   Timestamp last_bwe_drop_probing_time_ = Timestamp::Zero();
+   std::optional<Timestamp> alr_start_time_;
++  std::optional<Timestamp> last_received_feedback_time_;
+   std::optional<Timestamp> alr_end_time_;
+   bool enable_periodic_alr_probing_;
+   Timestamp time_of_last_large_drop_ = Timestamp::MinusInfinity();
+@@ -206,6 +208,9 @@ class ProbeController {
+   DataRate max_total_allocated_bitrate_ = DataRate::Zero();
+ 
+   const bool in_rapid_recovery_experiment_;
++  const bool nexting_bounded_loss_probe_;
++  Timestamp recovery_probe_deadline_ = Timestamp::MinusInfinity();
++  DataRate recovery_probe_target_ = DataRate::Zero();
+   RtcEventLog* event_log_;
+ 
+   int32_t next_probe_cluster_id_ = 1;
+diff --git a/modules/congestion_controller/goog_cc/probe_controller_unittest.cc b/modules/congestion_controller/goog_cc/probe_controller_unittest.cc
+index 1040369..ab420a9 100644
+--- a/modules/congestion_controller/goog_cc/probe_controller_unittest.cc
++++ b/modules/congestion_controller/goog_cc/probe_controller_unittest.cc
+@@ -1499,5 +1499,169 @@ TEST(ProbeControllerTest, DontProbeIfHighRtt) {
+   probes = probe_controller->Process(fixture.CurrentTime());
+   EXPECT_TRUE(probes.empty());
+ }
++
++TEST(ProbeControllerTest, BoundedRecoveryProbesLossLimitedAlr) {
++  ProbeControllerFixture fixture("Nexting-ScreenTransportRecovery/Enabled/");
++  auto controller = fixture.CreateController();
++  (void)controller->OnNetworkAvailability({.network_available = true});
++  (void)controller->SetBitrates(kMinBitrate, kStartBitrate, kMaxBitrate,
++                          fixture.CurrentTime());
++  controller->EnablePeriodicAlrProbing(true);
++  (void)controller->SetEstimatedBitrate(kStartBitrate,
++      BandwidthLimitedCause::kLossLimitedBwe, fixture.CurrentTime());
++  fixture.AdvanceTime(kExponentialProbingTimeout);
++  EXPECT_THAT(controller->Process(fixture.CurrentTime()), IsEmpty());
++  controller->SetAlrStartTime(fixture.CurrentTime());
++  fixture.AdvanceTime(kAlrProbeInterval + TimeDelta::Millis(1));
++  const auto probes = controller->Process(fixture.CurrentTime());
++  ASSERT_EQ(probes.size(), 1u);
++  EXPECT_EQ(probes[0].target_data_rate, kStartBitrate * 1.5);
++  // A timer tick must not issue another probe cluster.
++  fixture.AdvanceTime(TimeDelta::Millis(100));
++  EXPECT_THAT(controller->Process(fixture.CurrentTime()), IsEmpty());
++}
++
++TEST(ProbeControllerTest, BoundedRecoveryNeedsAlrAndHonorsMaximum) {
++  ProbeControllerFixture fixture("Nexting-ScreenTransportRecovery/Enabled/");
++  auto controller = fixture.CreateController();
++  (void)controller->OnNetworkAvailability({.network_available = true});
++  (void)controller->SetBitrates(kMinBitrate, kStartBitrate, kStartBitrate * 1.2,
++                          fixture.CurrentTime());
++  controller->EnablePeriodicAlrProbing(true);
++  (void)controller->SetEstimatedBitrate(kStartBitrate,
++      BandwidthLimitedCause::kLossLimitedBwe, fixture.CurrentTime());
++  fixture.AdvanceTime(kExponentialProbingTimeout + kAlrProbeInterval);
++  EXPECT_THAT(controller->Process(fixture.CurrentTime()), IsEmpty());
++  controller->SetAlrStartTime(fixture.CurrentTime());
++  fixture.AdvanceTime(kAlrProbeInterval + TimeDelta::Millis(1));
++  const auto probes = controller->Process(fixture.CurrentTime());
++  ASSERT_EQ(probes.size(), 1u);
++  EXPECT_EQ(probes[0].target_data_rate, kStartBitrate * 1.2);
++}
++
++TEST(ProbeControllerTest, BoundedRecoveryStillRespectsDelayAndRttBackoff) {
++  for (auto cause : {BandwidthLimitedCause::kDelayBasedLimitedDelayIncreased,
++                     BandwidthLimitedCause::kRttBasedBackOffHighRtt}) {
++    ProbeControllerFixture fixture("Nexting-ScreenTransportRecovery/Enabled/");
++    auto controller = fixture.CreateController();
++    (void)controller->OnNetworkAvailability({.network_available = true});
++    (void)controller->SetBitrates(kMinBitrate, kStartBitrate, kMaxBitrate,
++                            fixture.CurrentTime());
++    controller->EnablePeriodicAlrProbing(true);
++    (void)controller->SetEstimatedBitrate(kStartBitrate, cause, fixture.CurrentTime());
++    fixture.AdvanceTime(kExponentialProbingTimeout);
++    (void)controller->Process(fixture.CurrentTime());
++    controller->SetAlrStartTime(fixture.CurrentTime());
++    fixture.AdvanceTime(kAlrProbeInterval + TimeDelta::Millis(1));
++    EXPECT_THAT(controller->Process(fixture.CurrentTime()), IsEmpty());
++  }
++}
++
++
++TEST(ProbeControllerTest, OnlyStaleDelayStateAllowsBoundedSilenceProbe) {
++  ProbeControllerFixture fixture("Nexting-ScreenTransportRecovery/Enabled/");
++  auto controller = fixture.CreateController();
++  (void)controller->OnNetworkAvailability({.network_available = true});
++  (void)controller->SetBitrates(kMinBitrate, kStartBitrate, kMaxBitrate,
++                              fixture.CurrentTime());
++  controller->EnablePeriodicAlrProbing(true);
++  (void)controller->SetEstimatedBitrate(kStartBitrate,
++      BandwidthLimitedCause::kDelayBasedLimitedDelayIncreased,
++      fixture.CurrentTime());
++  fixture.AdvanceTime(kExponentialProbingTimeout);
++  (void)controller->Process(fixture.CurrentTime());
++  controller->SetAlrStartTime(fixture.CurrentTime());
++  fixture.AdvanceTime(kAlrProbeInterval);
++  // Unknown feedback is not evidence that a previous estimate expired.
++  EXPECT_THAT(controller->Process(fixture.CurrentTime()), IsEmpty());
++  controller->SetLastReceivedFeedbackTime(fixture.CurrentTime());
++  fixture.AdvanceTime(TimeDelta::Millis(2000));
++  EXPECT_THAT(controller->Process(fixture.CurrentTime()), IsEmpty());
++  fixture.AdvanceTime(TimeDelta::Millis(1));
++  const auto probes = controller->Process(fixture.CurrentTime());
++  ASSERT_EQ(probes.size(), 1u);
++  EXPECT_EQ(probes[0].target_data_rate, kStartBitrate * 1.5);
++  // Fresh received packets make the current delay verdict authoritative again.
++  controller->SetLastReceivedFeedbackTime(fixture.CurrentTime());
++  fixture.AdvanceTime(TimeDelta::Millis(1100));
++  EXPECT_THAT(controller->Process(fixture.CurrentTime()), IsEmpty());
++}
++
++TEST(ProbeControllerTest, RecentDropCanDiscoverRecoveryWithoutAlr) {
++  ProbeControllerFixture fixture("Nexting-ScreenTransportRecovery/Enabled/");
++  auto controller = fixture.CreateController();
++  (void)controller->OnNetworkAvailability({.network_available = true});
++  (void)controller->SetBitrates(kMinBitrate, kStartBitrate, kMaxBitrate,
++                              fixture.CurrentTime());
++  fixture.AdvanceTime(kExponentialProbingTimeout);
++  (void)controller->Process(fixture.CurrentTime());
++  (void)controller->SetEstimatedBitrate(kStartBitrate / 4,
++      BandwidthLimitedCause::kDelayBasedLimited, fixture.CurrentTime());
++  fixture.AdvanceTime(TimeDelta::Seconds(10));
++  // No ALR: a queued repair frame can consume the entire small estimate.
++  // Current receive feedback and a cleared delay verdict permit a bounded
++  // capacity measurement; it does not itself raise the media budget.
++  controller->SetLastReceivedFeedbackTime(fixture.CurrentTime());
++  auto probes = controller->Process(fixture.CurrentTime());
++  ASSERT_EQ(probes.size(), 1u);
++  EXPECT_EQ(probes[0].target_data_rate, kStartBitrate / 4 * 1.5);
++  fixture.AdvanceTime(TimeDelta::Millis(100));
++  EXPECT_THAT(controller->Process(fixture.CurrentTime()), IsEmpty());
++}
++
++TEST(ProbeControllerTest, BackloggedRecoveryRequiresFreshFeedbackAndExpires) {
++  ProbeControllerFixture fixture("Nexting-ScreenTransportRecovery/Enabled/");
++  auto controller = fixture.CreateController();
++  (void)controller->OnNetworkAvailability({.network_available = true});
++  (void)controller->SetBitrates(kMinBitrate, kStartBitrate, kMaxBitrate,
++                              fixture.CurrentTime());
++  fixture.AdvanceTime(kExponentialProbingTimeout);
++  (void)controller->Process(fixture.CurrentTime());
++  (void)controller->SetEstimatedBitrate(kStartBitrate / 4,
++      BandwidthLimitedCause::kDelayBasedLimited, fixture.CurrentTime());
++  fixture.AdvanceTime(TimeDelta::Seconds(2));
++  EXPECT_THAT(controller->Process(fixture.CurrentTime()), IsEmpty());
++  controller->SetLastReceivedFeedbackTime(fixture.CurrentTime());
++  fixture.AdvanceTime(TimeDelta::Millis(501));
++  EXPECT_THAT(controller->Process(fixture.CurrentTime()), IsEmpty());
++  for (auto cause : {BandwidthLimitedCause::kDelayBasedLimitedDelayIncreased,
++                    BandwidthLimitedCause::kRttBasedBackOffHighRtt}) {
++    (void)controller->SetEstimatedBitrate(kStartBitrate / 4, cause,
++                                       fixture.CurrentTime());
++    controller->SetLastReceivedFeedbackTime(fixture.CurrentTime());
++    EXPECT_THAT(controller->Process(fixture.CurrentTime()), IsEmpty());
++  }
++  fixture.AdvanceTime(TimeDelta::Seconds(30));
++  (void)controller->SetEstimatedBitrate(kStartBitrate / 4,
++      BandwidthLimitedCause::kDelayBasedLimited, fixture.CurrentTime());
++  controller->SetLastReceivedFeedbackTime(fixture.CurrentTime());
++  EXPECT_THAT(controller->Process(fixture.CurrentTime()), IsEmpty());
++}
++
++TEST(ProbeControllerTest, CascadingDropsKeepThePreCollapseRecoveryTarget) {
++  ProbeControllerFixture fixture("Nexting-ScreenTransportRecovery/Enabled/");
++  auto controller = fixture.CreateController();
++  (void)controller->OnNetworkAvailability({.network_available = true});
++  (void)controller->SetBitrates(kMinBitrate, kStartBitrate, kMaxBitrate,
++                              fixture.CurrentTime());
++  fixture.AdvanceTime(kExponentialProbingTimeout);
++  (void)controller->Process(fixture.CurrentTime());
++  for (int divisor : {2, 4}) {
++    (void)controller->SetEstimatedBitrate(kStartBitrate / divisor,
++        BandwidthLimitedCause::kDelayBasedLimited, fixture.CurrentTime());
++    fixture.AdvanceTime(TimeDelta::Seconds(1));
++  }
++  fixture.AdvanceTime(TimeDelta::Seconds(10));
++  (void)controller->SetEstimatedBitrate(kStartBitrate / 2,
++      BandwidthLimitedCause::kDelayBasedLimited, fixture.CurrentTime());
++  controller->SetLastReceivedFeedbackTime(fixture.CurrentTime());
++  auto probes = controller->Process(fixture.CurrentTime());
++  ASSERT_EQ(probes.size(), 1u);
++  EXPECT_EQ(probes[0].target_data_rate, kStartBitrate / 2 * 1.5);
++  fixture.AdvanceTime(TimeDelta::Seconds(30));
++  controller->SetLastReceivedFeedbackTime(fixture.CurrentTime());
++  EXPECT_THAT(controller->Process(fixture.CurrentTime()), IsEmpty());
++}
++
+ }  // namespace test
+ }  // namespace webrtc
+diff --git a/modules/congestion_controller/goog_cc/send_side_bandwidth_estimation.cc b/modules/congestion_controller/goog_cc/send_side_bandwidth_estimation.cc
+index 244b329..5da04fc 100644
+--- a/modules/congestion_controller/goog_cc/send_side_bandwidth_estimation.cc
++++ b/modules/congestion_controller/goog_cc/send_side_bandwidth_estimation.cc
+@@ -217,6 +217,7 @@ void SendSideBandwidthEstimation::OnRouteChange() {
+   last_loss_feedback_ = Timestamp::MinusInfinity();
+   last_loss_packet_report_ = Timestamp::MinusInfinity();
+   last_fraction_loss_ = 0;
++  loss_observation_epoch_start_.reset();
+   last_logged_fraction_loss_ = 0;
+   last_round_trip_time_ = TimeDelta::Zero();
+   receiver_limit_ = DataRate::PlusInfinity();
+@@ -249,9 +250,33 @@ void SendSideBandwidthEstimation::SetBitrates(
+ void SendSideBandwidthEstimation::SetSendBitrate(DataRate bitrate,
+                                                  Timestamp at_time) {
+   RTC_DCHECK_GT(bitrate, DataRate::Zero());
++  const DataRate previous_target = current_target_;
+   // Reset to avoid being capped by the estimate.
+   delay_based_limit_ = DataRate::PlusInfinity();
+   UpdateTargetBitrate(bitrate, at_time);
++  if (key_value_config_->IsEnabled("Nexting-ScreenTransportRecovery") &&
++      LossBasedBandwidthEstimatorV2Enabled()) {
++    // Start a fresh loss epoch for a substantial recovery, but give the
++    // default three 250 ms observations plus feedback time a chance to form.
++    // Repeated estimates from one burst must not erase fresh persistent loss.
++    const TimeDelta settle_interval =
++        std::max(TimeDelta::Seconds(2), last_round_trip_time_ * 2);
++    if (!loss_observation_epoch_start_ ||
++        (at_time - *loss_observation_epoch_start_ >= settle_interval &&
++         current_target_ > previous_target * 1.5)) {
++      loss_based_bandwidth_estimator_v2_ =
++          std::make_unique<LossBasedBweV2>(key_value_config_);
++      loss_based_bandwidth_estimator_v2_->SetMinMaxBitrate(
++          min_bitrate_configured_, max_bitrate_configured_);
++      loss_based_bandwidth_estimator_v2_->SetProbeBandwidthEstimate(current_target_);
++      loss_observation_epoch_start_ = at_time;
++    } else {
++      loss_based_bandwidth_estimator_v2_->SetBandwidthEstimate(current_target_);
++    }
++    loss_based_state_ = LossBasedState::kDelayBasedEstimate;
++    RTC_LOG(LS_INFO) << "Nexting accepted probe reseed target_bps="
++                     << current_target_.bps();
++  }
+   // Clear last sent bitrate history so the new value can be used directly
+   // and not capped.
+   min_bitrate_history_.clear();
+@@ -324,8 +349,20 @@ void SendSideBandwidthEstimation::UpdateLossBasedEstimator(
+     std::optional<DataRate> /* probe_bitrate */,
+     bool in_alr) {
+   if (LossBasedBandwidthEstimatorV2Enabled()) {
++    std::vector<PacketResult> current_epoch_packets;
++    ArrayView<const PacketResult> packets = report.packet_feedbacks;
++    if (loss_observation_epoch_start_) {
++      current_epoch_packets.reserve(report.packet_feedbacks.size());
++      for (const auto& packet : report.packet_feedbacks) {
++        if (packet.sent_packet.send_time.IsFinite() &&
++            packet.sent_packet.send_time >= *loss_observation_epoch_start_) {
++          current_epoch_packets.push_back(packet);
++        }
++      }
++      packets = current_epoch_packets;
++    }
+     loss_based_bandwidth_estimator_v2_->UpdateBandwidthEstimate(
+-        report.packet_feedbacks, delay_based_limit_, in_alr);
++        packets, delay_based_limit_, in_alr);
+     UpdateEstimate(report.feedback_time);
+   }
+ }
+diff --git a/modules/congestion_controller/goog_cc/send_side_bandwidth_estimation.h b/modules/congestion_controller/goog_cc/send_side_bandwidth_estimation.h
+index 2795ba2..9a8e89d 100644
+--- a/modules/congestion_controller/goog_cc/send_side_bandwidth_estimation.h
++++ b/modules/congestion_controller/goog_cc/send_side_bandwidth_estimation.h
+@@ -184,6 +184,7 @@ class SendSideBandwidthEstimation {
+   DataRate bitrate_threshold_;
+   std::unique_ptr<LossBasedBweV2> loss_based_bandwidth_estimator_v2_;
+   LossBasedState loss_based_state_;
++  std::optional<Timestamp> loss_observation_epoch_start_;
+   FieldTrialFlag disable_receiver_limit_caps_only_;
+ };
+ }  // namespace webrtc
+diff --git a/modules/congestion_controller/goog_cc/send_side_bandwidth_estimation_unittest.cc b/modules/congestion_controller/goog_cc/send_side_bandwidth_estimation_unittest.cc
+index 5efd337..0f1b6cc 100644
+--- a/modules/congestion_controller/goog_cc/send_side_bandwidth_estimation_unittest.cc
++++ b/modules/congestion_controller/goog_cc/send_side_bandwidth_estimation_unittest.cc
+@@ -242,4 +242,158 @@ TEST(SendSideBweTest, RttIsBelowLimitIfRttLessThanLimit) {
+   EXPECT_FALSE(bwe.IsRttAboveLimit());
+ }
+ 
++
++namespace {
++class AcceptedProbeBweTest : public ::testing::Test {
++ protected:
++  explicit AcceptedProbeBweTest(bool default_window = false)
++      : trials_(CreateTestFieldTrials(default_window
++            ? "Nexting-ScreenTransportRecovery/Enabled/"
++            : "WebRTC-Bwe-LossBasedBweV2/Enabled:true,MinNumObservations:1/"
++              "Nexting-ScreenTransportRecovery/Enabled/")),
++        bwe_(&trials_, &event_log_) {}
++
++  void SetUp() override {
++    bwe_.SetBitrates(DataRate::KilobitsPerSec(200), DataRate::KilobitsPerSec(32),
++                    DataRate::KilobitsPerSec(6000), now_);
++    bwe_.UpdateDelayBasedEstimate(now_, DataRate::KilobitsPerSec(200));
++    bwe_.SetAcknowledgedRate(DataRate::KilobitsPerSec(200), now_);
++    auto report = Feedback(/*lose_half=*/false);
++    bwe_.UpdatePacketsLost(0, 30, now_);
++    bwe_.UpdateLossBasedEstimator(report, BandwidthUsage::kBwNormal,
++                                  std::nullopt, false);
++    ASSERT_EQ(bwe_.target_rate(), DataRate::KilobitsPerSec(200));
++  }
++
++  TransportPacketsFeedback Feedback(bool lose_half) {
++    TransportPacketsFeedback report;
++    for (int i = 0; i < 30; ++i) {
++      PacketResult packet;
++      packet.sent_packet.sequence_number = sequence_++;
++      packet.sent_packet.size = DataSize::Bytes(1000);
++      packet.sent_packet.send_time = now_ + TimeDelta::Millis(i * 40);
++      packet.receive_time = lose_half && i % 2
++          ? Timestamp::PlusInfinity()
++          : packet.sent_packet.send_time + TimeDelta::Millis(100);
++      report.packet_feedbacks.push_back(packet);
++    }
++    now_ += TimeDelta::Seconds(2);
++    report.feedback_time = now_;
++    return report;
++  }
++
++  void AcceptProbe(DataRate rate) {
++    now_ += TimeDelta::Millis(100);
++    bwe_.SetSendBitrate(rate, now_);
++    bwe_.UpdateDelayBasedEstimate(now_, rate);
++  }
++
++  FieldTrials trials_;
++  ::testing::NiceMock<MockRtcEventLog> event_log_;
++  SendSideBandwidthEstimation bwe_;
++  Timestamp now_ = Timestamp::Seconds(10);
++  int64_t sequence_ = 0;
++};
++}  // namespace
++
++TEST_F(AcceptedProbeBweTest, PeriodicUpdateRetainsAcceptedProbe) {
++  AcceptProbe(DataRate::KilobitsPerSec(800));
++  now_ += TimeDelta::Millis(25);
++  bwe_.UpdateEstimate(now_);
++  EXPECT_EQ(bwe_.target_rate(), DataRate::KilobitsPerSec(800));
++}
++
++TEST_F(AcceptedProbeBweTest, ReceiverDelayAndConfiguredCapsStillApply) {
++  bwe_.SetMinMaxBitrate(DataRate::KilobitsPerSec(32), DataRate::KilobitsPerSec(600));
++  AcceptProbe(DataRate::KilobitsPerSec(800));
++  bwe_.UpdateEstimate(now_);
++  EXPECT_EQ(bwe_.target_rate(), DataRate::KilobitsPerSec(600));
++  bwe_.UpdateReceiverEstimate(now_, DataRate::KilobitsPerSec(500));
++  bwe_.UpdateEstimate(now_);
++  EXPECT_EQ(bwe_.target_rate(), DataRate::KilobitsPerSec(500));
++  bwe_.UpdateDelayBasedEstimate(now_, DataRate::KilobitsPerSec(300));
++  bwe_.UpdateEstimate(now_);
++  EXPECT_EQ(bwe_.target_rate(), DataRate::KilobitsPerSec(300));
++}
++
++TEST_F(AcceptedProbeBweTest, DownwardProbeIsRetained) {
++  AcceptProbe(DataRate::KilobitsPerSec(100));
++  bwe_.UpdateEstimate(now_);
++  EXPECT_EQ(bwe_.target_rate(), DataRate::KilobitsPerSec(100));
++}
++
++TEST_F(AcceptedProbeBweTest, UnacceptedProbeDoesNotReseed) {
++  TransportPacketsFeedback report;
++  report.feedback_time = now_ + TimeDelta::Millis(100);
++  bwe_.UpdateLossBasedEstimator(report, BandwidthUsage::kBwOverusing,
++                                DataRate::KilobitsPerSec(800), false);
++  EXPECT_EQ(bwe_.target_rate(), DataRate::KilobitsPerSec(200));
++}
++
++TEST_F(AcceptedProbeBweTest, NewLossFeedbackCanReduceTheEstimate) {
++  AcceptProbe(DataRate::KilobitsPerSec(800));
++  for (int i = 0; i < 5; ++i) {
++    auto report = Feedback(/*lose_half=*/true);
++    bwe_.UpdateLossBasedEstimator(report, BandwidthUsage::kBwNormal,
++                                  std::nullopt, false);
++  }
++  EXPECT_LT(bwe_.target_rate(), DataRate::KilobitsPerSec(800));
++  EXPECT_GE(bwe_.target_rate(), DataRate::KilobitsPerSec(32));
++}
++
++
++TEST_F(AcceptedProbeBweTest, DelayedFeedbackFromBeforeProbeCannotUndoIt) {
++  auto stale = Feedback(/*lose_half=*/true);
++  AcceptProbe(DataRate::KilobitsPerSec(800));
++  now_ += TimeDelta::Millis(100);
++  stale.feedback_time = now_;
++  bwe_.UpdateLossBasedEstimator(stale, BandwidthUsage::kBwNormal,
++                                std::nullopt, false);
++  EXPECT_EQ(bwe_.target_rate(), DataRate::KilobitsPerSec(800));
++}
++
++TEST_F(AcceptedProbeBweTest, OldLossHistoryDoesNotDefeatConfirmedRecovery) {
++  for (int i = 0; i < 3; ++i) {
++    auto report = Feedback(/*lose_half=*/true);
++    bwe_.UpdateLossBasedEstimator(report, BandwidthUsage::kBwNormal,
++                                  std::nullopt, false);
++  }
++  AcceptProbe(DataRate::KilobitsPerSec(800));
++  auto fresh = Feedback(/*lose_half=*/false);
++  bwe_.UpdateLossBasedEstimator(fresh, BandwidthUsage::kBwNormal,
++                                std::nullopt, true);
++  EXPECT_EQ(bwe_.target_rate(), DataRate::KilobitsPerSec(800));
++}
++
++namespace {
++class FrequentProbeBweTest : public AcceptedProbeBweTest {
++ protected:
++  FrequentProbeBweTest() : AcceptedProbeBweTest(/*default_window=*/true) {}
++};
++}  // namespace
++
++TEST_F(FrequentProbeBweTest, ConfirmedBurstsDoNotErasePersistentFreshLoss) {
++  bool reduced_for_fresh_loss = false;
++  for (int batch = 0; batch < 30; ++batch) {
++    if (batch % 2 == 0) { AcceptProbe(DataRate::KilobitsPerSec(800)); }
++    TransportPacketsFeedback report;
++    for (int i = 0; i < 30; ++i) {
++      PacketResult packet;
++      packet.sent_packet.sequence_number = sequence_++;
++      packet.sent_packet.size = DataSize::Bytes(1000);
++      packet.sent_packet.send_time = now_ + TimeDelta::Millis(i * 10);
++      packet.receive_time = i % 2 ? Timestamp::PlusInfinity()
++          : packet.sent_packet.send_time + TimeDelta::Millis(100);
++      report.packet_feedbacks.push_back(packet);
++    }
++    now_ += TimeDelta::Millis(400);
++    report.feedback_time = now_;
++    bwe_.SetAcknowledgedRate(DataRate::KilobitsPerSec(200), now_);
++    bwe_.UpdateLossBasedEstimator(report, BandwidthUsage::kBwNormal,
++                                  std::nullopt, false);
++    reduced_for_fresh_loss |= bwe_.target_rate() < DataRate::KilobitsPerSec(800);
++  }
++  EXPECT_TRUE(reduced_for_fresh_loss);
++}
++
+ }  // namespace webrtc
+diff --git a/modules/pacing/pacing_controller.cc b/modules/pacing/pacing_controller.cc
+index 96fb3cb..483871f 100644
+--- a/modules/pacing/pacing_controller.cc
++++ b/modules/pacing/pacing_controller.cc
+@@ -59,7 +59,8 @@ PacingController::PacingController(Clock* clock,
+                                    Configuration configuration)
+     : clock_(clock),
+       packet_sender_(packet_sender),
+-      drain_large_queues_(configuration.drain_large_queues &&
++      drain_large_queues_(!field_trials.IsEnabled("Nexting-ScreenTransportRecovery") &&
++                          configuration.drain_large_queues &&
+                           !field_trials.IsDisabled("WebRTC-Pacer-DrainQueue")),
+       send_padding_if_silent_(
+           field_trials.IsEnabled("WebRTC-Pacer-PadInSilence")),
+@@ -68,8 +69,9 @@ PacingController::PacingController(Clock* clock,
+           field_trials.IsEnabled("WebRTC-Pacer-IgnoreTransportOverhead")),
+       fast_retransmissions_(
+           field_trials.IsEnabled("WebRTC-Pacer-FastRetransmissions")),
++      screen_recovery_(field_trials.IsEnabled("Nexting-ScreenTransportRecovery")),
+       keyframe_flushing_(
+-          configuration.keyframe_flushing ||
++          screen_recovery_ || configuration.keyframe_flushing ||
+           field_trials.IsEnabled("WebRTC-Pacer-KeyframeFlushing")),
+       transport_overhead_per_packet_(DataSize::Zero()),
+       send_burst_interval_(configuration.send_burst_interval),
+@@ -197,9 +199,9 @@ void PacingController::EnqueuePacket(std::unique_ptr<RtpPacketToSend> packet) {
+   if (keyframe_flushing_ &&
+       packet->packet_type() == RtpPacketMediaType::kVideo &&
+       packet->is_key_frame() && packet->is_first_packet_of_frame() &&
+-      !packet_queue_.HasKeyframePackets(packet->Ssrc())) {
+-    // First packet of a keyframe (and no keyframe packets currently in the
+-    // queue). Flush any pending packets currently in the queue for that stream
++      (screen_recovery_ || !packet_queue_.HasKeyframePackets(packet->Ssrc()))) {
++    // A fresh screen keyframe supersedes even an older incomplete keyframe.
++    // Flush any pending packets currently in the queue for that stream
+     // in order to get the new keyframe out as quickly as possible.
+     packet_queue_.RemovePacketsForSsrc(packet->Ssrc());
+     std::optional<uint32_t> rtx_ssrc =
+diff --git a/modules/pacing/pacing_controller.h b/modules/pacing/pacing_controller.h
+index 0311423..f389c36 100644
+--- a/modules/pacing/pacing_controller.h
++++ b/modules/pacing/pacing_controller.h
+@@ -248,6 +248,7 @@ class PacingController {
+   const bool pace_audio_;
+   const bool ignore_transport_overhead_;
+   const bool fast_retransmissions_;
++  const bool screen_recovery_;
+   const bool keyframe_flushing_;
+   DataSize transport_overhead_per_packet_;
+   TimeDelta send_burst_interval_;
+diff --git a/modules/pacing/pacing_controller_unittest.cc b/modules/pacing/pacing_controller_unittest.cc
+index 5f9fcd9..345e8d2 100644
+--- a/modules/pacing/pacing_controller_unittest.cc
++++ b/modules/pacing/pacing_controller_unittest.cc
+@@ -2557,4 +2557,45 @@ TEST_F(PacingControllerTest, CanControlQueueSizeUsingTtl) {
+ }
+ 
+ }  // namespace
++TEST_F(PacingControllerTest, ScreenRecoveryDoesNotRushAnOversizeOldPicture) {
++  const FieldTrials trials =
++      CreateTestFieldTrials("Nexting-ScreenTransportRecovery/Enabled/");
++  PacingController::Configuration config;
++  config.queue_time_limit = TimeDelta::Millis(100);
++  PacingController pacer(&clock_, &callback_, trials, config);
++  pacer.SetPacerConfig(PacerConfig::Create(
++      clock_.CurrentTime(), DataRate::KilobitsPerSec(100), DataRate::Zero()));
++  for (int i = 0; i < 50; ++i) {
++    pacer.EnqueuePacket(BuildPacket(RtpPacketMediaType::kVideo, kVideoSsrc,
++                                   i, 0, 1000));
++  }
++  int sent = 0;
++  EXPECT_CALL(callback_, SendPacket(kVideoSsrc, _, _, false, false))
++      .WillRepeatedly([&sent] { ++sent; });
++  const auto until = clock_.CurrentTime() + TimeDelta::Millis(100);
++  while (clock_.CurrentTime() < until) {
++    pacer.ProcessPackets();
++    clock_.AdvanceTime(TimeDelta::Millis(1));
++  }
++  EXPECT_LE(sent, 3);
++  EXPECT_GT(sent, 0);
++}
++
++TEST_F(PacingControllerTest, ScreenRecoveryReplacesAnOlderQueuedKeyframe) {
++  const FieldTrials trials =
++      CreateTestFieldTrials("Nexting-ScreenTransportRecovery/Enabled/");
++  PacingController pacer(&clock_, &callback_, trials);
++  pacer.SetPacerConfig(PacerConfig::Create(
++      clock_.CurrentTime(), kTargetRate, DataRate::Zero()));
++  for (int i = 1; i <= 2; ++i) {
++    auto packet = BuildPacket(RtpPacketMediaType::kVideo, kVideoSsrc, i, i, 1000);
++    packet->set_is_key_frame(true);
++    packet->set_first_packet_of_frame(true);
++    pacer.EnqueuePacket(std::move(packet));
++  }
++  EXPECT_EQ(pacer.QueueSizePackets(), 1u);
++  EXPECT_CALL(callback_, SendPacket(kVideoSsrc, 2, 2, false, false));
++  pacer.ProcessPackets();
++}
++
+ }  // namespace webrtc
+diff --git a/pc/media_session.cc b/pc/media_session.cc
+index 1ae1aae..3d3ef35 100644
+--- a/pc/media_session.cc
++++ b/pc/media_session.cc
+@@ -176,7 +176,8 @@ StreamParams CreateStreamParamsForNewSenderWithSsrcs(
+            "a single media streams. This session has multiple "
+            "media streams however, so no FlexFEC SSRC will be generated.";
+   }
+-  if (include_flexfec_stream && !field_trials.IsEnabled("WebRTC-FlexFEC-03")) {
++  if (include_flexfec_stream && !field_trials.IsEnabled("WebRTC-FlexFEC-03") &&
++      !field_trials.IsEnabled("Nexting-ScreenTransportRecovery")) {
+     include_flexfec_stream = false;
+     RTC_LOG(LS_WARNING)
+         << "WebRTC-FlexFEC trial is not enabled, not sending FlexFEC";
+diff --git a/sdk/objc/base/RTCVideoEncoder.h b/sdk/objc/base/RTCVideoEncoder.h
+index 82de79c..f56d354 100644
+--- a/sdk/objc/base/RTCVideoEncoder.h
++++ b/sdk/objc/base/RTCVideoEncoder.h
+@@ -24,6 +24,9 @@ typedef BOOL (^RTCVideoEncoderCallback)(
+     RTC_OBJC_TYPE(RTCEncodedImage) * frame,
+     id<RTC_OBJC_TYPE(RTCCodecSpecificInfo)> info);
+ 
++/** Notification that an accepted input completed without an encoded image. */
++typedef void (^RTCVideoEncoderFrameDropCallback)(void);
++
+ /** Protocol for encoder implementations. */
+ RTC_OBJC_EXPORT
+ @protocol RTC_OBJC_TYPE
+@@ -57,6 +60,9 @@ RTC_OBJC_EXPORT
+    expected output size. */
+ @property(nonatomic, readonly) BOOL supportsNativeHandle;
+ 
++@optional
++- (void)setFrameDropCallback:(nullable RTCVideoEncoderFrameDropCallback)callback;
++
+ @end
+ 
+ NS_ASSUME_NONNULL_END
+diff --git a/sdk/objc/base/RTCVideoEncoderSettings.h b/sdk/objc/base/RTCVideoEncoderSettings.h
+index 3482b9e..ca56627 100644
+--- a/sdk/objc/base/RTCVideoEncoderSettings.h
++++ b/sdk/objc/base/RTCVideoEncoderSettings.h
+@@ -37,6 +37,9 @@ RTC_OBJC_EXPORT
+ @property(nonatomic, assign) unsigned int qpMax;
+ @property(nonatomic, assign) RTC_OBJC_TYPE(RTCVideoCodecMode) mode;
+ 
++/** Opt-in screen transport policy, propagated from the native environment. */
++@property(nonatomic, assign) BOOL nextingScreenTransportRecovery;
++
+ @end
+ 
+ NS_ASSUME_NONNULL_END
+diff --git a/sdk/objc/base/RTCVideoEncoderSettings.m b/sdk/objc/base/RTCVideoEncoderSettings.m
+index f66cd2c..1e3ce7e 100644
+--- a/sdk/objc/base/RTCVideoEncoderSettings.m
++++ b/sdk/objc/base/RTCVideoEncoderSettings.m
+@@ -21,5 +21,6 @@ @implementation RTC_OBJC_TYPE (RTCVideoEncoderSettings)
+ @synthesize maxFramerate = _maxFramerate;
+ @synthesize qpMax = _qpMax;
+ @synthesize mode = _mode;
++@synthesize nextingScreenTransportRecovery = _nextingScreenTransportRecovery;
+ 
+ @end
+diff --git a/sdk/objc/components/video_codec/RTCVideoEncoderH264.mm b/sdk/objc/components/video_codec/RTCVideoEncoderH264.mm
+index 2f6192f..8b39848 100644
+--- a/sdk/objc/components/video_codec/RTCVideoEncoderH264.mm
++++ b/sdk/objc/components/video_codec/RTCVideoEncoderH264.mm
+@@ -13,6 +13,7 @@
+ 
+ #import <VideoToolbox/VideoToolbox.h>
+ #include <vector>
++#include <atomic>
+ 
+ #if defined(WEBRTC_IOS)
+ #import "helpers/UIDevice+RTCDevice.h"
+@@ -392,6 +393,10 @@ @implementation RTC_OBJC_TYPE (RTCVideoEncoderH264) {
+   RTC_OBJC_TYPE(RTCH264PacketizationMode) _packetizationMode;
+   std::optional<webrtc::H264ProfileLevelId> _profile_level_id;
+   RTCVideoEncoderCallback _callback;
++  RTCVideoEncoderFrameDropCallback _frameDropCallback;
++  BOOL _nextingScreenTransportRecovery;
++  std::atomic<int> _consecutiveHardwareDrops;
++  uint32_t _starvationBitrateBps;
+   int32_t _width;
+   int32_t _height;
+   VTCompressionSessionRef _compressionSession;
+@@ -446,6 +451,7 @@ - (NSInteger)startEncodeWithSettings:
+   _width = settings.width;
+   _height = settings.height;
+   _codecMode = settings.mode;
++  _nextingScreenTransportRecovery = settings.nextingScreenTransportRecovery;
+   _maxQP = settings.qpMax;
+ 
+   _encodeMode = RTC_OBJC_TYPE(RTCVideoEncodeModeVariable);                    // Always variable mode for now
+@@ -495,6 +501,28 @@ - (NSInteger)encode:(RTC_OBJC_TYPE(RTCVideoFrame) *)frame
+   _previousPresentationTimeStamp = presentationTimeStamp;
+ 
+   BOOL isKeyframeRequired = NO;
++  if (_nextingScreenTransportRecovery &&
++      _codecMode == RTC_OBJC_TYPE(RTCVideoCodecModeScreensharing)) {
++    const int dropped = _consecutiveHardwareDrops.load(std::memory_order_relaxed);
++    if (dropped == 0) {
++      _starvationBitrateBps = _targetBitrateBps;
++    } else {
++      _starvationBitrateBps = std::min(_starvationBitrateBps, _targetBitrateBps);
++    }
++    // A higher validated budget must reach the hardware controller. Keep its
++    // low-latency rate limits during congestion; rebuild only after sustained
++    // no-output and a doubled budget, never simply because a frame was dropped.
++    if (dropped >= 30 && _starvationBitrateBps > 0 &&
++        uint64_t(_targetBitrateBps) >= 2 * uint64_t(_starvationBitrateBps)) {
++      RTC_LOG(LS_INFO) << "Nexting H264 starvation recovery old_bps="
++                       << _starvationBitrateBps << " new_bps=" << _targetBitrateBps;
++      if ([self resetCompressionSessionWithPixelFormat:[self pixelFormatOfFrame:frame]] !=
++          WEBRTC_VIDEO_CODEC_OK) {
++        return WEBRTC_VIDEO_CODEC_ERROR;
++      }
++      isKeyframeRequired = YES;
++    }
++  }
+   // Get a pixel buffer from the pool and copy frame data over.
+   if ([self resetCompressionSessionIfNeededWithFrame:frame]) {
+     isKeyframeRequired = YES;
+@@ -620,6 +648,10 @@ - (NSInteger)encode:(RTC_OBJC_TYPE(RTCVideoFrame) *)frame
+   return WEBRTC_VIDEO_CODEC_OK;
+ }
+ 
++- (void)setFrameDropCallback:(RTCVideoEncoderFrameDropCallback)callback {
++  _frameDropCallback = [callback copy];
++}
++
+ - (void)setCallback:(RTCVideoEncoderCallback)callback {
+   _callback = callback;
+ }
+@@ -663,6 +695,7 @@ - (NSInteger)releaseEncoder {
+   // since async encoder callbacks can occur until invalidation.
+   [self destroyCompressionSession];
+   _callback = nullptr;
++  _frameDropCallback = nil;
+   return WEBRTC_VIDEO_CODEC_OK;
+ }
+ 
+@@ -728,6 +761,10 @@ - (BOOL)resetCompressionSessionIfNeededWithFrame:
+ 
+ - (int)resetCompressionSessionWithPixelFormat:(OSType)framePixelFormat {
+   [self destroyCompressionSession];
++  _encoderBitrateBps = 0;
++  _encoderFrameRate = 0;
++  _consecutiveHardwareDrops.store(0, std::memory_order_relaxed);
++  _starvationBitrateBps = _targetBitrateBps;
+ 
+   // Set source image buffer attributes. These attributes will be present on
+   // buffers retrieved from the encoder's pixel buffer pool.
+@@ -765,7 +802,7 @@ - (int)resetCompressionSessionWithPixelFormat:(OSType)framePixelFormat {
+       }];
+     } else {
+       RTC_LOG(LS_INFO) << "H264: skipping EnableLowLatencyRateControl (profile=" << profileName
+-                       << ", not in High family).";
++                       << ", not High family).";
+     }
+   }
+ 
+@@ -785,21 +822,30 @@ - (int)resetCompressionSessionWithPixelFormat:(OSType)framePixelFormat {
+     RTC_LOG(LS_ERROR) << "Failed to create compression session: " << status;
+     return WEBRTC_VIDEO_CODEC_ERROR;
+   }
++  [self configureCompressionSession];
+   if (@available(iOS 17.4, macCatalyst 17.4, macOS 10.9, tvOS 17.4, visionOS 1.1, *)) {
+     CFBooleanRef hwaccl_enabled = nullptr;
+     status = VTSessionCopyProperty(_compressionSession,
+                                    kVTCompressionPropertyKey_UsingHardwareAcceleratedVideoEncoder,
+                                    kCFAllocatorDefault, &hwaccl_enabled);
+-    if (status == noErr && (CFBooleanGetValue(hwaccl_enabled))) {
++    RTC_LOG(LS_INFO) << "Nexting HW property status=" << status;
++    CFStringRef encoderID = nullptr;
++    if (VTSessionCopyProperty(_compressionSession, kVTCompressionPropertyKey_EncoderID,
++                             kCFAllocatorDefault, &encoderID) == noErr && encoderID) {
++      RTC_LOG(LS_INFO) << "Nexting EncoderID=" << CFStringToString(encoderID);
++      CFRelease(encoderID);
++    }
++    if (status == noErr && hwaccl_enabled && CFBooleanGetValue(hwaccl_enabled)) {
+       RTC_LOG(LS_INFO) << "Compression session created with hw accl enabled";
+-    } else {
++    } else if (status == noErr && hwaccl_enabled) {
+       RTC_LOG(LS_INFO) << "Compression session created with hw accl disabled";
++    } else {
++      RTC_LOG(LS_INFO) << "Compression session hardware acceleration unknown status=" << status;
+     }
+     if (hwaccl_enabled) {
+       CFRelease(hwaccl_enabled);
+     }
+   }
+-  [self configureCompressionSession];
+ 
+   return WEBRTC_VIDEO_CODEC_OK;
+ }
+@@ -935,10 +981,16 @@ - (void)frameWasEncoded:(OSStatus)status
+     return;
+   }
+   if (infoFlags & kVTEncodeInfo_FrameDropped) {
++    _consecutiveHardwareDrops.fetch_add(1, std::memory_order_relaxed);
+     RTC_LOG(LS_INFO) << "H264 encode dropped frame.";
++    RTCVideoEncoderFrameDropCallback dropped = _frameDropCallback;
++    if (dropped) {
++      dropped();
++    }
+     return;
+   }
+ 
++  _consecutiveHardwareDrops.store(0, std::memory_order_relaxed);
+   BOOL isKeyframe = NO;
+   CFArrayRef attachments =
+       CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, 0);
+diff --git a/sdk/objc/native/src/objc_video_encoder_factory.mm b/sdk/objc/native/src/objc_video_encoder_factory.mm
+index 8528477..d7944f2 100644
+--- a/sdk/objc/native/src/objc_video_encoder_factory.mm
++++ b/sdk/objc/native/src/objc_video_encoder_factory.mm
+@@ -26,6 +26,7 @@
+ #import "sdk/objc/helpers/NSString+StdString.h"
+ 
+ #include "api/environment/environment.h"
++#include "api/field_trials_view.h"
+ #include "api/video/video_frame.h"
+ #include "api/video_codecs/sdp_video_format.h"
+ #include "api/video_codecs/video_encoder.h"
+@@ -40,8 +41,9 @@
+ 
+ class ObjCVideoEncoder : public VideoEncoder {
+  public:
+-  ObjCVideoEncoder(id<RTC_OBJC_TYPE(RTCVideoEncoder)> encoder)
++  ObjCVideoEncoder(id<RTC_OBJC_TYPE(RTCVideoEncoder)> encoder, bool screen_recovery)
+       : encoder_(encoder),
++        screen_recovery_(screen_recovery),
+         implementation_name_([encoder implementationName].stdString) {}
+ 
+   int32_t InitEncode(const VideoCodec *codec_settings,
+@@ -49,12 +51,22 @@ int32_t InitEncode(const VideoCodec *codec_settings,
+     RTC_OBJC_TYPE(RTCVideoEncoderSettings) *settings =
+         [[RTC_OBJC_TYPE(RTCVideoEncoderSettings) alloc]
+             initWithNativeVideoCodec:codec_settings];
++    settings.nextingScreenTransportRecovery = screen_recovery_;
+     return [encoder_ startEncodeWithSettings:settings
+                                numberOfCores:encoder_settings.number_of_cores];
+   }
+ 
+   int32_t RegisterEncodeCompleteCallback(
+       EncodedImageCallback *callback) override {
++    if (screen_recovery_ && [encoder_ respondsToSelector:@selector(setFrameDropCallback:)]) {
++      if (callback) {
++        [encoder_ setFrameDropCallback:^{
++          callback->OnDroppedFrame(EncodedImageCallback::DropReason::kDroppedByEncoder);
++        }];
++      } else {
++        [encoder_ setFrameDropCallback:nil];
++      }
++    }
+     if (callback) {
+       [encoder_ setCallback:^BOOL(
+                     RTC_OBJC_TYPE(RTCEncodedImage) *_Nonnull frame,
+@@ -123,6 +135,7 @@ void SetRates(const RateControlParameters &parameters) override {
+ 
+  private:
+   id<RTC_OBJC_TYPE(RTCVideoEncoder)> encoder_;
++  const bool screen_recovery_;
+   const std::string implementation_name_;
+ };
+ 
+@@ -246,7 +259,8 @@ void OnCurrentEncoder(const SdpVideoFormat &format) override {
+     return
+         [((id<RTC_OBJC_TYPE(RTCNativeVideoEncoderBuilder)>)encoder) build:env];
+   } else {
+-    return std::make_unique<ObjCVideoEncoder>(encoder);
++    return std::make_unique<ObjCVideoEncoder>(encoder,
++        env.field_trials().IsEnabled("Nexting-ScreenTransportRecovery"));
+   }
+ }
+ 
+diff --git a/nexting_screen_recovery/BUILD.gn b/nexting_screen_recovery/BUILD.gn
+new file mode 100644
+index 0000000..a0387f0
+--- /dev/null
++++ b/nexting_screen_recovery/BUILD.gn
+@@ -0,0 +1,37 @@
++import("../webrtc.gni")
++
++rtc_executable("nexting_screen_recovery_unittests") {
++  testonly = true
++  sources = [
++    "alr_probe_test.cc",
++    "../modules/congestion_controller/goog_cc/congestion_window_pushback_controller_unittest.cc",
++    "../modules/congestion_controller/goog_cc/send_side_bandwidth_estimation_unittest.cc",
++    "../modules/congestion_controller/goog_cc/loss_based_bwe_v2_test.cc",
++    "../modules/congestion_controller/goog_cc/probe_controller_unittest.cc",
++    "../modules/congestion_controller/goog_cc/alr_detector_unittest.cc",
++    "../modules/pacing/bitrate_prober_unittest.cc",
++    "../modules/pacing/pacing_controller_unittest.cc",
++    "../modules/video_coding/fec_controller_unittest.cc",
++    "../logging/rtc_event_log/mock/mock_rtc_event_log.cc",
++  ]
++  deps = [
++    "../modules/congestion_controller/goog_cc:goog_cc",
++    "../modules/congestion_controller/goog_cc:send_side_bwe",
++    "../modules/congestion_controller/goog_cc:probe_controller",
++    "../modules/congestion_controller/goog_cc:alr_detector",
++    "../modules/pacing:pacing",
++    "../modules/video_coding:video_coding",
++    "../api/environment:environment_factory",
++    "../api:field_trials",
++    "../api/rtc_event_log",
++    "../api/transport:network_control",
++    "../api/units:data_rate",
++    "../api/units:data_size",
++    "../api/units:timestamp",
++    "../api/units:time_delta",
++    "../logging:rtc_event_bwe",
++    "../test:create_test_field_trials",
++    "//testing/gmock",
++    "//testing/gtest:gtest_main",
++  ]
++}
+diff --git a/nexting_screen_recovery/alr_probe_test.cc b/nexting_screen_recovery/alr_probe_test.cc
+new file mode 100644
+index 0000000..0b9df9a
+--- /dev/null
++++ b/nexting_screen_recovery/alr_probe_test.cc
+@@ -0,0 +1,114 @@
++// Nexting regression tests for the pinned WebRTC SDK.
++// Distributed under its BSD license; see LICENSE and PATENTS.
++
++#include "api/environment/environment_factory.h"
++#include "api/field_trials.h"
++#include "api/units/data_size.h"
++#include "modules/congestion_controller/goog_cc/goog_cc_network_control.h"
++#include "test/create_test_field_trials.h"
++#include "test/gtest.h"
++#include "system_wrappers/include/clock.h"
++
++namespace webrtc {
++namespace {
++class AlrProbeFeedbackTest : public ::testing::Test {
++ protected:
++  AlrProbeFeedbackTest()
++      : trials_(CreateTestFieldTrials("Nexting-ScreenTransportRecovery/Enabled/")),
++        controller_(Config(), {}) {}
++
++  NetworkControllerConfig Config() {
++    NetworkControllerConfig config(CreateEnvironment(&trials_, &clock_));
++    config.constraints.at_time = now_;
++    config.constraints.starting_rate = DataRate::KilobitsPerSec(800);
++    config.constraints.min_data_rate = DataRate::KilobitsPerSec(32);
++    config.constraints.max_data_rate = DataRate::KilobitsPerSec(6000);
++    config.stream_based_config.requests_alr_probing = true;
++    return config;
++  }
++
++  void SetUp() override {
++    controller_.OnNetworkAvailability({.at_time = now_, .network_available = true});
++    clock_.AdvanceTime(now_ - clock_.CurrentTime());
++    controller_.OnProcessInterval({.at_time = now_});
++    SentPacket first;
++    first.send_time = now_;
++    first.size = DataSize::Bytes(1000);
++    controller_.OnSentPacket(first);
++    now_ += TimeDelta::Seconds(2);
++    clock_.AdvanceTime(now_ - clock_.CurrentTime());
++    controller_.OnProcessInterval({.at_time = now_});
++    now_ += TimeDelta::Millis(5100);
++    clock_.AdvanceTime(now_ - clock_.CurrentTime());
++    auto update = controller_.OnProcessInterval({.at_time = now_});
++    ASSERT_FALSE(update.probe_cluster_configs.empty());
++  }
++
++  void Probe(TimeDelta receive_spacing) {
++    TransportPacketsFeedback feedback;
++    for (int i = 0; i < 5; ++i) {
++      PacketResult packet;
++      packet.sent_packet.sequence_number = sequence_++;
++      packet.sent_packet.send_time = now_ + i * TimeDelta::Millis(2);
++      packet.sent_packet.size = DataSize::Bytes(500);
++      packet.sent_packet.pacing_info.probe_cluster_id = 7;
++      packet.sent_packet.pacing_info.probe_cluster_min_probes = 5;
++      packet.sent_packet.pacing_info.probe_cluster_min_bytes = 2500;
++      packet.receive_time = now_ + TimeDelta::Millis(100) + i * receive_spacing;
++      controller_.OnSentPacket(packet.sent_packet);
++      feedback.packet_feedbacks.push_back(packet);
++    }
++    now_ = feedback.packet_feedbacks.back().receive_time + TimeDelta::Millis(20);
++    feedback.feedback_time = now_;
++    controller_.OnTransportPacketsFeedback(feedback);
++  }
++
++  DataRate Rate() { return controller_.GetNetworkState(now_).target_rate->target_rate; }
++
++  FieldTrials trials_;
++  Timestamp now_ = Timestamp::Seconds(10);
++  SimulatedClock clock_{now_};
++  int64_t sequence_ = 1;
++  GoogCcNetworkController controller_;
++};
++
++TEST_F(AlrProbeFeedbackTest, SpreadOutDiscoveryProbeDoesNotLowerEstablishedRate) {
++  Probe(TimeDelta::Millis(20));
++  EXPECT_GE(Rate(), DataRate::KilobitsPerSec(800));
++}
++
++TEST_F(AlrProbeFeedbackTest, UpwardDiscoveryProbeStillIncreasesRate) {
++  Probe(TimeDelta::Millis(2));
++  EXPECT_GT(Rate(), DataRate::KilobitsPerSec(800));
++}
++
++TEST_F(AlrProbeFeedbackTest, SustainedIncreasingDelayStillReducesRate) {
++  Probe(TimeDelta::Millis(20));
++  // 800 kbps offered traffic across a 160 kbps bottleneck. Deliver feedback
++  // on a monotonic clock while later packets remain in flight.
++  std::vector<PacketResult> pending;
++  size_t received = 0;
++  Timestamp next_receive = now_ + TimeDelta::Millis(100);
++  for (int i = 0; i < 300; ++i) {
++    now_ += TimeDelta::Millis(10);
++    clock_.AdvanceTime(now_ - clock_.CurrentTime());
++    PacketResult packet;
++    packet.sent_packet.sequence_number = sequence_++;
++    packet.sent_packet.send_time = now_;
++    packet.sent_packet.size = DataSize::Bytes(1000);
++    packet.receive_time = next_receive;
++    next_receive += TimeDelta::Millis(50);
++    controller_.OnSentPacket(packet.sent_packet);
++    pending.push_back(packet);
++    if (pending[received].receive_time <= now_) {
++      TransportPacketsFeedback feedback;
++      feedback.feedback_time = now_;
++      feedback.packet_feedbacks.push_back(pending[received++]);
++      controller_.OnTransportPacketsFeedback(feedback);
++    }
++    controller_.OnProcessInterval({.at_time = now_});
++  }
++  EXPECT_LT(Rate(), DataRate::KilobitsPerSec(800));
++}
++}  // namespace
++}  // namespace webrtc

@@ -5,7 +5,7 @@
 **以下清单记录当前已交付范围。** 完整客户端与远控按模块逐步迁入，先核对许可和隐私，再验证独立构建与兼容性。未迁入的能力仍不能从此仓构建。开发规则见[贡献指南](../../CONTRIBUTING.md)，设备 SDK 和文档许可见[设备声明](../../devices/NOTICE)。
 
 - **开源部分（本仓库，MIT 许可）**：一个开发者在自己电脑上调度多 Agent、审计承诺与安全边界、复跑基准评测，以及自建或免服务器拉起连接自己手机所需的全部核心源码——零账号、零遥测、零厂商锁定。
-- **闭源商业部分（私有仓库）**：官方应用商店分发与签名全端 App、多台电脑云端协同、远程桌面控制、统一托管模型账单、全局路由先验以及 Nexting Ring 智能硬件。
+- **闭源商业部分（私有仓库）**：官方应用商店分发与签名全端 App、多台电脑云端协同、托管远控服务、统一托管模型账单、全局路由先验以及 Nexting Ring 智能硬件。
 
 ## 1. 仓库边界与单向引用规则
 
@@ -21,6 +21,8 @@
 | --- | --- | --- | --- |
 | 终端、会话与本机宿主 | 开源（MIT） | 终端解析、断线重连、会话管理和本机辅助程序可单独编译和测试 | [托管终端](../../shared/managed-pty/)、[远程终端](../../shared/remote-terminal/)、[托管宿主](../../packages/managed-pty-host/)、[终端宿主](../../packages/terminal-host/) |
 | 远控通用协议与显示逻辑 | 开源（MIT） | 独立验证协议、文件传输与授权状态，复用显示偏好、用量、聊天排版和本地化 | [Swift 协议](../../packages/remote-protocol/)、[共享组件](../../shared/)、[构建入口](../../scripts/self-build.mjs)、[自助构建说明](../getting-started/self-build.md) |
+| 远控传输与受控端 | 开源（MIT） | 画面采集、编码、输入、文件、剪贴板、声音和加密连接可单独编译和测试，服务地址与产品身份集中在一个可替换文件 | [Swift 包](../../packages/remote-protocol/)（含[视频库补丁与重编步骤](../../packages/remote-protocol/WebRTC/README.md)）、[Windows 与 Linux 受控端](../../apps/nexting/README.md) |
+| 连接校验与本地模型桥 | 开源（MIT） | 先验证证书再发请求，并把本机的 OpenAI 兼容服务接到中继。服务地址由使用者自己填写 | [nexting-origin](../../apps/nexting/clients/nexting-origin/README.md)、[hermes-bridge](../../apps/nexting/clients/hermes-bridge/README.md) |
 | 第一方 Agent Harness 独立调度核心与自有模型运行框架 | 开源（MIT） | 让使用者不依赖官方账号与模型网关即可独立构建并运行调度内核、承诺公证、分类型与端到端性能统计、会话快照、派发决策、Token 账本与自有模型受限工具执行，并作为电脑桥与上层服务的单一代码源 | [packages/harness/](../../packages/harness/)（构建与用法见 [packages/harness/README.md](../../packages/harness/README.md)；核心源码见 [packages/harness/src/scheduler/](../../packages/harness/src/scheduler/)、[portable/](../../packages/harness/src/portable/)、[cli.ts](../../packages/harness/src/cli.ts)） |
 | 给现有 Agent 用的 Skill 与 MCP 服务 | 开源（MIT） | 让使用者正在用的 Claude Code、Codex 等 Agent 直接调用本机调度核心：查看各 Agent 额度、分类型一次做对率与端到端真实花费，派活拿承诺并取回审查结果；无需账号与服务器 | [skills/nexting/](../../skills/nexting/)（[SKILL.md](../../skills/nexting/SKILL.md)、[install.sh](../../skills/nexting/install.sh)）、[packages/mcp/](../../packages/mcp/)（[server.ts](../../packages/mcp/src/server.ts)、[README.md](../../packages/mcp/README.md)）；本机入口见 [scheduler-local.ts](../../packages/bridge/cc-bridge/src/selfhost/scheduler-local.ts) 与独立宿主 [scheduler-host-cli.ts](../../packages/bridge/cc-bridge/src/scheduler-host-cli.ts) |
 | 会话协作 Skill | 开源（MIT） | 让本机终端宿主启动的 Agent 在同一工作区内查找、读取会话并互相发消息 | [skills/nexting-agent-collab/](../../skills/nexting-agent-collab/)，由[托管宿主](../../packages/managed-pty-host/)提供命令与权限检查 |
@@ -45,7 +47,7 @@
 | 商业云服务与托管 Agent 平台 | 闭源 | 承载面向商业订阅用户的多租户云端任务托管、多电脑协同编排与运营服务，包含专有业务策略 | 位于商业产品私有仓云端服务模块（区别于本仓已开源的 [packages/relay/](../../packages/relay/) 与 [packages/connect/](../../packages/connect/)） |
 | 自营模型服务、官方模型网关与平台 Token 结算 | 闭源 | 涉及上游模型供应商商业合约密钥、托管配额调度风控及平台 Token 账单结算逻辑 | 位于商业产品私有仓模型网关与计费服务层（开源版由使用者在本机提供自有 CLI 登录或自有模型连接） |
 | 商业版完整桌面客户端与正式版移动应用宿主壳层 | 闭源 | 承载商业账号登录、云端媒体存储、崩溃诊断上报、多产品线集成及官方应用商店分发身份 | 位于商业产品私有仓桌面端与移动端正式应用目录（开源版独立提供 [apps/ios/Lite/](../../apps/ios/Lite/)、[apps/android/](../../apps/android/) 与 [apps/web/](../../apps/web/)） |
-| 远程桌面控制子系统 | 闭源 | 涉及自研低延迟桌面画面采集编码、远控穿透信令服务与受控端专有安全策略 | 这里指完整受控端和托管接入。通用协议与终端组件已独立公开 |
+| 托管远程桌面服务（账号、信令与中转），以及 App 里的远控界面 | 闭源 | 涉及账号登录、会话认领、信令与 TURN 运营。界面随桌面与移动 App 分模块迁入 | 采集、编码、输入与加密连接已公开，见上表 |
 | 智能穿戴硬件（Ring 等）联动、固件配套与语音交互正式版实现 | 闭源 | 涉及专有穿戴硬件蓝牙通信协议、固件升级链路、正式版语音交互链路与传感器数据处理 | 位于商业产品私有仓智能硬件、固件与语音模块 |
 | 官方托管环境部署配置、生产数据库与日志、真实会话记录、签名证书及推送私钥 | 闭源 | 属于运营方基础设施安全凭据、真实用户会话与生产数据库／运行日志隐私数据，以及开发者签名证书与 APNs 私钥 | 仅存于受控运维环境与持有方密钥管理系统（严禁进入任何源码仓，由自动门禁拦截） |
 

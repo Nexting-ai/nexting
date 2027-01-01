@@ -1,0 +1,127 @@
+--- a/include/libwebrtc.h
++++ b/include/libwebrtc.h
+@@ -43,6 +43,12 @@
+   LIB_WEBRTC_API static scoped_refptr<RTCPeerConnectionFactory>
+   CreateRTCPeerConnectionFactory();
+ 
++  // Nexting: a factory with no platform capture or playout devices.
++  // Custom PCM sources remain available; received audio is decoded by
++  // WebRTC's null audio poller for metadata-only validation.
++  LIB_WEBRTC_API static scoped_refptr<RTCPeerConnectionFactory>
++  CreateRTCPeerConnectionFactoryWithoutAudioDevices();
++
+   /**
+    * @brief Terminates the WebRTC PeerConnectionFactory and threads.
+    *
+--- a/src/libwebrtc.cc
++++ b/src/libwebrtc.cc
+@@ -37,4 +37,9 @@
+   return rtc_peerconnection_factory;
+ }
+ 
++scoped_refptr<RTCPeerConnectionFactory>
++LibWebRTC::CreateRTCPeerConnectionFactoryWithoutAudioDevices() {
++  return new RefCountedObject<RTCPeerConnectionFactoryImpl>(true);
++}
++
+ }  // namespace libwebrtc
+--- a/src/rtc_peerconnection_factory_impl.h
++++ b/src/rtc_peerconnection_factory_impl.h
+@@ -27,7 +27,7 @@
+ 
+ class RTCPeerConnectionFactoryImpl : public RTCPeerConnectionFactory {
+  public:
+-  RTCPeerConnectionFactoryImpl();
++  explicit RTCPeerConnectionFactoryImpl(bool no_audio_devices = false);
+ 
+   virtual ~RTCPeerConnectionFactoryImpl();
+ 
+@@ -123,6 +123,7 @@
+   webrtc::scoped_refptr<webrtc::CustomAudioTransportFactory>
+       audio_transport_factory_;
+   webrtc::Environment env_;
++  const bool no_audio_devices_;
+ };
+ 
+ }  // namespace libwebrtc
+--- a/src/rtc_peerconnection_factory_impl.cc
++++ b/src/rtc_peerconnection_factory_impl.cc
+@@ -43,8 +43,9 @@
+ }
+ #endif
+ 
+-RTCPeerConnectionFactoryImpl::RTCPeerConnectionFactoryImpl():
+-env_(webrtc::EnvironmentFactory().Create()) {}
++RTCPeerConnectionFactoryImpl::RTCPeerConnectionFactoryImpl(bool no_audio_devices)
++    : env_(webrtc::EnvironmentFactory().Create()),
++      no_audio_devices_(no_audio_devices) {}
+ 
+ RTCPeerConnectionFactoryImpl::~RTCPeerConnectionFactoryImpl() {}
+ 
+@@ -63,6 +64,12 @@
+   if (!audio_device_module_) {
+     task_queue_factory_ = webrtc::CreateDefaultTaskQueueFactory();
+     worker_thread_->BlockingCall([&] { CreateAudioDeviceModule_w(); });
++  }
++
++  if (no_audio_devices_ && !audio_device_module_) {
++    // Never let WebRTC substitute a platform ADM after dummy creation fails.
++    Terminate();
++    return false;
+   }
+ 
+   if (!audio_processing_impl_) {
+@@ -119,7 +126,8 @@
+   if (!audio_device_module_)
+     audio_device_module_ = webrtc::CreateAudioDeviceModule(
+         env_,
+-        webrtc::AudioDeviceModule::kPlatformDefaultAudio,
++        no_audio_devices_ ? webrtc::AudioDeviceModule::kDummyAudio
++                          : webrtc::AudioDeviceModule::kPlatformDefaultAudio,
+         false);
+ }
+ 
+@@ -133,7 +141,8 @@
+   scoped_refptr<RTCPeerConnection> peerconnection =
+       scoped_refptr<RTCPeerConnectionImpl>(
+           new RefCountedObject<RTCPeerConnectionImpl>(
+-              configuration, constraints, rtc_peerconnection_factory_));
++              configuration, constraints, rtc_peerconnection_factory_,
++              no_audio_devices_));
+   peerconnections_.push_back(peerconnection);
+   return peerconnection;
+ }
+--- a/src/rtc_peerconnection_impl.h
++++ b/src/rtc_peerconnection_impl.h
+@@ -140,7 +140,7 @@
+       const RTCConfiguration& configuration,
+       scoped_refptr<RTCMediaConstraints> constraints,
+       webrtc::scoped_refptr<webrtc::PeerConnectionFactoryInterface>
+-          peer_connection_factory);
++          peer_connection_factory, bool no_audio_devices = false);
+ 
+  protected:
+   ~RTCPeerConnectionImpl();
+--- a/src/rtc_peerconnection_impl.cc
++++ b/src/rtc_peerconnection_impl.cc
+@@ -214,13 +214,18 @@
+     const RTCConfiguration& configuration,
+     scoped_refptr<RTCMediaConstraints> constraints,
+     webrtc::scoped_refptr<webrtc::PeerConnectionFactoryInterface>
+-        peer_connection_factory)
++        peer_connection_factory, bool no_audio_devices)
+     : rtc_peerconnection_factory_(peer_connection_factory),
+       configuration_(configuration),
+       constraints_(constraints),
+       callback_crt_sec_(new webrtc::Mutex()) {
+   RTC_LOG(LS_INFO) << __FUNCTION__ << ": ctor";
+-  Initialize();
++  if (Initialize() && no_audio_devices) {
++    // Disable device-driven playout before SDP starts any streams. This
++    // enables the null audio poller to decode incoming audio in memory.
++    rtc_peerconnection_->SetAudioPlayout(false);
++    rtc_peerconnection_->SetAudioRecording(false);
++  }
+ }
+ 
+ RTCPeerConnectionImpl::~RTCPeerConnectionImpl() {

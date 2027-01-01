@@ -4,8 +4,8 @@ import Testing
 
 struct RemoteNextingSessionIdentityTests {
     @Test func exactAppIdentityAndWireCompatibility() throws {
-        #expect(RemoteAgentEngine.application(bundleId: "org.example.selfhost.desktop") == .computer)
-        #expect(RemoteAgentEngine.application(bundleId: "ai.nexting.remote-host") == nil)
+        #expect(RemoteAgentEngine.application(bundleId: RemoteProductIdentity.desktopBundleIdentifier) == .computer)
+        #expect(RemoteAgentEngine.application(bundleId: RemoteProductIdentity.hostLabel) == nil)
         #expect(RemoteAgentEngine.command(executable: "/tmp/Nexting") == nil)
         let context = RemoteAgentContext(engine: .computer, sourceDeviceId: "computer-a",
             displayId: "1", surfaceId: "app-42", sessionId: "nc-123-abc")

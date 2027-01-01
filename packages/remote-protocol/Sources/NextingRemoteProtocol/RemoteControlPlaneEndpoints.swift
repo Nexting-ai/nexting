@@ -107,7 +107,11 @@ public struct RemoteEndpointRotation: Sendable, Equatable {
 
 /// Process-wide control-plane endpoint selection for remote REST and signaling.
 public final class RemoteControlPlaneEndpoints: @unchecked Sendable {
-    // The embedding application supplies its own endpoints.
+    /// Endpoints of this build, see `RemoteProductIdentity`.
+    public static let production: [URL] = RemoteProductIdentity.controlPlaneURLs
+    public static let primaryURL = production[0]
+    public static let shared = RemoteControlPlaneEndpoints(endpoints: production)
+
     private let lock = NSLock()
     private var rotation: RemoteEndpointRotation
     private let clock: @Sendable () -> TimeInterval
@@ -118,6 +122,14 @@ public final class RemoteControlPlaneEndpoints: @unchecked Sendable {
     ) {
         rotation = RemoteEndpointRotation(endpoints: endpoints)
         self.clock = clock
+    }
+
+    /// A development override pins a single endpoint and disables rotation.
+    public static func resolving(override: String?) -> RemoteControlPlaneEndpoints {
+        guard let override, let url = URL(string: override), url.host != nil,
+            url.host != primaryURL.host
+        else { return shared }
+        return RemoteControlPlaneEndpoints(endpoints: [url])
     }
 
     public var baseURL: URL {

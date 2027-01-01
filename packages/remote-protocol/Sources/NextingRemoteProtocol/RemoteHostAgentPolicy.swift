@@ -6,8 +6,8 @@ import Foundation
 /// would adopt it and exit.
 public enum RemoteHostAgentPolicy {
     public static let argument = "--remote-host"
-    public static let label = "ai.nexting.remote-host"
-    public static let plistName = "ai.nexting.remote-host.plist"
+    public static let label = RemoteProductIdentity.hostLabel
+    public static let plistName = label + ".plist"
     public static let statusFileName = "host-status.json"
 
     public static func isHostProcess(arguments: [String]) -> Bool {
