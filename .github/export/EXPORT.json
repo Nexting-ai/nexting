@@ -3264,7 +3264,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/admission-consumer.ts",
-      "sha256": "0d745ee4731d76178070c1faf8a76b24da0c9c2a10ceb0ee49236c924b801f36"
+      "sha256": "70b4b37289400e12d1aa5fe17206df4e40b5ba2fcddd9bbb0ae25d85b87e1efb"
     },
     {
       "target": "packages/bridge/cc-bridge/src/adopt-harness.ts",
@@ -4673,6 +4673,10 @@
     {
       "target": "packages/bridge/cc-bridge/src/watch-manager.ts",
       "sha256": "bbd267a5fa0559300d5ca49daf2210d406d78b06edeb6b9b432429d312730f15"
+    },
+    {
+      "target": "packages/bridge/cc-bridge/test/admission-consumer.test.ts",
+      "sha256": "c1460e9b3645a28d5720204215f7f1599af2490cf7549c13a7e1955a9d7a8efc"
     },
     {
       "target": "packages/bridge/cc-bridge/test/antigravity-companion.test.ts",

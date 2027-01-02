@@ -1,16 +1,20 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
+
+const require = createRequire(import.meta.url);
 
 export type AdmissionClaim = Readonly<{
   accountScope: string | null; operationId: string; dispatchId: string; reservationId: string;
   dispatchAdmittedSeq: number; budgetGeneration: number; grantId: string | null;
 }>;
 
-/** One SQLite statement claims both identities, even across independent bridge processes. */
+/** One SQLite statement claims the attempt, reservation and optional approval across restarts. */
 export function createAdmissionConsumer(directory: string): (claim: AdmissionClaim) => boolean {
   return claim => {
+    // Load storage only when a host is about to consume its first claim.
+    const { DatabaseSync } = require("node:sqlite") as typeof import("node:sqlite");
     fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
     const db = new DatabaseSync(path.join(directory, "dispatch-admissions.sqlite"));
     try {
