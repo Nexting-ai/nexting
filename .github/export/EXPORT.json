@@ -208,7 +208,7 @@
     },
     {
       "target": "apps/ios/CCDisplay/CCMarkdownNSRenderer.swift",
-      "sha256": "e2a152548e97bb1ceaf2f17baa457ce3deb78b591ac48cd28e0e1515dcc144dd"
+      "sha256": "1fe242c3831a373f08d46b6ab65b2ce34ad9d45b03a4663551c0f23a229b2ffd"
     },
     {
       "target": "apps/ios/CCDisplay/CCMediaLoader.swift",
@@ -264,15 +264,23 @@
     },
     {
       "target": "apps/ios/CCDisplay/CCTranscriptCells.swift",
-      "sha256": "f498defd592c194109bf4092fe6d5d73201be0d55399fec480917f8c63ffcd6a"
+      "sha256": "d8544b70efeedbe2a296adfa74536761edb6dc7ccdecedc96a39d38aac112803"
     },
     {
       "target": "apps/ios/CCDisplay/CCTranscriptCollectionView.swift",
       "sha256": "78900662111bf0a1dc98bf139f8ce2d074d5e3805343dfdb308942753638b9c5"
     },
     {
+      "target": "apps/ios/CCDisplay/CCTranscriptMarkdown.swift",
+      "sha256": "64600831a28f8dde862d99845f8befb204f121445caf65fffd9bc6a678b55ba1"
+    },
+    {
       "target": "apps/ios/CCDisplay/CCTranscriptPrompts.swift",
       "sha256": "fb380ab7bc5e69f82f93c0cc2560a8087e335bb37fbfbc54ebf5cd352306ec72"
+    },
+    {
+      "target": "apps/ios/CCDisplay/CCTranscriptTextLayout.swift",
+      "sha256": "23239834009e1969adc2d4af29624846edbe2d81214787d0fd79139bb7072f8b"
     },
     {
       "target": "apps/ios/CCDisplay/CCTranscriptTypes.swift",
@@ -1077,6 +1085,10 @@
     {
       "target": "apps/ios/Tests/CCBlockProjectionTests.swift",
       "sha256": "254403321bdd945ee54db1dc780cedda0e7b1bde218f4749e421288a7b895aab"
+    },
+    {
+      "target": "apps/ios/Tests/CCTranscriptTextLayoutTests.swift",
+      "sha256": "f0d612aa30fd2eacc7838b11162333e149a5d2899c9cb8e88c41fabe07205ba4"
     },
     {
       "target": "apps/ios/Tests/CodexBlockProjectionTests.swift",
