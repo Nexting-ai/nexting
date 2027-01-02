@@ -1,6 +1,4 @@
 import UIKit
-import Highlightr
-import os
 
 /// Renders a CC assistant block's markdown into a terminal-themed
 /// `NSAttributedString`, cached so a poll-driven reload never re-parses.
@@ -66,25 +64,14 @@ enum CCMarkdownNSRenderer {
         return c
     }()
 
-    /// Serializes Highlightr only — it drives one JavaScriptCore context and is
-    /// not thread-safe. Everything else in a render is thread-confined, so the
-    /// main thread's measurement never queues behind a background prewarm of a
-    /// whole paper (a render-wide lock blocked the main thread ~0.8 s on a cold
-    /// CC open). Unfair lock donates priority to the holder.
-    private static let highlightLock = OSAllocatedUnfairLock()
-
-    private static let highlightr: Highlightr? = {
-        let h = Highlightr()
-        h?.setTheme(to: "atom-one-light")
-        return h
-    }()
+    private static let highlighter = PaperCodeHighlighter()
 
     /// Builds Highlightr (a JavaScriptCore context plus ~1 MB of highlight.js;
     /// 0.5–1.3 s cold on the simulator) off the main thread at launch, so the
     /// first code block a chat paints never pays for it on the main thread.
     /// Repeat calls only touch the already-built static.
     static func warmHighlighterInBackground() {
-        DispatchQueue.global(qos: .userInitiated).async { _ = highlightr }
+        DispatchQueue.global(qos: .userInitiated).async { _ = highlighter }
     }
 
     /// Custom URL scheme for code block copy actions in transcript text views.
@@ -332,12 +319,8 @@ enum CCMarkdownNSRenderer {
         codePara.lineSpacing = 2
 
         var highlighted: NSAttributedString?
-        if ChatCrashProofPolicy.shouldHighlightCode(trimmed), let highlightr {
-            highlightLock.withLockUnchecked {
-                _ = ObjCExceptionCatcher.catchException {
-                    highlighted = highlightr.highlight(trimmed, as: language, fastRender: true)
-                }
-            }
+        if ChatCrashProofPolicy.shouldHighlightCode(trimmed) {
+            highlighted = highlighter?.highlight(trimmed, language: language)
         }
         if let highlighted {
             let mutable = NSMutableAttributedString(attributedString: highlighted)

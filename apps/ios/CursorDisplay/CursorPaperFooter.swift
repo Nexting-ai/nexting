@@ -106,14 +106,8 @@ struct CursorArtifactView: View {
                     .font(.cursorPaper(15, weight: .medium))
                 Spacer()
             }
-            if let data = artifact.imageData, let image = UIImage(data: data) {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFit()
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            } else {
+            CursorArtifactPreview(imageData: artifact.imageData) {
                 Label(artifact.mimeType ?? L10n.Cursor.generatedArtifact, systemImage: "doc.richtext")
-                    .foregroundColor(NextingTheme.textSecondary)
             }
         }
         .padding(14)
@@ -137,28 +131,10 @@ struct CursorReviewView: View {
                 Text(review?.summary ?? L10n.Cursor.reviewLoading)
                     .font(NextingTheme.bodyFont(15))
                 if let review, !review.unavailable {
-                    HStack(spacing: 14) {
-                        Label("+\(review.additions)", systemImage: "plus").foregroundColor(.green)
-                        Label("−\(review.deletions)", systemImage: "minus").foregroundColor(.red)
-                    }
-                    ForEach(review.files, id: \.self) { file in
-                        Label(file, systemImage: "doc.text")
-                            .font(NextingTheme.monoFont(13))
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(12)
-                            .background(NextingTheme.surface)
-                            .clipShape(RoundedRectangle(cornerRadius: 12))
-                    }
-                    if !review.diff.isEmpty {
-                        ScrollView(.horizontal) {
-                            Text(review.diff)
-                                .font(NextingTheme.monoFont(11))
-                                .textSelection(.enabled)
-                        }
-                        .padding(12)
-                        .background(NextingTheme.surface)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                    }
+                    CursorReviewDetails(
+                        additions: review.additions, deletions: review.deletions,
+                        files: review.files, diff: review.diff
+                    ) { Image(systemName: $0) }
                 }
                 Button(action: onRefresh) {
                     Label(L10n.Cursor.reviewRefresh, systemImage: "arrow.clockwise")

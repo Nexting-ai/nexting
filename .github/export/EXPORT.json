@@ -204,7 +204,7 @@
     },
     {
       "target": "apps/ios/CCDisplay/CCMarkdownNSRenderer.swift",
-      "sha256": "d21613f4f6d5b36a524ff27ee9d964a5933cbce2b34166144aa58f2747e80512"
+      "sha256": "e2a152548e97bb1ceaf2f17baa457ce3deb78b591ac48cd28e0e1515dcc144dd"
     },
     {
       "target": "apps/ios/CCDisplay/CCMediaLoader.swift",
@@ -464,7 +464,7 @@
     },
     {
       "target": "apps/ios/CursorDisplay/CursorPaperFooter.swift",
-      "sha256": "aa25fb1e5d3c23a26c7587f5aac59259e4c975ea08f00b99eb7fe24cca388a93"
+      "sha256": "3862c9702651f4e6b06822b32e6f9d144622f8feb1d89f121f815b6e0a79c7c6"
     },
     {
       "target": "apps/ios/CursorDisplay/CursorPaperPolicies.swift",
@@ -473,6 +473,10 @@
     {
       "target": "apps/ios/CursorDisplay/CursorPendingRows.swift",
       "sha256": "a1c8d42d36ea78e90d600e91d5041c65c5bd593c9c136cbbe04eaeb4dfaafde1"
+    },
+    {
+      "target": "apps/ios/CursorDisplay/CursorReviewDetails.swift",
+      "sha256": "d67e9270aa23208d779078c97390ceee6a1400d1177e491dfac6de6d69cf9e91"
     },
     {
       "target": "apps/ios/CursorDisplay/CursorTranscriptList.swift",
@@ -1003,12 +1007,16 @@
       "sha256": "4d089d3475a660567d63bf0ff7d089b0ebfffa99465a632c1a5980f9573d5be0"
     },
     {
+      "target": "apps/ios/Shared/PaperCodeHighlighter.swift",
+      "sha256": "dde7ab995de004cec95d9ff4935f0637782f7d9b14c38c4b50d36a45e95dc66b"
+    },
+    {
       "target": "apps/ios/Shared/PaperMarkdownBody.swift",
       "sha256": "0b8662f90bf3be5a5956a33c45baae19cde0765838d3a33d1a1259fbf2c85bd5"
     },
     {
       "target": "apps/ios/Shared/PaperMarkdownRenderer.swift",
-      "sha256": "e08214fa99ea1fc6293af5a86b65f00637e2cc06088966af48d2fcede344367e"
+      "sha256": "1d10f4230d34524a96d87e05758963c9efbff62be5d9324d70691b3bf27478bb"
     },
     {
       "target": "apps/ios/Shared/PaperMarkdownSyntax.swift",
@@ -1113,6 +1121,10 @@
     {
       "target": "apps/ios/Tests/SessionStringsTests.swift",
       "sha256": "3f89c1eb33d656e550ee2feb6c00ec3ffb3f00a2f70141e27b175cfa5e385f33"
+    },
+    {
+      "target": "apps/ios/Tests/SharedRendererTests.swift",
+      "sha256": "3928b1e25496e8b9e5eb3aee10e8dd46aa8b3f7e7e36fe06ef947bee31788ff3"
     },
     {
       "target": "apps/nexting/android/build.gradle.kts",

@@ -1,6 +1,4 @@
 import UIKit
-import Highlightr
-import os
 
 /// Codex and Cursor use the same layout and highlighting, while attributed
 /// text and copy links stay scoped to the surface that created them.
@@ -27,12 +25,6 @@ final class PaperMarkdownRenderer {
         return cache
     }()
 
-    /// Serializes Highlightr only (one JavaScriptCore context, not thread-safe).
-    /// The rest of a render is thread-confined, so main-thread measurement never
-    /// queues behind a background prerender of the whole paper. Unfair lock
-    /// donates priority to the holder.
-    private static let highlightLock = OSAllocatedUnfairLock()
-
     // MARK: - Public
 
     /// `isStreaming` skips Highlightr for code blocks: while a reply streams, the
@@ -58,15 +50,8 @@ final class PaperMarkdownRenderer {
         }
 
         let result = body.render(prepared, isStreaming: isStreaming, purpose: resolved) { trimmed, language in
-            guard !isStreaming, ChatCrashProofPolicy.shouldHighlightCode(trimmed),
-                  let highlightr = Self.highlightr else { return nil }
-            var highlighted: NSAttributedString?
-            Self.highlightLock.withLockUnchecked {
-                _ = ObjCExceptionCatcher.catchException {
-                    highlighted = highlightr.highlight(trimmed, as: language, fastRender: true)
-                }
-            }
-            return highlighted
+            guard !isStreaming, ChatCrashProofPolicy.shouldHighlightCode(trimmed) else { return nil }
+            return Self.highlighter?.highlight(trimmed, language: language)
         }
         renderedCache.setObject(result, forKey: cacheKey)
         return result
@@ -78,17 +63,13 @@ final class PaperMarkdownRenderer {
 
     // MARK: - Highlightr (lazy singleton)
 
-    private static let highlightr: Highlightr? = {
-        let h = Highlightr()
-        h?.setTheme(to: "github")
-        return h
-    }()
+    private static let highlighter = PaperCodeHighlighter()
 
     /// Builds Highlightr (a JavaScriptCore context plus ~1 MB of highlight.js;
     /// 0.5–1.3 s cold on the simulator) off the main thread at launch, so the
     /// first code block a chat paints never pays for it on the main thread.
     /// Repeat calls only touch the already-built static.
     static func warmHighlighterInBackground() {
-        DispatchQueue.global(qos: .userInitiated).async { _ = highlightr }
+        DispatchQueue.global(qos: .userInitiated).async { _ = highlighter }
     }
 }
