@@ -8651,8 +8651,12 @@
       "sha256": "46925f173883d33fb21d865c69f445262217c42f2ac102988f895f5f87b04628"
     },
     {
+      "target": "packages/remote-protocol/WebRTC/android/prepare_cases.py",
+      "sha256": "2c05acd33a46e1576f9e0aba81ea705431b5ad1b0c6803edc57db7cb516cc719"
+    },
+    {
       "target": "packages/remote-protocol/WebRTC/android/test_prepare.py",
-      "sha256": "65e7db2b9e721d4c07aad46916f6316510223dc6083964150175d831034350cd"
+      "sha256": "fca28f8b05fa72a6845479d92b6a9525438c8b5cb33e6880c966ef294db29331"
     },
     {
       "target": "packages/remote-protocol/WebRTC/patches/.gitattributes",
@@ -8928,7 +8932,7 @@
     },
     {
       "target": "scripts/prepare-webrtc-android.py",
-      "sha256": "3cf4845490f7a9096686bf8114d311276dafafdf186fb607e381a3ad9807406e"
+      "sha256": "e3af47b5578423e423ed07a4d8be3ba8545dcf048bd0ddafc8592f08e123b68d"
     },
     {
       "target": "scripts/remote-diagnostics/answer-pool-probe.py",
@@ -8956,11 +8960,19 @@
     },
     {
       "target": "scripts/ui-icons/desktop-generate-icons.py",
-      "sha256": "d0d584e2b2d727facb95663f12dcd3174ab4edf45fccafda93d5b6a4af8275a0"
+      "sha256": "83ab89c55c8f10a55986a278d090a1ab68f835076b341dd7fdc9a5f0cafbd0fc"
     },
     {
       "target": "scripts/ui-icons/prepare-source.py",
       "sha256": "c1adb303fbf5749901d03052c5df275cbe986f5c52272e4a0b1287c412e31600"
+    },
+    {
+      "target": "scripts/ui-icons/test_generate.py",
+      "sha256": "ff14ca01e1eb03d4be1abb106cca51c0a7fb13f20cc10da1c2f1adffb6afaca9"
+    },
+    {
+      "target": "scripts/webrtc_artifact.py",
+      "sha256": "06dc33e25827e0b327990f9df1b554d996dc31b26e6667abebf018662fd5401b"
     },
     {
       "target": "SECURITY.md",
