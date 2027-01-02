@@ -4440,7 +4440,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/src/scheduler-runners/quota-accounts.ts",
-      "sha256": "16c0977c78bda4355b7d894f0513b092ff9f485a8d517c526e5b579373985928"
+      "sha256": "3ae0291a40be79bc4b819e2edaec9d2c7587453770808aad35ef84bd8214bd14"
     },
     {
       "target": "packages/bridge/cc-bridge/src/scheduler-runners/quota-readers.ts",
@@ -4864,7 +4864,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/test/scheduler-runners/scheduler-runners.test.ts",
-      "sha256": "42a29f8e0999d93fd2d6eac8049db699856409267bf00b8e205cbaa9459a7f69"
+      "sha256": "e27eb7766a3129941782fdb2b65f722cacf81c0d20e8975eb253bff77d9251c4"
     },
     {
       "target": "packages/bridge/cc-bridge/test/selfhost-acp-busy.test.ts",
@@ -5196,7 +5196,7 @@
     },
     {
       "target": "packages/harness/README.md",
-      "sha256": "9f6b56655b7c8535d7ca8bc15fa85b4eaac406d1cc9b48b6104a3bca1b61cfaf"
+      "sha256": "db8358a433b285e12f0f2c4ec508a2b1f9bc30260bf5851cd3a495e2e6801603"
     },
     {
       "target": "packages/harness/src/bench/artifacts.ts",
@@ -5288,7 +5288,7 @@
     },
     {
       "target": "packages/harness/src/byok.ts",
-      "sha256": "a63b8700dcb898f66cd8e0e45c21ac41a9ec32acc74057a89e0fba678f2370a0"
+      "sha256": "2236571be1a8bd59f959fb19dd50ca3df1e36f73850acbe8682c44324a6a636a"
     },
     {
       "target": "packages/harness/src/cli.ts",

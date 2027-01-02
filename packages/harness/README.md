@@ -129,7 +129,7 @@ node packages/harness/dist/cli.js byok bind dsh deepseek/personal --model deepse
 node packages/harness/dist/cli.js byok list
 ```
 
-The bridge uses that account for the agent's next dispatch. The Scheduler panel shows the account name and available readings. Use **Refresh quotas** for a manual reading. DeepSeek and Moonshot show their original currencies. Kimi Code and OpenCode Go use their usage windows when the selected account reports them.
+The bridge uses that account for the agent's next dispatch. The Scheduler panel shows the account name and available readings. Use **Refresh quotas** for a manual reading. DeepSeek, Moonshot and Anubis Router show their original currencies. Kimi Code and OpenCode Go use their usage windows when the selected account reports them.
 
 | Agent | Provider IDs |
 | --- | --- |
@@ -138,8 +138,8 @@ The bridge uses that account for the agent's next dispatch. The Scheduler panel 
 | Cursor | `cursor` |
 | Grok Build | `xai` |
 | Kimi Code | `kimi-code`, `moonshot` |
-| OpenCode, Pi | `anthropic`, `openai`, `xai`, `kimi-code`, `moonshot`, `deepseek`, `google`, `openrouter`, `opencode-go`, `compatible` |
-| DSH | `deepseek`, `anthropic`, `openai`, `xai`, `kimi-code`, `moonshot`, `openrouter`, `compatible` |
+| OpenCode, Pi | `anthropic`, `openai`, `xai`, `kimi-code`, `moonshot`, `deepseek`, `google`, `openrouter`, `anubis-router`, `opencode-go`, `compatible` |
+| DSH | `deepseek`, `anthropic`, `openai`, `xai`, `kimi-code`, `moonshot`, `openrouter`, `anubis-router`, `compatible` |
 
 Supply `--model` when binding Kimi Code, OpenCode, Pi, or DSH. To use the same account in two agents, bind both to the same `provider/account`. For a Moonshot international account, add `--base-url https://api.moonshot.ai/v1` when running `byok set`. For a custom OpenAI-compatible endpoint, use `compatible` and provide its exact HTTPS base URL, or a loopback HTTP URL for a local model.
 
