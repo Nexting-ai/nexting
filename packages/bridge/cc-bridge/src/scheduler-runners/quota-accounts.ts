@@ -9,7 +9,7 @@ import type { DispatchQuotaContext, DispatchQuotaEngine, QuotaModel, QuotaSnapsh
 
 type Config = Record<string, any>;
 type AccountEngine = "opencode" | "pi" | "dsh";
-type Endpoint = { route: "go" | "kimi" | "deepseek" | "moonshot"; provider: string; url: string; currency?: string };
+type Endpoint = { route: "go" | "kimi" | "deepseek" | "moonshot" | "anubis-router"; provider: string; url: string; currency?: string };
 type Binding = { provider: string; endpoint?: Endpoint; credential?: string; error?: string };
 type Reading = Pick<QuotaSnapshot, "windows" | "balances">;
 
@@ -49,6 +49,9 @@ export function endpointFor(base: unknown): Endpoint | undefined {
   if (["api.moonshot.cn", "api.moonshot.ai", "api.kimi.com", "api.kimi.ai"].includes(url.hostname) && route === "/v1") {
     return { route: "moonshot", provider: "Kimi 开放平台", url: url.origin + "/v1/users/me/balance",
       currency: ["api.moonshot.cn", "api.kimi.com"].includes(url.hostname) ? "CNY" : "USD" };
+  }
+  if (url.hostname === "api.anubisrouter.com" && route === "/v1") {
+    return { route: "anubis-router", provider: "Anubis Router", url: url.origin + "/me/credits" };
   }
 }
 
@@ -283,6 +286,10 @@ export function parseQuotaReading(endpoint: Endpoint, payload: unknown): Reading
   }
   if (endpoint.route === "moonshot") {
     return { windows: [], balances: balance(data.data?.currency ?? endpoint.currency, data.data?.available_balance) };
+  }
+  if (endpoint.route === "anubis-router") {
+    // The wallet is null until the first top-up. That account has no balance to report.
+    return { windows: [], balances: balance(data.wallet?.currency, data.wallet?.balance) };
   }
   const go = endpoint.route === "go";
   const table = go ? config(data.usage) : config(data.usages);

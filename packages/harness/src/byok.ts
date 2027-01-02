@@ -17,6 +17,7 @@ const providers = {
   deepseek: { label: "DeepSeek", base: "https://api.deepseek.com/v1", engines: ["dsh", "opencode", "pi"] },
   google: { label: "Google Gemini", base: "https://generativelanguage.googleapis.com/v1beta", engines: ["opencode", "pi"] },
   openrouter: { label: "OpenRouter", base: "https://openrouter.ai/api/v1", engines: ["opencode", "pi", "dsh"] },
+  "anubis-router": { label: "Anubis Router", base: "https://api.anubisrouter.com/v1", engines: ["opencode", "pi", "dsh"] },
   "opencode-go": { label: "OpenCode Go", base: "https://opencode.ai/inference/go/openai/v1", engines: ["opencode", "pi"] },
   compatible: { label: "OpenAI-compatible", base: null, engines: ["opencode", "pi", "dsh"] },
 } as const;

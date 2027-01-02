@@ -2278,6 +2278,7 @@ describe("managed BYOK launch and quota paths", () => {
     ["pi", "deepseek", "NEXTING_BYOK_API_KEY", false],
     ["dsh", "deepseek", "DEEPSEEK_API_KEY", false],
     ["dsh", "openai", "NEXTING_BYOK_API_KEY", false],
+    ["opencode", "anubis-router", "NEXTING_BYOK_API_KEY", false],
   ] as const;
 
   test.each(cases)("%s uses the bound %s credential in the selected launch path", async (engine, provider, variable, readOnly) => {
@@ -2428,6 +2429,29 @@ describe("managed BYOK launch and quota paths", () => {
     store.remove("deepseek/one");
     expect(await sources.dsh()).toMatchObject({ error: "byok_key_missing" });
     expect(calls).toHaveLength(3);
+  });
+
+  test("reads the Anubis Router wallet in its own currency and reports no balance before the first top-up", async () => {
+    store.set("anubis-router/one", marker);
+    store.bind("opencode", "anubis-router/one", "deepseek/deepseek-v4.1-flash");
+    let wallet: Record<string, unknown> | null = { currency: "USD", balance: "12.50", credits: "20.00", consumed: "7.50", reserved: "0.00", requests: 42 };
+    const calls: { endpoint: string; authOk: boolean }[] = [];
+    const sources = createLocalQuotaSources({
+      byok: store, home: root, cwd: root, env: {}, probeEgressImpl: directEgress,
+      fetchImpl: (async (endpoint: string, init: { headers: Record<string, string> }) => {
+        calls.push({ endpoint, authOk: init.headers.Authorization === "Bearer " + marker });
+        return Response.json({ wallet });
+      }) as never,
+    });
+    const funded = await sources.opencode();
+    expect(funded).toMatchObject({ provider: "Anubis Router · one", sourceMode: "byok", windows: [], balances: [{ currency: "USD", amount: "12.50" }] });
+    expect(funded.error).toBeUndefined();
+    wallet = null;
+    expect(await sources.opencode()).toMatchObject({ balances: [], error: "empty_payload" });
+    expect(calls).toEqual([
+      { endpoint: "https://api.anubisrouter.com/me/credits", authOk: true },
+      { endpoint: "https://api.anubisrouter.com/me/credits", authOk: true },
+    ]);
   });
 
   test("classifyStepFailure classifies Node/undici socket drops as flaky while keeping auth/down failures as down", () => {
