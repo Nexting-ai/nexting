@@ -84,10 +84,13 @@ struct SessionModePicker: View {
             let ids = listPreferences.visibleIDs(among: eligibleModes.map(\.id))
             ForEach(agentRows(ids, from: eligibleModes), id: \.id) { mode in
               Button { change(mode.id) } label: {
-                SessionModeRow(mode: (mode.id, mode.title, isSelected(mode.id) ? agentStatus : mode.subtitle, mode.icon), selected: isSelected(mode.id),
-                               available: isSelected(mode.id) && state == "ready")
+                let selected = isSelected(mode.id)
+                SessionModeRow(
+                  mode: (mode.id, mode.title, selected ? agentStatus : mode.subtitle, mode.icon),
+                  selected: selected, available: selected ? (state == "ready") : nil,
+                  badge: mode.id == "cloud" ? "Pro" : nil)
                   .padding(NextingTheme.spacingMD)
-                  .background(isSelected(mode.id) ? NextingTheme.accentSoft : NextingTheme.surface)
+                  .background(selected ? NextingTheme.accentSoft : NextingTheme.surface)
                   .cornerRadius(NextingTheme.radiusSM)
               }.buttonStyle(.plain).accessibilityIdentifier("mode-" + mode.id)
             }

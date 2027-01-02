@@ -94,6 +94,23 @@ final class GrokBlockProjectionTests: XCTestCase {
     XCTAssertEqual(GrokTuiStatusPolicy.displayLabel("Compacting", zh: true), "Compacting")
   }
 
+  func testCaptionKeepsTheFileNameOnlyWhenTheStripDoesNotHaveTheFile() {
+    let caption = "Review\n\n[report.pdf](https://example.test/files/1)"
+    let file = GrokTranscriptMedia(filename: "report.pdf", mimeType: "application/pdf")
+    XCTAssertEqual(GrokTUIImageThumbs.visibleCaption(caption), "Review\n\nreport.pdf")
+    XCTAssertEqual(GrokTUIImageThumbs.visibleCaption(caption, media: [file]), "Review")
+    let local = "[Preview](http://localhost:8000)"
+    XCTAssertEqual(GrokTUIImageThumbs.visibleCaption(local, media: [file]), local)
+  }
+
+  func testMediaOnRecordTakesPriorityOverMarkdownWithoutDroppingImages() {
+    let markdown = "图 🧪 ![a](https://example.test/1) ![x](file:///tmp/x) ![b](HTTP://example.test/2)"
+    let images = (0..<6).map { GrokTranscriptMedia(mediaId: "id-\($0)") }
+    XCTAssertEqual(GrokTUIImageThumbs.resolved(images, markdown: markdown), images)
+    XCTAssertEqual(GrokTUIImageThumbs.resolved([], markdown: markdown).map(\.url),
+                   ["https://example.test/1", "HTTP://example.test/2"])
+  }
+
   func testImagesNeverComeFromALocalPath() {
     XCTAssertTrue(GrokTUIImageThumbs.markdownImageMedia("![a](/Users/dev/a.png) ![b](file:///tmp/b.png)").isEmpty)
     XCTAssertEqual(GrokTUIImageThumbs.markdownImageMedia("![c](https://example.test/c.png)").first?.url, "https://example.test/c.png")

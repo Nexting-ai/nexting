@@ -102,11 +102,8 @@ enum GrokTUIImageThumbs {
         _ text: String,
         media: [GrokTranscriptMedia]? = nil
     ) -> String {
-        let stripShowsFiles = media?.contains { !($0.mimeType ?? "image/").hasPrefix("image/") } == true
-        return GrokSendDeliveryPolicy.stripAttachmentMarkup(text, keepFileNames: !stripShowsFiles) { target in
-            guard let url = URL(string: target) else { return false }
-            return CodexLinkPolicy.isLoopbackLink(url)
-        }
+        GrokAttachmentPresentation.visibleCaption(text, media: media, mimeType: \.mimeType,
+                                                   isLoopback: CodexLinkPolicy.isLoopbackLink)
     }
 
     /// Every image of the row (the strip wraps into rows; no "first 4").
@@ -114,21 +111,13 @@ enum GrokTUIImageThumbs {
         _ media: [GrokTranscriptMedia]?,
         markdown: String
     ) -> [GrokTranscriptMedia] {
-        if let media, !media.isEmpty { return media }
-        return markdownImageMedia(markdown)
+        GrokAttachmentPresentation.resolved(media, fallback: markdownImageMedia(markdown))
     }
 
     /// Images a reply links as markdown. Only absolute http(s) addresses:
     /// a local path or file URL is never read by the phone.
     static func markdownImageMedia(_ text: String) -> [GrokTranscriptMedia] {
-        let regex = try? NSRegularExpression(pattern: #"!\[[^\]]*\]\(([^)]+)\)"#)
-        let range = NSRange(text.startIndex..., in: text)
-        let matches = regex?.matches(in: text, range: range) ?? []
-        return matches.compactMap { match in
-            guard match.numberOfRanges > 1,
-                  let urlRange = Range(match.range(at: 1), in: text)
-            else { return nil }
-            let url = String(text[urlRange])
+        GrokAttachmentPresentation.markdownImages(text) { url in
             let lower = url.lowercased()
             guard lower.hasPrefix("https://") || lower.hasPrefix("http://") else { return nil }
             return GrokTranscriptMedia(url: url, mimeType: "image/jpeg")

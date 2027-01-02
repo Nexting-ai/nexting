@@ -1,18 +1,13 @@
-// Engine presentation shared with the Nexting iOS app (protocol-neutral declarations only).
 import SwiftUI
-import UIKit
 
+/// The picker supplies the status and badge. An unknown or hidden status has no dot.
 struct SessionModeRow: View {
     let mode: (id: String, title: String, subtitle: String, icon: String)
     let selected: Bool
-    let available: Bool
-    var body: some View { modeRowLabel(mode, selected: selected, showAvailabilityDot: selected) }
-    private func modeRowLabel(
-        _ mode: (id: String, title: String, subtitle: String, icon: String),
-        selected: Bool,
-        showAvailabilityDot: Bool = true,
-        showCheckmark: Bool = true
-    ) -> some View {
+    let available: Bool?
+    let badge: String?
+
+    var body: some View {
         HStack(spacing: NextingTheme.spacingMD) {
             Image(mode.icon)
                 .renderingMode(.original)
@@ -25,8 +20,8 @@ struct SessionModeRow: View {
                     Text(mode.title)
                         .font(NextingTheme.bodyFont(14))
                         .foregroundColor(NextingTheme.textPrimary)
-                    if mode.id == "cloud" {
-                        Text("Pro")
+                    if let badge {
+                        Text(badge)
                             .font(NextingTheme.monoFont(10))
                             .foregroundColor(NextingTheme.brand)
                             .padding(.horizontal, 6)
@@ -42,12 +37,12 @@ struct SessionModeRow: View {
                     .truncationMode(.tail)
             }
             Spacer()
-            if showAvailabilityDot {
+            if let available {
                 Circle()
                     .fill(available ? NextingTheme.success : NextingTheme.textTertiary.opacity(0.5))
                     .frame(width: 7, height: 7)
             }
-            if showCheckmark && selected {
+            if selected {
                 Image(lucide: "checkmark.circle.fill")
                     .foregroundColor(NextingTheme.accent)
             }
