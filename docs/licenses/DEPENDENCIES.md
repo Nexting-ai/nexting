@@ -2,7 +2,9 @@
 
 Resolved versions and declared licenses audited from the checked-in manifests and lockfiles across every package in this repository (`packages/harness/`, `packages/bridge/cc-bridge/`, `packages/bridge/desktop-bridge/`, `packages/relay/`, `packages/push/`, `packages/mcp/`, `packages/connect/`, `apps/web/`, `apps/ios/`, and `apps/android/`). Installer and build tools have separate license terms. Each package retains its upstream copyright notices.
 
-The OpenClaw plugin under `plugin/` also uses `ws` (MIT, `^8.23.4`, locked at `8.23.4`) and `qrcode-terminal` (Apache-2.0). Its host is supplied separately by the user. Development and compatibility checks use OpenClaw 2026.12.20 (MIT), esbuild ^0.28.2 (MIT) and tsx 4.23.16 (MIT). The test host uses npm 12.2.3 (Artistic-2.0) for its patched bundled HTTP client. The override in `plugin/package.json` applies to every host version. Remove it when the host asks for npm 12.2.3 or newer, or it holds the newer one back.
+The OpenClaw plugin under `plugin/` also uses `ws` (MIT, `^8.23.4`, locked at `8.23.4`) and `qrcode-terminal` (Apache-2.0). Its host is supplied separately by the user. Development and compatibility checks use OpenClaw 2026.12.20 (MIT), esbuild ^0.28.2 (MIT) and tsx 4.23.16 (MIT). The test host uses npm 12.2.3 (Artistic-2.0) for its patched bundled HTTP client. The npm override in `plugin/package.json` applies to every host version. Remove it when the host asks for npm 12.2.3 or newer, or it holds the newer one back.
+
+The test host pins `ws` 8.23.0. For that version only, the plugin's local npm override reuses the connector's `ws` dependency. Verify the host and connector resolve the same patched package after `npm ci`. Remove the override once the host updates its pin. This setting does not upgrade a user's separate OpenClaw installation.
 
 ## Terminal and protocol modules
 
@@ -121,7 +123,7 @@ Used only during local compilation, typechecking, bundling, and automated testin
 | `typescript` | `7.1.2` | Apache-2.0 | `harness`, `packages/bridge/cc-bridge`, `packages/bridge/desktop-bridge`, `relay`, `push`, `web`, `packages/mcp`, `packages/connect` |
 | `vite` | `8.4.6` | MIT | `packages/mcp` (Vitest peer) |
 | `vitest` | `5.1.2` | MIT | `harness`, `packages/bridge/cc-bridge`, `packages/bridge/desktop-bridge`, `packages/mcp` |
-| `ws` | `8.23.4` | MIT | `web` (test harness only) |
+| `ws` | `8.23.4` | MIT | `web` and the OpenClaw test host in `plugin` |
 
 ## iOS Swift Packages and Bundled Assets
 

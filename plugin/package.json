@@ -60,7 +60,7 @@
   "overrides": {
     "openclaw": {
       "npm": "12.2.3",
-      "ws": "$ws"
+      "ws@8.23.0": "$ws"
     }
   }
 }
