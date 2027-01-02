@@ -42,10 +42,17 @@ test("local relay preserves endpoint, pairs only on request and withholds local 
       try {
         const url = new URL(req.url!, "http://127.0.0.1");
         assert.equal(url.pathname, "/tenant/relay/connect");
-        assert.equal(url.searchParams.get("token"), relayToken);
+        assert.equal(url.searchParams.has("token"), false);
+        assert.equal(req.headers.authorization, "Bearer " + relayToken);
         assert.equal(url.searchParams.get("channel"), "plugin");
       } catch (err) { reject(err); }
       ws.on("message", raw => {
+        if (JSON.parse(raw.toString()).type === "bridge_status") {
+          for (const value of [relayToken, localAuthToken, "secret-reply"]) {
+            if (raw.toString().includes(value)) reject(new Error("unexpected credential in status"));
+          }
+          return;
+        }
         frames.push(raw.toString());
         if (JSON.parse(raw.toString()).type === "pong") {
           ws.send(JSON.stringify({ type: "pairing_claimed", userId: "sample-user", subdomain: "test-tenant" }));

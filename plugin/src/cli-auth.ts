@@ -1,9 +1,8 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { randomUUID } from "node:crypto";
-import { accountSection } from "./account.js";
 import { relayEndpoints } from "./relay-endpoints.js";
-import { join } from "node:path";
-import { homedir } from "node:os";
+import { defaultOpenClawConfigPath, readConfig, savedAccount, savePair } from "./relay-config.js";
+import type { RelayConfig } from "./types.js";
+
+export { handlePinclawLogout, handlePinclawStatus } from "./relay-config.js";
 
 let loginInProgress = false;
 
@@ -24,12 +23,12 @@ export async function handlePinclawLogin(_api: any): Promise<{ text: string }> {
   }
 
   // Check if already configured
-  const configPath = join(homedir(), ".openclaw", "openclaw.json");
   try {
-    const config = existsSync(configPath) ? JSON.parse(readFileSync(configPath, "utf-8")) : {};
-    const section = config.channels?.pinclaw;
-    const account = accountSection(section, "default");
-    if (section?.accounts && !account) return { text: "Configure a relay for the selected account in OpenClaw." };
+    const config = readConfig(defaultOpenClawConfigPath());
+    const account = savedAccount(config);
+    if (!account && (config.channels as any)?.pinclaw?.accounts) {
+      return { text: "Configure a relay for the selected account in OpenClaw." };
+    }
     if (account?.relay?.token) {
       return {
         text: "Already connected. Run /pinclaw logout first to reconfigure.",
@@ -134,77 +133,11 @@ export function writeRelayConfig(data: {
   subdomain: string;
   relayUrl: string;
   accountId?: string;
+  previous?: RelayConfig;
 }): void {
-  const configDir = join(homedir(), ".openclaw");
-  const configPath = join(configDir, "openclaw.json");
-
-  // Ensure ~/.openclaw/ directory exists
-  if (!existsSync(configDir)) {
-    mkdirSync(configDir, { recursive: true, mode: 0o700 });
-  }
-
-  // Do not erase an existing configuration if it is malformed.
-  const config = existsSync(configPath) ? JSON.parse(readFileSync(configPath, "utf8")) : {};
-  const endpoint = relayEndpoints(data.relayUrl);
-  if (!endpoint || !data.relayToken.trim()) throw new Error("Relay URL and token required");
-  config.plugins ??= {};
-  config.plugins.allow ??= [];
-  if (!config.plugins.allow.includes("pinclaw")) config.plugins.allow.push("pinclaw");
-  config.channels ??= {};
-  const channel = config.channels.pinclaw ??= {};
-  const id = data.accountId ?? "default";
-  const account = accountSection(channel, id);
-  if (!account) throw new Error("Unknown account");
-  account.enabled = true;
-  if (data.pinclawToken && account.authToken && data.pinclawToken !== account.authToken) {
-    throw new Error("The local account changed during pairing");
-  }
-  account.authToken = data.pinclawToken || (account.authToken?.trim() ? account.authToken : randomUUID());
-  account.relay = { ...account.relay, enabled: true, url: endpoint.websocket, token: data.relayToken };
-  saveConfig(configPath, config);
-}
-
-function saveConfig(path: string, config: unknown) {
-  const temp = path + "." + randomUUID() + ".tmp";
-  try {
-    writeFileSync(temp, JSON.stringify(config, null, 2), { flag: "wx", mode: 0o600 });
-    renameSync(temp, path);
-  } finally {
-    rmSync(temp, { force: true });
-  }
-}
-
-export async function handlePinclawStatus(
-  _api: any,
-): Promise<{ text: string }> {
-  const configPath = join(homedir(), ".openclaw", "openclaw.json");
-  try {
-    const config = JSON.parse(readFileSync(configPath, "utf-8"));
-    const relay = accountSection(config.channels?.pinclaw, "default")?.relay;
-    if (relay?.enabled && relay?.token) {
-      return {
-        text: "Nexting relay: configured",
-      };
-    }
-    return { text: "Nexting relay: not configured. Run /pinclaw login" };
-  } catch {
-    return { text: "Nexting relay: not configured. Run /pinclaw login" };
-  }
-}
-
-export async function handlePinclawLogout(
-  _api: any,
-): Promise<{ text: string }> {
-  const configPath = join(homedir(), ".openclaw", "openclaw.json");
-  try {
-    const config = JSON.parse(readFileSync(configPath, "utf-8"));
-    const account = accountSection(config.channels?.pinclaw, "default");
-    if (!account?.relay) return { text: "No saved relay to remove." };
-    delete account.relay;
-    saveConfig(configPath, config);
-    return { text: "Saved relay removed. Unset relay environment variables and restart the gateway." };
-  } catch (error) {
-    return { text: (error as NodeJS.ErrnoException).code === "ENOENT"
-      ? "No saved relay to remove." : "Cannot update OpenClaw configuration." };
-  }
+  savePair(defaultOpenClawConfigPath(), {
+    enabled: true,
+    token: data.relayToken,
+    url: data.relayUrl,
+  }, data.accountId, data.pinclawToken, data.previous);
 }

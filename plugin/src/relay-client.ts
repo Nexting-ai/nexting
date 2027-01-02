@@ -1,4 +1,5 @@
 import WebSocket from "ws";
+import { handlePairing, LocalRelay, relayConnection } from "./local-relay.js";
 
 export interface RelayClientOptions {
   relayToken: string;
@@ -28,10 +29,8 @@ const PING_INTERVAL_MS = 30_000;
 const PONG_TIMEOUT_MS = 10_000;
 
 export class RelayClient {
-  private token: string;
-  private relayUrl: string;
-  private localPluginPort: number;
-  private localAuthToken: string;
+  private readonly connection: ReturnType<typeof relayConnection>;
+  private readonly link: LocalRelay;
   private log: {
     info: (...args: any[]) => void;
     warn: (...args: any[]) => void;
@@ -48,10 +47,7 @@ export class RelayClient {
   }) => void;
 
   constructor(opts: RelayClientOptions) {
-    this.token = opts.relayToken;
-    this.relayUrl = opts.relayUrl;
-    this.localPluginPort = opts.localPluginPort;
-    this.localAuthToken = opts.localAuthToken;
+    this.connection = relayConnection(opts.relayUrl, opts.relayToken);
     this.onPairingClaimed = opts.onPairingClaimed;
     this.log = opts.log ?? {
       info: (...args: any[]) => console.log("[relay]", ...args),
@@ -60,6 +56,7 @@ export class RelayClient {
     };
 
     this.plugin = this.createChannelState();
+    this.link = new LocalRelay(this.plugin, opts.localPluginPort, opts.localAuthToken);
   }
 
   private createChannelState(): ChannelState {
@@ -73,7 +70,9 @@ export class RelayClient {
   }
 
   async start(): Promise<void> {
+    if (this.pingInterval) return;
     this.stopped = false;
+    this.plugin.stopped = false;
     this.log.info("Starting configured relay client");
     this.connectChannel();
 
@@ -112,93 +111,46 @@ export class RelayClient {
       ch.relayWs.close(1000, "Client stopping");
       ch.relayWs = null;
     }
-    if (ch.localWs) {
-      ch.localWs.removeAllListeners();
-      ch.localWs.on("error", () => this.log.warn("Local channel closed during connection"));
-      ch.localWs.close(1000, "Client stopping");
-      ch.localWs = null;
-    }
+    this.link.close();
   }
 
   private sendPing(ch: ChannelState): void {
-    if (ch.relayWs?.readyState === WebSocket.OPEN) {
-      ch.relayWs.ping();
-
-      // Start pong timeout — if no pong within PONG_TIMEOUT_MS, connection is dead
-      if (this.pongTimer) clearTimeout(this.pongTimer);
-      this.pongTimer = setTimeout(() => {
-        this.log.warn(
-          "Pong timeout — connection appears dead, forcing reconnect",
-        );
-        if (ch.relayWs) {
-          ch.relayWs.terminate(); // hard kill, triggers "close" event → scheduleReconnect
-        }
-      }, PONG_TIMEOUT_MS);
-    }
+    const ws = ch.relayWs;
+    if (!ws || ws.readyState !== WebSocket.OPEN || this.pongTimer) return;
+    ws.ping();
+    this.pongTimer = setTimeout(() => {
+      this.pongTimer = null;
+      if (ch.relayWs === ws) ws.terminate();
+    }, PONG_TIMEOUT_MS);
   }
 
   private connectChannel(): void {
     const ch = this.plugin;
     if (ch.stopped || this.stopped) return;
 
-    const url = `${this.relayUrl}/relay/connect?token=${encodeURIComponent(this.token)}&channel=plugin`;
-    this.log.info("Connecting to relay");
-
-    const ws = new WebSocket(url);
+    const { url, options } = this.connection;
+    const ws = new WebSocket(url, { ...options, handshakeTimeout: 10_000 });
     ch.relayWs = ws;
-
+    const current = () => !this.stopped && ch.relayWs === ws;
     ws.on("open", () => {
+      if (!current()) return;
       this.log.info("Relay plugin connected");
       ch.reconnectAttempts = 0;
-
-      // Connect to local plugin server
-      this.connectLocal();
-
-      // Pairing is an explicit login action. Reconnecting must not rotate a code.
+      this.link.connect();
     });
 
-    ws.on("message", (data, isBinary) => {
-      // Intercept server-side control messages (not forwarded to local)
-      if (!isBinary) {
-        try {
-          const parsed = JSON.parse(data.toString());
-          if (parsed.type === "pairing_claimed" && this.onPairingClaimed) {
-            this.log.info(
-              "Relay pairing claimed",
-            );
-            this.onPairingClaimed(parsed);
-            return; // Do not forward to local WS
-          }
-        } catch {
-          /* not JSON, forward normally */
-        }
-      }
-
-      // Forward from Cloud relay → local WS server
-      if (ch.localWs?.readyState === WebSocket.OPEN) {
-        ch.localWs.send(isBinary ? data : data.toString());
-      } else {
-        this.connectLocal();
-        const waiting = ch.localWs;
-        // Never retry against a later local or relay connection.
-        setTimeout(() => {
-          if (ch.relayWs === ws && ch.localWs === waiting && waiting?.readyState === WebSocket.OPEN) {
-            waiting.send(isBinary ? data : data.toString());
-          }
-        }, 500);
-      }
+    ws.on("message", (data, binary) => {
+      if (!current() || handlePairing(data, binary, this.onPairingClaimed)) return;
+      this.link.forward(data, binary, current);
     });
 
     ws.on("close", code => {
+      if (!current()) return;
       this.log.warn(`Relay plugin closed: ${code}`);
+      if (this.pongTimer) clearTimeout(this.pongTimer);
+      this.pongTimer = null;
       ch.relayWs = null;
-      // Close local connection too
-      if (ch.localWs) {
-        ch.localWs.removeAllListeners();
-        ch.localWs.on("error", () => this.log.warn("Local channel closed during connection"));
-        ch.localWs.close(1000, "Relay disconnected");
-        ch.localWs = null;
-      }
+      this.link.close();
       this.scheduleReconnect();
     });
 
@@ -213,64 +165,6 @@ export class RelayClient {
         clearTimeout(this.pongTimer);
         this.pongTimer = null;
       }
-    });
-  }
-
-  private connectLocal(): void {
-    const ch = this.plugin;
-    if (
-      ch.localWs?.readyState === WebSocket.OPEN ||
-      ch.localWs?.readyState === WebSocket.CONNECTING
-    ) {
-      return; // Already connected or connecting
-    }
-
-    const url = `ws://127.0.0.1:${this.localPluginPort}`;
-
-    const local = new WebSocket(url);
-    ch.localWs = local;
-
-    local.on("open", () => {
-      this.log.info(
-        `Local plugin connected (port ${this.localPluginPort}), sending auth...`,
-      );
-      // Third layer auth: relay-client must authenticate to local Plugin WS
-      const authMsg = JSON.stringify({
-        type: "auth",
-        token: this.localAuthToken,
-        deviceId: "pinclaw",
-      });
-      local.send(authMsg);
-    });
-
-    local.on("message", (data, isBinary) => {
-      if (ch.localWs !== local) return;
-      // Forward from local WS server → Cloud relay
-      if (ch.relayWs?.readyState === WebSocket.OPEN) {
-        // Filter out auth_ok from local Plugin — iPhone already got auth_ok from Server
-        if (!isBinary) {
-          const str = data.toString();
-          try {
-            const parsed = JSON.parse(str);
-            if (parsed.type === "auth_ok") {
-              this.log.info("Local plugin auth OK, not forwarding to relay");
-              return;
-            }
-          } catch {
-            /* not JSON, forward as-is */
-          }
-        }
-        ch.relayWs.send(isBinary ? data : data.toString());
-      }
-    });
-
-    local.on("close", () => {
-      if (ch.localWs === local) ch.localWs = null;
-    });
-
-    local.on("error", () => {
-      this.log.warn("Local plugin connection failed");
-      if (ch.localWs === local) ch.localWs = null;
     });
   }
 

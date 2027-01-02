@@ -39,6 +39,7 @@ A device may supply tools and context hints. The host can include that context i
 
 This build has no default relay or remote version check. Local use needs neither. A relay operator must support the plugin protocol, including `/relay/connect` and the pairing endpoints below. A generic WebSocket tunnel or a remote desktop relay alone does not implement this protocol.
 
+- Relay operators must accept `Authorization: Bearer <token>` during the WebSocket upgrade. Update servers that read only the old URL parameter before upgrading the client. The client never falls back to putting a token in a URL.
 - For interactive pairing set `PINCLAW_RELAY_URL` in the process running `openclaw pinclaw login`. The plugin requests `/api/v1/relay/bootstrap` and shows a link under `/account/pair` at the same base address. Use the returned code privately and restart the gateway. Reconnects do not rotate that code.
 - For an existing relay credential set `relay.enabled`, `relay.url` and `relay.token` together under the selected account. For the default account only, the pair `PINCLAW_RELAY_URL` and `PINCLAW_RELAY_TOKEN` can supply these when there is no saved relay block. A saved token without its URL needs that URL added before starting the relay.
 - Use an HTTPS or WSS base address. Plain HTTP and WS are accepted only on loopback for local testing. Put credentials in the token field. Keep the path free of secrets.

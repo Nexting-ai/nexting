@@ -109,6 +109,7 @@ export const pinclawPlugin = {
             writeRelayConfig({
               relayUrl: relay.url,
               accountId: account.accountId,
+              previous: account.config.relay,
               relayToken: relay.token,
               pinclawToken: account.authToken,
               subdomain: data.subdomain,
