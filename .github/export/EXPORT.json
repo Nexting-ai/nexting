@@ -856,7 +856,7 @@
     },
     {
       "target": "apps/ios/project.yml",
-      "sha256": "a5883d21371fc09fc44028b0079d2f042422c27e535ee015f86c4689b0ea7000"
+      "sha256": "659b323d7e967fdb2bf2710b65adc5a71e14824f8f3a1905bbeb856ce5853a70"
     },
     {
       "target": "apps/ios/Shared/AgentComposerView.swift",
@@ -1013,6 +1013,10 @@
     {
       "target": "apps/ios/Tests/AcpBlockProjectionTests.swift",
       "sha256": "0aa447872fe0e85a26bfab3f92f195f2c424d1bd45e6d54f0fbdc2759bd819bf"
+    },
+    {
+      "target": "apps/ios/Tests/AppVersionTests.swift",
+      "sha256": "eb72947577b2aec96cf446ed42e922c9def9022e47b83e32e136a23dffc3ab27"
     },
     {
       "target": "apps/ios/Tests/CCBlockProjectionTests.swift",
@@ -2568,7 +2572,7 @@
     },
     {
       "target": "apps/nexting/ios/README.md",
-      "sha256": "f59ad773bf5a907bf5a6dbd22346729302119ab459be3d4b89c85ecfa9753701"
+      "sha256": "80d1ed92b0d9cdfa61fdcc93cf7825d8bfd051e7709d30ed84d42f6d17771101"
     },
     {
       "target": "apps/nexting/ios/test-loopback.mjs",

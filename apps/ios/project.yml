@@ -34,6 +34,9 @@ targetTemplates:
     settings:
       base:
         TARGETED_DEVICE_FAMILY: "1"
+        # Local build defaults. Override the two settings independently at build time.
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: YES
         # Public name of the hosted open-source relay this build accepts.
@@ -81,7 +84,9 @@ targets:
     type: bundle.unit-test
     platform: iOS
     deploymentTarget: "17.0"
-    sources: [../nexting/ios/Tests]
+    sources:
+      - ../nexting/ios/Tests
+      - Tests/AppVersionTests.swift
     dependencies:
       - target: NextingCommunity
     settings:
