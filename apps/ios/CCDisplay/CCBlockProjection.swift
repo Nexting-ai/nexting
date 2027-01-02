@@ -119,9 +119,9 @@ enum CCBlockProjection {
         }
         flush()
         let working = live?.working == true
-        let active = applyActivity(rows, active: working, localUserIds: localIds)
-        let showRow = shouldShowWorkingRow(blocks: active.blocks, isWorking: working,
-                                           shapeWorking: working && active.shapeWorking)
+        let active = CCBlockActivity.applyActivity(rows, active: working, localUserIds: localIds)
+        let showRow = CCBlockActivity.shouldShowWorkingRow(
+            blocks: active.blocks, isWorking: working, shapeWorking: working && active.shapeWorking)
         return Paper(
             blocks: active.blocks,
             isWorking: showRow,
@@ -173,27 +173,8 @@ enum CCBlockProjection {
 
     // MARK: - Production conversion (CCSessionModel.blocks(from:startIndex:carry:))
 
-    struct BlockCarry: Equatable {
-        var turnStart: Date?
-        var hideFollowing = false
-        var openAsk: OpenAsk?
-
-        struct OpenAsk: Equatable {
-            /// Absolute index of the ask's record (back-patch key across calls).
-            var abs: Int
-            /// Position of the ask's record in the call that converted it;
-            /// nil once carried into a later call.
-            var offset: Int?
-            var row: Int
-            var questions: [String]
-        }
-    }
-
-    struct BlockBackPatch: Equatable {
-        var askAbs: Int
-        var row: Int
-        var answers: [String: String]
-    }
+    typealias BlockCarry = CCBlockPresentation.BlockCarry
+    typealias BlockBackPatch = CCBlockPresentation.BlockBackPatch
 
     /// Converts records continuing from `carry`. Each record carries its own
     /// absolute index (`seq`), so pages and live appends need no start index.
@@ -241,33 +222,15 @@ enum CCBlockProjection {
                                 isError: e.isError ?? false,
                                 streamKey: nil)
             block.toolUseId = e.kind == "tool_use" ? e.uuid : e.toolUseId
-            if k == .user {
-                hideFollowing = e.hiddenOnOfficialWindow == true
-                block.hiddenOnOfficialWindow = hideFollowing
-                if !block.isSyntheticUserInjection {
-                    block.sentAt = turnStart
-                    block.handoffConfirmed = true
-                }
-            } else if hideFollowing {
-                block.hiddenOnOfficialWindow = true
-            }
+            CCBlockPresentation.mark(&block, hidden: e.hiddenOnOfficialWindow == true,
+                                     hideFollowing: &hideFollowing, turnStart: turnStart)
             if e.kind == "assistant_text" {
                 block.statsLine = ChatTranscriptFormatting.statsLine(tokens: e.outputTokens,
                                             started: turnStart,
                                             finished: parseTS(e.timestamp))
             }
-            if k == .toolResult, !(e.isError ?? false), let ask = openAsk,
-               let answers = CCAskAnswers.parseAskAnswers(block.text, questions: ask.questions) {
-                if let askOffset = ask.offset, askOffset < entryStart.count,
-                   case let index = entryStart[askOffset] + ask.row, out.indices.contains(index),
-                   out[index].kind == .toolUse {
-                    out[index].askAnswers = answers
-                } else {
-                    backPatches.append(BlockBackPatch(askAbs: ask.abs, row: ask.row, answers: answers))
-                }
-                block.text = CCAskAnswers.askAnsweredSummary(questions: ask.questions, answers: answers)
-                openAsk = nil
-            }
+            CCBlockPresentation.applyAnswer(&block, openAsk: &openAsk, starts: entryStart,
+                                            rows: &out, backPatches: &backPatches)
             block.sourceKey = "\(abs).0"
             block.sourceIndex = abs
             out.append(block)
@@ -283,54 +246,11 @@ enum CCBlockProjection {
                 row += 1
                 out.append(image)
             }
-            if k == .toolUse, e.name == "AskUserQuestion" {
-                let questions = CCAskAnswers.askQuestionTexts(block.text)
-                openAsk = questions.isEmpty ? nil
-                    : BlockCarry.OpenAsk(abs: abs, offset: offset, row: out.count - 1 - entryStart[offset], questions: questions)
-            }
+            CCBlockPresentation.trackQuestion(block, index: abs, offset: offset,
+                                              row: out.count - 1 - entryStart[offset], openAsk: &openAsk)
         }
         openAsk?.offset = nil
         return (out, BlockCarry(turnStart: turnStart, hideFollowing: hideFollowing, openAsk: openAsk), backPatches)
-    }
-
-    // MARK: - Activity (CCSessionModel.applyActivity / shouldShowWorkingRow)
-
-    static func shapeTail(_ blocks: [CCBlock]) -> CCBlock? {
-        blocks.last(where: { CCEntryPresentation.attachmentOwnerId($0.id) == nil }) ?? blocks.last
-    }
-
-    /// tool_use rows after the last tool_result are still executing while the
-    /// turn is live; inert history never animates.
-    static func applyActivity(_ blocks: [CCBlock], active: Bool, localUserIds: Set<String>) -> (blocks: [CCBlock], shapeWorking: Bool, activity: String?) {
-        guard active, let last = shapeTail(blocks) else { return (blocks, false, nil) }
-        if last.kind == .user,
-           CCWorkingRowPolicy.trailingUserBubbleIsLocal(
-               failed: last.failed, isLocalPending: localUserIds.contains(last.id)) {
-            return (blocks, false, nil)
-        }
-        var out = blocks
-        var activity: String?
-        let lastResultIdx = out.lastIndex(where: { $0.kind == .toolResult })
-        for i in out.indices where out[i].kind == .toolUse {
-            if lastResultIdx == nil || i > lastResultIdx! {
-                out[i].isRunning = true
-                activity = out[i].toolName
-            }
-        }
-        let shapeWorking = last.kind != .assistant && last.kind != .system && last.kind != .voicePending
-        return (out, shapeWorking, activity)
-    }
-
-    static func shouldShowWorkingRow(blocks: [CCBlock], isWorking: Bool, shapeWorking: Bool) -> Bool {
-        guard isWorking || shapeWorking else { return false }
-        guard let last = shapeTail(blocks) else { return true }
-        if last.kind == .user && last.failed { return false }
-        switch last.kind {
-        case .assistant: return !last.isStreaming
-        case .thinking, .voicePending: return false
-        case .toolUse: return !last.isRunning
-        default: return true
-        }
     }
 
     private static let tsParser: ISO8601DateFormatter = {

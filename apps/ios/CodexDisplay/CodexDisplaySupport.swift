@@ -10,15 +10,6 @@ struct CodexQuestionReply: Codable, Equatable, Hashable {
     let answer: String
 }
 
-/// Where an optimistic user message sits before its committed copy arrives.
-struct CodexLocalMessagePosition: Codable, Equatable {
-    var entryIndex: Int
-    var turnId: String? = nil
-    var itemIndex: Int? = nil
-    var afterMessageId: String? = nil
-    var afterActivityId: String? = nil
-}
-
 /// Delivery of the person's own message. The open-source app has no cloud
 /// queue: a message is on its way, not confirmed, refused, waiting for the
 /// connection, or delivered.
@@ -37,20 +28,6 @@ struct CodexDeliveryStatus: Codable, Equatable {
     var failureReason: String? = nil
     var handOffUnknown: Bool? = nil
 
-    static let confirming = Self(state: .confirming, checkAgainAvailable: false)
-    static let failedRetryable = Self(state: .failedRetryable, checkAgainAvailable: false)
-    static let delivered = Self(state: .delivered, checkAgainAvailable: false)
-    static func unconfirmed(checkAgainAvailable: Bool = true) -> Self {
-        Self(state: .unconfirmed, checkAgainAvailable: checkAgainAvailable)
-    }
-    static func failedRetryable(reason: String?) -> Self {
-        Self(state: .failedRetryable, checkAgainAvailable: false, failureReason: reason)
-    }
-    static func waitingForConnection(since: Date, handOffUnknown: Bool = false) -> Self {
-        Self(state: .waitingForConnection, checkAgainAvailable: false, waitingSince: since,
-             handOffUnknown: handOffUnknown ? true : nil)
-    }
-
     var showsSpinner: Bool { state == .confirming }
     var showsStatusCard: Bool {
         switch state {
@@ -58,17 +35,12 @@ struct CodexDeliveryStatus: Codable, Equatable {
         case .confirming, .delivered: return false
         }
     }
-    var promisesAutomaticReplay: Bool { state == .waitingForConnection }
     var allowsRetry: Bool {
         switch state {
         case .unconfirmed, .failedRetryable: return true
         case .confirming, .delivered, .waitingForConnection: return false
         }
     }
-    var allowsDiscard: Bool {
-        allowsRetry || (state == .waitingForConnection && handOffUnknown != true)
-    }
-    var presentationIsHidden: Bool { state == .delivered }
 }
 
 /// Late results of a subagent read are dropped after the account changes.

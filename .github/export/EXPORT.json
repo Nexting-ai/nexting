@@ -175,8 +175,16 @@
       "sha256": "6357e5735094846d1ad19cd26874761c1dc3a8a7de2dc5a43c263858ee9ff7f0"
     },
     {
+      "target": "apps/ios/CCDisplay/CCBlockActivity.swift",
+      "sha256": "93950778311c680d4c1fba3c9345daac9b97e2b0759a32b43ccc301548a3d2cf"
+    },
+    {
+      "target": "apps/ios/CCDisplay/CCBlockPresentation.swift",
+      "sha256": "23c61d6ac60b1d204e88cbc3213b2bd6dda6733767ac89aaec7e160717d4b90e"
+    },
+    {
       "target": "apps/ios/CCDisplay/CCBlockProjection.swift",
-      "sha256": "d90d1f83fa2c518ad517670f5b8278c1e7c6005760ada6d638d5dd00f2b724af"
+      "sha256": "b9d96ba41c5259722bb81c19cd0459792f3d9e75206cbfbef0ef4f2319130508"
     },
     {
       "target": "apps/ios/CCDisplay/CCDisplay-Bridging-Header.h",
@@ -331,8 +339,12 @@
       "sha256": "69c31374ccc1ce440cffc2ac5fbe388013da3dae334e78cbfe86e4e26343ca4b"
     },
     {
+      "target": "apps/ios/CodexDisplay/CodexBlockActivity.swift",
+      "sha256": "714f861e77824004540c43d4f85e511efe1791afa3566baca99a2724e9490a81"
+    },
+    {
       "target": "apps/ios/CodexDisplay/CodexBlockProjection.swift",
-      "sha256": "ac2cfbdb83d376bf17c627ed1defccf1e5df5ba77acd04e2b82b50a48f5efbfd"
+      "sha256": "6ecdee5837095d6cd3047b2c8dcec352c2ef3612c8ab114a40cdcc2a3fb95f16"
     },
     {
       "target": "apps/ios/CodexDisplay/CodexDiffReviewViewController.swift",
@@ -344,7 +356,7 @@
     },
     {
       "target": "apps/ios/CodexDisplay/CodexDisplaySupport.swift",
-      "sha256": "216a7bf7f519506163c8328558cc6c6a7378ce4939ea53b70439ad944ed30fa7"
+      "sha256": "10b74272a2ecdeb77203598ecd0d9d76e44317af99c0a85706d874206c6820d8"
     },
     {
       "target": "apps/ios/CodexDisplay/CodexDraftControls.swift",
@@ -361,6 +373,10 @@
     {
       "target": "apps/ios/CodexDisplay/CodexFilePresentation.swift",
       "sha256": "a9a764bada62f675ac3656845057f9b6d868473e42983ffc5cf16ca1c1dd91ca"
+    },
+    {
+      "target": "apps/ios/CodexDisplay/CodexMessageDelivery.swift",
+      "sha256": "0b612ccfa1a250128a3527d216abef802082a96b349be40bcc98a3bbf96b474e"
     },
     {
       "target": "apps/ios/CodexDisplay/CodexObservationTypes.swift",
@@ -480,7 +496,11 @@
     },
     {
       "target": "apps/ios/GrokDisplay/GrokDisplaySupport.swift",
-      "sha256": "717735cb38b89c9850ce70953adca3d8eff85f7f162eb824555ee8a13507d855"
+      "sha256": "59ba69fc62394811e038f76ce578be18cb83fc33ef5f1b86fd78df658372229f"
+    },
+    {
+      "target": "apps/ios/GrokDisplay/GrokHistoryPresentation.swift",
+      "sha256": "6b3c919e4668cd8ebf33ed9c5e79d426553568b12dded70fa664c444541cef3c"
     },
     {
       "target": "apps/ios/GrokDisplay/GrokPaperGeometry.swift",
@@ -489,6 +509,10 @@
     {
       "target": "apps/ios/GrokDisplay/GrokSendPresentation.swift",
       "sha256": "3395838dc5fde17b87a157c6663a11fe8eb0cc9177f38ec30ba7d75bbb943e2f"
+    },
+    {
+      "target": "apps/ios/GrokDisplay/GrokSessionPresentation.swift",
+      "sha256": "22ba72267a7b2c9d3ff62aab4c496ea22736c59a5ff6851dfc1596536a28a009"
     },
     {
       "target": "apps/ios/GrokDisplay/GrokTranscriptCollectionView.swift",
@@ -1057,6 +1081,10 @@
     {
       "target": "apps/ios/Tests/PushPolicyTests.swift",
       "sha256": "321d0b52fc1a09b0c510c8ff6fa7d5422e49ea39788f5196f627c00e7783a9a1"
+    },
+    {
+      "target": "apps/ios/Tests/SessionActivityTests.swift",
+      "sha256": "ad6f3bc7e2b8cd38f3a0fbbebbfb58ed34ba251f81119d7376864c79cec39ced"
     },
     {
       "target": "apps/ios/Tests/SessionActivityTextTests.swift",

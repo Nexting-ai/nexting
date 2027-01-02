@@ -39,83 +39,22 @@ struct GrokTranscriptMedia: Codable, Equatable {
     }
 }
 
-enum GrokHistoryAttachmentState: String, Equatable {
-    case pending
-    case loading
-    case ready
-    case unavailable
-}
-
-enum GrokHistoryRecoveryPolicy {
-    static func clientMediaState(
-        serverState: String?,
-        imageLoaded: Bool,
-        downloadFailed: Bool
-    ) -> GrokHistoryAttachmentState {
-        if downloadFailed { return .unavailable }
-        if imageLoaded { return .ready }
-        let server = GrokHistoryAttachmentState(rawValue: serverState ?? "")
-            ?? ((serverState == nil || serverState == "ready") ? .loading : .pending)
-        if server == .ready { return .loading }
-        return server
-    }
-}
+enum GrokHistoryRecoveryPolicy {}
 
 enum GrokCachePolicy {
     static func isDisplayable(_ item: GrokTranscriptMedia) -> Bool {
-        switch item.state {
-        case "pending", "loading", "unavailable": return false
-        default: return !((item.thumbUrl ?? item.url) ?? "").isEmpty
-        }
+        isDisplayable(state: item.state, thumbURL: item.thumbUrl, url: item.url)
     }
 }
 
 enum GrokHistoryUserCopy {
-    static func imageUnavailable(isZh: Bool) -> String {
-        isZh ? "图片暂时无法显示" : "Image can't be shown right now"
-    }
-
     static func sourceImageMissing(isZh: Bool) -> String {
         isZh ? "原图片已不在这台电脑上" : "The original image is no longer on this computer"
-    }
-
-    static func recordUnavailable(isZh: Bool) -> String {
-        isZh ? "这条内容暂时无法显示" : "This item can't be shown right now"
-    }
-
-    static func olderPageFailed(isZh: Bool) -> String {
-        isZh ? "更早消息暂未加载 · 重试" : "Earlier messages didn't load · Retry"
-    }
-
-    static func retryImage(isZh: Bool) -> String {
-        isZh ? "重试图片" : "Retry image"
-    }
-
-    static func attachmentCopy(reason: String?, isZh: Bool) -> String {
-        if reason == "source_missing" { return sourceImageMissing(isZh: isZh) }
-        return imageUnavailable(isZh: isZh)
     }
 }
 
 /// Official TUI status line (`∴ Responding... 12s`).
 enum GrokTuiStatusPolicy {
-    static let statusTickSeconds: TimeInterval = 1
-
-    static func elapsedLabel(_ interval: TimeInterval) -> String {
-        "\(max(0, Int(interval.rounded(.down))))s"
-    }
-
-    static func lineLabel(_ tuiPhase: String?) -> String? {
-        switch tuiPhase {
-        case "waiting_for_model": return "Waiting for response"
-        case "streaming_reasoning": return "Thinking"
-        case "streaming_text": return "Responding"
-        case "tool_execution": return "Running tool"
-        case "permission_prompt": return "Action Required"
-        default: return nil
-        }
-    }
-
     /// The status words as painted: the official TUI words stay the wire
     /// value; in Chinese they read as the production app's activity words.
     /// Unknown words show as they came.
