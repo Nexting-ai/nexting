@@ -432,7 +432,7 @@
     },
     {
       "target": "apps/ios/CursorDisplay/CursorBlockProjection.swift",
-      "sha256": "e7bedda2d4f11bcd07813835b213dd874daf733dd0fe079910a29f723d0398c8"
+      "sha256": "c55e45652e81338c48370a39bf2cc5c1ddeec5211623f2aaab2b8a56c5f9c4e0"
     },
     {
       "target": "apps/ios/CursorDisplay/CursorDisplayStrings.swift",
@@ -445,6 +445,10 @@
     {
       "target": "apps/ios/CursorDisplay/CursorPaperPolicies.swift",
       "sha256": "99da92ff9086c57c76150ab74e0ab0d8cf003865e300635ffb6ca2b5f1a76b74"
+    },
+    {
+      "target": "apps/ios/CursorDisplay/CursorPendingRows.swift",
+      "sha256": "a1c8d42d36ea78e90d600e91d5041c65c5bd593c9c136cbbe04eaeb4dfaafde1"
     },
     {
       "target": "apps/ios/CursorDisplay/CursorTranscriptList.swift",
@@ -992,7 +996,7 @@
     },
     {
       "target": "apps/ios/Tests/CursorBlockProjectionTests.swift",
-      "sha256": "1dd50ae35857d65ba46dc0c3746b4c06454bfcc1053857af66b795b11a5308bc"
+      "sha256": "1e33f4ac621f82dd06995881d22e2911b220c89b4ef37430b1e0c213caa11f5e"
     },
     {
       "target": "apps/ios/Tests/CursorPaperReloadTests.swift",

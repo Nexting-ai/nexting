@@ -36,6 +36,43 @@ final class CursorBlockProjectionTests: XCTestCase {
     XCTAssertEqual(activity.commands, ["swift test"])
   }
 
+  func testRestoringAnInFlightLineDoesNotPaintItTwice() {
+    let waiting = CursorPaperLine(id: "a", role: "user", text: "Again", delivery: .waiting)
+    let repeatSend = CursorPaperLine(id: "b", role: "user", text: "Again", delivery: .sending)
+    let blocks = CursorBlockProjection.blocks(lines: [waiting, waiting, repeatSend])
+    XCTAssertEqual(blocks.map(\.id), ["local-line:a", "local-line:b"])
+    XCTAssertEqual(blocks.map(\.waiting), [true, false])
+    XCTAssertEqual(blocks.map(\.sending), [false, true])
+    XCTAssertEqual(CursorTranscriptPresentation.rows(from: blocks, isZh: false).map(\.id),
+                   ["local-line:a", "local-line:b"])
+  }
+
+  func testOnlyAUserEchoForThisIntentCanReplaceALocalLine() {
+    let pending = CursorPaperLine(id: "request", role: "user", text: "Again", delivery: .unknown)
+    let echo = line(CursorWireBlock(key: "u", kind: "user", text: "Echo", intentId: "request"))
+    let thought = line(CursorWireBlock(key: "t", kind: "thought", text: "Thinking", intentId: "request"))
+    let old = line(CursorWireBlock(key: "old", kind: "user", text: "Again"))
+    for lines in [[pending, echo, thought], [echo, pending, thought]] {
+      let blocks = CursorBlockProjection.blocks(lines: lines)
+      XCTAssertEqual(blocks.map(\.id), ["cursor:u", "cursor:t"])
+      XCTAssertTrue(blocks.first?.handoffConfirmed == true)
+      XCTAssertFalse(blocks.contains { $0.canRetry })
+    }
+    let separate = CursorBlockProjection.blocks(lines: [old, thought, pending])
+    XCTAssertEqual(separate.map(\.id), ["cursor:old", "cursor:t", "local-line:request"])
+    XCTAssertTrue(separate.last?.checkDelivery == true)
+  }
+
+  func testLocalRowIdentityDoesNotDependOnAnOptionalIntent() {
+    var visible = CursorPendingRows()
+    visible.observeUser(id: "local-a", intentId: nil)
+    XCTAssertFalse(visible.claim(id: "local-a", intentId: "a"))
+    XCTAssertTrue(visible.claim(id: "local-b", intentId: ""))
+    XCTAssertTrue(visible.claim(id: "local-c", intentId: nil))
+    XCTAssertTrue(visible.claim(id: "local-d", intentId: "d"))
+    XCTAssertFalse(visible.claim(id: "other-d", intentId: "d"))
+  }
+
   func testThePersonsOwnBubblesCarryTheirDeliveryState() {
     let lines: [CursorPaperLine] = [
       CursorPaperLine(id: "1", role: "user", text: "sending", delivery: .sending),

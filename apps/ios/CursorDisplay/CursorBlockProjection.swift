@@ -92,9 +92,17 @@ enum CursorBlockProjection {
     static let localPrefix = "local-line:"
 
     static func blocks(lines: [CursorPaperLine]) -> [CursorTranscriptBlock] {
-        lines.compactMap { line in
+        // Preserve transcript order even when a local row precedes its
+        // echo in the restored snapshot. Committed rows are never filtered.
+        var pending = CursorPendingRows()
+        for line in lines where line.block?.kind == "user" {
+            pending.observeUser(id: line.id, intentId: line.block?.intentId)
+        }
+        return lines.compactMap { line in
             if let block = line.block { return committed(line.id, block) }
-            return local(line)
+            guard let row = local(line) else { return nil }
+            if line.delivery != .none && !pending.claim(id: row.id, intentId: line.id) { return nil }
+            return row
         }
     }
 
