@@ -75,5 +75,9 @@ export async function readJsonBody(
   for await (const chunk of req) {
     chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk);
   }
-  return JSON.parse(Buffer.concat(chunks).toString("utf-8"));
+  const body = JSON.parse(Buffer.concat(chunks).toString("utf-8"));
+  if (body === null || typeof body !== "object" || Array.isArray(body)) {
+    throw new Error("Expected a JSON object");
+  }
+  return body;
 }

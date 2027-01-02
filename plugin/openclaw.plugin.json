@@ -16,7 +16,7 @@
           },
           "authToken": {
             "type": "string",
-            "description": "Authentication token for the Nexting WebSocket server (auto-generated on login)"
+            "description": "Local WebSocket credential. Pairing creates one if it is missing."
           },
           "wsPort": {
             "type": "number",
@@ -25,11 +25,11 @@
           },
           "relay": {
             "type": "object",
-            "description": "Nexting Cloud relay configuration",
+            "description": "Optional operator-managed relay",
             "properties": {
               "enabled": {
                 "type": "boolean",
-                "description": "Enable relay connection to pinclaw.ai"
+                "description": "Enable the configured relay"
               },
               "token": {
                 "type": "string",
@@ -37,8 +37,7 @@
               },
               "url": {
                 "type": "string",
-                "description": "Relay server URL",
-                "default": "wss://api.pinclaw.ai"
+                "description": "Relay URL for this token. Local mode uses no relay."
               }
             }
           }

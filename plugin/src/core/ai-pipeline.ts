@@ -132,6 +132,8 @@ export async function callAgent(
     toolRegistry: ToolRegistry;
     log: Logger;
     mediaPaths?: string[];
+    ownsDevice?: () => boolean;
+    uploadMedia?: import("./media-upload.js").MediaUpload;
     onToolEvent?: (event: ToolEvent) => void;
     onPipelineStatus?: (status: "thinking" | "complete") => void;
   },
@@ -158,7 +160,7 @@ export async function callAgent(
   // Signal: AI is now thinking
   deps.onPipelineStatus?.("thinking");
 
-  let aiContent: string;
+  let aiContent = "";
   const MAX_RETRIES = 1;
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
     try {
@@ -198,6 +200,7 @@ export async function callAgent(
       // 1. Check for device tool call
       const deviceCall = parseDeviceToolCall(currentContent);
       if (deviceCall) {
+        if (deps.ownsDevice && !deps.ownsDevice()) return { error: "Device disconnected" };
         // Truncate hallucinated text after the tool-call tag
         currentContent = truncateAfterToolCall(currentContent);
         log.info(
@@ -268,6 +271,7 @@ export async function callAgent(
             {
               deviceId,
               log,
+              uploadMedia: deps.uploadMedia,
               gatewayRpc: (method, params) => gatewayRpc.rpc(method, params),
             },
           );

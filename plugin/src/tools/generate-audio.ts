@@ -9,7 +9,7 @@
  * Returns a local URL that the device can download/play.
  */
 
-import { writeFileSync, readFileSync, mkdirSync, existsSync } from "node:fs";
+import { writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { randomUUID } from "node:crypto";
@@ -21,59 +21,6 @@ function ensureDir(): void {
   if (!existsSync(GENERATED_DIR)) {
     mkdirSync(GENERATED_DIR, { recursive: true });
   }
-}
-
-/**
- * Upload a local audio file to the cloud API via relay token.
- * Returns the URL on success, or null if relay is not configured or upload fails.
- */
-async function tryCloudUpload(
-  filePath: string,
-  mimeType: string,
-  log: { info: (...args: any[]) => void; warn: (...args: any[]) => void },
-): Promise<string | null> {
-  const relayToken = process.env.PINCLAW_RELAY_TOKEN;
-  if (!relayToken) return null;
-
-  const relayUrl = (process.env.PINCLAW_RELAY_URL || "wss://api.pinclaw.ai")
-    .replace("wss://", "https://")
-    .replace("ws://", "http://");
-
-  try {
-    const rawData = readFileSync(filePath);
-    const data = rawData.toString("base64");
-    const filename = filePath.split("/").pop() || "audio.mp3";
-
-    log.info(
-      `[generate_audio] Uploading ${(rawData.length / 1024).toFixed(0)}KB to cloud...`,
-    );
-
-    const resp = await fetch(`${relayUrl}/api/v1/relay/media-upload`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ relayToken, data, mimeType, filename }),
-      signal: AbortSignal.timeout(60_000),
-    });
-
-    if (resp.ok) {
-      const result = (await resp.json()) as {
-        url: string;
-        size: number;
-      };
-      log.info(
-        `[generate_audio] Cloud upload success (${(result.size / 1024).toFixed(0)}KB): ${result.url}`,
-      );
-      return result.url;
-    }
-
-    const errText = await resp.text();
-    log.warn(
-      `[generate_audio] Cloud upload failed (${resp.status}): ${errText}`,
-    );
-  } catch (err: any) {
-    log.warn(`[generate_audio] Cloud upload error: ${err.message}`);
-  }
-  return null;
 }
 
 const tool: ServerToolDef = {
@@ -128,7 +75,7 @@ const tool: ServerToolDef = {
     const model = process.env.TTS_MODEL || "tts-1";
 
     context.log.info(
-      `[generate_audio] Generating audio: "${text.slice(0, 80)}..." (voice: ${voice}, speed: ${speed})`,
+      `[generate_audio] Generating audio`,
     );
 
     const response = await fetch(`${baseUrl}/v1/audio/speech`, {
@@ -148,12 +95,12 @@ const tool: ServerToolDef = {
     });
 
     if (!response.ok) {
-      const errBody = await response.text();
+      await response.body?.cancel();
       context.log.error(
-        `[generate_audio] API error: ${response.status} ${errBody}`,
+        `[generate_audio] API error: ${response.status}`,
       );
       throw new Error(
-        `Audio generation failed (${response.status}): ${errBody}`,
+        `Audio generation failed (${response.status})`,
       );
     }
 
@@ -165,11 +112,11 @@ const tool: ServerToolDef = {
 
     const sizeMB = (buf.length / 1024 / 1024).toFixed(2);
     context.log.info(
-      `[generate_audio] Saved audio: ${filePath} (${sizeMB} MB)`,
+      `[generate_audio] Saved audio (${sizeMB} MB)`,
     );
 
     // Try cloud upload for remote accessibility, fall back to local URL
-    const cloudUrl = await tryCloudUpload(filePath, "audio/mpeg", context.log);
+    const cloudUrl = await context.uploadMedia?.(filename, buf, "audio/mpeg");
     const audioUrl = cloudUrl || `/media/generated/${filename}`;
 
     return `Audio generated successfully.\nFile: ${filename}\nSize: ${sizeMB} MB\nURL: ${audioUrl}\n\nThe audio file has been generated and is available for download. Tell the user the audio was generated (voice: ${voice}, ${text.length} chars).\n\n[Audio: ${filename}](${audioUrl})`;

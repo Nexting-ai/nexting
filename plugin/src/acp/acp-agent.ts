@@ -7,6 +7,7 @@
  *   - codex_app_server:  thread/start + turn/start       (Codex)
  */
 import { spawn, type ChildProcess } from "node:child_process";
+import { PLUGIN_VERSION } from "../core/plugin-version.js";
 import { createInterface } from "node:readline";
 import type { AgentConfig, AgentInfo, IAgent } from "./types.js";
 import {
@@ -152,7 +153,7 @@ export class AcpAgent implements IAgent {
       "initialize",
       {
         protocolVersion: 1,
-        client_info: { name: "pinclaw", version: "0.1.0" },
+        client_info: { name: "pinclaw", version: PLUGIN_VERSION },
         capabilities: {},
       },
       HANDSHAKE_TIMEOUT_MS,

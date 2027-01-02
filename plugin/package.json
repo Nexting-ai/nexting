@@ -7,7 +7,7 @@
     "url": "https://github.com/Nexting-ai/nexting.git",
     "directory": "plugin"
   },
-  "homepage": "https://pinclaw.ai",
+  "homepage": "https://github.com/Nexting-ai/nexting/tree/main/plugin",
   "type": "module",
   "files": [
     "dist/",
@@ -17,7 +17,8 @@
   "scripts": {
     "build": "node build.mjs",
     "prepublishOnly": "npm run build",
-    "test": "npm run build && node --test test/packed.test.mjs"
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "npm run typecheck && npm run build && node --test --import tsx test/*.test.ts && node --test test/packed.test.mjs"
   },
   "engines": {
     "node": ">=22"

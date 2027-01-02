@@ -2,7 +2,7 @@ import { WebSocket } from "ws";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { homedir } from "node:os";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type {
   DeviceToolDef,
   ContextHint,
@@ -42,6 +42,7 @@ export class DeviceManager {
       }) => void;
       reject: (err: Error) => void;
       timer: ReturnType<typeof setTimeout>;
+      socket: WebSocket;
     }
   >();
   private log: Logger;
@@ -50,8 +51,14 @@ export class DeviceManager {
   // Rebuilt whenever skills or context hints change, so AI calls read instantly.
   private cachedPromptContext = new Map<string, string>();
 
-  constructor(log: Logger) {
+  private readonly statePath: string;
+
+  constructor(log: Logger, accountId = "default") {
     this.log = log;
+    // Preserve the default account's existing state. A named account cannot
+    // read it or advertise its own skills through the shared workspace file.
+    this.statePath = accountId === "default" ? DEVICE_STATE_PATH :
+      DEVICE_STATE_PATH + "." + createHash("sha256").update(accountId).digest("hex");
     this.loadPersistedState();
     // On startup, reset TOOLS.md to "offline" to prevent stale tool definitions
     // from a previous process (e.g. after crash/restart) from tricking the model
@@ -65,7 +72,10 @@ export class DeviceManager {
 
   addDevice(deviceId: string, ws: WebSocket): void {
     const old = this.devices.get(deviceId);
-    if (old) old.ws.close(1000, "Replaced by new connection");
+    if (old && old.ws !== ws) {
+      this.removeDevice(deviceId, old.ws);
+      old.ws.close(1000, "Replaced by new connection");
+    }
     this.devices.set(deviceId, { ws, deviceId });
   }
 
@@ -89,6 +99,7 @@ export class DeviceManager {
     );
 
     for (const [callId, pending] of this.pendingToolCalls) {
+      if (pending.socket !== ws) continue;
       pending.reject(new Error("Device disconnected"));
       clearTimeout(pending.timer);
       this.pendingToolCalls.delete(callId);
@@ -112,11 +123,11 @@ export class DeviceManager {
   }
 
   listConnectedDevices(): string[] {
-    return Array.from(this.devices.keys());
+    return Array.from(this.devices.keys()).filter(id => this.isConnected(id));
   }
 
   hasDevice(deviceId: string): boolean {
-    return this.devices.has(deviceId);
+    return this.isConnected(deviceId);
   }
 
   /** Returns the internal devices map (for version checker notifications etc.) */
@@ -248,20 +259,19 @@ export class DeviceManager {
         reject(new Error("Tool call timeout (10s)"));
       }, 10_000);
 
-      this.pendingToolCalls.set(callId, { resolve, reject, timer });
+      this.pendingToolCalls.set(callId, { resolve, reject, timer, socket: conn.ws });
       sendWs(conn.ws, { type: "tool_call", callId, tool: toolName, params });
-      this.log.info(
-        `Tool call → ${deviceId}: ${toolName}(${JSON.stringify(params).slice(0, 100)})`,
-      );
+      this.log.info("Device tool request submitted");
     });
   }
 
   resolvePendingToolCall(
+    socket: WebSocket,
     callId: string,
     result: { success: boolean; result?: string; error?: string },
   ): void {
     const pending = this.pendingToolCalls.get(callId);
-    if (pending) {
+    if (pending?.socket === socket) {
       clearTimeout(pending.timer);
       this.pendingToolCalls.delete(callId);
       pending.resolve(result);
@@ -272,41 +282,17 @@ export class DeviceManager {
 
   async sendToDevice(deviceId: string, text: string): Promise<{ ok: boolean }> {
     const ws = this.getDeviceWs(deviceId);
-    if (ws) {
-      sendWs(ws, { type: "agent_message", content: text, proactive: true });
-      return { ok: true };
-    }
-    // Fallback: broadcast to all connected devices
-    const allDevices = this.listConnectedDevices();
-    if (allDevices.length > 0) {
-      this.log.info(
-        `sendToDevice: ${deviceId} not found, broadcasting to ${allDevices.length} connected device(s)`,
-      );
-      for (const id of allDevices) {
-        const dws = this.getDeviceWs(id);
-        if (dws)
-          sendWs(dws, {
-            type: "agent_message",
-            content: text,
-            proactive: true,
-          });
-      }
-      return { ok: true };
-    }
-    this.log.warn(
-      `sendToDevice: no devices connected (target was ${deviceId})`,
-    );
-    return { ok: false };
+    // This route has exactly one addressee. Chat history fan-out is separate.
+    if (!ws) return { ok: false };
+    sendWs(ws, { type: "agent_message", content: text, proactive: true });
+    return { ok: true };
   }
 
   async relayToDevice(
     deviceId: string,
     message: string,
-    source: string = "system",
+    _source: string = "system",
   ): Promise<{ ok: boolean }> {
-    this.log.info(
-      `relay from ${source} to ${deviceId}: ${message.slice(0, 80)}...`,
-    );
     return this.sendToDevice(deviceId, message);
   }
 
@@ -393,6 +379,7 @@ export class DeviceManager {
    * This way the gateway reads it as part of the system context, not in user messages.
    */
   private syncToolsToWorkspace(toolsBlock: string): void {
+    if (this.statePath !== DEVICE_STATE_PATH) return;
     try {
       let existing = "";
       try {
@@ -431,7 +418,7 @@ export class DeviceManager {
 
   private loadPersistedState(): void {
     try {
-      const raw = readFileSync(DEVICE_STATE_PATH, "utf-8");
+      const raw = readFileSync(this.statePath, "utf-8");
       const data: PersistedDeviceState = JSON.parse(raw);
       if (data.version === 2 && data.skills) {
         data.connected = false;
@@ -451,7 +438,7 @@ export class DeviceManager {
     const hintsMap = this.deviceContextHints.get(deviceId);
     const contextHints: ContextHint[] = hintsMap
       ? [...hintsMap.values()]
-      : (this.persistedState?.contextHints ?? []);
+      : (this.persistedState?.deviceId === deviceId ? this.persistedState.contextHints ?? [] : []);
 
     const state: PersistedDeviceState = {
       version: 2,
@@ -464,7 +451,7 @@ export class DeviceManager {
 
     try {
       mkdirSync(join(homedir(), ".openclaw"), { recursive: true });
-      writeFileSync(DEVICE_STATE_PATH, JSON.stringify(state, null, 2));
+      writeFileSync(this.statePath, JSON.stringify(state, null, 2), { mode: 0o600 });
       this.persistedState = state;
     } catch (err: any) {
       this.log.error("Failed to persist device state:", err.message);

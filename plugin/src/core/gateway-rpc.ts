@@ -1,5 +1,6 @@
 import { WebSocket } from "ws";
 import { randomUUID } from "node:crypto";
+import { PLUGIN_VERSION } from "./plugin-version.js";
 import type { Logger } from "./utils.js";
 import {
   getOrCreateDeviceIdentity,
@@ -58,10 +59,9 @@ export class GatewayRpc {
     if (this.ws && this.ws.readyState <= WebSocket.OPEN) return;
 
     const wsUrl = this.gatewayUrl.replace(/^http/, "ws");
-    this.log.info(`Connecting to Gateway WebSocket: ${wsUrl}`);
+    this.log.info("Connecting to Gateway WebSocket");
 
     const identity = getOrCreateDeviceIdentity();
-    this.log.info(`Device identity: ${identity.deviceId.slice(0, 12)}...`);
 
     const ws = new WebSocket(wsUrl);
     this.ws = ws;
@@ -91,7 +91,7 @@ export class GatewayRpc {
             maxProtocol: 3,
             client: {
               id: clientId,
-              version: "0.1.0",
+              version: PLUGIN_VERSION,
               platform: "node",
               mode: clientMode,
               instanceId: randomUUID(),
@@ -107,7 +107,7 @@ export class GatewayRpc {
               nonce: nonce ?? undefined,
             },
             auth: { token: this.gatewayToken },
-            userAgent: "pinclaw-channel/0.1.0",
+            userAgent: `pinclaw-channel/${PLUGIN_VERSION}`,
             locale: "zh",
           },
         }),
@@ -150,10 +150,7 @@ export class GatewayRpc {
           }
           this.onReady?.();
         } else {
-          this.log.error(
-            "Gateway auth failed:",
-            JSON.stringify(msg.error ?? msg).slice(0, 500),
-          );
+          this.log.error("Gateway authentication failed");
         }
         return;
       }
@@ -239,9 +236,7 @@ export class GatewayRpc {
         }),
       );
 
-      this.log.info(
-        `RPC chat.send → session ${sessionKey}: ${message.slice(0, 60)}...`,
-      );
+      this.log.info("RPC chat.send submitted");
     });
   }
 

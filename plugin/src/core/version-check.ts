@@ -2,9 +2,10 @@ import { WebSocket } from "ws";
 import type { Logger } from "./utils.js";
 import { sendWs } from "./utils.js";
 
-export const PLUGIN_VERSION = "0.1.0";
+import { PLUGIN_VERSION } from "./plugin-version.js";
+import { versionService } from "../product.js";
 
-const VERSION_CHECK_URL = "https://api.pinclaw.ai/api/v1/version-check";
+export { PLUGIN_VERSION };
 const VERSION_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000; // 24 hours
 
 export interface VersionInfo {
@@ -41,6 +42,7 @@ export class VersionChecker {
    * on subsequent calls so the server can lift the requirement.
    */
   async checkForUpdates(): Promise<boolean> {
+    if (!versionService) return false;
     const now = Date.now();
     // If we already know an update is required, always re-check (server may have lifted it)
     if (
@@ -52,8 +54,8 @@ export class VersionChecker {
     this.lastCheck = now;
 
     try {
-      const url = `${VERSION_CHECK_URL}?plugin_version=${PLUGIN_VERSION}`;
-      const resp = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+      const url = `${versionService}?plugin_version=${encodeURIComponent(PLUGIN_VERSION)}`;
+      const resp = await fetch(url, { signal: AbortSignal.timeout(10_000), redirect: "error" });
       if (!resp.ok) {
         this.log.warn(`Version check HTTP ${resp.status}`);
         return this.isUpdateRequired;

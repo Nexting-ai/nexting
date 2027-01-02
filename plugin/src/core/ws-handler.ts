@@ -5,6 +5,7 @@ import { join, extname } from "node:path";
 import { tmpdir } from "node:os";
 import type {
   WsInboundMessage,
+  WsAvailableAgentsMessage,
   DeviceSkillManifest,
   WsPlayRequestMessage,
   WsMediaMessage,
@@ -18,7 +19,7 @@ import type { InteractiveAI } from "../interactive-ai.js";
 import type { GatewayRpc } from "./gateway-rpc.js";
 // AgentManager type — ACP is optional (excluded from npm package)
 type AgentManager = {
-  listAvailable(): { id: string; name: string; description?: string }[];
+  listAvailable(): WsAvailableAgentsMessage["agents"];
   resolve(id: string): unknown | null;
   chat(
     agentId: string,
@@ -73,13 +74,15 @@ export function handleWsConnection(ws: WebSocket, deps: WsHandlerDeps): void {
     let msg: WsInboundMessage;
     try {
       msg = JSON.parse(raw.toString());
+      if (!msg || typeof msg.type !== "string") throw new Error("Invalid frame");
     } catch {
       sendWs(ws, { type: "error", message: "Invalid JSON" });
       return;
     }
 
+    if (authenticated && deviceId && deviceManager.getDeviceWs(deviceId) !== ws) return;
     if (msg.type === "auth") {
-      if (msg.token !== authToken) {
+      if (authenticated || typeof msg.deviceId !== "string" || !msg.deviceId.trim() || msg.token !== authToken) {
         sendWs(ws, { type: "error", message: "Invalid token" });
         ws.close(4003, "Invalid token");
         return;
@@ -102,31 +105,9 @@ export function handleWsConnection(ws: WebSocket, deps: WsHandlerDeps): void {
 
       deviceManager.addDevice(deviceId, ws);
 
-      // Build services config for direct iPhone API calls
-      const services: Record<string, any> = {};
-      const iaKey =
-        process.env.INTERACTIVE_AI_KEY || process.env.AI_API_KEY || "";
-      const iaBase =
-        process.env.INTERACTIVE_AI_BASE_URL || process.env.AI_BASE_URL || "";
-      const iaModel =
-        process.env.INTERACTIVE_AI_MODEL ||
-        process.env.AI_LIGHT_MODEL ||
-        "kimi-k2.5";
-      if (iaKey && iaBase) {
-        services.interactiveAI = {
-          apiKey: iaKey,
-          baseUrl: iaBase,
-          model: iaModel,
-        };
-      }
-      sendWs(ws, {
-        type: "auth_ok",
-        deviceId,
-        ...(Object.keys(services).length > 0 ? { services } : {}),
-      });
-      log.info(
-        `Device authenticated: ${deviceId} (services: ${Object.keys(services).join(", ") || "none"})`,
-      );
+      // Provider credentials stay in the host. Devices request generation via this socket.
+      sendWs(ws, { type: "auth_ok", deviceId });
+      log.info("Device authenticated");
 
       // Notify device of available updates
       versionChecker.notifyDevice(ws);
@@ -184,7 +165,8 @@ export function handleWsConnection(ws: WebSocket, deps: WsHandlerDeps): void {
     }
 
     if (msg.type === "tool_result") {
-      deviceManager.resolvePendingToolCall(msg.callId, {
+      if (!authenticated || !deviceId) return;
+      deviceManager.resolvePendingToolCall(ws, msg.callId, {
         success: msg.success,
         result: msg.result,
         error: msg.error,
@@ -403,17 +385,6 @@ export function handleWsConnection(ws: WebSocket, deps: WsHandlerDeps): void {
             id: msg.id,
             payload: { content: aiText },
           });
-          // Broadcast agent_message to all connected devices (iPhone via ManagedProxy)
-          for (const id of deviceManager.listConnectedDevices()) {
-            const dws = deviceManager.getDeviceWs(id);
-            if (dws && dws !== ws) {
-              sendWs(dws, {
-                type: "agent_message",
-                content: aiText,
-                proactive: false,
-              });
-            }
-          }
         } else if (msg.method === "agents.get") {
           // Gateway WS doesn't support agents.get — use HTTP API fallback
           const agentId =
@@ -521,9 +492,7 @@ export function handleWsConnection(ws: WebSocket, deps: WsHandlerDeps): void {
       // in the Gateway (which would open browsers, etc.).
       const trimmed = msg.content?.trim() ?? "";
       if (/^\/pinclaw\b/i.test(trimmed)) {
-        log.info(
-          `Intercepted local /pinclaw command from ${deviceId}: ${trimmed.slice(0, 60)}`,
-        );
+        log.info("Handled a local relay command");
         sendWs(ws, {
           type: "agent_message",
           content:
@@ -731,7 +700,7 @@ export function handleWsConnection(ws: WebSocket, deps: WsHandlerDeps): void {
   });
 
   ws.on("error", (err) => {
-    log.error(`WebSocket error (device=${deviceId}):`, err.message);
+    log.error("Device WebSocket error");
   });
 
   const pingInterval = setInterval(() => {

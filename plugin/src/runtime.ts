@@ -1,7 +1,7 @@
 import type { PinclawWsServer } from "./ws-server.js";
 
 let runtime: any = null;
-let wsServer: PinclawWsServer | null = null;
+const wsServers = new Map<string, PinclawWsServer>();
 
 export function setPinclawRuntime(next: any): void {
   runtime = next;
@@ -12,10 +12,11 @@ export function getPinclawRuntime(): any {
   return runtime;
 }
 
-export function setPinclawWsServer(server: PinclawWsServer | null): void {
-  wsServer = server;
+export function setPinclawWsServer(server: PinclawWsServer | null, accountId = "default"): void {
+  if (server) wsServers.set(accountId, server);
+  else wsServers.delete(accountId);
 }
 
-export function getPinclawWsServer(): PinclawWsServer | null {
-  return wsServer;
+export function getPinclawWsServer(accountId = "default"): PinclawWsServer | null {
+  return wsServers.get(accountId) ?? null;
 }

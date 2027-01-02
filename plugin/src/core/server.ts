@@ -12,7 +12,7 @@ import type {
   DeviceSkillManifest,
 } from "../types.js";
 import type { Logger } from "./utils.js";
-import { defaultLogger, sendWs } from "./utils.js";
+import { defaultLogger } from "./utils.js";
 import { DeviceManager } from "./device-manager.js";
 import { GatewayRpc } from "./gateway-rpc.js";
 import { CronProxy } from "./cron-proxy.js";
@@ -21,7 +21,8 @@ import { VersionChecker } from "./version-check.js";
 import { ToolRegistry } from "../tools/registry.js";
 import { handleWsConnection } from "./ws-handler.js";
 import { handleHttpRequest } from "./http-router.js";
-import { callAgent } from "./ai-pipeline.js";
+import type { MediaUpload } from "./media-upload.js";
+import { runMessage } from "./message-route.js";
 import { InteractiveAI } from "../interactive-ai.js";
 // The published package excludes the optional local coding-agent adapter.
 // Keep the entry synchronously loadable by the OpenClaw plugin loader.
@@ -40,6 +41,8 @@ export interface PinclawWsServerOptions {
   authToken: string;
   gatewayUrl: string;
   gatewayToken: string;
+  accountId?: string;
+  uploadMedia?: MediaUpload;
   abortSignal?: AbortSignal;
   log?: Logger;
 }
@@ -47,6 +50,7 @@ export interface PinclawWsServerOptions {
 export class PinclawWsServer {
   private httpServer: ReturnType<typeof createServer> | null = null;
   private wss: WebSocketServer | null = null;
+  private readonly uploadMedia?: MediaUpload;
   private port: number;
   private authToken: string;
   private log: Logger;
@@ -64,11 +68,13 @@ export class PinclawWsServer {
 
   constructor(opts: PinclawWsServerOptions) {
     this.port = opts.port;
+    this.uploadMedia = opts.uploadMedia;
+    if (!opts.authToken?.trim()) throw new Error("A local authentication token is required");
     this.authToken = opts.authToken;
     this.log = opts.log ?? defaultLogger();
 
     // Initialize modules
-    this.deviceManager = new DeviceManager(this.log);
+    this.deviceManager = new DeviceManager(this.log, opts.accountId);
     this.gatewayRpc = new GatewayRpc({
       gatewayUrl: opts.gatewayUrl,
       gatewayToken: opts.gatewayToken,
@@ -148,7 +154,7 @@ export class PinclawWsServer {
 
       this.wss.on("connection", (ws) => this.handleWs(ws));
 
-      this.httpServer.listen(this.port);
+      this.httpServer.listen(this.port, "127.0.0.1");
 
       // Connect to Gateway via WebSocket RPC
       this.gatewayRpc.connect();
@@ -285,7 +291,7 @@ export class PinclawWsServer {
         baseUrl: process.env.AI_BASE_URL || "",
         hasKey: !!process.env.AI_API_KEY,
       },
-      callAgent: (deviceId, text) => this.callAgentInternal(deviceId, text),
+      callAgent: (deviceId, text) => runMessage(this.services, text, { deviceId }, true),
       processMessage: (text, opts) => this.processMessage(text, opts as any),
       log: this.log,
     });
@@ -293,93 +299,20 @@ export class PinclawWsServer {
 
   // ── Message processing ──
 
+  private get services() {
+    return {
+      uploadMedia: this.uploadMedia,
+      deviceManager: this.deviceManager,
+      gatewayRpc: this.gatewayRpc,
+      toolRegistry: this.toolRegistry,
+      log: this.log,
+    };
+  }
+
   private async processMessage(
     userText: string,
     opts: { deviceId?: string; mediaPaths?: string[] },
   ): Promise<void> {
-    const { deviceId, mediaPaths } = opts;
-
-    try {
-      const result = await this.callAgentInternal(
-        deviceId ?? "web",
-        userText,
-        mediaPaths,
-      );
-
-      if (result.content) {
-        // Send to requesting device
-        if (deviceId) {
-          const ws = this.deviceManager.getDeviceWs(deviceId);
-          if (ws) {
-            sendWs(ws, {
-              type: "agent_message",
-              content: result.content,
-              proactive: false,
-            });
-          }
-        }
-        // Broadcast to all other connected devices (e.g. iPhone via relay)
-        // so they see messages sent from web UI without needing to poll history
-        for (const id of this.deviceManager.listConnectedDevices()) {
-          if (id === deviceId) continue;
-          const dws = this.deviceManager.getDeviceWs(id);
-          if (dws) {
-            sendWs(dws, {
-              type: "agent_message",
-              content: result.content,
-              proactive: false,
-            });
-          }
-        }
-      }
-
-      if (result.error) {
-        this.log.error(`AI error: ${result.error}`);
-        if (deviceId) {
-          const ws = this.deviceManager.getDeviceWs(deviceId);
-          if (ws) {
-            sendWs(ws, { type: "error", message: result.error });
-          }
-        }
-      }
-    } catch (err: any) {
-      this.log.error(`processMessage error: ${err.message}`);
-      if (deviceId) {
-        const ws = this.deviceManager.getDeviceWs(deviceId);
-        if (ws) {
-          sendWs(ws, { type: "error", message: err.message ?? String(err) });
-        }
-      }
-    } finally {
-      // Always signal pipeline completion to all devices
-      this.broadcastToAll({ type: "pipeline_complete" });
-    }
-  }
-
-  private callAgentInternal(
-    deviceId: string,
-    text: string,
-    mediaPaths?: string[],
-  ): Promise<{ content?: string; error?: string }> {
-    return callAgent(deviceId, text, {
-      gatewayRpc: this.gatewayRpc,
-      deviceManager: this.deviceManager,
-      toolRegistry: this.toolRegistry,
-      log: this.log,
-      mediaPaths,
-      onToolEvent: (event) => {
-        this.broadcastToAll({ type: "tool_event", ...event });
-      },
-      onPipelineStatus: (status) => {
-        this.broadcastToAll({ type: "pipeline_status", status });
-      },
-    });
-  }
-
-  private broadcastToAll(msg: Record<string, unknown>): void {
-    for (const id of this.deviceManager.listConnectedDevices()) {
-      const ws = this.deviceManager.getDeviceWs(id);
-      if (ws) sendWs(ws, msg);
-    }
+    await runMessage(this.services, userText, opts);
   }
 }

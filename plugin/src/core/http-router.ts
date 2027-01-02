@@ -73,6 +73,13 @@ export async function handleHttpRequest(
     return;
   }
 
+  if (req.method === "GET" && ["/ai-health", "/devices", "/version"].includes(req.url ?? "")
+      && req.headers.authorization !== "Bearer " + authToken) {
+    res.writeHead(403, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ error: "Invalid token" }));
+    return;
+  }
+
   // AI health check
   if (req.method === "GET" && req.url === "/ai-health") {
     const gatewayOk = gatewayRpc.isReady;
@@ -306,8 +313,13 @@ export async function handleHttpRequest(
       res.end(JSON.stringify({ error: "Invalid JSON" }));
       return;
     }
-    const { message } = body;
-    if (!message) {
+    if ((body?.token ?? req.headers.authorization?.replace(/^Bearer /, "")) !== authToken) {
+      res.writeHead(403, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: "Invalid token" }));
+      return;
+    }
+    const { message } = body ?? {};
+    if (typeof message !== "string" || !message.trim()) {
       res.writeHead(400, {
         "Content-Type": "application/json",
         "Access-Control-Allow-Origin": "*",
@@ -366,15 +378,13 @@ async function handleHttpMessage(
 
   const deviceId: string = body.deviceId;
   const content: string = body.content;
-  if (!deviceId || !content) {
+  if (typeof deviceId !== "string" || !deviceId.trim() || typeof content !== "string" || !content) {
     res.writeHead(400, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ error: "Missing deviceId or content" }));
     return;
   }
 
-  deps.log.info(
-    `HTTP fallback message from ${deviceId}: ${content.slice(0, 60)}...`,
-  );
+  deps.log.info("Received an authenticated fallback message");
 
   try {
     const agentResponse = await deps.callAgent(deviceId, content);
@@ -417,13 +427,13 @@ async function handleHttpPush(
 
   const deviceId: string = body.deviceId;
   const text: string = body.text;
-  if (!deviceId || !text) {
+  if (typeof deviceId !== "string" || !deviceId.trim() || typeof text !== "string" || !text) {
     res.writeHead(400, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ error: "Missing deviceId or text" }));
     return;
   }
 
-  deps.log.info(`Proactive push to ${deviceId}: ${text.slice(0, 60)}...`);
+  deps.log.info("Received a directed push");
 
   const result = await deps.deviceManager.sendToDevice(deviceId, text);
   res.writeHead(200, {
@@ -464,7 +474,7 @@ async function handleNotify(
   const source: string = body.source ?? "system";
   const deviceId: string = body.deviceId ?? "pinclaw";
 
-  if (!message) {
+  if (typeof deviceId !== "string" || !deviceId.trim() || typeof message !== "string" || !message) {
     res.writeHead(400, {
       "Content-Type": "application/json",
       "Access-Control-Allow-Origin": "*",
