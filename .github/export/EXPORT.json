@@ -4932,7 +4932,7 @@
     },
     {
       "target": "packages/bridge/cc-bridge/test/selfhost-planning-v2.test.ts",
-      "sha256": "83a44bfea9992436071efcb250db088f2ab172cb674bc0dd0739196e1f7783a8"
+      "sha256": "0957530896de1ad8816701db8ccf89366f404e01da120db68a4c73eff1b7d9e8"
     },
     {
       "target": "packages/bridge/cc-bridge/test/selfhost-profile.test.ts",
@@ -5280,23 +5280,31 @@
     },
     {
       "target": "packages/harness/src/native/attribution.ts",
-      "sha256": "8b33a9e6a00d4176470e6b3c447c5bc1460f25baf9aeed5db56de27d959ee229"
+      "sha256": "d4042e4acb8863f4079ee2424b0a501103997131e88e6477b218d6baba3056e6"
     },
     {
       "target": "packages/harness/src/native/claude-code.ts",
-      "sha256": "3684446967653bc314db7fe002fc672b3f0cbf4a5afc09f00e079e6cba72e120"
+      "sha256": "055ee9fb03cda35c3e3e7d4801726a5b6d7d68189c94beffbde37343d861e3be"
     },
     {
       "target": "packages/harness/src/native/codex.ts",
-      "sha256": "32e6356d4c756f0f0fef2c8d9f6fa98990669b40990b7d7f9288f36ec17e87e8"
+      "sha256": "3834bab99da549bb1a0520daa91fa9f1bd4f5242bc7ddb350b548e5d17ff5ea9"
     },
     {
       "target": "packages/harness/src/native/common.ts",
-      "sha256": "e2bd44a197f5ed3864980339fbabcdd169a5150297b471ca8aa0338cfee51e84"
+      "sha256": "6c16c56a5ea20ddcc4c6b2a26fb281f44e9e60263acca48711bc862034a30d83"
     },
     {
       "target": "packages/harness/src/native/index.ts",
       "sha256": "b1fe7308e30e0d4f0477996f3e5923893f300fd22a6b7ea8a30cf01ec297ef4f"
+    },
+    {
+      "target": "packages/harness/src/native/records.ts",
+      "sha256": "c7f3080adbc788940458414fac024d02bfbcf42b4fa218c3d7c40109ef9d5d56"
+    },
+    {
+      "target": "packages/harness/src/native/turns.ts",
+      "sha256": "3057c99b1cf6f9ea25ebc545b030b538f8dbbdc669f2cdd92703476b9340a301"
     },
     {
       "target": "packages/harness/src/operator-model.ts",
@@ -5927,8 +5935,12 @@
       "sha256": "f570c22c17d3e264fe159ccee7f38aae82003cdade173c4da57da71e8117f578"
     },
     {
+      "target": "packages/harness/test/native-evidence.test.ts",
+      "sha256": "b4f9f1b3b2bf9695f72e357d61ae81f5d94b0a4a5fdd16391fc1f6affde68482"
+    },
+    {
       "target": "packages/harness/test/native-snapshot.test.ts",
-      "sha256": "3eec55c7333bc59afeb898da2eb9535230f045055ee26a6ff0597fde80791367"
+      "sha256": "1cc4c7c8ccde174726323f0a6dee0061d85e82ea7817b0c5afcfdbafab215e56"
     },
     {
       "target": "packages/harness/test/node06-handoff-dispatch-e2e.test.ts",

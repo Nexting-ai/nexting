@@ -2,24 +2,17 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 
 import type { SessionLifecycleEvent, SessionSeed } from "../snapshot.js";
+import { groupTurns, turnEvidence, type NativeTurnWindow, type TurnSpan } from "./turns.js";
+export { newSpan, parseTime, spanWindows, type NativeTurnWindow } from "./turns.js";
 
-/**
- * One native turn as recorded by the engine. `human` turns were started by a person typing into the
- * session; other turns (tool callbacks, background notifications, scheduled wake-ups) only extend the
- * preceding human turn's activity and never count as a turn of their own.
- */
-export type NativeSpan = {
-  human: boolean; synthetic?: boolean; automatic?: boolean; trigger?: string; turnId?: string; startedAt: number; humanMessage: string | null;
-  lastModelAt: number | null; endedAt: number | null; contextTokens?: number;
-  mentionedFiles?: Set<string>; editedFiles: Set<string>; shellFiles: Set<string>; pullRequests: Set<string>;
+export type NativeSpan = TurnSpan & {
+  synthetic?: boolean; automatic?: boolean; trigger?: string; mentionedFiles?: Set<string>;
 };
 
 export function hasSpanActivity(span: Pick<NativeSpan, "human" | "lastModelAt" | "editedFiles" | "shellFiles"> & { waitingAt?: number }) {
   return span.human || span.lastModelAt != null || span.waitingAt != null ||
     span.editedFiles.size > 0 || span.shellFiles.size > 0;
 }
-
-export type NativeTurnWindow = { turnId?: string; startedAt: number; endedAt: number | null; human: boolean };
 
 /** What an adapter extracts from one native record file; feed `seed` and `events` into `SessionSnapshotStore`. */
 export type NativeSessionRead = {
@@ -30,11 +23,6 @@ export type NativeSessionRead = {
   model?: string;
   cacheTtlMs?: number;
 };
-
-export const newSpan = (human: boolean, startedAt: number, turnId?: string): NativeSpan => ({
-  human, startedAt, humanMessage: null, lastModelAt: null, endedAt: null,
-  editedFiles: new Set(), shellFiles: new Set(), pullRequests: new Set(), ...(turnId !== undefined ? { turnId } : {}),
-});
 
 export type NativeCheckpoint = {
   parserVersion?: number; recordDigest?: string; spacingDigest?: string; unterminated?: boolean;
@@ -127,12 +115,6 @@ export async function* readJsonl(file: string, cursor?: NativeCheckpoint): Async
   }
 }
 
-export const parseTime = (raw: unknown): number | null => {
-  if (typeof raw !== "string" && typeof raw !== "number") return null;
-  const t = typeof raw === "number" ? raw : Date.parse(raw);
-  return Number.isFinite(t) ? t : null;
-};
-
 const PR_URL_RE = /https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/pull\/(\d+)/g;
 
 /** Adds every GitHub pull request URL found in string leaves of `value`, canonicalised to `https://github.com/o/r/pull/n`. */
@@ -152,11 +134,7 @@ export const stripImagePlaceholders = (text: string): string =>
 /** Turns ordered native spans into lifecycle events: one `turn_started` per human turn and one `turn_completed` per finished turn. */
 export function spansToEvents(sessionId: string, spans: readonly NativeSpan[], standalone?: ReadonlySet<string>): SessionLifecycleEvent[] {
   const events: SessionLifecycleEvent[] = [];
-  const groups: NativeSpan[][] = [];
-  for (const span of spans) {
-    if (span.human || groups.length === 0) groups.push([span]);
-    else groups[groups.length - 1]!.push(span);
-  }
+  const groups = groupTurns(spans);
   groups.forEach((group, index) => {
     const head = group[0]!, last = group[group.length - 1]!;
     if (head.human) {
@@ -168,31 +146,14 @@ export function spansToEvents(sessionId: string, spans: readonly NativeSpan[], s
     }
     // A later human turn supersedes an unfinished one; only the final turn can still be running.
     if (last.endedAt === null && index === groups.length - 1) return;
-    let at = head.startedAt, contextTokens: number | undefined;
-    const nextStart = groups[index + 1]?.[0]?.startedAt ?? Infinity;
-    const edited = new Set<string>(), shell = new Set<string>(), prs = new Set<string>();
-    // Carry sidebar metadata on the first real completion without creating an extra turn.
-    if (standalone && group.some(hasSpanActivity)) {
-      standalone.forEach(url => prs.add(url));
-      standalone = undefined;
-    }
-    for (const span of group) {
-      at = Math.min(nextStart, Math.max(at, span.lastModelAt ?? span.startedAt));
-      if (span.contextTokens !== undefined) contextTokens = span.contextTokens;
-      span.editedFiles.forEach(f => edited.add(f));
-      span.shellFiles.forEach(f => { if (!edited.has(f)) shell.add(f); });
-      span.pullRequests.forEach(p => prs.add(p));
-    }
+    // A sidebar link belongs only to the first real completion.
+    const links = standalone && group.some(hasSpanActivity) ? standalone : undefined;
+    if (links) standalone = undefined;
+    const { contextTokens, ...evidence } = turnEvidence(group, groups[index + 1]?.[0].startedAt ?? Infinity, links);
     events.push({
-      type: "turn_completed", sessionId, at, toolEditedFiles: [...edited], shellTouchedFiles: [...shell].filter(f => !edited.has(f)),
-      linkedPullRequests: [...prs], ...(contextTokens !== undefined ? { contextTokens } : {}),
+      type: "turn_completed", sessionId, ...evidence, ...(contextTokens !== undefined ? { contextTokens } : {}),
       ...(head.human && head.turnId !== undefined ? { turnId: head.turnId } : {}),
     });
   });
   return events;
 }
-
-export const spanWindows = (spans: readonly NativeSpan[]): NativeTurnWindow[] => spans.map(s => ({
-  ...(s.turnId !== undefined ? { turnId: s.turnId } : {}), startedAt: s.startedAt,
-  endedAt: s.endedAt === null ? null : Math.max(s.endedAt, s.lastModelAt ?? s.endedAt), human: s.human,
-}));

@@ -1249,8 +1249,18 @@ test("scope directory wildcard survives host parsing", async () => {
   } finally { await runtime.stop(); fs.rmSync(root, { recursive: true }); }
 });
 
+// Pledge IDs are short. Work IDs and local paths can contain the same characters.
+const pledgeTokens = (body: string) =>
+  [...body.matchAll(/(?<![a-z0-9])p\d+(?![a-z0-9])/gi)].map(m => m[0].toLowerCase());
+
+test("peer pledge checks distinguish references from other identifiers", () => {
+  expect(pledgeTokens(JSON.stringify({ id: "workp29_2", path: "/project/wp2x" }))).toEqual([]);
+  expect(pledgeTokens(JSON.stringify({ id: "p2", why: "冲突 P2，请等待", refs: ["p20", "p2"] })))
+    .toEqual(["p2", "p2", "p20", "p2"]);
+});
+
 test("conversation board and execution prompt isolate peer pledges", async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "peer-origin-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "peer-origin-wp2x-"));
   const project = path.join(root, "project");
   fs.mkdirSync(project);
   const prompts: string[] = [];
@@ -1282,7 +1292,9 @@ test("conversation board and execution prompt isolate peer pledges", async () =>
     kernel.go(pending.id);
     await vi.waitFor(() => expect(pending.steps[0].why).toBe("工作区存在占用或冲突，暂停等待释放"));
     const body = JSON.stringify(runtime.buildSnapshot("right"));
-    expect(body).not.toContain(pledge.pledge.id);
+    expect(pledge.pledge.id).toMatch(/^p\d+$/);
+    expect(pledgeTokens(JSON.stringify(runtime.buildSnapshot("left")))).toContain(pledge.pledge.id);
+    expect(pledgeTokens(body)).not.toContain(pledge.pledge.id);
     expect(body).not.toMatch(/private-plan|private-user/);
   } finally { await runtime.stop(); fs.rmSync(root, { recursive: true }); }
 });

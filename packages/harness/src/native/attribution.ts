@@ -1,4 +1,5 @@
 import path from "node:path";
+import { collectPatchPaths } from "./records.js";
 import { normalizeWorkspacePath, type AmbiguousFile } from "../snapshot.js";
 
 // File attribution rules for native sessions:
@@ -110,12 +111,7 @@ export function extractShellWriteTargets(script: string, cwd: string): string[] 
 
 /** File paths named by apply_patch headers (`*** Add/Update/Delete File:` and `*** Move to:`), resolved against cwd. */
 export function extractApplyPatchFiles(patch: string, cwd: string): string[] {
-  const out = new Set<string>();
-  for (const m of patch.matchAll(/^\*\*\* (?:Add File|Update File|Delete File|Move to):\s*(.+?)\s*$/gm)) {
-    const r = resolveTarget(m[1]!, cwd);
-    if (r) out.add(r);
-  }
-  return [...out];
+  return collectPatchPaths(patch, cwd, resolveTarget);
 }
 
 export type ConcurrentSessionWindow = {

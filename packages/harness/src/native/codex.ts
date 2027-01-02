@@ -6,6 +6,7 @@ import {
   collectPullRequests, newSpan, parseTime, readJsonl, spansToEvents, spanWindows, stripImagePlaceholders,
   type NativeReadOptions, type NativeSessionRead, type NativeSpan,
 } from "./common.js";
+import { jsonArgs, MODEL_ITEMS, SHELL_TOOLS } from "./records.js";
 
 // Codex writes one rollout per thread under ~/.codex/sessions/YYYY/MM/DD/rollout-<time>-<id>.jsonl.
 // Definitions used for the card:
@@ -21,9 +22,6 @@ import {
 
 const HUMAN_TRIGGERS = new Set(["composer", "queue", "exec"]);
 const AUTOMATIC_TRIGGERS = new Set(["automation_heartbeat_scheduled", "goal", "resume_interrupted_task", "send_user_message_async_question"]);
-const SHELL_TOOLS = new Set(["shell", "container.exec", "local_shell", "shell_command", "exec_command"]);
-const MODEL_ITEMS = new Set(["message", "reasoning", "function_call", "custom_tool_call", "local_shell_call", "web_search_call"]);
-
 type CodexSpan = NativeSpan & { texts: { event: string[]; item: string[]; response: string[] }; sawHuman: boolean };
 
 const shellScript = (command: unknown): string | null => {
@@ -32,12 +30,6 @@ const shellScript = (command: unknown): string | null => {
   const flag = command.findIndex(c => c === "-c" || c === "-lc");
   if (flag >= 0 && flag + 1 < command.length) return command[flag + 1]!;
   return command.map(c => (/^[\w./=:@%+-]+$/.test(c) ? c : `'${c.replace(/'/g, "'\\''")}'`)).join(" ");
-};
-
-const jsonArgs = (raw: unknown): Record<string, any> => {
-  if (raw && typeof raw === "object") return raw as Record<string, any>;
-  if (typeof raw !== "string") return {};
-  try { const v = JSON.parse(raw); return v && typeof v === "object" ? v : {}; } catch { return {}; }
 };
 
 // A background process can emit several outputs before its terminal result.

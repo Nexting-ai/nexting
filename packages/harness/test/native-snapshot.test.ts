@@ -7,6 +7,26 @@ import {
   attributeShellChanges, DEFAULT_CACHE_TTL_MS, extractApplyPatchFiles, extractShellWriteTargets, filterHumanMessage,
   readNativeSession, readNativeSessionCard, runHarnessCli, SessionSnapshotStore, type SessionCard,
 } from "../src/index.js";
+import { newSpan, spansToEvents } from "../src/native/common.js";
+
+test("native projection attaches sidebar links once and leaves a final open turn unfinished", () => {
+  const first = newSpan(true, 1, "one");
+  first.synthetic = true;
+  first.lastModelAt = 50;
+  first.pullRequests.add("local");
+  const second = newSpan(true, 10, "two");
+  second.endedAt = 11;
+  const last = newSpan(true, 14);
+  const events = spansToEvents("s", [first, second, last], new Set(["sidebar"]));
+  expect(events.map(event => event.type)).toEqual([
+    "turn_started", "turn_completed", "turn_started", "turn_completed", "turn_started",
+  ]);
+  expect(events[0]).toMatchObject({ synthetic: true, turnId: "one" });
+  expect(events[1]).toMatchObject({ at: 10, turnId: "one", linkedPullRequests: ["sidebar", "local"] });
+  expect(events[1]).not.toHaveProperty("contextTokens");
+  expect(events[3]).toMatchObject({ turnId: "two", linkedPullRequests: [] });
+  expect(events[4]).not.toHaveProperty("turnId");
+});
 
 const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures", "native");
 const CLAUDE = path.join(FIXTURES, "claude-code", "4b1f0c2e-7d3a-4e5b-9c6d-1a2b3c4d5e6f.jsonl");

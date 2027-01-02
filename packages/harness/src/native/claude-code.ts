@@ -6,6 +6,7 @@ import {
   collectPullRequests, hasSpanActivity, newSpan, parseTime, readJsonl, spansToEvents, spanWindows, stripImagePlaceholders,
   type NativeCheckpoint, type NativeReadOptions, type NativeSessionRead, type NativeSpan,
 } from "./common.js";
+import { blocksOf, EDIT_TOOLS, ENDING_STOP, INTERRUPTED_RE, MAIN_QUERY_SOURCES, TURN_END_SYSTEM } from "./records.js";
 
 // Claude Code keeps one JSONL record file per session under ~/.claude/projects/<dir>/<sessionId>.jsonl.
 // Definitions used for the card:
@@ -18,16 +19,6 @@ import {
 //   with the recorded post-compaction size.
 // - lastActivityAt is the timestamp of the latest main-thread model response (or the prompt that started a
 //   still-running turn), which is what keeps the provider prompt cache warm.
-
-const EDIT_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
-const TURN_END_SYSTEM = new Set(["turn_duration", "stop_hook_summary"]);
-const MAIN_QUERY_SOURCES = new Set(["repl_main_thread", "sdk"]);
-const INTERRUPTED_RE = /^\s*\[Request interrupted by user\b/;
-const ENDING_STOP = new Set(["end_turn", "stop_sequence", "max_tokens", "refusal"]);
-
-type Block = Record<string, any>;
-const blocksOf = (content: unknown): Block[] =>
-  typeof content === "string" ? [{ type: "text", text: content }] : Array.isArray(content) ? content.filter(b => b && typeof b === "object") : [];
 
 function promptText(record: Record<string, any>, label?: string): { isPrompt: boolean; text: string | null; command?: true; synthetic?: boolean } {
   if (record.isMeta || record.isCompactSummary || record.isVisibleInTranscriptOnly || record.isSidechain) return { isPrompt: false, text: null };
