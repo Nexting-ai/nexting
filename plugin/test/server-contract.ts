@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -44,9 +44,10 @@ export function serverContract(load: () => Promise<new (opts: Options) => Server
   test("local plugin protocol", { timeout: 60_000 }, async t => {
     const home = mkdtempSync(join(tmpdir(), "local-channel-"));
     const saved = { ...process.env };
-    const reset = ["HOME", "USERPROFILE", "INTERACTIVE_AI_KEY", "AI_API_KEY", "AI_BASE_URL", "INTERACTIVE_AI_BASE_URL"];
+    const reset = ["HOME", "USERPROFILE", "TEMP", "TMP", "TMPDIR", "INTERACTIVE_AI_KEY", "AI_API_KEY", "AI_BASE_URL", "INTERACTIVE_AI_BASE_URL"];
     for (const name of reset) delete process.env[name];
     process.env.HOME = process.env.USERPROFILE = home;
+    process.env.TEMP = process.env.TMP = process.env.TMPDIR = home;
     const logs: string[] = [];
     const log = (...args: unknown[]) => logs.push(args.join(" "));
     const active = new Set<WebSocket>();
@@ -73,15 +74,23 @@ export function serverContract(load: () => Promise<new (opts: Options) => Server
     let gatewayReady = false;
     let announcedVersion: string | undefined;
     const longReply = "example ".repeat(200);
+    let finishFirst: (() => void) | undefined;
     gateway.on("connection", ws => {
       send(ws, { type: "event", event: "connect.challenge", payload: { nonce: randomUUID() } });
       ws.on("message", raw => {
         const frame = JSON.parse(raw.toString());
         const { method, id, params } = frame;
         if (method === "connect") {
-          gatewayReady = params.auth?.token === gatewayToken;
+          gatewayReady = params.auth?.token === gatewayToken && params.minProtocol <= 4 && params.maxProtocol >= 4;
           announcedVersion = params.client.version;
           send(ws, { type: "res", id, ok: gatewayReady, payload: { features: { methods: ["chat.send"] } } });
+          return;
+        }
+        if (method === "chat.history") {
+          send(ws, { type: "res", id, ok: true, payload: { messages: [
+            { role: "user", content: "[SYSTEM CONTEXT] sample" },
+            { role: "assistant", content: [{ type: "tool_use", name: "timer", input: { minutes: 1 } }] },
+          ] } });
           return;
         }
         if (method !== "chat.send") {
@@ -93,7 +102,32 @@ export function serverContract(load: () => Promise<new (opts: Options) => Server
         const event = (state: string, message: unknown) => send(ws, {
           type: "event", event: "chat", payload: { state, message, runId: params.idempotencyKey },
         });
+        if (params.message === "hold-until-close") return;
+        if (params.message === "pending-first") {
+          const runId = randomUUID();
+          send(ws, { type: "res", id, ok: true, payload: { runId } });
+          finishFirst = () => send(ws, { type: "event", event: "chat",
+            payload: { runId, state: "final", message: { content } } });
+          return;
+        }
         send(ws, { type: "res", id, ok: true, payload: { runId: params.idempotencyKey } });
+        if (params.message === "pending-second") {
+          send(ws, { type: "event", event: "chat",
+            payload: { runId: randomUUID(), state: "final", message: { content: "unrelated" } } });
+          const tool = { type: "tool_use", id: "sample-call", name: "clock", input: { field: "sample-private-argument" } };
+          send(ws, { type: "event", event: "chat", payload: {
+            runId: params.idempotencyKey, state: "delta", deltaText: "draft", message: { content: [tool] },
+          } });
+          send(ws, { type: "event", event: "chat", payload: {
+            runId: params.idempotencyKey, state: "delta", deltaText: "reply ", replace: true, message: { content: [tool] },
+          } });
+          send(ws, { type: "event", event: "chat", payload: {
+            runId: params.idempotencyKey, state: "delta", deltaText: params.message,
+          } });
+          event("final", null);
+          finishFirst!();
+          return;
+        }
         if (params.message === "stop") { event("aborted", null); return; }
         if (params.message === "empty") { event("final", null); return; }
         event("delta", { content });
@@ -202,6 +236,10 @@ export function serverContract(load: () => Promise<new (opts: Options) => Server
       assert.equal(announcedVersion, manifest.version);
       assert.equal((await http("/version", undefined, authToken)).body.plugin_version, manifest.version);
       const peer = await connect("chat");
+      peer.send({ type: "get_history" });
+      const history = (await peer.take("history_result")).messages;
+      assert.equal(history.length, 1);
+      assert.deepEqual(history[0].toolCalls, [{ tool: "timer", status: "completed", params: { minutes: 1 } }]);
       for (const content of ["sample-private-text", "long", "delta"]) {
         const before = calls.length;
         peer.send({ type: "text", content });
@@ -241,6 +279,43 @@ export function serverContract(load: () => Promise<new (opts: Options) => Server
       assert.equal(new Set(calls.map(c => c.params.idempotencyKey)).size, calls.length);
       await peer.close();
       await disconnected("chat");
+    });
+
+    await t.test("attachment sets are complete or rejected before the gateway sees a message", async () => {
+      const peer = await connect("media");
+      const inline = { mediaType: "text/plain", filename: "sample-note.txt", data: "YWJj" };
+      const folders = () => readdirSync(home).filter(name => name.startsWith("pinclaw-media-")).sort();
+      const initial = folders();
+      const before = calls.length;
+      peer.send({ type: "media_message", attachments: [
+        inline, { mediaType: "image/png", filename: "image.png", url: "https://unconfigured.example.org/image" },
+      ] });
+      assert.match((await peer.take("error")).message, /attachments/);
+      assert.equal(calls.length, before);
+      assert.deepEqual(folders(), initial);
+      peer.send({ type: "media_message", attachments: [inline], text: "caption" });
+      await peer.take("agent_message");
+      await peer.take("pipeline_complete");
+      const message = calls[before].params.message;
+      assert.match(message, /^MEDIA:.*\.txt\ncaption$/);
+      assert.equal(readFileSync(message.split("\n")[0].slice(6), "utf8"), "abc");
+      await peer.close();
+    });
+
+    await t.test("gateway replies stay on the right device even when the second finishes first", async () => {
+      const first = await connect("device-1");
+      const second = await connect("device-2");
+      first.send({ type: "text", content: "pending-first" });
+      await until(() => finishFirst, "first request");
+      second.send({ type: "text", content: "pending-second" });
+      const left = await first.take("agent_message");
+      const right = await second.take("agent_message");
+      assert.equal((await second.take("tool_event")).tool, "clock");
+      assert.ok(![...first.frames, ...second.frames].some(frame => frame.type === "tool_event"));
+      await first.close();
+      await second.close();
+      assert.equal(left.content, "reply pending-first");
+      assert.equal(right.content, "reply pending-second");
     });
 
     await t.test("proactive messages stay addressed across disconnect and reconnect", async () => {
@@ -331,6 +406,15 @@ export function serverContract(load: () => Promise<new (opts: Options) => Server
       await until(() => app.getDeviceTools("tool-a").length === 0 || undefined, "tool cleanup");
       await assert.rejects(call(), /not connected/i);
     });
+    await t.test("closing a gateway settles incomplete requests without attaching to a later connection", async () => {
+      const rpc = (app as any).gatewayRpc;
+      const pending = assert.rejects(rpc.chatSend("main", "hold-until-close"), /disconnected/i);
+      await until(() => calls.some(c => c.params.message === "hold-until-close") || undefined, "gateway request");
+      rpc.close();
+      await pending;
+      await assert.rejects(rpc.chatSend("main", "while offline"), /not connected/i);
+    });
+
     for (const value of [authToken, gatewayToken, "sample-private-text", "sample-private-argument", "direct-push", "direct-notify"]) {
       assert.ok(!logs.join("").includes(value), "Application logs must not include credentials or payloads");
     }

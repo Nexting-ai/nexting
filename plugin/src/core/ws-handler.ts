@@ -1,6 +1,10 @@
 import { WebSocket } from "ws";
 import { randomUUID } from "node:crypto";
-import { writeFileSync, mkdirSync, existsSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
+import { acceptsToken } from "./local-auth.js";
+import { readAttachment } from "./attachments.js";
+export { boundedInlineMedia, trustedMediaUrl } from "./attachments.js";
 import { join, extname } from "node:path";
 import { tmpdir } from "node:os";
 import type {
@@ -9,7 +13,6 @@ import type {
   DeviceSkillManifest,
   WsPlayRequestMessage,
   WsMediaMessage,
-  MediaAttachment,
 } from "../types.js";
 import type { Logger } from "./utils.js";
 import { sendWs } from "./utils.js";
@@ -31,6 +34,7 @@ type AgentManager = {
 
 export interface WsHandlerDeps {
   authToken: string;
+  relayUrl?: string;
   deviceManager: DeviceManager;
   versionChecker: VersionChecker;
   updateRequired: boolean;
@@ -82,7 +86,7 @@ export function handleWsConnection(ws: WebSocket, deps: WsHandlerDeps): void {
 
     if (authenticated && deviceId && deviceManager.getDeviceWs(deviceId) !== ws) return;
     if (msg.type === "auth") {
-      if (authenticated || typeof msg.deviceId !== "string" || !msg.deviceId.trim() || msg.token !== authToken) {
+      if (authenticated || typeof msg.deviceId !== "string" || !msg.deviceId.trim() || !acceptsToken(authToken, msg.token)) {
         sendWs(ws, { type: "error", message: "Invalid token" });
         ws.close(4003, "Invalid token");
         return;
@@ -225,19 +229,16 @@ export function handleWsConnection(ws: WebSocket, deps: WsHandlerDeps): void {
         const result = await gatewayRpc.rpc("chat.history", { sessionKey });
         const messages = (result?.messages ?? [])
           .filter((m: any) => m.role === "user" || m.role === "assistant")
-          .map((m: any) => ({
-            role: m.role,
-            content:
-              typeof m.content === "string"
-                ? m.content
-                : Array.isArray(m.content)
-                  ? m.content
-                      .filter((b: any) => b.type === "text")
-                      .map((b: any) => b.text)
-                      .join("")
-                  : "",
-          }))
-          .filter((m: any) => m.content) // skip empty (tool-call-only) messages
+          .map((m: any) => {
+            const blocks = Array.isArray(m.content) ? m.content : [];
+            const content = typeof m.content === "string" ? m.content :
+              blocks.filter((b: any) => b?.type === "text" && typeof b.text === "string")
+                .map((b: any) => b.text).join("");
+            const toolCalls = blocks.filter((b: any) => b?.type === "tool_use")
+              .map((b: any) => ({ tool: b.name || "tool", params: b.input, status: "completed" }));
+            return { role: m.role, content, ...(toolCalls.length ? { toolCalls } : {}) };
+          })
+          .filter((m: any) => m.content || m.toolCalls?.length)
           .filter((m: any) => {
             // Skip system context prompt — not meant for the user
             const c = m.content.trimStart();
@@ -379,7 +380,11 @@ export function handleWsConnection(ws: WebSocket, deps: WsHandlerDeps): void {
           // chat.send needs the streaming-aware chatSend() (120s timeout)
           const sessionKey = msg.params?.sessionKey || "main";
           const message = msg.params?.message || "";
-          const aiText = await gatewayRpc.chatSend(sessionKey, message);
+          const aiText = await gatewayRpc.chatSend(sessionKey, message, event => {
+            if (deviceId && deviceManager.getDeviceWs(deviceId) === ws) {
+              ws.send(JSON.stringify({ type: "tool_event", ...event }));
+            }
+          });
           sendWs(ws, {
             type: "gateway_rpc_result",
             id: msg.id,
@@ -440,39 +445,26 @@ export function handleWsConnection(ws: WebSocket, deps: WsHandlerDeps): void {
 
       sendWs(ws, { type: "ack", sound: "notifyArrive" });
 
-      if (mediaMsg.attachments?.length) {
-        const mediaDir = join(tmpdir(), "pinclaw-media");
-        if (!existsSync(mediaDir)) mkdirSync(mediaDir, { recursive: true });
-
-        for (const att of mediaMsg.attachments) {
-          try {
-            const ext =
-              extForMime(att.mediaType) || extname(att.filename) || ".bin";
-            const filename = `${randomUUID()}${ext}`;
-            const filePath = join(mediaDir, filename);
-
-            if (att.url) {
-              // Download from URL (HTTP upload path)
-              const res = await fetch(att.url);
-              if (!res.ok) throw new Error(`HTTP ${res.status}`);
-              const buf = Buffer.from(await res.arrayBuffer());
-              writeFileSync(filePath, buf);
-            } else if (att.data) {
-              // Fallback: base64 inline (for backwards compat)
-              writeFileSync(filePath, Buffer.from(att.data, "base64"));
-            } else {
-              continue;
-            }
-
-            mediaPaths.push(filePath);
-            log.info(
-              `[media] Saved attachment: ${att.filename} (${att.mediaType}) → ${filePath}`,
-            );
-          } catch (err: any) {
-            log.error(
-              `[media] Failed to save attachment ${att.filename}: ${err.message}`,
-            );
+      if (!Array.isArray(mediaMsg.attachments) || mediaMsg.attachments.length > 8) {
+        sendWs(ws, { type: "error", message: "Provide at most 8 attachments" });
+        return;
+      }
+      if (mediaMsg.attachments.length) {
+        let directory: string | undefined;
+        try {
+          directory = mkdtempSync(join(tmpdir(), "pinclaw-media-"));
+          for (const att of mediaMsg.attachments) {
+            const ext = extForMime(att.mediaType) || extname(att.filename ?? "");
+            const safeExt = /^\.[a-z0-9]{1,10}$/i.test(ext) ? ext : ".bin";
+            const path = join(directory, randomUUID() + safeExt);
+            await writeFile(path, readAttachment(att, deps.relayUrl), { flag: "wx", mode: 0o600 });
+            if (deviceManager.getDeviceWs(deviceId) !== ws) throw new Error("Device changed");
+            mediaPaths.push(path);
           }
+        } catch {
+          if (directory) rmSync(directory, { recursive: true, force: true });
+          sendWs(ws, { type: "error", message: "Could not receive all attachments" });
+          return;
         }
       }
 

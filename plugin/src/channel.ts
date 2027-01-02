@@ -86,6 +86,7 @@ export const pinclawPlugin = {
         gatewayUrl: `http://127.0.0.1:${gatewayPort}`,
         gatewayToken,
         accountId: account.accountId,
+        relayUrl: relay?.url,
         uploadMedia: mediaUploadFor(account.accountId, relay, env, defaultRelay),
         log: ctx.log
           ? {

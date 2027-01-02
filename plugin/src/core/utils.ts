@@ -72,8 +72,12 @@ export async function readJsonBody(
   req: AsyncIterable<Buffer | string>,
 ): Promise<any> {
   const chunks: Buffer[] = [];
+  let remaining = 2 * 1024 * 1024;
   for await (const chunk of req) {
-    chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk);
+    const part = Buffer.from(chunk);
+    remaining -= part.length;
+    if (remaining < 0) throw new Error("JSON request exceeds 2 MiB");
+    chunks.push(part);
   }
   const body = JSON.parse(Buffer.concat(chunks).toString("utf-8"));
   if (body === null || typeof body !== "object" || Array.isArray(body)) {

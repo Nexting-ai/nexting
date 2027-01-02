@@ -42,6 +42,7 @@ export interface PinclawWsServerOptions {
   gatewayUrl: string;
   gatewayToken: string;
   accountId?: string;
+  relayUrl?: string;
   uploadMedia?: MediaUpload;
   abortSignal?: AbortSignal;
   log?: Logger;
@@ -50,6 +51,7 @@ export interface PinclawWsServerOptions {
 export class PinclawWsServer {
   private httpServer: ReturnType<typeof createServer> | null = null;
   private wss: WebSocketServer | null = null;
+  private readonly relayUrl?: string;
   private readonly uploadMedia?: MediaUpload;
   private port: number;
   private authToken: string;
@@ -68,8 +70,9 @@ export class PinclawWsServer {
 
   constructor(opts: PinclawWsServerOptions) {
     this.port = opts.port;
+    this.relayUrl = opts.relayUrl;
     this.uploadMedia = opts.uploadMedia;
-    if (!opts.authToken?.trim()) throw new Error("A local authentication token is required");
+    if (!opts.authToken?.trim()) throw new Error("A local auth token is required");
     this.authToken = opts.authToken;
     this.log = opts.log ?? defaultLogger();
 
@@ -137,7 +140,7 @@ export class PinclawWsServer {
       let started = false;
 
       this.httpServer = createServer((req, res) => this.handleHttp(req, res));
-      this.wss = new WebSocketServer({ server: this.httpServer });
+      this.wss = new WebSocketServer({ server: this.httpServer, maxPayload: 25 * 1024 * 1024 });
 
       this.httpServer.on("listening", () => {
         started = true;
@@ -269,6 +272,7 @@ export class PinclawWsServer {
       interactiveAI: this.interactiveAI,
       gatewayRpc: this.gatewayRpc,
       agentManager: this.agentManager,
+      relayUrl: this.relayUrl,
       processMessage: (text, opts) => this.processMessage(text, opts),
       log: this.log,
     });

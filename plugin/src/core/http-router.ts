@@ -1,3 +1,4 @@
+import { authorized } from "./local-auth.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { randomUUID } from "node:crypto";
 import type { Logger } from "./utils.js";
@@ -74,7 +75,7 @@ export async function handleHttpRequest(
   }
 
   if (req.method === "GET" && ["/ai-health", "/devices", "/version"].includes(req.url ?? "")
-      && req.headers.authorization !== "Bearer " + authToken) {
+      && !authorized(authToken, req.headers.authorization)) {
     res.writeHead(403, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ error: "Invalid token" }));
     return;
@@ -169,8 +170,7 @@ export async function handleHttpRequest(
   );
 
   if (cronJobsMatch) {
-    const token = req.headers.authorization?.replace("Bearer ", "");
-    if (token !== authToken) {
+    if (!authorized(authToken, req.headers.authorization)) {
       res.writeHead(403, {
         "Content-Type": "application/json",
         "Access-Control-Allow-Origin": "*",
@@ -205,8 +205,7 @@ export async function handleHttpRequest(
   const skillsMatch = parsedUrl.pathname.match(/^\/skills(?:\/([^/]+))?$/);
 
   if (skillsMatch) {
-    const token = req.headers.authorization?.replace("Bearer ", "");
-    if (token !== authToken) {
+    if (!authorized(authToken, req.headers.authorization)) {
       res.writeHead(403, {
         "Content-Type": "application/json",
         "Access-Control-Allow-Origin": "*",
@@ -248,8 +247,7 @@ export async function handleHttpRequest(
   );
 
   if (gwMatch && req.method === "GET") {
-    const token = req.headers.authorization?.replace("Bearer ", "");
-    if (token !== authToken) {
+    if (!authorized(authToken, req.headers.authorization)) {
       res.writeHead(403, {
         "Content-Type": "application/json",
         "Access-Control-Allow-Origin": "*",
@@ -313,7 +311,7 @@ export async function handleHttpRequest(
       res.end(JSON.stringify({ error: "Invalid JSON" }));
       return;
     }
-    if ((body?.token ?? req.headers.authorization?.replace(/^Bearer /, "")) !== authToken) {
+    if (!authorized(authToken, req.headers.authorization, body.token)) {
       res.writeHead(403, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ error: "Invalid token" }));
       return;
@@ -369,8 +367,7 @@ async function handleHttpMessage(
     return;
   }
 
-  const token = body.token ?? req.headers.authorization?.replace("Bearer ", "");
-  if (token !== deps.authToken) {
+  if (!authorized(deps.authToken, req.headers.authorization, body.token)) {
     res.writeHead(403, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ error: "Invalid token" }));
     return;
@@ -418,8 +415,7 @@ async function handleHttpPush(
     return;
   }
 
-  const token = body.token ?? req.headers.authorization?.replace("Bearer ", "");
-  if (token !== deps.authToken) {
+  if (!authorized(deps.authToken, req.headers.authorization, body.token)) {
     res.writeHead(403, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ error: "Invalid token" }));
     return;
@@ -460,8 +456,7 @@ async function handleNotify(
     return;
   }
 
-  const token = body.token ?? req.headers.authorization?.replace("Bearer ", "");
-  if (token !== deps.authToken) {
+  if (!authorized(deps.authToken, req.headers.authorization, body.token)) {
     res.writeHead(403, {
       "Content-Type": "application/json",
       "Access-Control-Allow-Origin": "*",

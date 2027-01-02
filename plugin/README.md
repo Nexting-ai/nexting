@@ -10,9 +10,10 @@ Use the source checkout to test this edition. The npm registry can contain other
 npm ci --ignore-scripts
 npm test
 TEST_OPENCLAW=1 npm test
+TEST_OPENCLAW_GATEWAY=1 node --test test/gateway-smoke.test.mjs
 ```
 
-The first test run checks the TypeScript contracts, builds the plugin and exercises the server and the packed files. The second also loads the packed channel and CLI in an isolated OpenClaw home. The standalone plugin targets Node 22 or newer. Use Node 26.1 or newer for the host test. Review any host warnings before installing software. Report suspected security issues privately using [SECURITY.md](../SECURITY.md).
+The first test run checks the TypeScript contracts, builds the plugin and exercises the server and the packed files. The second also loads the packed channel and CLI in an isolated OpenClaw home. The last command starts a temporary loopback gateway and checks authentication and health without using a model. The connector accepts protocols 3 and 4. Streaming replies must identify their run. The standalone plugin targets Node 22 or newer. Use Node 26.1 or newer for the host test. Review any host warnings before installing software. Report suspected security issues privately using [SECURITY.md](../SECURITY.md).
 
 ## Local setup
 
@@ -42,6 +43,7 @@ This build has no default relay or remote version check. Local use needs neither
 - For an existing relay credential set `relay.enabled`, `relay.url` and `relay.token` together under the selected account. For the default account only, the pair `PINCLAW_RELAY_URL` and `PINCLAW_RELAY_TOKEN` can supply these when there is no saved relay block. A saved token without its URL needs that URL added before starting the relay.
 - Use an HTTPS or WSS base address. Plain HTTP and WS are accepted only on loopback for local testing. Put credentials in the token field. Keep the path free of secrets.
 - `openclaw pinclaw status` reports saved configuration for the default account. `openclaw pinclaw logout` removes its saved relay and preserves local authentication. Unset relay variables in the host environment and restart to stop using the relay.
+- Inline attachments work offline. Remote attachments require an HTTPS URL on the configured relay origin. A message can carry up to eight attachments. Each file is limited to 20 MiB and the complete encoded WebSocket frame to 25 MiB.
 - The optional image and audio tools call configured model providers. Supplying both relay environment variables can enable remote media uploads. Leave them unset to keep generated media local to the host.
 
 ## Plugin Structure

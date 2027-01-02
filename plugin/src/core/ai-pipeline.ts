@@ -164,7 +164,7 @@ export async function callAgent(
   const MAX_RETRIES = 1;
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
     try {
-      aiContent = await gatewayRpc.chatSend("main", message);
+      aiContent = await gatewayRpc.chatSend("main", message, deps.onToolEvent);
     } catch (err: any) {
       const isEmptyResponse = err.message === "Empty agent response";
       if (isEmptyResponse && attempt < MAX_RETRIES) {
@@ -240,7 +240,7 @@ export async function callAgent(
         const followUp = `[Tool result for ${deviceCall.toolName}]: ${toolResultText}\n\nBased on this result, respond to the user.`;
         deps.onPipelineStatus?.("thinking");
         try {
-          currentContent = await gatewayRpc.chatSend("main", followUp);
+          currentContent = await gatewayRpc.chatSend("main", followUp, deps.onToolEvent);
         } catch {
           currentContent = toolResultText;
           break;
@@ -291,7 +291,7 @@ export async function callAgent(
         const followUp = `[Tool result for ${serverCall.toolName}]: ${toolResultText}\n\nBased on this result, respond to the user.`;
         deps.onPipelineStatus?.("thinking");
         try {
-          currentContent = await gatewayRpc.chatSend("main", followUp);
+          currentContent = await gatewayRpc.chatSend("main", followUp, deps.onToolEvent);
         } catch {
           currentContent = toolResultText;
           break;

@@ -1,7 +1,9 @@
 import { WebSocket } from "ws";
 import { randomUUID } from "node:crypto";
+import { minimumGatewayProtocol } from "../product.js";
 import { PLUGIN_VERSION } from "./plugin-version.js";
 import type { Logger } from "./utils.js";
+import type { ToolEvent } from "./ai-pipeline.js";
 import {
   getOrCreateDeviceIdentity,
   signDevicePayload,
@@ -22,7 +24,10 @@ export class GatewayRpc {
     {
       resolve: (text: string) => void;
       reject: (err: Error) => void;
-      chunks: string[];
+      runId: string;
+      text: string;
+      observed: Set<string>;
+      onTool?: (event: ToolEvent) => void;
       timer: ReturnType<typeof setTimeout>;
     }
   >();
@@ -57,6 +62,7 @@ export class GatewayRpc {
     clearTimeout(this.retry);
     this.retry = undefined;
     if (this.ws && this.ws.readyState <= WebSocket.OPEN) return;
+    if (this.ws) this.cancelPending();
 
     const wsUrl = this.gatewayUrl.replace(/^http/, "ws");
     this.log.info("Connecting to Gateway WebSocket");
@@ -67,6 +73,7 @@ export class GatewayRpc {
     this.ws = ws;
     this.ready = false;
     let connectSent = false;
+    const handshakeId = randomUUID();
 
     const clientId = "gateway-client";
     const clientMode = "backend";
@@ -74,7 +81,7 @@ export class GatewayRpc {
     const scopes = ["operator.admin", "operator.write", "operator.read"];
 
     const sendConnect = (nonce?: string) => {
-      if (connectSent) return;
+      if (connectSent || this.ws !== ws || ws.readyState !== WebSocket.OPEN) return;
       connectSent = true;
 
       const signedAt = Date.now();
@@ -84,11 +91,11 @@ export class GatewayRpc {
       ws.send(
         JSON.stringify({
           type: "req",
-          id: randomUUID(),
+          id: handshakeId,
           method: "connect",
           params: {
-            minProtocol: 3,
-            maxProtocol: 3,
+            minProtocol: minimumGatewayProtocol,
+            maxProtocol: 4,
             client: {
               id: clientId,
               version: PLUGIN_VERSION,
@@ -120,9 +127,11 @@ export class GatewayRpc {
     });
 
     ws.on("message", (raw) => {
+      if (this.ws !== ws) return;
       let msg: any;
       try {
         msg = JSON.parse(raw.toString());
+        if (!msg || typeof msg !== "object") return;
       } catch {
         return;
       }
@@ -135,7 +144,8 @@ export class GatewayRpc {
       }
 
       if (msg.type === "res" && !this.ready) {
-        if (msg.ok !== false) {
+        if (!connectSent || msg.id !== handshakeId) return;
+        if (msg.ok === true) {
           this.ready = true;
           const authInfo = msg.payload?.auth;
           this.log.info("Gateway WebSocket authenticated — RPC ready");
@@ -174,6 +184,20 @@ export class GatewayRpc {
           cb.reject(new Error(msg.error?.message ?? "RPC error"));
           clearTimeout(cb.timer);
           this.rpcCallbacks.delete(msg.id);
+        } else if (cb) {
+          // Gateways can acknowledge a run ID different from the idempotency key.
+          const acknowledged = (msg.payload ?? msg.result)?.runId;
+          if (typeof acknowledged === "string" && acknowledged) {
+            cb.runId = acknowledged;
+            const matches = [...this.rpcCallbacks].filter(([, pending]) => pending.runId === acknowledged);
+            if (matches.length > 1) {
+              for (const [key, pending] of matches) {
+                this.rpcCallbacks.delete(key);
+                clearTimeout(pending.timer);
+                pending.reject(new Error("Ambiguous gateway run identifier"));
+              }
+            }
+          }
         }
         return;
       }
@@ -188,6 +212,7 @@ export class GatewayRpc {
       if (this.ws !== ws) return; // Ignore shutdown and superseded connections.
       this.ready = false;
       this.ws = null;
+      this.cancelPending();
       this.log.warn("Gateway WebSocket disconnected, reconnecting in 3s...");
       this.retry = setTimeout(() => this.connect(), 3000);
     });
@@ -204,13 +229,25 @@ export class GatewayRpc {
     this.ws = null;
     ws?.close();
     this.ready = false;
+    this.cancelPending();
+  }
+
+  private cancelPending(): void {
+    for (const pending of [...this.rpcCallbacks.values(), ...this.gwRpcCallbacks.values()]) {
+      clearTimeout(pending.timer);
+      pending.reject(new Error("Gateway disconnected"));
+    }
+    this.rpcCallbacks.clear();
+    this.gwRpcCallbacks.clear();
   }
 
   // ── Chat RPC ──
 
-  chatSend(sessionKey: string, message: string): Promise<string> {
+  chatSend(sessionKey: string, message: string, onTool?: (event: ToolEvent) => void): Promise<string> {
     return new Promise((resolve, reject) => {
+      if (!this.isReady) return reject(new Error("Gateway not connected"));
       const reqId = randomUUID();
+      const runId = randomUUID();
       const timer = setTimeout(() => {
         this.rpcCallbacks.delete(reqId);
         reject(new Error("RPC timeout (120s)"));
@@ -219,7 +256,10 @@ export class GatewayRpc {
       this.rpcCallbacks.set(reqId, {
         resolve,
         reject,
-        chunks: [],
+        runId,
+        text: "",
+        observed: new Set(),
+        onTool,
         timer,
       });
 
@@ -231,7 +271,7 @@ export class GatewayRpc {
           params: {
             sessionKey,
             message,
-            idempotencyKey: randomUUID(),
+            idempotencyKey: runId,
           },
         }),
       );
@@ -262,37 +302,43 @@ export class GatewayRpc {
   // ── Internal ──
 
   private handleChatEvent(payload: any): void {
-    if (!payload) return;
-
-    for (const [reqId, cb] of this.rpcCallbacks) {
-      if (payload.state === "delta") {
-        const text = this.extractTextFromMessage(payload.message);
-        if (text) {
-          cb.chunks = [text]; // Delta sends full accumulated text
-        }
-      } else if (payload.state === "final") {
-        const finalText =
-          this.extractTextFromMessage(payload.message) ?? cb.chunks.join("");
-        clearTimeout(cb.timer);
-        this.rpcCallbacks.delete(reqId);
-        if (finalText) {
-          cb.resolve(finalText);
-        } else {
-          cb.reject(new Error("Empty agent response"));
-        }
-        return;
-      } else if (payload.state === "error" || payload.state === "aborted") {
-        clearTimeout(cb.timer);
-        this.rpcCallbacks.delete(reqId);
-        const partialText = cb.chunks.join("");
-        if (partialText) {
-          cb.resolve(partialText);
-        } else {
-          cb.reject(new Error(payload.errorMessage ?? "Agent error/aborted"));
-        }
-        return;
+    // A gateway publishes other conversations on this connection as well.
+    // Both supported protocols supply a runId. Never guess by arrival order.
+    if (typeof payload?.runId !== "string" || !payload.runId) return;
+    const match = [...this.rpcCallbacks].find(([, request]) => request.runId === payload.runId);
+    if (!match) return;
+    const [id, pending] = match;
+    const { state, message, deltaText, replace } = payload;
+    if (pending.onTool && Array.isArray(message?.content)) {
+      for (const item of message.content) {
+        const starting = item?.type === "tool_use";
+        if (!starting && item?.type !== "tool_result") continue;
+        const toolId = starting ? item.id : item.tool_use_id;
+        if (typeof toolId !== "string" || !toolId) continue;
+        const key = item.type + "/" + toolId;
+        if (pending.observed.has(key)) continue;
+        pending.observed.add(key);
+        pending.onTool(starting
+          ? { tool: item.name || "tool", status: "running", params: item.input }
+          : { tool: toolId, status: item.is_error ? "error" : "completed",
+              result: this.extractTextFromMessage(item)?.slice(0, 500) });
       }
     }
+    if (state === "delta") {
+      if (typeof deltaText === "string") {
+        pending.text = replace ? deltaText : pending.text + deltaText;
+      } else {
+        // Earlier gateways send the complete accumulated text in message.
+        pending.text = this.extractTextFromMessage(message) ?? pending.text;
+      }
+      return;
+    }
+    if (state !== "final" && state !== "error" && state !== "aborted") return;
+    this.rpcCallbacks.delete(id);
+    clearTimeout(pending.timer);
+    const text = state === "final" ? this.extractTextFromMessage(message) ?? pending.text : pending.text;
+    if (text) pending.resolve(text);
+    else pending.reject(new Error(state === "final" ? "Empty agent response" : "Agent error/aborted"));
   }
 
   private extractTextFromMessage(message: any): string | null {
