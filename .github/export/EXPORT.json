@@ -184,7 +184,7 @@
     },
     {
       "target": "apps/ios/CCDisplay/CCMarkdownNSRenderer.swift",
-      "sha256": "50845d01a6e8224e2325ec24f8fa409e506fcc1bec17133a1553cddc72de19bb"
+      "sha256": "d21613f4f6d5b36a524ff27ee9d964a5933cbce2b34166144aa58f2747e80512"
     },
     {
       "target": "apps/ios/CCDisplay/CCMediaLoader.swift",
@@ -320,7 +320,7 @@
     },
     {
       "target": "apps/ios/CodexDisplay/CodexDisplaySupport.swift",
-      "sha256": "b685bb27e794afe08dcef281df09458aa65bb768afde87af9de96038c16a86b3"
+      "sha256": "56fe09daafb6e5713afd74c0708ef7caebc85de3e8a3c8b3ac0c1acded308d3a"
     },
     {
       "target": "apps/ios/CodexDisplay/CodexFileChangeAction.swift",
@@ -333,10 +333,6 @@
     {
       "target": "apps/ios/CodexDisplay/CodexFilePresentation.swift",
       "sha256": "a9a764bada62f675ac3656845057f9b6d868473e42983ffc5cf16ca1c1dd91ca"
-    },
-    {
-      "target": "apps/ios/CodexDisplay/CodexPaperMarkdownRenderer.swift",
-      "sha256": "5ae3010a8b0832806fe126c4e60a1382745d66f420db330d8a6f90e73dffb486"
     },
     {
       "target": "apps/ios/CodexDisplay/CodexPaperPreparation.swift",
@@ -368,7 +364,7 @@
     },
     {
       "target": "apps/ios/CodexDisplay/CodexTranscriptCells.swift",
-      "sha256": "55fb8b1e3bd7a8cc5b1684cefb3b775b5305dd940407b0a987ee51fa61d06ea4"
+      "sha256": "5294e5f158c10fbb25f0456136572df50e4f29dc2a686be7d2e9e79ab74b15bb"
     },
     {
       "target": "apps/ios/CodexDisplay/CodexTranscriptCollectionView.swift",
@@ -403,10 +399,6 @@
       "sha256": "f3f0f8d8ea05bc1732f6f31d1e98a7ac4ee7d435d32acd86c8be95cee272e524"
     },
     {
-      "target": "apps/ios/CursorDisplay/CursorMarkdownNSRenderer.swift",
-      "sha256": "9cb3f55deea5bf368c64125ec7d9e210330afb728e891f593c521a07b716e78d"
-    },
-    {
       "target": "apps/ios/CursorDisplay/CursorPaperFooter.swift",
       "sha256": "95cfd226124202a4a09bd1a0b766fb0b3530926a645bae0ee10db2f7091c7acc"
     },
@@ -416,7 +408,7 @@
     },
     {
       "target": "apps/ios/CursorDisplay/CursorTranscriptList.swift",
-      "sha256": "8d6f27ac0ab2823274e955e2335d3034dbaa9c3ea9ca973736943c4c21c8fdb6"
+      "sha256": "4267af5ebd5352a645af622c847806a306c9e1ea09215e3798e4d4ed40ab13a5"
     },
     {
       "target": "apps/ios/CursorDisplay/CursorTranscriptPresentation.swift",
@@ -820,11 +812,19 @@
     },
     {
       "target": "apps/ios/Shared/EnginePresentation.swift",
-      "sha256": "1aaefc98dcfa5705a48a1a1787710f466f7130d5db751b6bed94d409c6fbc5e1"
+      "sha256": "30f59bb332c5230999666bc3cf712eb7be9500ab52dbcbd78718d1038a01a014"
     },
     {
       "target": "apps/ios/Shared/HostedPairingCode.swift",
       "sha256": "cb19e03e675d72b36e9fa4c4dd8c27390e8326a48e17f97ea9e76f5c53be9613"
+    },
+    {
+      "target": "apps/ios/Shared/PaperMarkdownRenderer.swift",
+      "sha256": "e0c09428608a226a942299c4cd9b4e59e3e6da086ce312bd87bb1ef9d384566d"
+    },
+    {
+      "target": "apps/ios/Shared/PaperMarkdownSyntax.swift",
+      "sha256": "4dfd5a9f1cec698188401205f78722d63f045fc5de67a2b5c1ec9e805e422383"
     },
     {
       "target": "apps/ios/Shared/SelfHostedSessions.swift",
@@ -2387,6 +2387,10 @@
       "sha256": "1248d953ab4fb6597b88068f7d0baa4e6f64f20bdcea5edd21b75d9c7fb54908"
     },
     {
+      "target": "apps/nexting/ios/Tests/SharedMarkdownTests.swift",
+      "sha256": "8523886876115e0a640f014e409e25dcf528e1fb178df23a096e92096149ec3d"
+    },
+    {
       "target": "apps/nexting/ios/Tests/SimulatorPairingTests.swift",
       "sha256": "fdbb53c37fdcbdf7c7f020d64033cfced55b2c21adefa89f415302bfd5257f1a"
     },
@@ -2876,7 +2880,7 @@
     },
     {
       "target": "docs/licenses/DEPENDENCIES.md",
-      "sha256": "347495e320784f400876f44a10b3bde29d2f09b20547c4782b7248439acf4be9"
+      "sha256": "a85ef8a89d421420cce84093e22d7a40de9f1e556fe9d64820a7adfce5cfb2d8"
     },
     {
       "target": "docs/licenses/THIRD-PARTY-LUCIDE.txt",

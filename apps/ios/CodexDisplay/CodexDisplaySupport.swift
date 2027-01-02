@@ -300,7 +300,7 @@ enum CodexPaperMetrics {
 
     /// A text-size change re-renders the paper's cached Markdown.
     @MainActor static func purgeMarkdownCaches() {
-        CodexPaperMarkdownRenderer.purgeCachedRenders()
+        PaperMarkdownRenderer.codex.purgeCachedRenders()
         CodexMarkdownNSRenderer.purgeCachedRenders()
     }
 }

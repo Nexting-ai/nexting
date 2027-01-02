@@ -279,7 +279,7 @@ enum CodexMarkdownNSRenderer {
         let key = "\(isStreaming ? "1" : "0")\u{1}\(markdown)" as NSString
         if let hit = cache.object(forKey: key) { return ChatPaperTypography.applying(hit) }
 
-        let source = CodexPaperMarkdownRenderer.render(markdown, isStreaming: isStreaming)
+        let source = PaperMarkdownRenderer.codex.render(markdown, isStreaming: isStreaming)
         let out = NSMutableAttributedString(attributedString: source)
         let full = NSRange(location: 0, length: out.length)
 
@@ -422,7 +422,7 @@ private final class CodexTranscriptTextView: UITextView, UIEditMenuInteractionDe
     }
 
     private func activateLink(_ url: URL) {
-        if let code = CodexPaperMarkdownRenderer.codeBlockContent(for: url) {
+        if let code = PaperMarkdownRenderer.codex.codeBlockContent(for: url) {
             copy(code)
             return
         }

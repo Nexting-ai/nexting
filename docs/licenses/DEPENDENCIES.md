@@ -129,7 +129,7 @@ Declared in `apps/ios/project.yml` and resolved by Xcode. Used only by the Claud
 
 | Package / Asset | Version | Declared license | Bundled third-party content | Consumer |
 | --- | --- | --- | --- | --- |
-| Highlightr (`raspu/Highlightr`) | `2.3.0` | MIT | `highlight.js`, BSD-3-Clause | `CCMarkdownNSRenderer`, `CodexPaperMarkdownRenderer`, and `CursorMarkdownNSRenderer` code highlighting |
+| Highlightr (`raspu/Highlightr`) | `2.3.0` | MIT | `highlight.js`, BSD-3-Clause | `CCMarkdownNSRenderer` and shared Codex/Cursor `PaperMarkdownRenderer` code highlighting |
 | SwiftMath (`mgriebling/SwiftMath`) | `1.7.3` | MIT | Math fonts under their own licenses in `mathFonts.bundle` (iosMath MathChat MIT notice plus each font's license file) | `MathRenderer` LaTeX blocks |
 | Lucide icons (`Lucide-*.symbolset`) | Vendored assets | ISC (with Feather MIT derivations) | Full notice in [`THIRD-PARTY-LUCIDE.txt`](THIRD-PARTY-LUCIDE.txt), bundled in the iOS app | `apps/ios/Lite` UI iconography |
 | Lucide icon paths (`shared/lucide/icons.ts`) | `0.576.0` | ISC (with Feather MIT derivations) | Full notice in [`shared/lucide/LICENSE`](../../shared/lucide/LICENSE) | Icon data for React clients |

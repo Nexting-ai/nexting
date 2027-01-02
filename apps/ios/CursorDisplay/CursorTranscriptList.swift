@@ -687,7 +687,7 @@ final class CursorTranscriptCollectionView: UIView, UICollectionViewDataSource,
         let rowAnchor = pinned ? nil : TranscriptViewportAnchor.capture(
             in: collectionView, ids: items.map(\.id), flipped: false,
             survivingIds: textAnchor.map { tileIds(forRow: $0.row) })
-        CursorMarkdownNSRenderer.purgeCachedRenders()
+        PaperMarkdownRenderer.cursor.purgeCachedRenders()
         markdownCache.removeAll()
         imageCache.removeAll()
         // Committed assistant pages bake character ranges + tile heights from
@@ -2724,7 +2724,7 @@ private final class CursorRowCell: UICollectionViewCell, UITextViewDelegate {
     }
 
     func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem, defaultAction: UIAction) -> UIAction? {
-        if case .link(let url) = textItem.content, let code = CursorMarkdownNSRenderer.codeBlockContent(for: url) {
+        if case .link(let url) = textItem.content, let code = PaperMarkdownRenderer.cursor.codeBlockContent(for: url) {
             return UIAction(title: L10n.Cursor.copyReply) { _ in UIPasteboard.general.string = code }
         }
         guard case .link(let url) = textItem.content, CursorLoopbackLink.isLoopback(url)

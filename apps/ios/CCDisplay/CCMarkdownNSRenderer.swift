@@ -137,7 +137,7 @@ enum CCMarkdownNSRenderer {
         if let hit = segmentCache.object(forKey: key) { return scaleSegments(hit.segs) }
 
         var result: [RenderedSegment] = []
-        let segs = splitCodeBlocks(prepared)
+        let segs = PaperMarkdownSyntax.splitCodeBlocks(prepared)
 
         for (idx, seg) in segs.enumerated() {
             let isLast = idx == segs.count - 1
@@ -239,7 +239,7 @@ enum CCMarkdownNSRenderer {
         if let hit = cache.object(forKey: key) { return ChatPaperTypography.applying(hit) }
 
         let out = NSMutableAttributedString()
-        for seg in splitCodeBlocks(prepared) {
+        for seg in PaperMarkdownSyntax.splitCodeBlocks(prepared) {
             if seg.isCodeBlock {
                 if out.length > 0 { out.append(newline) }
                 out.append(renderCodeBlock(seg.content, language: seg.language))
@@ -291,45 +291,6 @@ enum CCMarkdownNSRenderer {
         DispatchQueue.global(qos: .utility).async {
             for t in texts.reversed() where !t.isEmpty { _ = render(t) }
         }
-    }
-
-    // MARK: - Code Block Splitting
-
-    private struct Segment {
-        let content: String
-        let language: String?
-        let isCodeBlock: Bool
-    }
-
-    private static func splitCodeBlocks(_ text: String) -> [Segment] {
-        var segments: [Segment] = []
-        let pattern = "```([a-zA-Z]*)\n?([\\s\\S]*?)```"
-        guard let regex = try? NSRegularExpression(pattern: pattern) else {
-            return [Segment(content: text, language: nil, isCodeBlock: false)]
-        }
-
-        var lastEnd = text.startIndex
-        let nsRange = NSRange(text.startIndex..., in: text)
-        regex.enumerateMatches(in: text, range: nsRange) { match, _, _ in
-            guard let match, let fullRange = Range(match.range, in: text),
-                  let langRange = Range(match.range(at: 1), in: text),
-                  let codeRange = Range(match.range(at: 2), in: text) else { return }
-
-            let before = String(text[lastEnd..<fullRange.lowerBound])
-            if !before.isEmpty { segments.append(Segment(content: before, language: nil, isCodeBlock: false)) }
-
-            let lang = String(text[langRange])
-            segments.append(Segment(
-                content: String(text[codeRange]),
-                language: lang.isEmpty ? nil : lang,
-                isCodeBlock: true
-            ))
-            lastEnd = fullRange.upperBound
-        }
-
-        let remaining = String(text[lastEnd...])
-        if !remaining.isEmpty { segments.append(Segment(content: remaining, language: nil, isCodeBlock: false)) }
-        return segments
     }
 
     // MARK: - Code Block Rendering
@@ -489,7 +450,7 @@ enum CCMarkdownNSRenderer {
             }
 
             // List item.
-            if let listItem = parseListItem(trimmed) {
+            if let listItem = PaperMarkdownSyntax.parseListItem(trimmed) {
                 if result.length > 0 { result.append(newline) }
                 let para = NSMutableParagraphStyle()
                 para.firstLineHeadIndent = 0
@@ -539,20 +500,6 @@ enum CCMarkdownNSRenderer {
             .foregroundColor: fgBright,
             .paragraphStyle: para,
         ])
-    }
-
-    private static func parseListItem(_ line: String) -> String? {
-        if line.hasPrefix("- ") { return String(line.dropFirst(2)) }
-        if line.hasPrefix("* ") { return String(line.dropFirst(2)) }
-        // Numbered list: "1. ", "2. ", etc.
-        if let dotIdx = line.firstIndex(of: "."),
-           dotIdx > line.startIndex,
-           line[line.startIndex..<dotIdx].allSatisfy(\.isNumber),
-           line.index(after: dotIdx) < line.endIndex,
-           line[line.index(after: dotIdx)] == " " {
-            return String(line[line.index(dotIdx, offsetBy: 2)...])
-        }
-        return nil
     }
 
     // MARK: - Table Rendering
@@ -778,218 +725,16 @@ enum CCMarkdownNSRenderer {
 // MARK: - Inline Scanner
 
 /// Scans text for inline markdown patterns and produces an attributed string.
-/// Ported from `MarkdownNSRenderer`'s `InlineScanner`, swapping fonts/colors for
-/// the CCTerm terminal palette.
-private final class CCInlineScanner {
-    private let text: String
-    private let baseAttributes: [NSAttributedString.Key: Any]
-    private let isStreaming: Bool
-    private var index: String.Index
-    private let result = NSMutableAttributedString()
-    private var plainBuffer = ""
+private typealias CCInlineScanner = PaperInlineScanner<CCInlineStyle>
 
-    init(text: String, baseAttributes: [NSAttributedString.Key: Any], isStreaming: Bool = false) {
-        self.text = text
-        self.baseAttributes = baseAttributes
-        self.isStreaming = isStreaming
-        self.index = text.startIndex
-    }
-
-    func scan() -> NSAttributedString {
-        while index < text.endIndex {
-            let ch = text[index]
-
-            // Bold+Italic or Bold: **
-            if ch == "*", peek(1) == "*" {
-                if peek(2) == "*", let content = scanDelimited("***") {
-                    flushPlain()
-                    appendStyled(content, font: CCMarkdownNSRenderer.boldItalicBodyFont)
-                    continue
-                }
-                if let content = scanDelimited("**") {
-                    flushPlain()
-                    appendStyled(content, font: CCMarkdownNSRenderer.bodyFont(.semibold))
-                    continue
-                }
-            }
-
-            // Italic: *
-            if ch == "*", peek(1) != "*", peek(1) != " ", peek(1) != nil {
-                if let content = scanDelimited("*") {
-                    flushPlain()
-                    appendStyled(content, font: CCMarkdownNSRenderer.italicBodyFont)
-                    continue
-                }
-            }
-
-            // Inline code: `
-            if ch == "`", peek(1) != "`" {
-                if let content = scanDelimited("`") {
-                    flushPlain()
-                    appendCode(content)
-                    continue
-                }
-            }
-
-            // Image: ![alt](url) — skip entirely (images render separately in the media stack).
-            if ch == "!", peek(1) == "[" {
-                if scanImageMarkdown() != nil {
-                    flushPlain()
-                    continue
-                }
-            }
-
-            // Link: [text](url)
-            if ch == "[" {
-                if let (linkText, url) = scanLink() {
-                    flushPlain()
-                    appendLink(linkText, url: url)
-                    continue
-                }
-            }
-
-            // Inline math: \( … \) or $ … $ — skipped while streaming (rendered
-            // once on the committed frame, same precedent as Highlightr).
-            if !isStreaming, ch == "\\" || ch == "$" {
-                if let (latex, end) = MathRenderer.matchInlineMath(text, at: index) {
-                    let font = (baseAttributes[.font] as? UIFont) ?? CCMarkdownNSRenderer.bodyFont()
-                    let color = (baseAttributes[.foregroundColor] as? UIColor) ?? CCMarkdownNSRenderer.fgBright
-                    if ChatCrashProofPolicy.shouldRenderMath(latex),
-                       let math = MathRenderer.attachment(latex: latex, display: false, font: font, color: color) {
-                        flushPlain()
-                        // Inherit the line's paragraph style so the single attachment
-                        // char doesn't get a divergent one from a later re-skin pass.
-                        let m = NSMutableAttributedString(attributedString: math)
-                        if let ps = baseAttributes[.paragraphStyle] {
-                            m.addAttribute(.paragraphStyle, value: ps, range: NSRange(location: 0, length: m.length))
-                        }
-                        result.append(m)
-                        index = end
-                        continue
-                    }
-                }
-            }
-
-            plainBuffer.append(ch)
-            advance()
-        }
-
-        flushPlain()
-        return result
-    }
-
-    // MARK: - Helpers
-
-    private func peek(_ offset: Int) -> Character? {
-        guard let idx = text.index(index, offsetBy: offset, limitedBy: text.endIndex) else { return nil }
-        return idx < text.endIndex ? text[idx] : nil
-    }
-
-    private func advance() {
-        index = text.index(after: index)
-    }
-
-    private func flushPlain() {
-        guard !plainBuffer.isEmpty else { return }
-        result.append(NSAttributedString(string: plainBuffer, attributes: baseAttributes))
-        plainBuffer = ""
-    }
-
-    /// Scan content between opening and closing delimiter (e.g., "**").
-    /// Returns the content if found, nil otherwise.
-    private func scanDelimited(_ delimiter: String) -> String? {
-        var pos = text.index(index, offsetBy: delimiter.count, limitedBy: text.endIndex) ?? text.endIndex
-        guard pos < text.endIndex else {
-            return nil
-        }
-
-        var content = ""
-        while pos < text.endIndex {
-            if text[pos...].hasPrefix(delimiter) {
-                index = text.index(pos, offsetBy: delimiter.count, limitedBy: text.endIndex) ?? text.endIndex
-                return content
-            }
-            content.append(text[pos])
-            pos = text.index(after: pos)
-        }
-
-        return nil
-    }
-
-    private func scanLink() -> (text: String, url: String)? {
-        guard text[index] == "[" else { return nil }
-        var pos = text.index(after: index)
-
-        var linkText = ""
-        while pos < text.endIndex, text[pos] != "]" {
-            linkText.append(text[pos])
-            pos = text.index(after: pos)
-        }
-        guard pos < text.endIndex else { return nil }
-        pos = text.index(after: pos) // skip ]
-
-        guard pos < text.endIndex, text[pos] == "(" else { return nil }
-        pos = text.index(after: pos)
-
-        var url = ""
-        while pos < text.endIndex, text[pos] != ")" {
-            url.append(text[pos])
-            pos = text.index(after: pos)
-        }
-        guard pos < text.endIndex else { return nil }
-        pos = text.index(after: pos) // skip )
-
-        index = pos
-        return (linkText, url)
-    }
-
-    /// Scan ![alt](url) image markdown. Returns true if matched (content is discarded).
-    private func scanImageMarkdown() -> Bool? {
-        guard text[index] == "!" else { return nil }
-        var pos = text.index(after: index) // skip !
-        guard pos < text.endIndex, text[pos] == "[" else { return nil }
-        pos = text.index(after: pos) // skip [
-
-        while pos < text.endIndex, text[pos] != "]" {
-            pos = text.index(after: pos)
-        }
-        guard pos < text.endIndex else { return nil }
-        pos = text.index(after: pos) // skip ]
-
-        guard pos < text.endIndex, text[pos] == "(" else { return nil }
-        pos = text.index(after: pos) // skip (
-
-        while pos < text.endIndex, text[pos] != ")" {
-            pos = text.index(after: pos)
-        }
-        guard pos < text.endIndex else { return nil }
-        pos = text.index(after: pos) // skip )
-
-        index = pos
-        return true
-    }
-
-    private func appendStyled(_ content: String, font: UIFont) {
-        var attrs = baseAttributes
-        attrs[.font] = font
-        result.append(NSAttributedString(string: content, attributes: attrs))
-    }
-
-    private func appendCode(_ content: String) {
-        var attrs = baseAttributes
-        attrs[.font] = CCMarkdownNSRenderer.codeFont
-        attrs[.foregroundColor] = CCMarkdownNSRenderer.fgBright
-        attrs[.backgroundColor] = CCTermUI.bgRaise
-        result.append(NSAttributedString(string: content, attributes: attrs))
-    }
-
-    private func appendLink(_ text: String, url: String) {
-        var attrs = baseAttributes
-        attrs[.foregroundColor] = CCTermUI.blue
-        attrs[.underlineStyle] = NSUnderlineStyle.single.rawValue
-        if let linkURL = URL(string: url) {
-            attrs[.link] = linkURL
-        }
-        result.append(NSAttributedString(string: text, attributes: attrs))
-    }
+private enum CCInlineStyle: PaperInlineStyle {
+    static var bodyFont: UIFont { CCMarkdownNSRenderer.bodyFont() }
+    static var boldFont: UIFont { CCMarkdownNSRenderer.bodyFont(.semibold) }
+    static var italicFont: UIFont { CCMarkdownNSRenderer.italicBodyFont }
+    static var boldItalicFont: UIFont { CCMarkdownNSRenderer.boldItalicBodyFont }
+    static var codeFont: UIFont { CCMarkdownNSRenderer.codeFont }
+    static var textColor: UIColor { CCMarkdownNSRenderer.fgBright }
+    static var codeColor: UIColor { CCMarkdownNSRenderer.fgBright }
+    static var inlineCodeBackground: UIColor { CCTermUI.bgRaise }
+    static var linkColor: UIColor { CCTermUI.blue }
 }

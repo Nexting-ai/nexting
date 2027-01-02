@@ -2832,7 +2832,7 @@ enum CursorMarkdownPaint {
         // The production chat renderer (apps/ios/CursorDisplay) draws the body.
         let purpose: ChatCrashProofPolicy.Purpose = isStreaming ? .streaming : .transcript
         let layoutText = ChatCrashProofPolicy.layoutMarkdown(markdown, purpose: purpose)
-        let source = CursorMarkdownNSRenderer.render(layoutText, isStreaming: isStreaming)
+        let source = PaperMarkdownRenderer.cursor.render(layoutText, isStreaming: isStreaming)
         let out = NSMutableAttributedString(attributedString: source)
         let full = NSRange(location: 0, length: out.length)
         out.enumerateAttribute(.link, in: full) { value, range, _ in
