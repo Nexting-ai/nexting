@@ -2903,8 +2903,12 @@
       "sha256": "683180988dba09342cc468fd4de4ab713ec8dec6ac03d7642e452270dc8d04b9"
     },
     {
+      "target": "apps/web/test/browser-fixture.ts",
+      "sha256": "5d3c98eaa4de1047a841e491eacce9d909bb7e503b0aafd54be7abe6079090b3"
+    },
+    {
       "target": "apps/web/test/browser.test.ts",
-      "sha256": "37f972de5cf3d5bc9742d16222859eb6ffff1236dca38b097e6dd176045272da"
+      "sha256": "69ae3217e20da7ce085951e64f4a53abd36dc1e621b4dcab3cd69be6e75f3b02"
     },
     {
       "target": "apps/web/test/cc-transcript.test.ts",
@@ -2979,12 +2983,12 @@
       "sha256": "c7b63e2bb29c917fac4d1d9cee77c6c4f30b032421cce10c024a463a5dcda5b8"
     },
     {
-      "target": "apps/web/test/history-browser-fixture.ts",
-      "sha256": "4a32ba4e52baa70551a74bf2c23de411858dce760112ebc039a13ad8d5058536"
+      "target": "apps/web/test/helpers/synthetic-bridge-queue.ts",
+      "sha256": "f551187c4f7f31086af10f51b425611120dae3bee7e12631123e2c204b100502"
     },
     {
       "target": "apps/web/test/history-browser.test.ts",
-      "sha256": "9636978ad2216fc7764e2befd13e0e04ff77f053ad5c9aee213d78fd93792dc9"
+      "sha256": "1c4cd85c3650165faef262c087a29be3456d44b7b971ab1c01786613631e1c1d"
     },
     {
       "target": "apps/web/test/history.test.ts",
@@ -3029,6 +3033,10 @@
     {
       "target": "apps/web/test/session-identity.test.ts",
       "sha256": "1dbf22f83ff32498ae2be9a17f8c2783df2eb76bf5867d1c6018cace97cb5e62"
+    },
+    {
+      "target": "apps/web/test/synthetic-bridge-queue.test.ts",
+      "sha256": "079a1479467b59db4e335c1fe1cf3d918947c102514e11a9b237797b5bf1378e"
     },
     {
       "target": "apps/web/tsconfig.json",

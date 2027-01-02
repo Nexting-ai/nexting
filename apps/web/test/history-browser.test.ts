@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fixture, eventually, loaded, SESSION, TITLE } from './history-browser-fixture.js';
+import { fixture, eventually, loaded, SESSION, TITLE } from './browser-fixture.js';
 const epoch = 'a'.repeat(32);
 const cursor = { kind: 'native-v1', sequence: 101, eventId: 'event-100', digest: 'synthetic' };
 for (const engine of ['cc', 'codex', 'cursor', 'grok'] as const) test(`history browser: ${engine} earlier page preserves position, live suffix and failure content`, { timeout: 60_000 }, async t => {
-  const f = await fixture(t, engine); const { page } = f;
+  const f = await fixture(t, engine, { history: 'manual' }); const { page } = f;
   const requestType = engine === 'cursor' ? 'cursor_load_history' : engine === 'grok' ? 'gb_history' : 'cc_get_transcript';
   const reads = () => f.commands.filter(frame => frame.type === requestType);
   const reply = (request: Record<string, any>, start: number, count: number, error = false) => {
@@ -57,7 +57,7 @@ for (const engine of ['cc', 'codex', 'cursor', 'grok'] as const) test(`history b
 });
 
 test('history browser: stale pages cannot cross conversation, connection or pairing generations', { timeout: 60_000 }, async t => {
-  const f = await fixture(t, 'codex'); const { page } = f;
+  const f = await fixture(t, 'codex', { history: 'manual' }); const { page } = f;
   const other = 'synthetic-second-session'; await f.addSession(other, 'Second synthetic conversation');
   const reads = () => f.commands.filter(frame => frame.type === 'cc_get_transcript');
   const reply = (request: Record<string, any>, text: string, startIndex = 10) => f.send({ type: 'cc_transcript_result', sessionId: request.sessionId, requestId: request.requestId,
