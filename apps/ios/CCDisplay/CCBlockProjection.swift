@@ -214,23 +214,7 @@ enum CCBlockProjection {
             let entryId = e.uuid ?? "history:\(abs)"
             entryStart.append(out.count)
             if e.kind == "user_text" { turnStart = parseTS(e.timestamp) }
-            let kind: CCBlock.Kind?
-            switch e.kind {
-            case "user_text": kind = .user
-            case "assistant_text": kind = .assistant
-            // The CLI never persists thinking content; committed thinking is
-            // empty and would paint a second spinner-like row.
-            case "thinking":
-                let body = (e.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                kind = body.isEmpty ? nil : .thinking
-            case "tool_use": kind = .toolUse
-            case "tool_result": kind = .toolResult
-            case "image": kind = .image
-            // A terminal-side mid-turn interrupt (Esc) is a subtle dim row.
-            case "system": kind = e.subtype == "turn_aborted" ? .system : nil
-            default: kind = nil
-            }
-            guard let k = kind else { continue }
+            guard let k = CCEntryPresentation.kind(e.kind, text: e.text, subtype: e.subtype) else { continue }
             let text: String
             switch e.kind {
             case "tool_use": text = e.inputJson ?? ""
@@ -247,9 +231,10 @@ enum CCBlockProjection {
             }
             let attachments = k == .user ? (e.media?.attachments ?? []) : []
             if !attachments.isEmpty {
-                visible = userBubbleText(
+                visible = CCEntryPresentation.userBubbleText(
                     text: e.media?.attachmentsOnly == true ? "" : visible,
-                    attachments: attachments)
+                    files: attachments.filter { !$0.isImageAttachment }.map(\.filename),
+                    placeholder: L10n.CC.attachmentOnlyPlaceholder)
             }
             var block = CCBlock(id: entryId, kind: k, text: visible,
                                 toolName: e.name, media: attachments.isEmpty ? e.media : nil,
@@ -267,7 +252,7 @@ enum CCBlockProjection {
                 block.hiddenOnOfficialWindow = true
             }
             if e.kind == "assistant_text" {
-                block.statsLine = statsLine(tokens: e.outputTokens,
+                block.statsLine = ChatTranscriptFormatting.statsLine(tokens: e.outputTokens,
                                             started: turnStart,
                                             finished: parseTS(e.timestamp))
             }
@@ -289,7 +274,7 @@ enum CCBlockProjection {
             var row = 1
             for (offset, attachment) in attachments.enumerated() where attachment.isImageAttachment {
                 var image = CCBlock(
-                    id: attachmentBlockId(entryId: entryId, offset: offset),
+                    id: CCEntryPresentation.attachmentBlockId(entryId: entryId, offset: offset),
                     kind: .image, text: attachment.filename ?? "[image]",
                     toolName: nil, media: attachment, isError: false, streamKey: nil)
                 image.isUserImage = true
@@ -308,31 +293,10 @@ enum CCBlockProjection {
         return (out, BlockCarry(turnStart: turnStart, hideFollowing: hideFollowing, openAsk: openAsk), backPatches)
     }
 
-    static func attachmentBlockId(entryId: String, offset: Int) -> String {
-        "\(entryId)#att\(offset)"
-    }
-
-    static func attachmentOwnerId(_ blockId: String) -> String? {
-        guard let range = blockId.range(of: "#att", options: .backwards),
-              Int(blockId[range.upperBound...]) != nil else { return nil }
-        return String(blockId[..<range.lowerBound])
-    }
-
-    /// Bubble text: what the person wrote, then each file attachment by name.
-    static func userBubbleText(text: String, attachments: [CCTranscriptMedia]) -> String {
-        var parts: [String] = []
-        let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !typed.isEmpty { parts.append(typed) }
-        let files = attachments.filter { !$0.isImageAttachment }
-            .map { "📎 " + ($0.filename ?? "file") }
-        if !files.isEmpty { parts.append(files.joined(separator: "\n")) }
-        return parts.isEmpty ? L10n.CC.attachmentOnlyPlaceholder : parts.joined(separator: "\n\n")
-    }
-
     // MARK: - Activity (CCSessionModel.applyActivity / shouldShowWorkingRow)
 
     static func shapeTail(_ blocks: [CCBlock]) -> CCBlock? {
-        blocks.last(where: { attachmentOwnerId($0.id) == nil }) ?? blocks.last
+        blocks.last(where: { CCEntryPresentation.attachmentOwnerId($0.id) == nil }) ?? blocks.last
     }
 
     /// tool_use rows after the last tool_result are still executing while the
@@ -378,18 +342,5 @@ enum CCBlockProjection {
     static func parseTS(_ s: String?) -> Date? {
         guard let s else { return nil }
         return tsParser.date(from: s) ?? tsParserWhole.date(from: s)
-    }
-
-    /// "↓ 1.2k tokens · 19s" — real numbers from the transcript.
-    static func statsLine(tokens: Int?, started: Date?, finished: Date?) -> String? {
-        var parts: [String] = []
-        if let n = tokens {
-            parts.append(n >= 1000 ? String(format: "↓ %.1fk tokens", Double(n) / 1000) : "↓ \(n) tokens")
-        }
-        if let a = started, let b = finished {
-            let secs = Int(b.timeIntervalSince(a).rounded())
-            if secs > 0 { parts.append("\(secs)s") }
-        }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }

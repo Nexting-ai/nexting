@@ -176,7 +176,7 @@
     },
     {
       "target": "apps/ios/CCDisplay/CCBlockProjection.swift",
-      "sha256": "da16de4aa4fd93391bb01cfea4b712661cffa73cc98d0458c8d5ce26be51d7b5"
+      "sha256": "d90d1f83fa2c518ad517670f5b8278c1e7c6005760ada6d638d5dd00f2b724af"
     },
     {
       "target": "apps/ios/CCDisplay/CCDisplay-Bridging-Header.h",
@@ -188,7 +188,11 @@
     },
     {
       "target": "apps/ios/CCDisplay/CCDisplaySupport.swift",
-      "sha256": "bc8dc9a879eff69ab01c5755058fe3fafd246e3809d9b3f3d7ee854108fe5934"
+      "sha256": "1d9533660e6cdc3fbaed716e53cc7368790f3279e3eda7e6f3cc30730e91be64"
+    },
+    {
+      "target": "apps/ios/CCDisplay/CCEntryPresentation.swift",
+      "sha256": "5f58b62145af287ea04bfa9831994a6bbc842fdd67e0954b019273c0ff887d5f"
     },
     {
       "target": "apps/ios/CCDisplay/CCMarkdownNSRenderer.swift",
@@ -328,7 +332,7 @@
     },
     {
       "target": "apps/ios/CodexDisplay/CodexBlockProjection.swift",
-      "sha256": "a45a07b1e94c0884cccea0ea5852e825141e3645a541beebc909b005424fac77"
+      "sha256": "ac2cfbdb83d376bf17c627ed1defccf1e5df5ba77acd04e2b82b50a48f5efbfd"
     },
     {
       "target": "apps/ios/CodexDisplay/CodexDiffReviewViewController.swift",
@@ -832,7 +836,7 @@
     },
     {
       "target": "apps/ios/Lite/SessionSettingsDrawer.swift",
-      "sha256": "1a7d5f90fb9ea369e1bdf2a69d61891e5120c41a14be3087c7f6ec993515332c"
+      "sha256": "6223735b2ae1442cd4ab5a708c10e884e05182f5f2de30b089b8a97013153ab5"
     },
     {
       "target": "apps/ios/Lite/SessionTransport+Files.swift",
@@ -883,12 +887,24 @@
       "sha256": "219ce873b0cfb1b9f7ff9c960f19744a67e30d70f20d1ec772353122f89302d4"
     },
     {
+      "target": "apps/ios/Shared/ChatPaperStyle.swift",
+      "sha256": "c4c096c75ee52ef4c699fca1074bc5475abf5a11069f37de356a9df2ace3a4fb"
+    },
+    {
       "target": "apps/ios/Shared/ChatPaperTypography.swift",
       "sha256": "debeccde73851d0da72210d6365e34a49c376cf1c41e40deaf91e0acf622f460"
     },
     {
+      "target": "apps/ios/Shared/ChatSessionTitle.swift",
+      "sha256": "032b9b34e02ba068a639a8ebd577da13041056a321ba8b99925390cb522fa4b9"
+    },
+    {
       "target": "apps/ios/Shared/ChatTextScalePolicy.swift",
       "sha256": "4d71f667f5f00aeecac0e8a17148f68210877ad27d7906d24aeee8c2dfb8000e"
+    },
+    {
+      "target": "apps/ios/Shared/ChatTranscriptFormatting.swift",
+      "sha256": "15d5fffa93779baff625d7681229f44e3a9a7516e1e95ccceb84c3eceb761ca8"
     },
     {
       "target": "apps/ios/Shared/CodexSidebarPolicy.swift",
@@ -920,7 +936,7 @@
     },
     {
       "target": "apps/ios/Shared/EnginePresentation.swift",
-      "sha256": "3019d945699fe773c8e0ec3ec5cc6bea1b92a7453647fd8cf51a03a2d20fa815"
+      "sha256": "e7f122608656752e1b1bb8803a06fefc877b7355549414ac9b40f4c4d1b758da"
     },
     {
       "target": "apps/ios/Shared/GrokMarkdown.swift",
@@ -955,6 +971,10 @@
       "sha256": "bfad783795639ae8cb32c12064530aec1c6d1f534d4035f5c9e82ccf83d43f4e"
     },
     {
+      "target": "apps/ios/Shared/NextingSendMarker.swift",
+      "sha256": "4d089d3475a660567d63bf0ff7d089b0ebfffa99465a632c1a5980f9573d5be0"
+    },
+    {
       "target": "apps/ios/Shared/PaperMarkdownBody.swift",
       "sha256": "0b8662f90bf3be5a5956a33c45baae19cde0765838d3a33d1a1259fbf2c85bd5"
     },
@@ -977,6 +997,10 @@
     {
       "target": "apps/ios/Shared/SessionModeManagement.swift",
       "sha256": "40f9a082af4994655a3674c5bc22d283eec4fde9cbcfe0bcfce2eaefea766a06"
+    },
+    {
+      "target": "apps/ios/Shared/SettingsPresentation.swift",
+      "sha256": "85e23048a8160048ab57b434fbf9d91e1c5c73deeb6e8da4df8bdcd69ccbc93b"
     },
     {
       "target": "apps/ios/Shared/TextScaleSection.swift",
@@ -1040,7 +1064,7 @@
     },
     {
       "target": "apps/ios/Tests/SessionPresentationTests.swift",
-      "sha256": "26d37f66e5977bf8efe0be47ccebe8381552ee9195ae3294eec22e89b338e0e4"
+      "sha256": "a9cc1e1bf42624f25fea8b6c17efef9c6bc7b9764afc98851a7b0ecdbca8a327"
     },
     {
       "target": "apps/nexting/android/build.gradle.kts",

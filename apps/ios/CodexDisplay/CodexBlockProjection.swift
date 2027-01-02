@@ -249,27 +249,10 @@ enum CodexBlockProjection {
         return tsParser.date(from: s) ?? ISO8601DateFormatter().date(from: s)
     }
 
-    /// "↓ 1.2k tokens · 19s" — real numbers from the rollout.
-    private static func statsLine(tokens: Int?, started: Date?, finished: Date?) -> String? {
-        var parts: [String] = []
-        if let n = tokens {
-            parts.append(n >= 1000 ? String(format: "↓ %.1fk tokens", Double(n) / 1000) : "↓ \(n) tokens")
-        }
-        if let a = started, let b = finished {
-            let secs = Int(b.timeIntervalSince(a).rounded())
-            if secs > 0 { parts.append("\(secs)s") }
-        }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
-    }
-
     private static func contextCompactedText(_ e: CodexWireBlock) -> String {
-        var parts: [String] = []
-        if let tokens = e.totalTokens { parts.append(CodexTUIFormatting.tokenText(tokens)) }
-        if let items = e.replacementHistoryItems {
-            parts.append(L10n.isZh ? "\(items) 条上下文" : "\(items) history items")
-        }
-        let base = L10n.isZh ? "Codex 已压缩上下文" : "Codex compacted context"
-        return parts.isEmpty ? base : "\(base) · \(parts.joined(separator: " · "))"
+        ChatTranscriptFormatting.compactedText(
+            tokens: e.totalTokens.map(CodexTUIFormatting.tokenText),
+            items: e.replacementHistoryItems, isZh: L10n.isZh)
     }
 
     static func subagentLabel(_ activity: CodexSubagentActivity) -> String {
@@ -350,7 +333,7 @@ enum CodexBlockProjection {
             if e.kind == "reasoning_summary" { block.streamKey = e.uuid }
             if e.kind == "assistant_text" {
                 block.sourceMessageId = e.uuid
-                block.statsLine = statsLine(tokens: e.outputTokens, started: turnStart, finished: parseTS(e.timestamp))
+                block.statsLine = ChatTranscriptFormatting.statsLine(tokens: e.outputTokens, started: turnStart, finished: parseTS(e.timestamp))
             }
             out.append(block)
         }

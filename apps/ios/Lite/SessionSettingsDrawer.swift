@@ -58,13 +58,13 @@ struct SessionSettingsDrawer: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
               SessionLinkCard(status: link, recheck: recheck)
             }
-            settingsCategoryRow(icon: "iphone", title: devices, subtitle: origin == nil ? nil : computer) {
+            NextingSettingsCategoryRow(icon: "iphone", title: devices, subtitle: origin == nil ? nil : computer) {
               path.append(.devices)
             }.accessibilityIdentifier("settings-devices")
-            settingsCategoryRow(icon: "bell", title: notifications, subtitle: notificationStatus) {
+            NextingSettingsCategoryRow(icon: "bell", title: notifications, subtitle: notificationStatus) {
               path.append(.notifications)
             }.accessibilityIdentifier("settings-notifications")
-            settingsCategoryRow(icon: "ellipsis.circle", title: more, subtitle: copy("外观 · 字号 · 关于", "Appearance · Text Size · About")) {
+            NextingSettingsCategoryRow(icon: "ellipsis.circle", title: more, subtitle: copy("外观 · 字号 · 关于", "Appearance · Text Size · About")) {
               path.append(.more)
             }.accessibilityIdentifier("settings-more")
           }.padding(.horizontal, NextingTheme.spacingLG)
@@ -96,9 +96,9 @@ struct SessionSettingsDrawer: View {
                         copy("尚未确认连接", "Connection unconfirmed")).font(.caption).foregroundStyle(.secondary)
                     }
                   }
-                  settingsCategoryRow(icon: "arrow.up.arrow.down", title: L10n.ConnectionMode.title, subtitle: mode, action: modes)
+                  NextingSettingsCategoryRow(icon: "arrow.up.arrow.down", title: L10n.ConnectionMode.title, subtitle: mode, action: modes)
                 }
-                settingsCategoryRow(icon: "plus.circle", title: origin == nil ? copy("连接电脑", "Connect computer") : copy("更换电脑／重新配对", "Replace pairing"), action: pair)
+                NextingSettingsCategoryRow(icon: "plus.circle", title: origin == nil ? copy("连接电脑", "Connect computer") : copy("更换电脑／重新配对", "Replace pairing"), action: pair)
                 if origin != nil, remove != nil {
                   Button(copy("移除本机配对", "Remove local pairing"), role: .destructive) { confirmingRemoval = true }
                     .frame(minHeight: 44)
@@ -128,9 +128,9 @@ struct SessionSettingsDrawer: View {
               VStack(alignment: .leading, spacing: NextingTheme.spacingSM) {
                 AppearanceSection()
                 TextScaleSection()
-                settingsCategoryRow(icon: "lock.shield", title: privacy) { path.append(.privacy) }
+                NextingSettingsCategoryRow(icon: "lock.shield", title: privacy) { path.append(.privacy) }
                   .padding(.horizontal, NextingTheme.spacingLG)
-                settingsCategoryRow(icon: "info.circle", title: about, subtitle: version) { path.append(.about) }
+                NextingSettingsCategoryRow(icon: "info.circle", title: about, subtitle: version) { path.append(.about) }
                   .padding(NextingTheme.spacingLG).accessibilityIdentifier("settings-about")
               }
             case .privacy:
