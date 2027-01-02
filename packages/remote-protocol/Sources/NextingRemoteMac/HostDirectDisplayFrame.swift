@@ -80,17 +80,21 @@
         }
 
         static func grab(
-            displayId: CGDirectDisplayID
+            displayId: CGDirectDisplayID,
+            includeCursor: Bool
         ) -> (buffer: CVPixelBuffer, timestampNs: Int64)? {
             let bounds = CGDisplayBounds(displayId)
             let rect = windowListCaptureRect(displayBounds: bounds)
-            let image = imageExcludingPrivacyCovers(rect: rect)
-                ?? CGWindowListCreateImage(
+            let image = captureImage(includeCursor: includeCursor) {
+                imageExcludingPrivacyCovers(rect: rect, includeCursor: includeCursor)
+            } unfiltered: {
+                CGWindowListCreateImage(
                     rect,
                     .optionOnScreenOnly,
                     kCGNullWindowID,
                     [.bestResolution, .boundsIgnoreFraming]
                 ) ?? CGDisplayCreateImage(displayId)
+            }
             guard let image, let buffer = pixelBuffer(from: image) else {
                 return nil
             }
@@ -98,20 +102,48 @@
             return (buffer, timestampNs)
         }
 
-        /// Window-list capture continues briefly after unlock until
-        /// ScreenCaptureKit resumes. Composite every on-screen window except
-        /// the privacy covers so that gap never sends a black picture. While
-        /// locked the loginwindow shield (above the covers) is the picture.
-        static func imageExcludingPrivacyCovers(rect: CGRect) -> CGImage? {
-            guard !HostScreenLockMonitor.isLocked(),
+        /// An unfiltered retry can put a second pointer in the video. The
+        /// capture loop retries a failed snapshot on the next tick.
+        static func captureImage(
+            includeCursor: Bool, filtered: () -> CGImage?, unfiltered: () -> CGImage?
+        ) -> CGImage? {
+            if let image = filtered() { return image }
+            return includeCursor ? unfiltered() : nil
+        }
+
+        static func exclusions(
+            in windows: [[String: Any]], locked: Bool, includeCursor: Bool, registered: Set<UInt32>
+        ) -> Set<UInt32> {
+            // Keep the login window and shields intact while locked.
+            var excluded: Set<UInt32> = locked ? [] : registered.union(HostLocalPrivacyCover.windowIDs(in: windows))
+            guard !includeCursor else { return excluded }
+            let level = CGWindowLevelForKey(.cursorWindow)
+            for window in windows {
+                // The system can redact titles on the lock screen. Named
+                // status indicators share this level, and apps can be named Cursor.
+                guard (window[kCGWindowLayer as String] as? NSNumber)?.int32Value == level,
+                    let id = (window[kCGWindowNumber as String] as? NSNumber)?.uint32Value
+                else { continue }
+                let title = window[kCGWindowName as String] as? String ?? ""
+                if title == "Cursor" || title.isEmpty { excluded.insert(id) }
+            }
+            return excluded
+        }
+
+        static func imageExcludingPrivacyCovers(rect: CGRect, includeCursor: Bool = true) -> CGImage? {
+            let locked = HostScreenLockMonitor.isLocked()
+            guard !locked || !includeCursor,
                 let windows = CGWindowListCopyWindowInfo(
                     [.optionOnScreenOnly], kCGNullWindowID
                 ) as? [[String: Any]]
             else { return nil }
-            // The app's local privacy-mode covers belong to another process.
-            let excluded = HostCaptureExclusionRegistry.shared.windowIDs
-                .union(HostLocalPrivacyCover.windowIDs(in: windows))
-            guard !excluded.isEmpty else { return nil }
+            let excluded = exclusions(
+                in: windows, locked: locked, includeCursor: includeCursor,
+                registered: HostCaptureExclusionRegistry.shared.windowIDs
+            )
+            // Even if the cursor is currently absent, use exactly the
+            // enumerated IDs. It can reappear between enumeration and capture.
+            guard !includeCursor || !excluded.isEmpty else { return nil }
             return composite(rect: rect, windows: windows, excluding: excluded)
         }
 

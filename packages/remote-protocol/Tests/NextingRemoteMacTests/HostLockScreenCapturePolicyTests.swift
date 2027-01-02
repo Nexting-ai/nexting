@@ -98,6 +98,32 @@
     }
 
     @Test
+    func duplicateUnlockCannotDemoteAStartingStreamAfterALongLock() {
+        var changes = HostCaptureLockTransitions(locked: true)
+        #expect(changes.request(locked: false) == .screenCaptureKit)
+        // The poll can arrive between resetting the frame count and the first sample.
+        #expect(changes.request(locked: false) == nil)
+        #expect(changes.completed() == nil)
+        #expect(changes.request(locked: false) == nil)
+        #expect(changes.request(locked: true) == .windowList)
+        #expect(changes.completed() == nil)
+        #expect(changes.request(locked: false) == .screenCaptureKit)
+    }
+
+    @Test
+    func relockWhileRestartingWaitsForTheCurrentSwitchAndUsesLatestState() {
+        var changes = HostCaptureLockTransitions(locked: true)
+        #expect(changes.request(locked: false) == .screenCaptureKit)
+        #expect(changes.request(locked: true) == nil)
+        #expect(changes.completed() == .windowList)
+        #expect(changes.request(locked: false) == nil)
+        #expect(changes.request(locked: true) == nil)
+        #expect(changes.completed() == nil)
+        #expect(changes.request(locked: false) == .screenCaptureKit)
+        #expect(changes.completed() == nil)
+    }
+
+    @Test
     func lockScreenNotificationNamesMatchTheSystem() {
         #expect(
             HostScreenLockMonitor.lockedNotification.rawValue

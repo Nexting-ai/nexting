@@ -63,6 +63,49 @@
     }
 
     @Test
+    func directCaptureRespectsTheNegotiatedPointerOnBothSidesOfUnlock() {
+        let level = CGWindowLevelForKey(.cursorWindow)
+        func window(_ id: UInt32, _ name: String?, layer: Int32 = 0) -> [String: Any] {
+            var row: [String: Any] = [
+                kCGWindowNumber as String: id,
+                kCGWindowLayer as String: layer
+            ]
+            if let name { row[kCGWindowName as String] = name }
+            return row
+        }
+        let windows = [
+            window(1, "Cursor", layer: level), window(2, "StatusIndicator", layer: level),
+            window(3, "Cursor"), window(4, nil, layer: level),
+            window(5, "LoginWindow"), window(6, "Cover"), window(7, "Cursor", layer: level)
+        ]
+        for locked in [true, false] {
+            for features in [["cursor.local.v1"], ["cursor.sprite.v1"], ["cursor.video.v1"], []] {
+                let video = RemoteCursorCapturePolicy.burnIntoVideo(features: features)
+                let excluded = HostDirectDisplayFrame.exclusions(
+                    in: windows, locked: locked, includeCursor: video, registered: [6]
+                )
+                var expected: Set<UInt32> = locked ? [] : [6]
+                if !video { expected.formUnion([1, 4, 7]) }
+                #expect(excluded == expected)
+            }
+        }
+    }
+
+    @Test
+    func localPointerNeverRetriesWithAnUnfilteredDisplayImage() {
+        var unfiltered = false
+        let result = HostDirectDisplayFrame.captureImage(
+            includeCursor: false, filtered: { nil }, unfiltered: { unfiltered = true; return nil }
+        )
+        #expect(result == nil)
+        #expect(!unfiltered)
+        _ = HostDirectDisplayFrame.captureImage(
+            includeCursor: true, filtered: { nil }, unfiltered: { unfiltered = true; return nil }
+        )
+        #expect(unfiltered)
+    }
+
+    @Test
     func lockScreenGrabCompositesOnScreenWindowsBeforeDisplayImage() throws {
         let tests = URL(fileURLWithPath: #filePath)
         let source = tests

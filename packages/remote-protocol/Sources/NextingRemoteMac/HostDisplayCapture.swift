@@ -574,6 +574,7 @@
         private var streamingActive = false
         private var rebuildInFlight = false
         private var captureStartedAt: ContinuousClock.Instant?
+        private var lockTransitions = HostCaptureLockTransitions(locked: false)
         private var stickyWindowList = false
         private var directDisplayId: CGDirectDisplayID?
         private var windowListGeometry: HostDisplayGeometry?
@@ -652,7 +653,6 @@
             activeFrameHandler = frameHandler
             activeEventHandler = eventHandler
             recovery.reset()
-            captureStartedAt = .now
             stickyWindowList = false
             do {
                 if HostLockScreenCapturePolicy.source(
@@ -1007,8 +1007,8 @@
                     HostDiag.log("capture preparation samples=\(sample.preparationSamples) totalMs=\(sample.preparationTotalMs) maxMs=\(sample.preparationMaxMs)")
                 }
             }
-            if HostScreenLockMonitor.isLocked() {
-                await useWindowListCapture()
+            if let sessionID, HostScreenLockMonitor.isLocked() {
+                await handleScreenLockChange(true, sessionID: sessionID)
                 return
             }
             guard
@@ -1379,38 +1379,34 @@
         }
 
         private func startLockMonitor() {
+            guard let sessionID else { return }
+            lockTransitions = HostCaptureLockTransitions(locked: directSourceIsLockScreen)
             screenLockMonitor?.invalidate()
             screenLockMonitor = HostScreenLockMonitor { [weak self] locked in
-                Task { await self?.handleScreenLockChange(locked) }
+                Task { await self?.handleScreenLockChange(locked, sessionID: sessionID) }
             }
             lockPollTask?.cancel()
             lockPollTask = Task { [weak self] in
-                var lastLocked = HostScreenLockMonitor.isLocked()
-                while !Task.isCancelled {
+                while !Task.isCancelled, let self {
+                    await self.handleScreenLockChange(HostScreenLockMonitor.isLocked(), sessionID: sessionID)
                     try? await Task.sleep(for: .milliseconds(500))
-                    guard let self, !Task.isCancelled else { return }
-                    let locked = HostScreenLockMonitor.isLocked()
-                    if locked != lastLocked {
-                        lastLocked = locked
-                        await self.handleScreenLockChange(locked)
-                    }
                 }
             }
         }
 
-        private func handleScreenLockChange(_ locked: Bool) async {
-            guard sessionID != nil, !stopRequested else { return }
-            let desired = HostLockScreenCapturePolicy.source(
-                screenLocked: locked,
-                hasReceivedAnyFrame: frameSequence > 0,
-                nanosecondsSinceCaptureStart: nanosecondsSinceCaptureStart,
-                stickyWindowList: stickyWindowList
-            )
-            switch desired {
-            case .windowList:
-                await useWindowListCapture()
-            case .screenCaptureKit:
-                await useScreenCaptureKitCapture()
+        private func handleScreenLockChange(_ locked: Bool, sessionID: UUID) async {
+            guard self.sessionID == sessionID, !stopRequested else { return }
+            var next = lockTransitions.request(locked: locked)
+            while let desired = next {
+                switch desired {
+                case .windowList:
+                    await useWindowListCapture()
+                case .screenCaptureKit:
+                    stickyWindowList = false
+                    await useScreenCaptureKitCapture()
+                }
+                guard self.sessionID == sessionID, !stopRequested else { return }
+                next = lockTransitions.completed()
             }
         }
 
@@ -1422,26 +1418,33 @@
 
         private func armSilentStartWatchdog() {
             silentStartTask?.cancel()
+            guard let streamID else { return }
             silentStartTask = Task { [weak self] in
                 try? await Task.sleep(
                     for: .nanoseconds(
                         HostLockScreenCapturePolicy.silentStartNanoseconds
                     )
                 )
-                await self?.fallbackIfSilentStart()
+                guard !Task.isCancelled else { return }
+                await self?.fallbackIfSilentStart(streamID: streamID)
             }
         }
 
-        private func fallbackIfSilentStart() async {
+        private func fallbackIfSilentStart(streamID: UUID) async {
             guard
+                self.streamID == streamID,
                 !stopRequested,
-                sessionID != nil,
+                let sessionID,
                 stream != nil,
                 directCaptureTask == nil
             else {
                 return
             }
             let locked = HostScreenLockMonitor.isLocked()
+            if locked {
+                await handleScreenLockChange(true, sessionID: sessionID)
+                return
+            }
             if HostLockScreenCapturePolicy.shouldStickToWindowList(
                 screenLocked: locked,
                 hasReceivedAnyFrame: frameSequence > 0,
@@ -1482,6 +1485,7 @@
             silentStartTask?.cancel()
             livenessTask?.cancel()
             await stopScreenCaptureKitStream()
+            guard self.sessionID == sessionID, !stopRequested else { return }
             directSourceIsLockScreen = lockScreen
             if startDirectDisplayFallback(
                 profile: profile,
@@ -1501,7 +1505,7 @@
             directCaptureTask = nil
             windowListGeometry = nil
             await restart(sessionID: sessionID)
-            if stream == nil, restartTask == nil, !stopRequested {
+            if self.sessionID == sessionID, stream == nil, restartTask == nil, !stopRequested {
                 stickyWindowList = true
                 await useWindowListCapture()
             }
@@ -1553,7 +1557,7 @@
             )
             let handler = trackedFrameHandler(frameHandler)
             directCaptureTask?.cancel()
-            directCaptureTask = Task { [weak self] in
+            directCaptureTask = Task { [weak self, includeCursor] in
                 while !Task.isCancelled {
                     guard let self else { return }
                     let currentSessionID = await self.sessionID
@@ -1564,7 +1568,7 @@
                     let geo = HostDirectDisplayFrame.geometry(displayId: id)
                         ?? geometry
                     if let grabbed = HostDirectDisplayFrame.grab(
-                        displayId: id
+                        displayId: id, includeCursor: includeCursor
                     ) {
                         handler(
                             .init(
@@ -1722,6 +1726,7 @@
             let generation = diagnosticGeneration
                 ?? .init(rawValue: sessionID.uuidString.lowercased())
             let startRequested = ContinuousClock.now
+            captureStartedAt = startRequested
             let elapsedMs: @Sendable () -> Int64 = {
                 Int64((ContinuousClock.now - startRequested) / .milliseconds(1))
             }

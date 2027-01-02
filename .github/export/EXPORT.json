@@ -6564,7 +6564,7 @@
     },
     {
       "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostCaptureStreamPolicy.swift",
-      "sha256": "f6ac8cedcd90c76062f0f32700cc7b0c583e4f79323e831c0bd2a7a5ffe3584b"
+      "sha256": "fe8916862cfa6142fc3d6010219bfaf28b8f24fe3ea9384d87f3a5978e97e546"
     },
     {
       "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostCodexCopyCatalog.swift",
@@ -6604,7 +6604,7 @@
     },
     {
       "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostDirectDisplayFrame.swift",
-      "sha256": "619762cf44159ec81a114171fffcf5ac6a82caa4dcc2021eb79f797eae8fe948"
+      "sha256": "3ff08bf696ea5f75dc02225e60939fbd803156510addfc2f65b4f1946ee56140"
     },
     {
       "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostDirectSignalReplay.swift",
@@ -6612,7 +6612,7 @@
     },
     {
       "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostDisplayCapture.swift",
-      "sha256": "277e2c091d203d1d059fafd36c04556f6a4cede24f9ff121f834057db3ed1625"
+      "sha256": "359624efccfe8fb35965fdfd79b96cac064733ad82fc58b111791b9a30f0808c"
     },
     {
       "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostEnrollmentCoordinator.swift",
@@ -7652,7 +7652,7 @@
     },
     {
       "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/HostDirectDisplayFrameTests.swift",
-      "sha256": "7a42f5cf833567e983231816cfaa83be24aa8b017d563855d73fd893f901a2b6"
+      "sha256": "13c078b3fe3e0eb26568150343a5a9931c9f019787662bbf8e14e6a18af5cd38"
     },
     {
       "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/HostEnrollmentCoordinatorTests.swift",
@@ -7684,7 +7684,7 @@
     },
     {
       "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/HostLockScreenCapturePolicyTests.swift",
-      "sha256": "ba1dfcd76074cf619237d16bbf56160f7b8bec0b97c260dcdbe2de73920a9fb0"
+      "sha256": "39d26388779e99aa2aa26a8de156efb1d14807a86c9e20303f016150dae40fc3"
     },
     {
       "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/HostNextingSessionResolverTests.swift",

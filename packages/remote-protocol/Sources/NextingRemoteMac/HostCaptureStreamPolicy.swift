@@ -132,6 +132,33 @@
         case windowList
     }
 
+    /// Notifications and polling observe the same lock. Serialize their
+    /// changes across async stream restarts and keep only the latest request.
+    /// An unlock says nothing about whether the new stream has timed out.
+    struct HostCaptureLockTransitions {
+        private var locked: Bool
+        private var requested: Bool
+        private var switching = false
+
+        init(locked: Bool) {
+            self.locked = locked
+            requested = locked
+        }
+
+        mutating func request(locked next: Bool) -> HostLockScreenCaptureSource? {
+            requested = next
+            guard !switching, next != locked else { return nil }
+            switching = true
+            locked = next
+            return next ? .windowList : .screenCaptureKit
+        }
+
+        mutating func completed() -> HostLockScreenCaptureSource? {
+            switching = false
+            return request(locked: requested)
+        }
+    }
+
     enum HostLockScreenCapturePolicy {
         static let silentStartNanoseconds: Int64 =
             HostCaptureFrameLivenessPolicy.stallNanoseconds
