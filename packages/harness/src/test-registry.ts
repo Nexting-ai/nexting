@@ -18,9 +18,10 @@ export type TestRegistryRead =
 
 export const TEST_REGISTRY_ENV = "NEXTING_HARNESS_TEST_REGISTRY";
 
-export function defaultTestRegistryPath(env: NodeJS.ProcessEnv = process.env): string {
+/** Use the caller's home when inspecting an isolated workspace. An explicit registry still wins. */
+export function defaultTestRegistryPath(env: NodeJS.ProcessEnv = process.env, home?: string): string {
   const override = env[TEST_REGISTRY_ENV]?.trim();
-  return override ? path.resolve(override) : path.join(os.homedir(), ".nexting-harness", "test-sessions.json");
+  return override ? path.resolve(override) : path.join(home ?? os.homedir(), ".nexting-harness", "test-sessions.json");
 }
 
 const strings = (value: unknown): string[] =>
@@ -79,7 +80,8 @@ export function registerTestSessions(file: string, additions: Partial<TestRegist
     const current = readTestRegistry(file);
     if (current.status === "corrupt") throw new Error(`refusing to overwrite unreadable test registry ${file}: ${current.error}`);
     const next: TestRegistry = {
-      roots: union(current.registry.roots, (additions.roots ?? []).map(r => path.resolve(r))),
+      // path.resolve("") points at cwd. Only an explicit "." should register it.
+      roots: union(current.registry.roots, strings(additions.roots).map(root => path.resolve(root))),
       sessionIds: union(current.registry.sessionIds, additions.sessionIds ?? []),
     };
     const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;

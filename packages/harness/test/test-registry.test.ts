@@ -102,3 +102,25 @@ test("Rule2 a long-lived store applies registry roots, drops already-seen cards,
   fs.writeFileSync(testRegistryPath, '{"roots": [');
   expect([store.isTestSession({ sessionId: "x", workspaceDir: "/tmp/run-9/a" }), store.isTestSession({ sessionId: "x", workspaceDir: "/tmp/other" })]).toEqual([true, false]);
 });
+
+test("a caller can select a separate home without overriding an explicit registry", () => {
+  const home = tmp();
+  const override = path.join(home, "custom.json");
+  expect(defaultTestRegistryPath({}, home)).toBe(path.join(home, ".nexting-harness", "test-sessions.json"));
+  expect(defaultTestRegistryPath({ NEXTING_HARNESS_TEST_REGISTRY: "   " }, home))
+    .toBe(defaultTestRegistryPath({}, home));
+  expect(defaultTestRegistryPath({ NEXTING_HARNESS_TEST_REGISTRY: " " + override + " " }, home)).toBe(override);
+});
+
+test("blank test roots never register the caller's working directory", () => {
+  const file = path.join(tmp(), "registry.json");
+  const child = path.resolve("synthetic-project");
+  const expected = { roots: [child], sessionIds: ["case-a"] };
+  expect(registerTestSessions(file, {
+    roots: ["", "  ", "\t", " synthetic-project ", child],
+    sessionIds: ["case-a"],
+  })).toEqual(expected);
+  expect(registerTestSessions(file, { roots: ["  "] })).toEqual(expected);
+  expect(readTestRegistry(file)).toEqual({ status: "ok", registry: expected });
+  expect(registerTestSessions(file, { roots: ["."] }).roots).toEqual([child, process.cwd()]);
+});

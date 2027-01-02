@@ -5284,7 +5284,7 @@
     },
     {
       "target": "packages/harness/src/test-registry.ts",
-      "sha256": "1f41e17825c4355cc44367a2273d85dcf64b4ec4b40a8a58bf540556b0539797"
+      "sha256": "549461243ae7010f3b5e5ac7f79d2b2612748b6b5ed5740a600d3c4c6214994a"
     },
     {
       "target": "packages/harness/src/usage/claude-code.ts",
@@ -5792,7 +5792,7 @@
     },
     {
       "target": "packages/harness/test/test-registry.test.ts",
-      "sha256": "818176bcf9e689378d04af77e3bb64f146335791d7d0985faa769164135dd640"
+      "sha256": "1b14fe6c72a2ea82b7eb04f90e3d37573beb1565fb8a0f9ca34e323cee1e5193"
     },
     {
       "target": "packages/harness/test/token-usage.test.ts",
