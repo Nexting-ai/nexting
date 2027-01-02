@@ -22,6 +22,43 @@ function scan(file: string, text: string, visit: (node: Record<string, any>) => 
   walk(ast.program);
 }
 
+// Validate module specifiers on syntax nodes. The relevance dictionary also
+// contains the word "import", which is data and has no module dependency.
+function checkPortableFile(file: string, text: string, files: readonly string[]) {
+  scan(file, text, node => {
+    if (["ImportDeclaration", "ExportNamedDeclaration", "ExportAllDeclaration"].includes(node.type) && node.source) {
+      expect(node.source.value, file + " imports " + node.source.value).toMatch(/^\.\/[a-z0-9-]+\.js$/);
+      expect(files).toContain(node.source.value.replace(/^\.\//, "").replace(/\.js$/, ".ts"));
+      if (file === "contracts-v2.ts") {
+        if (node.importKind !== "type") {
+          expect(node.source.value).toBe("./engines.js");
+          for (const spec of node.specifiers) expect(["ENGINE_NAME", "isSchedulerEngine", "SchedulerEngineId"]).toContain(spec.imported.name);
+        }
+        expect(["./engines.js", "./session-cost.js", "./handoff.js"]).toContain(node.source.value);
+      }
+    }
+    if (["ImportExpression", "TSImportType", "TSImportEqualsDeclaration"].includes(node.type)) throw Error("dynamic dependency");
+    if (node.type === "Identifier" && ["process", "require", "globalThis", "fetch", "Deno", "Bun", "window"].includes(node.name))
+      throw Error(file + " accesses " + node.name);
+  });
+  expect(text, file).not.toMatch(/\bprocess\.|\brequire\(|child_process|\.kill\(/);
+}
+
+test("the portable boundary checks real dependencies even when literal data mentions imports", () => {
+  const check = (source: string) => checkPortableFile("sample.ts", source, ["facts.ts"]);
+  check('export const words = ["import", "from", "data_export_import"]; export * from "./facts.js";');
+  for (const source of [
+    'import "node:fs";',
+    'export * from "facts.js";',
+    'import type { Fact } from "./facts.ts";',
+    'export { value } from "../facts.js";',
+    'export { value } from "./missing.js";',
+    'const mod = import("./facts.js");',
+    'type Fact = import("./facts.js").Fact;',
+    'const pid = process.pid;',
+  ]) expect(() => check(source), source).toThrow();
+});
+
 test("portable files import only their siblings and use nothing of the host", () => {
   const files = fs.readdirSync(dir).filter((f) => f.endsWith(".ts"));
   expect(files.sort()).toEqual([
@@ -30,6 +67,7 @@ test("portable files import only their siblings and use nothing of the host", ()
     "attribution.ts",
     "blind-eval.ts",
     "case-redactor.ts",
+    "codex-shadow.ts",
     "consent.ts",
     "contracts-v2.ts",
     "decisions.ts",
@@ -39,6 +77,7 @@ test("portable files import only their siblings and use nothing of the host", ()
     "handoff.ts",
     "index.ts",
     "local-preference.ts",
+    "relevance.ts",
     "session-cost.ts",
     "shadow-eval.ts",
     "stats-envelope.ts",
@@ -51,24 +90,7 @@ test("portable files import only their siblings and use nothing of the host", ()
   ]);
   for (const file of files) {
     const text = fs.readFileSync(path.join(dir, file), "utf8");
-    scan(file, text, node => {
-      if (["ImportDeclaration", "ExportNamedDeclaration", "ExportAllDeclaration"].includes(node.type) && node.source) {
-        expect(files).toContain(node.source.value.replace(/^\.\//, "").replace(/\.js$/, ".ts"));
-        if (file === "contracts-v2.ts") {
-          if (node.importKind !== "type") {
-            expect(node.source.value).toBe("./engines.js");
-            for (const spec of node.specifiers) expect(["ENGINE_NAME", "isSchedulerEngine", "SchedulerEngineId"]).toContain(spec.imported.name);
-          }
-          expect(["./engines.js", "./session-cost.js", "./handoff.js"]).toContain(node.source.value);
-        }
-      }
-      if (["ImportExpression", "TSImportType", "TSImportEqualsDeclaration"].includes(node.type)) throw Error("dynamic dependency");
-      if (node.type === "Identifier" && ["process", "require", "globalThis", "fetch", "Deno", "Bun", "window"].includes(node.name))
-        throw Error(file + " accesses " + node.name);
-    });
-    const specifiers = [...text.matchAll(/(?:from\s+|import\s*\(?\s*)["']([^"']+)["']/g)].map((m) => m[1]);
-    for (const spec of specifiers) expect(spec, `${file} imports ${spec}`).toMatch(/^\.\/[a-z0-9-]+\.js$/);
-    expect(text, file).not.toMatch(/\bprocess\.|\brequire\(|child_process|\.kill\(/);
+    checkPortableFile(file, text, files);
   }
 });
 

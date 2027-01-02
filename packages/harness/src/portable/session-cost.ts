@@ -1,14 +1,13 @@
 // What it costs to carry on in a session that is already open, compared with starting a new one.
 //
 // The estimator below is the one the Nexting app runs (cost model v0.4, calibrated on measured Codex sessions:
-// cache survival against idle time, cold-resume penalty, and the rebuild cost of a fresh session). It is kept
-// identical to that copy: the golden cases in test/session-cost.test.ts were produced by it.
+// cache survival against idle time, cold-resume penalty, and the rebuild cost of a fresh session).
+// The golden cases in test/session-cost.test.ts pin the original estimates.
 //
 // It does not decide anything. `sessionCostFacts` turns the numbers into plain lines for the snapshot that the
 // deciding agent reads next to quota and to what the user said; who gets the work is that agent's call.
 //
-// `../codex-shadow.ts` carries an older copy of two helpers used here; they stay private in this file until that
-// module is folded in, so the numbers here do not move with it.
+// Both the ranking model and shadow advice use these estimates and defaults.
 
 import { ENGINE_NAME, type SchedulerEngineId } from "./engines.js";
 import type { CodexBriefSource, ContextHandoffMetadata } from "./handoff.js";
@@ -97,15 +96,15 @@ export type SessionCostConfig = {
   claudeCacheTtlMode: "1h" | "5m";
 };
 
-export const DEFAULT_SESSION_COST_CONFIG: Readonly<SessionCostConfig> = Object.freeze({
-  defaultFollowupSteps: 5,
-  codexWeights: { uncached: 1.0, cachedRead: 0.1, cacheWrite: 1.0, output: 8.0 },
-  claude1hWeights: { uncached: 1.0, cachedRead: 0.1, cacheWrite: 2.0, output: 5.0 },
-  claude5mWeights: { uncached: 1.0, cachedRead: 0.1, cacheWrite: 1.25, output: 5.0 },
-  codexExpScaleMin: 139.880922,
+/**
+ * Calibrated from the session-cost-experiment v4 dataset (23 controlled/hardening arms,
+ * 200 local Codex cache-survival transitions, 104 clean non-forked Turn-1 sessions) plus
+ * the 12-pair natural-idle boundary verification (20/40/60m at 67.5k–78.2k context).
+ */
+export const CODEX_SHADOW_CONSTANTS = Object.freeze({
+  codexSolExpScaleMin: 139.880922,
   codexAllExpScaleMin: 150.582931,
-  codexStaticPrefixTokens: 10_593.13,
-  claudeStaticPrefixTokens: 15_000,
+  staticSystemPrefixTokens: 10_593.13,
   delta0: -7_964.35,
   deltaK: 4_646.52,
   outputA: -498.96,
@@ -119,18 +118,63 @@ export const DEFAULT_SESSION_COST_CONFIG: Readonly<SessionCostConfig> = Object.f
   briefPhase1InputSavingTokens: 15_000,
   briefPhase1OutputSavingTokens: 450,
   briefSummaryOutputTokens: 250,
-  cheapMiniCostRatio: 0.1,
+  cheapMiniCostRatio: 0.10,
+  cachedReadWeight: 0.1,
+  budgetOutputWeight: 1.0,
+  billingOutputWeight: 8.0,
+  /** Pre-registered minimum expected budget savings (%) required before recommending a switch. */
   minSavingsPct: 10,
-  verifiedModel: "gpt-6.2-sol",
+  /** Verified natural-idle boundary (60m, 4/4 calibration+holdout tasks passed under both budget & 8x billing). */
   verifiedBoundaryMinIdleMs: 60 * 60_000,
   verifiedBoundaryMinContextTokens: 65_000,
   verifiedBoundaryMaxContextTokens: 85_000,
+  verifiedModel: "gpt-6.2-sol",
+  /** v4 Phase-2 conservative whitelist thresholds for high-context / long-idle Codex turns. */
   whitelistLongIdleMs: 120 * 60_000,
   whitelistLongIdleMinContextTokens: 55_000,
   whitelistDayIdleMs: 1_440 * 60_000,
   whitelistDayIdleMinContextTokens: 45_000,
   whitelistBloatedContextTokens: 140_000,
   whitelistBloatedMinSteps: 4,
+});
+
+export const DEFAULT_SESSION_COST_CONFIG: Readonly<SessionCostConfig> = Object.freeze({
+  defaultFollowupSteps: 5,
+  codexWeights: Object.freeze({
+    uncached: 1.0, cachedRead: CODEX_SHADOW_CONSTANTS.cachedReadWeight,
+    cacheWrite: 1.0, output: CODEX_SHADOW_CONSTANTS.billingOutputWeight,
+  }),
+  claude1hWeights: Object.freeze({ uncached: 1.0, cachedRead: 0.1, cacheWrite: 2.0, output: 5.0 }),
+  claude5mWeights: Object.freeze({ uncached: 1.0, cachedRead: 0.1, cacheWrite: 1.25, output: 5.0 }),
+  codexExpScaleMin: CODEX_SHADOW_CONSTANTS.codexSolExpScaleMin,
+  codexAllExpScaleMin: CODEX_SHADOW_CONSTANTS.codexAllExpScaleMin,
+  codexStaticPrefixTokens: CODEX_SHADOW_CONSTANTS.staticSystemPrefixTokens,
+  claudeStaticPrefixTokens: 15_000,
+  delta0: CODEX_SHADOW_CONSTANTS.delta0,
+  deltaK: CODEX_SHADOW_CONSTANTS.deltaK,
+  outputA: CODEX_SHADOW_CONSTANTS.outputA,
+  outputB: CODEX_SHADOW_CONSTANTS.outputB,
+  minOutputTokens: CODEX_SHADOW_CONSTANTS.minOutputTokens,
+  withinTurnStepGrowthTokens: CODEX_SHADOW_CONSTANTS.withinTurnStepGrowthTokens,
+  withinTurnGrowthCapTokens: CODEX_SHADOW_CONSTANTS.withinTurnGrowthCapTokens,
+  freshRebuildInputTokens: CODEX_SHADOW_CONSTANTS.freshRebuildInputTokens,
+  freshRebuildOutputTokens: CODEX_SHADOW_CONSTANTS.freshRebuildOutputTokens,
+  freshRebuildContextTokens: CODEX_SHADOW_CONSTANTS.freshRebuildContextTokens,
+  briefPhase1InputSavingTokens: CODEX_SHADOW_CONSTANTS.briefPhase1InputSavingTokens,
+  briefPhase1OutputSavingTokens: CODEX_SHADOW_CONSTANTS.briefPhase1OutputSavingTokens,
+  briefSummaryOutputTokens: CODEX_SHADOW_CONSTANTS.briefSummaryOutputTokens,
+  cheapMiniCostRatio: CODEX_SHADOW_CONSTANTS.cheapMiniCostRatio,
+  minSavingsPct: CODEX_SHADOW_CONSTANTS.minSavingsPct,
+  verifiedModel: CODEX_SHADOW_CONSTANTS.verifiedModel,
+  verifiedBoundaryMinIdleMs: CODEX_SHADOW_CONSTANTS.verifiedBoundaryMinIdleMs,
+  verifiedBoundaryMinContextTokens: CODEX_SHADOW_CONSTANTS.verifiedBoundaryMinContextTokens,
+  verifiedBoundaryMaxContextTokens: CODEX_SHADOW_CONSTANTS.verifiedBoundaryMaxContextTokens,
+  whitelistLongIdleMs: CODEX_SHADOW_CONSTANTS.whitelistLongIdleMs,
+  whitelistLongIdleMinContextTokens: CODEX_SHADOW_CONSTANTS.whitelistLongIdleMinContextTokens,
+  whitelistDayIdleMs: CODEX_SHADOW_CONSTANTS.whitelistDayIdleMs,
+  whitelistDayIdleMinContextTokens: CODEX_SHADOW_CONSTANTS.whitelistDayIdleMinContextTokens,
+  whitelistBloatedContextTokens: CODEX_SHADOW_CONSTANTS.whitelistBloatedContextTokens,
+  whitelistBloatedMinSteps: CODEX_SHADOW_CONSTANTS.whitelistBloatedMinSteps,
   claudeCacheTtlMode: "1h",
 });
 
@@ -145,7 +189,7 @@ function requireNonNegFinite(val: number, name: string): number {
 }
 
 /** Infer expected LLM steps K from prompt when caller omits explicit `expectedSteps`. */
-function inferExpectedSteps(prompt: string, explicit?: number): number {
+export function inferExpectedSteps(prompt: string, explicit?: number): number {
   if (explicit !== undefined && Number.isFinite(explicit) && explicit >= 1) {
     return Math.min(200, Math.max(1, Math.round(explicit)));
   }
@@ -156,7 +200,7 @@ function inferExpectedSteps(prompt: string, explicit?: number): number {
   return DEFAULT_SESSION_COST_CONFIG.defaultFollowupSteps;
 }
 
-function predictCodexHotProbability(
+export function predictCodexHotProbability(
   idleMs: number,
   model?: string | null,
   cfg: Readonly<SessionCostConfig> = DEFAULT_SESSION_COST_CONFIG,
@@ -173,7 +217,7 @@ function predictCodexHotProbability(
  * Symmetric within-turn work W_turn(K) shared identically by Resume(C, K) and Fresh(K)
  * (v0.4 fix eliminating O(K) vs O(K^2) flip-back at high K).
  */
-function estimateSymmetricWithinTurnWork(
+export function estimateSymmetricWithinTurnWork(
   K: number,
   weights: { cachedRead: number; cacheWrite: number; output: number },
   cfg: Readonly<SessionCostConfig> = DEFAULT_SESSION_COST_CONFIG,
@@ -212,7 +256,7 @@ function estimateSymmetricWithinTurnWork(
  * - 'cheap_mini': extracted offline from transcript by a ~1/10th-price small model
  * - 'cold_frontier_on_demand': frontier model cold-reads the expired session just to summarize it
  */
-function estimateBriefGenerationCost(
+export function estimateBriefGenerationCost(
   briefSource: CodexBriefSource,
   contextTokens: number,
   weights: { cachedRead: number; cacheWrite: number; output: number },

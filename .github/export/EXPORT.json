@@ -5044,7 +5044,7 @@
     },
     {
       "target": "packages/harness/src/codex-shadow.ts",
-      "sha256": "553a28fba70d21fef00d81b8eb1df01c260e3f5a3faadba68c4714b2471de443"
+      "sha256": "b7a78dfda61cd884250f8755bba0ee0b9517403b93c5148f449b93119d21a34f"
     },
     {
       "target": "packages/harness/src/dispatch-v2.ts",
@@ -5139,6 +5139,10 @@
       "sha256": "6554f6de919987096e77e06f3465e4762505684ec904d2f5cdcdc139a5e8ff2f"
     },
     {
+      "target": "packages/harness/src/portable/codex-shadow.ts",
+      "sha256": "0a7c06ce1963e0cd431dbcdfbedc169f398d71567c9483cd061d6968678cf256"
+    },
+    {
       "target": "packages/harness/src/portable/consent.ts",
       "sha256": "e852a7ebefb6227adbac6f2a84b319cfb0362afc614b7eda8810c3172688020c"
     },
@@ -5168,15 +5172,19 @@
     },
     {
       "target": "packages/harness/src/portable/index.ts",
-      "sha256": "07b56468d738c94e95ab728f708250a00d0387268b9ca1ab250540d6c47118c9"
+      "sha256": "05d8baaf3e0c8f3e7b089a14ac7ac1388bd3337b031312e3e99a677db015de55"
     },
     {
       "target": "packages/harness/src/portable/local-preference.ts",
       "sha256": "2b1c3e5afe210c47969192439ca82cc99407b6a46d1596deabb9e6810ed20a79"
     },
     {
+      "target": "packages/harness/src/portable/relevance.ts",
+      "sha256": "68942e51192d1ac3fd561cddbe0a94e2b3ba80d5e01fe395e4c9fa204de45f2c"
+    },
+    {
       "target": "packages/harness/src/portable/session-cost.ts",
-      "sha256": "3ad0616e32e50fe64ff89131efac619b3ecb466dbd1645697a3b2f0e34c28a38"
+      "sha256": "9e975c7c239cd2d0a074bd6b3cc1480649082c3f16117b13e31feb058ea04f68"
     },
     {
       "target": "packages/harness/src/portable/shadow-eval.ts",
@@ -5212,7 +5220,7 @@
     },
     {
       "target": "packages/harness/src/relevance.ts",
-      "sha256": "7cc59e116b9c299c661e2074f71094ea5d8e2d2ce14900c4ea3b12ef235104a2"
+      "sha256": "40b9f8ddefe73bc03f72ddbe58ace3fbee191dc743f7ca32dc6d6c1cfa2ebdad"
     },
     {
       "target": "packages/harness/src/routing-budget.ts",
@@ -5264,7 +5272,7 @@
     },
     {
       "target": "packages/harness/src/session-cost.ts",
-      "sha256": "d5c704177f8976f2e7c9a6e374f4790b0fa701ffe00c46dcf14f49540c6c75f1"
+      "sha256": "f09b739250d6ef44dae22961a1dd3e37677cb252a0af3d9f32825f7edc78d4dd"
     },
     {
       "target": "packages/harness/src/snapshot-dispatch.ts",
@@ -5748,7 +5756,15 @@
     },
     {
       "target": "packages/harness/test/portable-boundary.test.ts",
-      "sha256": "f509672858ed97e1a9e25f071d5c228c4775d082f4bf67c1362d994deff8edf8"
+      "sha256": "7423d7c8ea1b356239e97cee98323b7d39ab09bf3803182b63ebe95349b16ac6"
+    },
+    {
+      "target": "packages/harness/test/portable-codex-shadow.test.ts",
+      "sha256": "4516a7f930e61702079b540c2db074429d67eb445655dbbb8d3e15d2d022a751"
+    },
+    {
+      "target": "packages/harness/test/portable-relevance.test.ts",
+      "sha256": "db94979520c04e445d62344066bd75c9736aa32e4955bf3272baf33360eb9e9c"
     },
     {
       "target": "packages/harness/test/run-usage.test.ts",
