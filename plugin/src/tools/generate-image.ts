@@ -11,8 +11,7 @@
  *   IMAGE_BASE_URL — Base URL (falls back to OPENAI_BASE_URL, then https://api.openai.com)
  *   IMAGE_MODEL    — Model name (default: gemini-2.5-flash-image)
  *
- * When running in relay mode (PINCLAW_RELAY_TOKEN is set), images are uploaded
- * to the cloud API so they're accessible to the iOS app remotely.
+ * The host can opt into media upload for this account.
  * Falls back to local URLs if cloud upload fails.
  */
 
@@ -28,67 +27,6 @@ function ensureDir(): void {
   if (!existsSync(GENERATED_DIR)) {
     mkdirSync(GENERATED_DIR, { recursive: true });
   }
-}
-
-/**
- * Upload a local image to the cloud API via relay token.
- * The cloud server compresses images (max 1280px, JPEG q80) and stores both
- * compressed (7d) and original (72h) versions, like WeChat.
- *
- * Returns the compressed URL on success, or null if relay is not configured or upload fails.
- */
-async function tryCloudUpload(
-  filePath: string,
-  mimeType: string,
-  log: { info: (...args: any[]) => void; warn: (...args: any[]) => void },
-): Promise<string | null> {
-  const relayToken = process.env.PINCLAW_RELAY_TOKEN;
-  if (!relayToken) return null;
-
-  const relayUrl = (process.env.PINCLAW_RELAY_URL || "wss://api.pinclaw.ai")
-    .replace("wss://", "https://")
-    .replace("ws://", "http://");
-
-  try {
-    const rawData = readFileSync(filePath);
-    const data = rawData.toString("base64");
-    const filename = filePath.split("/").pop() || "image.png";
-
-    log.info(
-      `[generate_image] Uploading ${(rawData.length / 1024).toFixed(0)}KB to cloud (server will compress)...`,
-    );
-
-    const resp = await fetch(`${relayUrl}/api/v1/relay/media-upload`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ relayToken, data, mimeType, filename }),
-      signal: AbortSignal.timeout(60_000),
-    });
-
-    if (resp.ok) {
-      const result = (await resp.json()) as {
-        url: string;
-        originalUrl?: string;
-        size: number;
-        originalSize?: number;
-      };
-      const ratio = result.originalSize
-        ? `${(result.originalSize / 1024).toFixed(0)}KB → ${(result.size / 1024).toFixed(0)}KB`
-        : `${(result.size / 1024).toFixed(0)}KB`;
-      log.info(
-        `[generate_image] Cloud upload success (${ratio}): ${result.url}`,
-      );
-      return result.url;
-    }
-
-    const errText = await resp.text();
-    log.warn(
-      `[generate_image] Cloud upload failed (${resp.status}): ${errText}`,
-    );
-  } catch (err: any) {
-    log.warn(`[generate_image] Cloud upload error: ${err.message}`);
-  }
-  return null;
 }
 
 /**
@@ -168,7 +106,7 @@ const tool: ServerToolDef = {
     const isNativeGemini = useNativeGemini(model, baseUrl);
 
     context.log.info(
-      `[generate_image] model=${model}, mode=${isNativeGemini ? "gemini-native" : "openai"}, prompt="${prompt.slice(0, 80)}..."`,
+      `[generate_image] model=${model}, mode=${isNativeGemini ? "gemini-native" : "openai"}`,
     );
 
     ensureDir();
@@ -200,12 +138,12 @@ const tool: ServerToolDef = {
       });
 
       if (!response.ok) {
-        const errBody = await response.text();
+        await response.body?.cancel();
         context.log.error(
-          `[generate_image] Gemini API error: ${response.status} ${errBody}`,
+          `[generate_image] Gemini API error: ${response.status}`,
         );
         throw new Error(
-          `Image generation failed (${response.status}): ${errBody}`,
+          `Image generation failed (${response.status})`,
         );
       }
 
@@ -234,11 +172,11 @@ const tool: ServerToolDef = {
           const filePath = join(GENERATED_DIR, filename);
           writeFileSync(filePath, data);
           context.log.info(
-            `[generate_image] Saved Gemini image: ${filename} (${(data.length / 1024).toFixed(0)} KB)`,
+            `[generate_image] Saved Gemini image (${(data.length / 1024).toFixed(0)} KB)`,
           );
           // Try cloud upload for remote accessibility, fall back to data URI
           imageUrl =
-            (await tryCloudUpload(filePath, mime, context.log)) ??
+            (await context.uploadMedia?.(filePath, readFileSync(filePath), mime)) ??
             toDataUri(filePath, mime);
           break;
         }
@@ -246,7 +184,7 @@ const tool: ServerToolDef = {
 
       if (!imageUrl) throw new Error("No image data in Gemini response");
 
-      context.log.info(`[generate_image] Success: ${imageUrl}`);
+      context.log.info(`[generate_image] Image ready`);
       return `Image generated successfully.\nURL: ${imageUrl}\n\nTo display this image to the user, include it in your response using markdown: ![Generated Image](${imageUrl})`;
     }
 
@@ -268,12 +206,12 @@ const tool: ServerToolDef = {
     });
 
     if (!response.ok) {
-      const errBody = await response.text();
+      await response.body?.cancel();
       context.log.error(
-        `[generate_image] API error: ${response.status} ${errBody}`,
+        `[generate_image] API error: ${response.status}`,
       );
       throw new Error(
-        `Image generation failed (${response.status}): ${errBody}`,
+        `Image generation failed (${response.status})`,
       );
     }
 
@@ -299,13 +237,13 @@ const tool: ServerToolDef = {
           writeFileSync(filePath, buf);
           // Try cloud upload, fall back to data URI
           imageUrl =
-            (await tryCloudUpload(filePath, "image/png", context.log)) ??
+            (await context.uploadMedia?.(filePath, readFileSync(filePath), "image/png")) ??
             toDataUri(filePath, "image/png");
-          context.log.info(`[generate_image] Saved from URL: ${filePath}`);
+          context.log.info(`[generate_image] Downloaded image`);
         }
       } catch (err: any) {
         context.log.warn(
-          `[generate_image] Failed to save from URL: ${err.message}`,
+          `[generate_image] Failed to save from URL`,
         );
         // Keep the original URL as fallback
       }
@@ -318,9 +256,9 @@ const tool: ServerToolDef = {
       writeFileSync(filePath, Buffer.from(imageData.b64_json, "base64"));
       // Try cloud upload, fall back to data URI
       imageUrl =
-        (await tryCloudUpload(filePath, "image/png", context.log)) ??
+        (await context.uploadMedia?.(filePath, readFileSync(filePath), "image/png")) ??
         toDataUri(filePath, "image/png");
-      context.log.info(`[generate_image] Saved base64: ${filePath}`);
+      context.log.info(`[generate_image] Saved image`);
     }
 
     if (!imageUrl) throw new Error("Failed to obtain image");
@@ -329,7 +267,7 @@ const tool: ServerToolDef = {
       ? `\nRevised prompt: ${imageData.revised_prompt}`
       : "";
 
-    context.log.info(`[generate_image] Success: ${imageUrl}`);
+    context.log.info(`[generate_image] Image ready`);
     return `Image generated successfully.\nURL: ${imageUrl}${revisedPrompt}\n\nTo display this image to the user, include it in your response using markdown: ![Generated Image](${imageUrl})`;
   },
 };

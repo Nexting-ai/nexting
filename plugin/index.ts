@@ -309,7 +309,7 @@ const plugin = {
 
         root
           .command("login")
-          .description("Link your OpenClaw to pinclaw.ai")
+          .description("Pair OpenClaw with the configured relay")
           .action(async () => {
             const result = await handlePinclawLogin(api);
             console.log(result.text);
@@ -338,7 +338,7 @@ const plugin = {
     api.registerCommand({
       name: "pinclaw",
       description:
-        "Login to Nexting Cloud and auto-configure relay connection.",
+        "Manage the optional configured relay.",
       acceptsArgs: true,
       handler: async (ctx: any) => {
         const args = ctx.args?.trim() ?? "";
@@ -378,7 +378,7 @@ const plugin = {
     api.registerHook(
       "before_prompt_build",
       (event: any, ctx: any) => {
-        const wsServer = getPinclawWsServer();
+        const wsServer = getPinclawWsServer(ctx.accountId);
 
         // Device skills: prefer live, fallback to persisted
         const skillData = wsServer?.getDeviceSkillsForPrompt() ?? null;

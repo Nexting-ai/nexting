@@ -8,6 +8,7 @@ export interface ServerToolParam {
 }
 
 export interface ToolExecutionContext {
+  uploadMedia?: import("../core/media-upload.js").MediaUpload;
   deviceId: string;
   log: Logger;
   gatewayRpc?: (

@@ -132,7 +132,15 @@ export type WsInboundMessage =
   | WsAgentResetMessage
   | WsGetAvailableAgentsMessage
   | { type: "get_history"; sessionKey?: string; limit?: number }
-  | { type: "get_sessions" };
+  | { type: "get_sessions" }
+  | { type: "gateway_rpc"; id: string; method: string; params?: Record<string, unknown> & {
+      sessionKey?: string; message?: string; agentId?: string; agent_id?: string; id?: string;
+    } }
+  | { type: "cron_list" }
+  | { type: "cron_add"; params: Record<string, unknown> }
+  | { type: "cron_remove" | "cron_run"; id: string }
+  | { type: "cron_toggle"; id: string; enabled: boolean }
+  | { type: "cron_runs"; id: string; limit?: number };
 
 export interface WsAuthOkMessage {
   type: "auth_ok";
@@ -148,6 +156,7 @@ export interface WsAgentMessage {
 
 export interface WsAgentDeltaMessage {
   type: "agent_delta";
+  agentId?: string;
   content: string;
 }
 
@@ -236,14 +245,20 @@ export type WsOutboundMessage =
   | WsAvailableAgentsMessage
   | WsAgentDoneMessage
   | WsAgentErrorMessage
-  | WsAgentResetOkMessage;
+  | WsAgentResetOkMessage
+  | { type: "device_tools_registered"; registeredTools: string[] }
+  | { type: "history_result"; sessionKey: string; messages: unknown[]; error?: string }
+  | { type: "sessions_result"; sessions: unknown[]; error?: string }
+  | { type: "gateway_rpc_result"; id: string; payload?: unknown; error?: string }
+  | { type: "cron_result"; action: "list" | "add" | "remove" | "toggle" | "run" | "runs";
+      id?: string; ok?: boolean; result?: unknown; jobs?: unknown[]; runs?: unknown[]; error?: string };
 
 // ── Relay config (for connecting through Pinclaw Cloud relay) ──
 
 export interface RelayConfig {
   enabled: boolean;
   token: string;
-  url?: string; // Default: wss://api.pinclaw.ai
+  url?: string; // Required whenever this account enables a relay.
 }
 
 // ── Pinclaw account config (from openclaw.json channels.pinclaw) ──

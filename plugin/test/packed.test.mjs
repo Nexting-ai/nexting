@@ -52,6 +52,7 @@ test("published plugin authenticates, disconnects, reconnects and pushes", { tim
     log: { info() {}, warn() {}, error() {} },
   });
   await server.start();
+  assert.equal(server.getPluginVersion(), manifest.version);
   t.after(() => server.stop());
   const url = "ws://127.0.0.1:" + server.httpServer.address().port;
   for (const credential of ["invalid", token, token]) {
