@@ -33,8 +33,8 @@
   "devDependencies": {
     "@types/ws": "^8.5.14",
     "esbuild": "^0.28.2",
-    "openclaw": "2026.12.20",
-    "tsx": "4.23.16",
+    "openclaw": "2026.12.24",
+    "tsx": "4.23.18",
     "typescript": "^7.1.2"
   },
   "openclaw": {
