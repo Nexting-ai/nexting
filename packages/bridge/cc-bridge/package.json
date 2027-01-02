@@ -21,7 +21,7 @@
     "@agentclientprotocol/sdk": "2.16.1",
     "chokidar": "^6.0.1",
     "fzstd": "0.1.1",
-    "https-proxy-agent": "^9.1.0",
+    "https-proxy-agent": "^9.1.2",
     "jsonc-parser": "3.3.1",
     "smol-toml": "1.9.1",
     "undici": "^7.30.5",
@@ -31,7 +31,7 @@
   "devDependencies": {
     "@types/node": "^26.6.12",
     "@types/ws": "^8.5.12",
-    "tsx": "^4.23.16",
+    "tsx": "^4.23.18",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
   },
