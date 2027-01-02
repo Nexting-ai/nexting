@@ -4,11 +4,7 @@ import Foundation
 // session model, cloud client and delivery ledger. Field names follow the
 // computer bridge's `TranscriptEntry` (packages/bridge/cc-bridge/src/types.ts).
 
-/// A user answer to an asynchronous Codex question, quoted above the answer.
-struct CodexQuestionReply: Codable, Equatable, Hashable {
-    let question: String
-    let answer: String
-}
+typealias CodexQuestionReply = CodexTranscriptReply
 
 /// Delivery of the person's own message. The open-source app has no cloud
 /// queue: a message is on its way, not confirmed, refused, waiting for the

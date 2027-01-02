@@ -26,6 +26,65 @@ final class CodexBlockProjectionTests: XCTestCase {
     XCTAssertFalse(paper.isWorking)
   }
 
+  func testHistoryUsesTheOriginalToolSourceUnderACollaborationLabel() throws {
+    let source = #"{"__codex":{"projectionVersion":2,"sourceId":"event","turnId":"t1","itemIndex":0,"status":"running"}}"#
+    let child = CodexSubagentActivity(id: "activity", kind: "started", parentThreadId: "thread",
+                                     parentTurnId: "t1", agentThreadId: "helper", agentPath: "group/code_review")
+    let records = [
+      CodexWireBlock(seq: 7, kind: "tool_use", uuid: "call", inputJson: source, codexSubagent: child),
+      CodexWireBlock(seq: 8, kind: "tool_result", uuid: "result", text: "ok"),
+      CodexWireBlock(seq: 9, kind: "reasoning_summary", uuid: "step", text: "progress"),
+    ]
+    let rows = CodexBlockProjection.blocks(from: records).rows
+    XCTAssertEqual(rows.count, 3)
+    let first = try XCTUnwrap(rows.first)
+    XCTAssertEqual(first.kind, .system)
+    XCTAssertEqual(first.subagentActivity, child)
+    XCTAssertTrue(first.text.contains("code review"))
+    XCTAssertEqual(first.sourceMessageId, "call")
+    XCTAssertEqual(first.sourceTurnId, "t1")
+    XCTAssertEqual(first.sourceItemIndex, 0)
+    XCTAssertFalse(first.isRunning)
+    XCTAssertEqual(rows.dropFirst().first?.sourceMessageId, "result")
+    XCTAssertEqual(rows.last?.streamKey, "step")
+  }
+
+  func testQuotedAnswersPreserveTheReceivedRowAndOriginalTurnTime() throws {
+    let reply = CodexQuestionReply(question: "Which one?", answer: "second")
+    let records = [
+      CodexWireBlock(seq: 2, kind: "user_text", text: ""),
+      CodexWireBlock(seq: 3, kind: "user_text", text: "", timestamp: "2026-12-15T12:00:01Z", questionReplies: [reply]),
+      CodexWireBlock(seq: 4, kind: "thinking", text: "\n  "),
+      CodexWireBlock(seq: 5, kind: "assistant_text", uuid: "answer", text: "Done", timestamp: "2026-12-15T12:00:06Z"),
+    ]
+    let encoded = try JSONEncoder().encode(records)
+    let restored = try JSONDecoder().decode([CodexWireBlock].self, from: encoded)
+    XCTAssertEqual(restored, records)
+    let result = CodexBlockProjection.blocks(from: restored)
+    XCTAssertEqual(result.rows.map(\.id), ["e3", "e5"])
+    let first = try XCTUnwrap(result.rows.first)
+    XCTAssertTrue(first.handoffConfirmed)
+    XCTAssertEqual(first.questionReplies, [reply])
+    XCTAssertEqual(first.sentAt, try XCTUnwrap(result.turnStart))
+    XCTAssertEqual(result.rows.last?.statsLine, "5s")
+    XCTAssertEqual(result.rows.last?.sourceMessageId, "answer")
+  }
+
+  func testMediaAndPatchMetadataStayOnTheCorrectRecord() {
+    let records = [
+      CodexWireBlock(seq: 10, kind: "image", subtype: "inline"),
+      CodexWireBlock(seq: 11, kind: "file_change", uuid: "a", fileChangeStatus: "inProgress"),
+      CodexWireBlock(seq: 12, kind: "file_change", uuid: "b", fileChangeStatus: "completed"),
+      CodexWireBlock(seq: 13, kind: "system", subtype: "turn_aborted"),
+      CodexWireBlock(seq: 14, kind: "system", subtype: "codex_subagent_activity"),
+    ]
+    let rows = CodexBlockProjection.blocks(from: records).rows
+    XCTAssertEqual(rows.map(\.kind), [.image, .fileChange, .fileChange, .system, .system])
+    XCTAssertEqual(rows.map(\.isRunning), [false, true, false, false, false])
+    XCTAssertEqual(rows.first?.subtype, "inline")
+    XCTAssertEqual(rows.last?.text, L10n.Codex.subagent)
+  }
+
   func testExploringCommandsFoldIntoOneRowAndImageViewsIntoAnother() {
     let paper = CodexBlockProjection.paper(lines: [
       line(explore(0, "listFiles", "ls Sources")),

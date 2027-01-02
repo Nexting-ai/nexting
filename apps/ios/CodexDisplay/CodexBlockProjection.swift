@@ -3,7 +3,7 @@ import Foundation
 /// One Codex transcript record as the session protocol carries it
 /// (`CodexBlock` v1 in apps/web/src/codex-transcript.ts). Field names follow the
 /// computer bridge's `TranscriptEntry`.
-struct CodexWireBlock: Codable, Equatable {
+struct CodexWireBlock: Codable, Equatable, CodexHistoryEntry {
     let seq: Int
     let kind: String
     var uuid: String? = nil
@@ -262,25 +262,7 @@ enum CodexBlockProjection {
         var turnStart = turnStartedAt
         for e in entries {
             if e.kind == "user_text" { turnStart = parseTS(e.timestamp) }
-            var kind: CodexBlock.Kind?
-            switch e.kind {
-            case "user_text": kind = .user
-            case "assistant_text": kind = .assistant
-            case "thinking":
-                kind = (e.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : .thinking
-            case "reasoning_summary":
-                kind = (e.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : .reasoningSummary
-            case "tool_use": kind = .toolUse
-            case "tool_result": kind = .toolResult
-            case "file_change": kind = .fileChange
-            case "image": kind = .image
-            case "system":
-                kind = (e.subtype == "turn_aborted" || e.subtype == "context_compacted" || e.subtype == "codex_subagent_activity")
-                    ? .system : nil
-            default: kind = nil
-            }
-            if e.codexSubagent != nil { kind = .system }
-            guard let k = kind else { continue }
+            guard let k = e.historyKind else { continue }
             let text: String
             switch e.kind {
             case "tool_use": text = e.inputJson ?? ""
@@ -300,28 +282,8 @@ enum CodexBlockProjection {
                                    fileChangeActionState: .unavailable(nil),
                                    isError: e.isError ?? false, streamKey: nil)
             block.historyRange = e.seq..<(e.seq + 1)
-            if e.codexSubagent != nil || e.subtype == "codex_subagent_activity" {
-                block.subagentActivity = e.codexSubagent
-                block.text = e.codexSubagent.map(CodexBlockActivity.subagentLabel) ?? L10n.Codex.subagent
-            }
-            if e.kind == "file_change" { block.isRunning = e.fileChangeStatus == "inProgress" }
-            if e.kind == "image" { block.subtype = e.subtype }
-            if e.kind == "user_text" {
-                block.questionReplies = e.questionReplies
-                block.sentAt = turnStart
-                block.handoffConfirmed = true
-            }
-            if e.kind == "tool_use" || e.kind == "tool_result" { block.sourceMessageId = e.uuid }
-            if e.kind == "tool_use", let source = CodexSourceItemMetadata(text) {
-                block.sourceTurnId = source.turnId
-                block.sourceItemIndex = source.itemIndex
-                block.isRunning = false // historical content never proves execution
-            }
-            if e.kind == "reasoning_summary" { block.streamKey = e.uuid }
-            if e.kind == "assistant_text" {
-                block.sourceMessageId = e.uuid
-                block.statsLine = ChatTranscriptFormatting.statsLine(tokens: e.outputTokens, started: turnStart, finished: parseTS(e.timestamp))
-            }
+            e.applyHistory(to: &block, turnStart: turnStart, parseTime: parseTS,
+                           subagentLabel: CodexBlockActivity.subagentLabel)
             out.append(block)
         }
         return (coalescingFileChanges(out), turnStart)

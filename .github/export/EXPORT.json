@@ -344,7 +344,7 @@
     },
     {
       "target": "apps/ios/CodexDisplay/CodexBlockProjection.swift",
-      "sha256": "6ecdee5837095d6cd3047b2c8dcec352c2ef3612c8ab114a40cdcc2a3fb95f16"
+      "sha256": "7ce5d902b854eab10511b13d1528e32b4945ba200a6c7e2a7209a36e0a0e987d"
     },
     {
       "target": "apps/ios/CodexDisplay/CodexDiffReviewViewController.swift",
@@ -356,7 +356,7 @@
     },
     {
       "target": "apps/ios/CodexDisplay/CodexDisplaySupport.swift",
-      "sha256": "10b74272a2ecdeb77203598ecd0d9d76e44317af99c0a85706d874206c6820d8"
+      "sha256": "853e9d96837b686aac8156d85f66bd755a92dc314c83c1bb9f16641c492e38d4"
     },
     {
       "target": "apps/ios/CodexDisplay/CodexDraftControls.swift",
@@ -373,6 +373,10 @@
     {
       "target": "apps/ios/CodexDisplay/CodexFilePresentation.swift",
       "sha256": "a9a764bada62f675ac3656845057f9b6d868473e42983ffc5cf16ca1c1dd91ca"
+    },
+    {
+      "target": "apps/ios/CodexDisplay/CodexHistoryEntry.swift",
+      "sha256": "b0b45eff8c3a617420c30b2f8b7b9e9c32b0786092d4e7a0f186918170b3dadf"
     },
     {
       "target": "apps/ios/CodexDisplay/CodexMessageDelivery.swift",
@@ -1068,7 +1072,7 @@
     },
     {
       "target": "apps/ios/Tests/CodexBlockProjectionTests.swift",
-      "sha256": "9d10c94e42d28a429b280f49800116672c83f3af19e84c72d3af080e1184a896"
+      "sha256": "3c83ce7bb82aa491ae80abb1ee2ac13884df09d9e3697b542f67457d52120d46"
     },
     {
       "target": "apps/ios/Tests/CursorBlockProjectionTests.swift",
