@@ -159,7 +159,42 @@
         }
     }
 
+    /// The window-list feed owns the session until the new stream actually
+    /// delivers a complete image. Buffer only the newest one during handoff.
+    final class HostUnlockFrameGate: @unchecked Sendable {
+        private let lock = NSLock()
+        private var pending: HostCapturedFrame?
+        private var live: HostCapturedFrameHandler?
+
+        /// True only for the sample that asks the capture actor to commit.
+        func offer(_ frame: HostCapturedFrame) -> Bool {
+            lock.withLock {
+                if let live {
+                    live(frame)
+                    return false
+                }
+                guard frame.hasNewContent, !frame.isReplay else { return false }
+                let first = pending == nil
+                pending = frame
+                return first
+            }
+        }
+
+        func activate(_ handler: @escaping HostCapturedFrameHandler) {
+            lock.withLock {
+                guard let pending else { return }
+                self.pending = nil
+                live = handler
+                handler(pending)
+            }
+        }
+    }
+
     enum HostLockScreenCapturePolicy {
+        static func unlockRetryDelay(attempt: Int) -> Duration {
+            .seconds(min(30, 1 << min(5, max(0, attempt))))
+        }
+
         static let silentStartNanoseconds: Int64 =
             HostCaptureFrameLivenessPolicy.stallNanoseconds
 

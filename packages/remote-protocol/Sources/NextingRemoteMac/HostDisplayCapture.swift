@@ -575,6 +575,9 @@
         private var rebuildInFlight = false
         private var captureStartedAt: ContinuousClock.Instant?
         private var lockTransitions = HostCaptureLockTransitions(locked: false)
+        private var unlockTask: Task<Void, Never>?
+        private var unlockCandidate: DisplaySlot?
+        private var unlockRetry = 0
         private var stickyWindowList = false
         private var directDisplayId: CGDirectDisplayID?
         private var windowListGeometry: HostDisplayGeometry?
@@ -795,6 +798,7 @@
                 else {
                     throw HostCaptureError.displayUnavailable
                 }
+                let previous = directDisplayId
                 directDisplayId = parsed
                 guard
                     let geometry = startDirectDisplayFallback(
@@ -803,7 +807,12 @@
                         sessionID: sessionID
                     )
                 else {
+                    directDisplayId = previous
                     throw HostCaptureError.displayUnavailable
+                }
+                if unlockTask != nil {
+                    cancelUnlockCapture()
+                    useScreenCaptureKitCapture()
                 }
                 return geometry
             }
@@ -1400,10 +1409,11 @@
             while let desired = next {
                 switch desired {
                 case .windowList:
+                    cancelUnlockCapture()
                     await useWindowListCapture()
                 case .screenCaptureKit:
                     stickyWindowList = false
-                    await useScreenCaptureKitCapture()
+                    useScreenCaptureKitCapture()
                 }
                 guard self.sessionID == sessionID, !stopRequested else { return }
                 next = lockTransitions.completed()
@@ -1497,17 +1507,128 @@
             notifySourceObserver()
         }
 
-        private func useScreenCaptureKitCapture() async {
-            guard directCaptureTask != nil else { return }
-            guard let sessionID, !stopRequested else { return }
-            HostDiag.log("capture returning to ScreenCaptureKit")
+        // Keep the window-list feed and its pacing epoch alive while warming
+        // the desktop stream. No startup callback alone proves video is flowing.
+        private func useScreenCaptureKitCapture(after delay: Duration = .zero) {
+            guard let sessionID, !stopRequested, directCaptureTask != nil,
+                unlockTask == nil, stream == nil else { return }
+            if directSourceIsLockScreen {
+                directSourceIsLockScreen = false
+                notifySourceObserver()
+            }
+            unlockTask = Task { [weak self] in
+                if delay > .zero { try? await Task.sleep(for: delay) }
+                guard !Task.isCancelled else { return }
+                await self?.startUnlockCapture(sessionID: sessionID)
+            }
+        }
+
+        private func startUnlockCapture(sessionID: UUID) async {
+            guard self.sessionID == sessionID, !stopRequested, !Task.isCancelled,
+                let profile = activeProfile, let displayID = currentDisplayId else { return }
+            let id = UUID()
+            do {
+                let content = try await shareableContent(forceRefresh: true)
+                guard !Task.isCancelled, self.sessionID == sessionID, !stopRequested else { return }
+                guard let display = content.displays.first(where: { String($0.displayID) == displayID })
+                else { throw HostCaptureError.displayUnavailable }
+                let configuration = captureConfiguration(display: display, profile: profile)
+                let geometry = Self.geometry(for: display, configuration: configuration)
+                let gate = HostUnlockFrameGate()
+                let began = ContinuousClock.now
+                let candidate = CaptureOutput(
+                    display: geometry,
+                    handler: { [weak self] frame in
+                        guard gate.offer(frame) else { return }
+                        Task { await self?.acceptUnlockFrame(id: id, gate: gate, began: began) }
+                    },
+                    stopHandler: { [weak self] error in
+                        Task { await self?.unlockStreamFailed(error, sessionID: sessionID, id: id) }
+                    }
+                )
+                let newStream = SCStream(filter: Self.contentFilter(for: display, in: content),
+                    configuration: configuration, delegate: candidate)
+                try newStream.addStreamOutput(candidate, type: .screen, sampleHandlerQueue: queue)
+                unlockCandidate = DisplaySlot(stream: newStream, output: candidate, geometry: geometry, streamID: id)
+                Self.beginCapture(newStream) { [weak self, weak candidate] error in
+                    if let error {
+                        candidate?.reportStop(error)
+                    } else {
+                        Task { await self?.unlockStartReturned(id: id, began: began) }
+                    }
+                }
+                try? await Task.sleep(for: HostCaptureFrameLivenessPolicy.stallTimeout)
+                guard !Task.isCancelled, unlockCandidate?.streamID == id else { return }
+                retryUnlockCapture(reason: "no complete frame")
+            } catch {
+                guard !Task.isCancelled, self.sessionID == sessionID else { return }
+                retryUnlockCapture(reason: HostCaptureError.wrapping(error).code)
+            }
+        }
+
+        private func unlockStartReturned(id: UUID, began: ContinuousClock.Instant) {
+            guard let sessionID, unlockCandidate?.streamID == id || streamID == id else { return }
+            recovery.reset()
+            WebRTCConnectionDiagnostics.recordCaptureStage("capture.startReturned",
+                elapsedMilliseconds: Int64((ContinuousClock.now - began) / .milliseconds(1)),
+                generation: diagnosticGeneration ?? .init(rawValue: sessionID.uuidString.lowercased()))
+        }
+
+        private func acceptUnlockFrame(id: UUID, gate: HostUnlockFrameGate, began: ContinuousClock.Instant) {
+            guard let slot = unlockCandidate, slot.streamID == id, let handler = activeFrameHandler,
+                let sessionID, !stopRequested, !HostScreenLockMonitor.isLocked() else { return }
+            unlockCandidate = nil
+            cancelUnlockCapture()
             directCaptureTask?.cancel()
             directCaptureTask = nil
             windowListGeometry = nil
-            await restart(sessionID: sessionID)
-            if self.sessionID == sessionID, stream == nil, restartTask == nil, !stopRequested {
-                stickyWindowList = true
-                await useWindowListCapture()
+            stream = slot.stream
+            output = slot.output
+            streamID = id
+            captureStartedAt = began
+            rememberActiveSlot(stream: slot.stream, output: slot.output, geometry: slot.geometry, streamID: id)
+            gate.activate(trackedFrameHandler(handler))
+            let ms = Int64((ContinuousClock.now - began) / .milliseconds(1))
+            WebRTCConnectionDiagnostics.recordCaptureStage("capture.firstSample", elapsedMilliseconds: ms,
+                generation: diagnosticGeneration ?? .init(rawValue: sessionID.uuidString.lowercased()))
+            HostDiag.log("capture returned to ScreenCaptureKit first frame waitMs=\(ms)")
+            activeEventHandler?(.recovered)
+            notifySourceObserver()
+        }
+
+        private func unlockStreamFailed(_ error: Error, sessionID: UUID, id: UUID) async {
+            guard self.sessionID == sessionID, !stopRequested else { return }
+            if unlockCandidate?.streamID == id {
+                retryUnlockCapture(reason: HostCaptureError.wrapping(error).code)
+            } else if streamID == id {
+                await handleUnexpectedStop(error, sessionID: sessionID, streamID: id)
+            }
+        }
+
+        private func retryUnlockCapture(reason: String) {
+            if HostEarlyCaptureFailurePolicy.shouldFinishSession(code: reason) {
+                let handler = activeEventHandler
+                clearSession()
+                handler?(.stopped(code: reason))
+                return
+            }
+            let attempt = unlockRetry
+            cancelUnlockCapture()
+            unlockRetry = attempt + 1
+            let delay = HostLockScreenCapturePolicy.unlockRetryDelay(attempt: attempt)
+            HostDiag.log("capture unlock retry in \(delay) reason=\(reason)")
+            useScreenCaptureKitCapture(after: delay)
+        }
+
+        private func cancelUnlockCapture() {
+            unlockTask?.cancel()
+            unlockTask = nil
+            unlockRetry = 0
+            if let slot = unlockCandidate {
+                unlockCandidate = nil
+                slot.output.deactivate()
+                try? slot.stream.removeStreamOutput(slot.output, type: .screen)
+                Self.endCaptureWithoutWaiting(slot.stream)
             }
         }
 
@@ -1585,6 +1706,7 @@
         }
 
         private func clearSession() {
+            cancelUnlockCapture()
             contentPreparation?.cancel()
             contentPreparation = nil
             restartTask?.cancel()
@@ -1645,6 +1767,7 @@
             // Cached content predates the covers; the next fetch must list them.
             await HostShareableContentQuery.invalidate()
             guard sessionID != nil, !stopRequested else { return .pending }
+            if unlockTask != nil { return .pending }
             if directCaptureTask != nil {
                 return directSourceIsLockScreen ? .lockScreen : .unavailable
             }

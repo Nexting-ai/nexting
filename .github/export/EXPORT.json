@@ -6572,7 +6572,7 @@
     },
     {
       "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostCaptureStreamPolicy.swift",
-      "sha256": "fe8916862cfa6142fc3d6010219bfaf28b8f24fe3ea9384d87f3a5978e97e546"
+      "sha256": "400ac8e3ad3a68bd7f6fa29b381dc4d40c01cf8157d51f4c745fa913057891a9"
     },
     {
       "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostCodexCopyCatalog.swift",
@@ -6620,7 +6620,7 @@
     },
     {
       "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostDisplayCapture.swift",
-      "sha256": "359624efccfe8fb35965fdfd79b96cac064733ad82fc58b111791b9a30f0808c"
+      "sha256": "e924bdee618d55e10349b2815fabe2a381f8db05ed02a2ce65e5b59b4fc2725c"
     },
     {
       "target": "packages/remote-protocol/Sources/NextingRemoteMac/HostEnrollmentCoordinator.swift",
@@ -7692,7 +7692,7 @@
     },
     {
       "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/HostLockScreenCapturePolicyTests.swift",
-      "sha256": "39d26388779e99aa2aa26a8de156efb1d14807a86c9e20303f016150dae40fc3"
+      "sha256": "19a6f85ee00cc7715207a1c43c048223ab1f9b51e9245075b7888382d568e60d"
     },
     {
       "target": "packages/remote-protocol/Tests/NextingRemoteMacTests/HostNextingSessionResolverTests.swift",
