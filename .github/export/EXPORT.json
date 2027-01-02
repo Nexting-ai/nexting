@@ -819,8 +819,12 @@
       "sha256": "cb19e03e675d72b36e9fa4c4dd8c27390e8326a48e17f97ea9e76f5c53be9613"
     },
     {
+      "target": "apps/ios/Shared/PaperMarkdownBody.swift",
+      "sha256": "0b8662f90bf3be5a5956a33c45baae19cde0765838d3a33d1a1259fbf2c85bd5"
+    },
+    {
       "target": "apps/ios/Shared/PaperMarkdownRenderer.swift",
-      "sha256": "e0c09428608a226a942299c4cd9b4e59e3e6da086ce312bd87bb1ef9d384566d"
+      "sha256": "e08214fa99ea1fc6293af5a86b65f00637e2cc06088966af48d2fcede344367e"
     },
     {
       "target": "apps/ios/Shared/PaperMarkdownSyntax.swift",
@@ -2388,7 +2392,7 @@
     },
     {
       "target": "apps/nexting/ios/Tests/SharedMarkdownTests.swift",
-      "sha256": "8523886876115e0a640f014e409e25dcf528e1fb178df23a096e92096149ec3d"
+      "sha256": "52e2985bd7381b4e840c7503c4736d4c6027b87240f06f068acda4e96d9b4058"
     },
     {
       "target": "apps/nexting/ios/Tests/SimulatorPairingTests.swift",
