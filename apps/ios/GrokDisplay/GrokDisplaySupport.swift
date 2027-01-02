@@ -199,21 +199,7 @@ enum GrokTUIImageThumbs {
 
 extension L10n {
     enum Grok {
-        static var sending: String { isZh ? "发送中…" : "Sending…" }
-        static var queued: String { isZh ? "已排队" : "Queued" }
         static var working: String { isZh ? "正在处理..." : "Working…" }
-        static var attachmentUploadFailed: String { isZh ? "附件上传失败" : "Attachment upload failed" }
-        static var attachmentTooLarge: String { isZh ? "附件过大" : "Attachment too large" }
-        static var attachmentUnsupported: String { isZh ? "附件类型不支持" : "Attachment type not supported" }
-        static var attachmentSignIn: String { isZh ? "需要重新登录才能上传" : "Sign in again to upload" }
-        static var attachmentMissing: String { isZh ? "附件已不在这台手机上" : "Attachment is no longer on this phone" }
-        static var computerOffline: String { isZh ? "电脑不在线，消息未发送" : "Computer offline · not sent" }
-        static var imageUnavailable: String { isZh ? "电脑没能取得图片，消息未发送" : "The computer could not get the image · not sent" }
-        static var mediaKeyUnavailable: String { isZh ? "加密图片无法解密，消息未发送" : "An encrypted image couldn't be decrypted · not sent" }
-        static var notConnected: String { isZh ? "未连接，消息未发送" : "No connection · not sent" }
         static var unconfirmed: String { isZh ? "电脑尚未确认" : "Not yet confirmed by the computer" }
-        static var signIn: String { isZh ? "登录" : "Sign in" }
-        static var waitingForConnection: String { isZh ? "网络问题 · 正在重试" : "Network problem · Retrying" }
-        static func attachmentLimit(_ max: Int) -> String { isZh ? "最多 \(max) 个附件" : "Up to \(max) attachments" }
     }
 }

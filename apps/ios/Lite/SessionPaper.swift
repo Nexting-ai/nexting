@@ -46,13 +46,14 @@ enum L10n {
     "Stop tracking reached its limit; any previous Stop remains unconfirmed. Check this conversation on your computer.": "停止记录已达上限，之前的停止仍未确认。请在电脑上查看这条会话。",
     "Codex control history reached its limit. Check this conversation on your computer.": "Codex 控制记录已达上限。请在电脑上查看这条会话。",
   ]
-  enum Codex {
-    static var recentSessions: String { L10n.isZh ? "最近会话" : "Recent sessions" }
-    static var viewAll: String { L10n.isZh ? "查看全部" : "View all" }
-    static var newSession: String { L10n.isZh ? "新建会话" : "New session" }
-  }
-  enum ConnectionMode { static var title: String { L10n.isZh ? "连接模式" : "Connection Mode" } }
-  enum Connection { static var retry: String { L10n.isZh ? "重试" : "Retry" } }
+  // Namespaces extended by the shared transcript and settings views.
+  enum Chat {}
+  enum Media {}
+  enum Home {}
+  enum Codex {}
+  enum ConnectionMode {}
+  enum Connection {}
+  enum Settings {}
   enum Cursor {
     static let pinned = L10n.ui("置顶"), archived = L10n.ui("已归档"), legacyBackground = L10n.ui("以前的后台任务"), workspaceFolder = L10n.ui("工作区")
   }
