@@ -440,7 +440,7 @@
     },
     {
       "target": "apps/ios/CursorDisplay/CursorPaperFooter.swift",
-      "sha256": "95cfd226124202a4a09bd1a0b766fb0b3530926a645bae0ee10db2f7091c7acc"
+      "sha256": "aa25fb1e5d3c23a26c7587f5aac59259e4c975ea08f00b99eb7fe24cca388a93"
     },
     {
       "target": "apps/ios/CursorDisplay/CursorPaperPolicies.swift",
@@ -460,7 +460,7 @@
     },
     {
       "target": "apps/ios/CursorDisplay/CursorTranscriptTypes.swift",
-      "sha256": "a9361a6cb6dc725b9b870310524b14a3b9d2fc4a1c8ee53af5a8b1718282eb71"
+      "sha256": "2f4926d8f05fd97c35d99babd784347a6b2a3acdb0f68706a3555a6c35a33196"
     },
     {
       "target": "apps/ios/GrokDisplay/GrokBlockProjection.swift",
@@ -920,7 +920,7 @@
     },
     {
       "target": "apps/ios/Shared/EnginePresentation.swift",
-      "sha256": "fd68432636fae9dc04c305fb82c213541ccf448dd4d812f6c582544197376c5e"
+      "sha256": "3019d945699fe773c8e0ec3ec5cc6bea1b92a7453647fd8cf51a03a2d20fa815"
     },
     {
       "target": "apps/ios/Shared/GrokMarkdown.swift",
@@ -949,6 +949,10 @@
     {
       "target": "apps/ios/Shared/HostedPairingCode.swift",
       "sha256": "cb19e03e675d72b36e9fa4c4dd8c27390e8326a48e17f97ea9e76f5c53be9613"
+    },
+    {
+      "target": "apps/ios/Shared/NextingAppearance.swift",
+      "sha256": "bfad783795639ae8cb32c12064530aec1c6d1f534d4035f5c9e82ccf83d43f4e"
     },
     {
       "target": "apps/ios/Shared/PaperMarkdownBody.swift",
@@ -996,7 +1000,7 @@
     },
     {
       "target": "apps/ios/Tests/CursorBlockProjectionTests.swift",
-      "sha256": "1e33f4ac621f82dd06995881d22e2911b220c89b4ef37430b1e0c213caa11f5e"
+      "sha256": "a483069d2507cee1622c2a5ed64164240df086a4f7b3e5c84897f221929a1721"
     },
     {
       "target": "apps/ios/Tests/CursorPaperReloadTests.swift",
@@ -1036,7 +1040,7 @@
     },
     {
       "target": "apps/ios/Tests/SessionPresentationTests.swift",
-      "sha256": "d7bd0a99db300599265b289547ad392bca6ed284be465445a214970709f3cd92"
+      "sha256": "26d37f66e5977bf8efe0be47ccebe8381552ee9195ae3294eec22e89b338e0e4"
     },
     {
       "target": "apps/nexting/android/build.gradle.kts",

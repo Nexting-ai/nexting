@@ -1,7 +1,16 @@
+import SwiftUI
 import XCTest
 @testable import AgentControlLite
 
 final class SessionPresentationTests: XCTestCase {
+    func testAppearanceKeepsExistingSettingsAndFollowsSystemByDefault() {
+        XCTAssertEqual(NextingAppearance.storageKey, "nexting_appearance")
+        XCTAssertEqual(NextingAppearance.allCases.map(\.rawValue), ["system", "light", "dark"])
+        XCTAssertNil(NextingAppearance.system.colorScheme)
+        XCTAssertEqual(NextingAppearance.light.colorScheme, .light)
+        XCTAssertEqual(NextingAppearance.dark.colorScheme, .dark)
+    }
+
     func testAnswersKeepQuotedCommasAndRejectIncompleteOrReorderedQuestions() {
         let prompts = CCAskAnswers.askQuestionTexts(#"{"questions":[{"question":"Which?"},{"question":"Why?"}]}"#)
         XCTAssertEqual(prompts, ["Which?", "Why?"])

@@ -1,12 +1,4 @@
 import Foundation
-import UIKit
-
-// Ported from the production Cursor display layer: the transcript block the
-// production reducer builds, and the presentation that turns blocks into the
-// official Cursor Agent rows (user bubble, Worked / Thought / explored /
-// edited folds, Markdown reply). Session models, controllers and stores stay
-// in the production app; the open-source app builds these blocks from the
-// session protocol (CursorBlockProjection).
 
 struct CursorTodo: Identifiable, Equatable, Sendable {
     var id: String
@@ -21,13 +13,6 @@ struct CursorTask: Identifiable, Equatable, Sendable {
     var detail: String?
 }
 
-struct CursorArtifact: Identifiable, Equatable, Sendable {
-    var id: String
-    var title: String
-    var mimeType: String?
-    var imageData: Data?
-}
-
 struct CursorTranscriptBlock: Identifiable, Equatable, Sendable {
     enum Kind: String, Sendable {
         case user, assistant, thought, tool, system, plan, task, artifact
@@ -36,9 +21,9 @@ struct CursorTranscriptBlock: Identifiable, Equatable, Sendable {
     var kind: Kind
     var text: String
     var toolName: String?
-    /// The file a tool touched, by its last path component only.
+    /// The tool’s file label. The session protocol supplies only a basename.
     var toolPath: String? = nil
-    /// Tells two files of the same name apart (the full path stays on the computer).
+    /// Optional opaque identity for same-named files. Without a key the label is the identity.
     var toolPathKey: String? = nil
     var toolCommand: String? = nil
     var additions: Int = 0

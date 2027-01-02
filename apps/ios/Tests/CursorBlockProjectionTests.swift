@@ -36,6 +36,16 @@ final class CursorBlockProjectionTests: XCTestCase {
     XCTAssertEqual(activity.commands, ["swift test"])
   }
 
+  func testToolRowsWithoutOpaqueKeysUseFileIdentityAndOnlyShowBasenames() {
+    let files = ["one/Page.swift", "one/Page.swift", "two/Page.swift"]
+    let tools = files.enumerated().map { index, path in
+      CursorTranscriptBlock(id: "read-\(index)", kind: .tool, text: "", toolName: "Read", toolPath: path)
+    }
+    let activity = CursorActivityPolicy.row(from: tools, isZh: false)
+    XCTAssertEqual(activity?.files, ["Page.swift", "Page.swift"])
+    XCTAssertEqual(activity?.text, "Explored 2 files")
+  }
+
   func testRestoringAnInFlightLineDoesNotPaintItTwice() {
     let waiting = CursorPaperLine(id: "a", role: "user", text: "Again", delivery: .waiting)
     let repeatSend = CursorPaperLine(id: "b", role: "user", text: "Again", delivery: .sending)

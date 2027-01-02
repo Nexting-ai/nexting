@@ -1,6 +1,13 @@
 import SwiftUI
 import UIKit
 
+struct CursorArtifact: Identifiable, Equatable, Sendable {
+    var id: String
+    var title: String
+    var mimeType: String?
+    var imageData: Data?
+}
+
 /// The working tree's changes, as the production review sheet shows them.
 struct CursorReview: Equatable, Sendable {
     var summary: String
