@@ -1,6 +1,7 @@
 package org.nexting.community
 
 import org.json.JSONObject
+import org.nexting.shared.completeApprovalChoices
 
 internal fun JSONObject.text(name: String) = opt(name) as? String ?: ""
 internal fun JSONObject.rows(name: String): List<JSONObject> {
@@ -11,11 +12,11 @@ internal fun JSONObject.words(name: String): List<String> {
     val items = optJSONArray(name) ?: return emptyList()
     return (0 until items.length()).mapNotNull { items.opt(it) as? String }
 }
-// The shared client answers by index. Dropping just one malformed button
-// could select a different action, so keep the full sequence or none of it.
 internal fun JSONObject.approvalButtons(): List<String> {
-    val count = optJSONArray("buttons")?.length() ?: return emptyList()
-    return words("buttons").takeIf { it.size == count && it.none(String::isBlank) }.orEmpty()
+    val buttons = optJSONArray("buttons") ?: return emptyList()
+    return completeApprovalChoices(buttons.length()) { index ->
+        (buttons.opt(index) as? String)?.takeIf { it.isNotBlank() }
+    }
 }
 internal fun intent(vararg entries: Pair<String, Any?>) = JSONObject().apply {
     for ((key, value) in entries) if (value != null) put(key, value)

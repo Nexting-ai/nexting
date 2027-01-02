@@ -160,7 +160,7 @@
     },
     {
       "target": "apps/ios/CCDisplay/AgentTranscriptPaintPolicy.swift",
-      "sha256": "36b4660cd6ad837a0339bea87ebff9f73864aa33f780b5bda8774b1a1c3dba30"
+      "sha256": "1ceb08f9149b7879db6446dc79ab15ff8a2d048818e067923b0b67b1483fc12b"
     },
     {
       "target": "apps/ios/CCDisplay/AgentTranscriptScrollPosition.swift",
@@ -932,7 +932,11 @@
     },
     {
       "target": "apps/nexting/android/src/main/kotlin/org/nexting/community/Workspace.kt",
-      "sha256": "8ce342982b6b7c9b203ec30db73a59c3d2aa4e73647d9e446903e91f94530218"
+      "sha256": "0e926a0ea725cea501e3c036383867369fbe2dde335a0a3501e030e463a9d067"
+    },
+    {
+      "target": "apps/nexting/android/src/main/kotlin/org/nexting/shared/ApprovalChoices.kt",
+      "sha256": "c522e98326572afcc09cfbaa23acf7a039ac5267c92a3183cd7da195ecbfe711"
     },
     {
       "target": "apps/nexting/android/src/main/res/drawable/chat.xml",
@@ -968,7 +972,11 @@
     },
     {
       "target": "apps/nexting/android/src/test/kotlin/org/nexting/community/WorkspaceTest.kt",
-      "sha256": "14f01c243d17b581b336f24c631b1bf347aadd3b1fb3a10e90a00bdecbd0992b"
+      "sha256": "29dd04b104a1cf5f55c6a8a664f689b4387ae02d8f2aea5943689991ff8229aa"
+    },
+    {
+      "target": "apps/nexting/android/src/test/kotlin/org/nexting/shared/ApprovalChoicesTest.kt",
+      "sha256": "159daec11f069af69eba93d38fee0b7a1ac23f1bcb46e36d62bd0ab5118a5acf"
     },
     {
       "target": "apps/nexting/clients/hermes-bridge/.gitignore",
@@ -2376,7 +2384,7 @@
     },
     {
       "target": "apps/nexting/ios/Tests/CommunityTests.swift",
-      "sha256": "c64cce5681d25ef0b35d703eac99345cd71a456504892ec72eb0d1b397d6a703"
+      "sha256": "1248d953ab4fb6597b88068f7d0baa4e6f64f20bdcea5edd21b75d9c7fb54908"
     },
     {
       "target": "apps/nexting/ios/Tests/SimulatorPairingTests.swift",

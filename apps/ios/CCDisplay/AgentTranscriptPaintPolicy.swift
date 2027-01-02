@@ -86,8 +86,11 @@ enum AgentTranscriptPaintPolicy {
         return false
     }
 
-    static func shouldFlushPaper(isOnScreen: Bool, force: Bool) -> Bool {
-        force || isOnScreen
+    /// A forced refresh may prepare an offscreen view, but never while suspended.
+    static func shouldFlushPaper(
+        isOnScreen: Bool, inBackground: Bool = false, force: Bool = false
+    ) -> Bool {
+        !inBackground && (isOnScreen || force)
     }
 
     /// Placeholder geometry only; never truncate the text supplied to a cell.

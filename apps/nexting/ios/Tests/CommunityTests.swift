@@ -2,6 +2,18 @@ import XCTest
 @testable import NextingCommunity
 
 final class CommunityTests: XCTestCase {
+  func testPaperRefreshHonorsAppLifecycleBeforeForce() {
+    XCTAssertTrue(AgentTranscriptPaintPolicy.shouldFlushPaper(isOnScreen: true))
+    XCTAssertFalse(AgentTranscriptPaintPolicy.shouldFlushPaper(isOnScreen: false, force: false))
+    XCTAssertTrue(AgentTranscriptPaintPolicy.shouldFlushPaper(isOnScreen: false, force: true))
+    for visible in [false, true] {
+      for force in [false, true] {
+        XCTAssertFalse(AgentTranscriptPaintPolicy.shouldFlushPaper(
+          isOnScreen: visible, inBackground: true, force: force))
+      }
+    }
+  }
+
   @MainActor func testDelayedRevocationCannotRemoveReplacementPairing() throws {
     let origin = try XCTUnwrap(URL(string: "https://\(UUID().uuidString).example"))
     let key = "grant:" + origin.absoluteString

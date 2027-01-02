@@ -29,6 +29,9 @@ class WorkspaceTest {
         assertTrue(actions(JSONObject.NULL, "Allow once").isEmpty())
         assertTrue(actions(1, "Allow once").isEmpty())
         assertTrue(actions("", "Allow once").isEmpty())
+        assertTrue(actions("Refuse", "  ", "Allow once").isEmpty())
+        assertTrue(actions("Refuse", JSONObject.NULL).isEmpty())
+        assertEquals(listOf("Allow", "Allow"), actions("Allow", "Allow"))
     }
 
     @Test fun approvalCarriesOnlyTheCurrentIdentifiers() {
