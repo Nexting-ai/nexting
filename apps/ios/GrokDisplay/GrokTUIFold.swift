@@ -409,8 +409,7 @@ struct GrokPaintItem: Equatable {
 /// Budgets are tighter than Codex prose tiles because Grok markdown/tables
 /// paint taller than plain text against the 2400pt crash-proof cell cap.
 extension GrokPaperPagePolicy {
-    // `split` (800 characters / 30 lines per page) lives with the shared
-    // Grok typography in Shared/EnginePresentation.swift.
+    // Page sizes and the shared splitter live in Shared/GrokPaperPagePolicy.swift.
 
     static func items(from rows: [GrokPaintItem], expanded: Set<String>) -> [GrokPaintItem] {
         rows.flatMap { page($0, expanded: expanded.contains($0.row.id)) }

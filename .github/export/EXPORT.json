@@ -167,8 +167,16 @@
       "sha256": "100f2c7ffae44a0ed6330d9c25f3652001e05c9e9c19bf6dc835ab6da7a0c1ce"
     },
     {
+      "target": "apps/ios/CCDisplay/AgentTranscriptStatus.swift",
+      "sha256": "f6f9a12b1d04588ef2caabd8d16fae3ae50e0ef8519567221459e21b1f5f7e98"
+    },
+    {
+      "target": "apps/ios/CCDisplay/CCAskAnswers.swift",
+      "sha256": "6357e5735094846d1ad19cd26874761c1dc3a8a7de2dc5a43c263858ee9ff7f0"
+    },
+    {
       "target": "apps/ios/CCDisplay/CCBlockProjection.swift",
-      "sha256": "e5a2f2eeea6a3a549ff93385ddf91d6947709f11260ca160069317464c876856"
+      "sha256": "da16de4aa4fd93391bb01cfea4b712661cffa73cc98d0458c8d5ce26be51d7b5"
     },
     {
       "target": "apps/ios/CCDisplay/CCDisplay-Bridging-Header.h",
@@ -180,7 +188,7 @@
     },
     {
       "target": "apps/ios/CCDisplay/CCDisplaySupport.swift",
-      "sha256": "6755475db011a508f26cdeac073712716a70fcf8759b7c92d345fbbfea0c8aea"
+      "sha256": "bc8dc9a879eff69ab01c5755058fe3fafd246e3809d9b3f3d7ee854108fe5934"
     },
     {
       "target": "apps/ios/CCDisplay/CCMarkdownNSRenderer.swift",
@@ -197,6 +205,10 @@
     {
       "target": "apps/ios/CCDisplay/CCPaperStore.swift",
       "sha256": "09fc9216650cf3504330eb68d33c42ce595f9bc39bedc8e7b57d9064a020f343"
+    },
+    {
+      "target": "apps/ios/CCDisplay/CCSendStatusPresentation.swift",
+      "sha256": "63bd0de97f81624627eeb35027c078200efd171ea6d4c54010b27cd8caf37a30"
     },
     {
       "target": "apps/ios/CCDisplay/CCSubagentModels.swift",
@@ -231,6 +243,10 @@
       "sha256": "14f2e445c5a899f5b740459e9173f0f19a34dbcc4605092955fc186408109f04"
     },
     {
+      "target": "apps/ios/CCDisplay/CCTranscriptBlock.swift",
+      "sha256": "445af206105aa6b8b6a0c5dff60ef5e53058e3d0f0fd23adbf0210c4c5af7143"
+    },
+    {
       "target": "apps/ios/CCDisplay/CCTranscriptCells.swift",
       "sha256": "f498defd592c194109bf4092fe6d5d73201be0d55399fec480917f8c63ffcd6a"
     },
@@ -239,8 +255,12 @@
       "sha256": "78900662111bf0a1dc98bf139f8ce2d074d5e3805343dfdb308942753638b9c5"
     },
     {
+      "target": "apps/ios/CCDisplay/CCTranscriptPrompts.swift",
+      "sha256": "fb380ab7bc5e69f82f93c0cc2560a8087e335bb37fbfbc54ebf5cd352306ec72"
+    },
+    {
       "target": "apps/ios/CCDisplay/CCTranscriptTypes.swift",
-      "sha256": "4c6933c726c9e679ed980393152b359b290f2766fe13afc01c81dd730a20aa87"
+      "sha256": "7d644c3e63853b87416831656aac59af508714effc47fa7b94f31eec5d23ab2b"
     },
     {
       "target": "apps/ios/CCDisplay/CCWorkingRowPolicy.swift",
@@ -320,7 +340,7 @@
     },
     {
       "target": "apps/ios/CodexDisplay/CodexDisplaySupport.swift",
-      "sha256": "56fe09daafb6e5713afd74c0708ef7caebc85de3e8a3c8b3ac0c1acded308d3a"
+      "sha256": "216a7bf7f519506163c8328558cc6c6a7378ce4939ea53b70439ad944ed30fa7"
     },
     {
       "target": "apps/ios/CodexDisplay/CodexDraftControls.swift",
@@ -339,8 +359,20 @@
       "sha256": "a9a764bada62f675ac3656845057f9b6d868473e42983ffc5cf16ca1c1dd91ca"
     },
     {
+      "target": "apps/ios/CodexDisplay/CodexObservationTypes.swift",
+      "sha256": "3502acb8183b8671fc54cef2a2b46893da442ef7b0b2865f0c7b740d35106cc9"
+    },
+    {
+      "target": "apps/ios/CodexDisplay/CodexOlderPageRequestGate.swift",
+      "sha256": "e05e2cb9e4e389c0b6ff86bc1b12a6fce36f3d25ca468af664c3a98ffc5fd9d4"
+    },
+    {
       "target": "apps/ios/CodexDisplay/CodexPaperPreparation.swift",
       "sha256": "b0e966a91678725dbf51d6ec5a3ab35a907caf9ac7b66eef1d23b68c30a32aad"
+    },
+    {
+      "target": "apps/ios/CodexDisplay/CodexQuestionDraft.swift",
+      "sha256": "770cc6df17af544f519c70c9a9b94c6f7c265a1ced9ddc89e30f7b957e6cb9b4"
     },
     {
       "target": "apps/ios/CodexDisplay/CodexRenderPreparation.swift",
@@ -383,6 +415,10 @@
       "sha256": "c837b1cb4b770860f3905516ca03e9628477ad1d4c0990143e080a6ce6435a91"
     },
     {
+      "target": "apps/ios/CodexDisplay/CodexWireChanges.swift",
+      "sha256": "f774ea94537a04c152fb62c70ff90484a2f8453559c270531c7a23a28f692b35"
+    },
+    {
       "target": "apps/ios/Config/bundle-session.sh",
       "sha256": "20d78dd91249a1b46c3816783f40ef62cac4ee9542ff4df6ab3b89d1cac18f48"
     },
@@ -416,7 +452,11 @@
     },
     {
       "target": "apps/ios/CursorDisplay/CursorTranscriptPresentation.swift",
-      "sha256": "b903ae0cf7908574f361556d7c54b0c403f00edc0fcbfae9ba6cee844ec4a1c3"
+      "sha256": "7bc0765adc45e5bd4ce1924525c30d63c8927f70c3f5133f845fe2fe851abf5a"
+    },
+    {
+      "target": "apps/ios/CursorDisplay/CursorTranscriptTypes.swift",
+      "sha256": "a9361a6cb6dc725b9b870310524b14a3b9d2fc4a1c8ee53af5a8b1718282eb71"
     },
     {
       "target": "apps/ios/GrokDisplay/GrokBlockProjection.swift",
@@ -428,11 +468,15 @@
     },
     {
       "target": "apps/ios/GrokDisplay/GrokDisplaySupport.swift",
-      "sha256": "143968c11c882df62af12297c3e6bcc7e5b93ddc7502e33aea5b6c8a796dfa20"
+      "sha256": "ab840c7eeef8632e665bfe695daebe7fc7590e0c0a33d2c60538e3617594c142"
     },
     {
       "target": "apps/ios/GrokDisplay/GrokPaperGeometry.swift",
       "sha256": "713031d267dc08d95978db1caa24426e5e97f3b60adf835435dbf96cf036fd78"
+    },
+    {
+      "target": "apps/ios/GrokDisplay/GrokSendPresentation.swift",
+      "sha256": "3395838dc5fde17b87a157c6663a11fe8eb0cc9177f38ec30ba7d75bbb943e2f"
     },
     {
       "target": "apps/ios/GrokDisplay/GrokTranscriptCollectionView.swift",
@@ -440,7 +484,7 @@
     },
     {
       "target": "apps/ios/GrokDisplay/GrokTUIFold.swift",
-      "sha256": "a41af36a8e8615539f27acb01f1257a84f4a72c19f4547a8a8c00227d9bafeb8"
+      "sha256": "425b8146b3029bf618a5426f4857e40790319f87df2b169a2625bbd5d11a4000"
     },
     {
       "target": "apps/ios/Lite/AcpPaperFixture.swift",
@@ -807,16 +851,96 @@
       "sha256": "a5883d21371fc09fc44028b0079d2f042422c27e535ee015f86c4689b0ea7000"
     },
     {
+      "target": "apps/ios/Shared/AgentComposerView.swift",
+      "sha256": "293e018f0cafbde36bdcb7d7672ceb57c8c9b032f85cd1ebe1a1bf548771c02b"
+    },
+    {
+      "target": "apps/ios/Shared/AgentFolderBrowserChrome.swift",
+      "sha256": "68c40313f63b396d0a91b413fbfa7ce8f0c6c67b937d939a94a4cec6b3d32b3e"
+    },
+    {
+      "target": "apps/ios/Shared/AgentFolderBrowserPolicy.swift",
+      "sha256": "76240c207c89c465bcb05be263766500cc735f80cbc107e4eb62419e47a39838"
+    },
+    {
+      "target": "apps/ios/Shared/AgentSessionHome.swift",
+      "sha256": "a56d0131b0b8c8fe11148516eca7e4c4b9638422439bd06d576adcdb82f183c5"
+    },
+    {
       "target": "apps/ios/Shared/AgentSessionSwitcherChrome.swift",
       "sha256": "44a28247b6ce6454f1b980305fb050a588dded6d2c06b2dd3db1662814e356e4"
+    },
+    {
+      "target": "apps/ios/Shared/AgentSessionSwitcherHeader.swift",
+      "sha256": "12a134c023b96fc27a711f77c731cc2f2de4d4e2f0c5aa667d513efb638ee9cd"
     },
     {
       "target": "apps/ios/Shared/CCSessionLiveness.swift",
       "sha256": "219ce873b0cfb1b9f7ff9c960f19744a67e30d70f20d1ec772353122f89302d4"
     },
     {
+      "target": "apps/ios/Shared/ChatPaperTypography.swift",
+      "sha256": "debeccde73851d0da72210d6365e34a49c376cf1c41e40deaf91e0acf622f460"
+    },
+    {
+      "target": "apps/ios/Shared/ChatTextScalePolicy.swift",
+      "sha256": "4d71f667f5f00aeecac0e8a17148f68210877ad27d7906d24aeee8c2dfb8000e"
+    },
+    {
+      "target": "apps/ios/Shared/CodexSidebarPolicy.swift",
+      "sha256": "e5316733b050d697a1ee2b8ad3e3d4007e51a3caf3d63e7f7580d04b28612479"
+    },
+    {
+      "target": "apps/ios/Shared/ComposerCapsuleGlass.swift",
+      "sha256": "250c0b8c581c3e37892e9ac6bad8d487ba990946d2059fe2c913a6fa6594cd5a"
+    },
+    {
+      "target": "apps/ios/Shared/ComposerTextView.swift",
+      "sha256": "fb6c67acb83d0bd5e95252f359a186daebff604e55be83dd3baa76230d1ac4b1"
+    },
+    {
+      "target": "apps/ios/Shared/ConnectionModeListPreferences.swift",
+      "sha256": "b4ec2469bafb1678b01644df05bd9b8538b3575c7cd63629cdf8773f13aa5622"
+    },
+    {
+      "target": "apps/ios/Shared/ConnectionModePillMetrics.swift",
+      "sha256": "7d473b06b690201b8340db1031b4523aa741cfe947d4f096f09522f19d3a02bd"
+    },
+    {
+      "target": "apps/ios/Shared/CursorMarkdownPaint.swift",
+      "sha256": "322d0effcb87175733dd78bff3e3ea2a53c6fcea51af78d2ea037d64243ceba8"
+    },
+    {
+      "target": "apps/ios/Shared/CursorSidebarPolicy.swift",
+      "sha256": "f3a96ace234213c6ace94ed37f8d856b8a68c18781163c4527928d20e9931cff"
+    },
+    {
       "target": "apps/ios/Shared/EnginePresentation.swift",
-      "sha256": "30f59bb332c5230999666bc3cf712eb7be9500ab52dbcbd78718d1038a01a014"
+      "sha256": "fd68432636fae9dc04c305fb82c213541ccf448dd4d812f6c582544197376c5e"
+    },
+    {
+      "target": "apps/ios/Shared/GrokMarkdown.swift",
+      "sha256": "be83f54a573f758450663205a70ef9062bdd9ed5538961594e7266bfac42a9dc"
+    },
+    {
+      "target": "apps/ios/Shared/GrokPaperPagePolicy.swift",
+      "sha256": "58f5a6d2a949891b6e97997140bc53527a53988c9cb8343be7643a5d93c0b8e4"
+    },
+    {
+      "target": "apps/ios/Shared/GrokSessionPickerPolicy.swift",
+      "sha256": "8b8f41ed9539ccfe0f54fa425d890879c05774fdb75242a9cad22a2bfbcbe4b2"
+    },
+    {
+      "target": "apps/ios/Shared/GrokTUIChrome.swift",
+      "sha256": "5b56579bd55d2b5da8eaff7cbad89120c36a96cf21b65332ffcad38e32dac18f"
+    },
+    {
+      "target": "apps/ios/Shared/GrokTUIMarkdown.swift",
+      "sha256": "e906dae199383b75ece402ab412dd935b08d7e305a484237fb6c269004f7a2d5"
+    },
+    {
+      "target": "apps/ios/Shared/GrokTUITheme.swift",
+      "sha256": "a637d4d3e91877dc6267d8baa6dc6c06b01b9244f219c87f86768890d0ac9a10"
     },
     {
       "target": "apps/ios/Shared/HostedPairingCode.swift",
@@ -837,6 +961,22 @@
     {
       "target": "apps/ios/Shared/SelfHostedSessions.swift",
       "sha256": "92a1b0c5c9f13454ff009a59410f54fda2e0b330ef0d6190d97852d07d8a29ac"
+    },
+    {
+      "target": "apps/ios/Shared/SessionDesignSystem.swift",
+      "sha256": "42e87936706cea3e21e3aa0ca5a3604eff937d0b7d75e728309c4833469e9a67"
+    },
+    {
+      "target": "apps/ios/Shared/SessionModeManagement.swift",
+      "sha256": "40f9a082af4994655a3674c5bc22d283eec4fde9cbcfe0bcfce2eaefea766a06"
+    },
+    {
+      "target": "apps/ios/Shared/TextScaleSection.swift",
+      "sha256": "de55ee79087ca7a33271ff2d8c57d1e4fd51283717e0d763e6726a50cb6a38b2"
+    },
+    {
+      "target": "apps/ios/Shared/WorkspaceSessionRow.swift",
+      "sha256": "7b8a59ec0abf684ca8eb6ab3f1ef3338622a37e39f46e32f8bce9330adc3f527"
     },
     {
       "target": "apps/ios/Tests/AcpBlockProjectionTests.swift",
@@ -889,6 +1029,10 @@
     {
       "target": "apps/ios/Tests/SessionLinkStatusTests.swift",
       "sha256": "1a4c7984406ebed00708962f577593227880dd71a42f37343da35d8bd280bede"
+    },
+    {
+      "target": "apps/ios/Tests/SessionPresentationTests.swift",
+      "sha256": "d7bd0a99db300599265b289547ad392bca6ed284be465445a214970709f3cd92"
     },
     {
       "target": "apps/nexting/android/build.gradle.kts",
