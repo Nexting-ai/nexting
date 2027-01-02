@@ -1,6 +1,8 @@
-import { closeSync, fchmodSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { lstatSync, readFileSync } from "node:fs";
+import { writePrivateJson as saveConfig } from "./core/private-json.js";
+export { saveConfig };
 import { randomUUID } from "node:crypto";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { homedir } from "node:os";
 import { accountSection, DEFAULT_ACCOUNT_ID } from "./account.js";
 import { relayEndpoints } from "./relay-endpoints.js";
@@ -43,24 +45,6 @@ function section(parent: Config, key: string): Config {
   const value = parent[key];
   if (!record(value)) throw new OpenClawConfigError("Invalid OpenClaw configuration section.");
   return value;
-}
-
-export function saveConfig(path: string, config: Config) {
-  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  const temp = path + "." + randomUUID() + ".tmp";
-  const fd = openSync(temp, "wx", 0o600);
-  try {
-    try {
-      writeFileSync(fd, JSON.stringify(config, null, 2));
-      fchmodSync(fd, 0o600);
-    } finally {
-      closeSync(fd);
-    }
-    renameSync(temp, path);
-  } catch (error) {
-    rmSync(temp, { force: true });
-    throw error;
-  }
 }
 
 export function savedAccount(config: Config, id = DEFAULT_ACCOUNT_ID): PinclawAccountConfig | undefined {

@@ -1,3 +1,4 @@
+import { failureKind } from "./host-output.js";
 import {
   createServer,
   type IncomingMessage,
@@ -102,7 +103,7 @@ export class PinclawWsServer {
     if (iaKey && iaBase) {
       this.interactiveAI = new InteractiveAI(iaKey, iaBase, iaModel);
       this.log.info(
-        `Interactive AI enabled (model: ${iaModel}, base: ${iaBase})`,
+        "Interactive AI enabled",
       );
     }
 
@@ -128,12 +129,12 @@ export class PinclawWsServer {
         this.agentManager = new AgentManager(this.log);
       } catch (err) {
         if ((err as NodeJS.ErrnoException).code !== "ERR_MODULE_NOT_FOUND") {
-          this.log.warn("Optional local agent adapter could not load", err);
+          this.log.warn("Optional local agent adapter could not load", failureKind(err));
         }
       }
     }
     await this.agentManager.init().catch((err: Error) => {
-      this.log.warn(`[acp] Agent detection failed: ${err.message}`);
+      this.log.warn(`[acp] Agent detection failed: ${failureKind(err)}`);
     });
 
     return new Promise((resolve, reject) => {
@@ -151,7 +152,7 @@ export class PinclawWsServer {
       });
 
       this.httpServer.on("error", (err) => {
-        this.log.error("Server error:", err);
+        this.log.error("Server error:", failureKind(err));
         if (!started) reject(err);
       });
 

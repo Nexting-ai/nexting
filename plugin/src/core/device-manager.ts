@@ -1,5 +1,6 @@
+import { failureKind } from "./host-output.js";
 import { WebSocket } from "ws";
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { homedir } from "node:os";
 import { createHash, randomUUID } from "node:crypto";
@@ -10,6 +11,7 @@ import type {
   PersistedDeviceState,
 } from "../types.js";
 import type { Logger } from "./utils.js";
+import { writePrivateJson } from "./private-json.js";
 import { sendWs } from "./utils.js";
 
 const DEVICE_STATE_PATH = join(
@@ -105,7 +107,7 @@ export class DeviceManager {
       this.pendingToolCalls.delete(callId);
     }
 
-    this.log.info(`Device disconnected: ${deviceId}`);
+    this.log.info("Device disconnected");
   }
 
   getDeviceWs(deviceId: string): WebSocket | null {
@@ -149,7 +151,7 @@ export class DeviceManager {
     const totalTools = flatTools.length;
     const totalSkills = skills.length;
     this.log.info(
-      `Device ${deviceId} registered ${totalSkills} skill(s), ${totalTools} active tool(s): ${flatTools.map((t) => t.name).join(", ")}`,
+      `Device registered ${totalSkills} skill(s), ${totalTools} active tool(s)`,
     );
   }
 
@@ -164,7 +166,7 @@ export class DeviceManager {
     }
     this.rebuildPromptCache(deviceId);
     this.log.info(
-      `Device ${deviceId} updated context hints: ${hints.map((h) => h.skill).join(", ")}`,
+      `Device updated ${hints.length} context hint(s)`,
     );
   }
 
@@ -226,12 +228,7 @@ export class DeviceManager {
 
     const tools = this.deviceToolsFlat.get(deviceId);
     if (!tools || !tools.some((t) => t.name === toolName)) {
-      const registered = tools
-        ? tools.map((t) => t.name).join(", ")
-        : "none (device has no registered tools)";
-      this.log.warn(
-        `Tool not registered: ${toolName} for device ${deviceId}. Registered tools: [${registered}]`,
-      );
+      this.log.warn("Requested tool is unavailable on the selected device");
       return Promise.reject(new Error(`Tool not registered: ${toolName}`));
     }
 
@@ -367,7 +364,7 @@ export class DeviceManager {
 
     this.cachedPromptContext.set(deviceId, parts.join("\n"));
     this.log.info(
-      `[prompt-cache] Rebuilt for ${deviceId}: ${deviceTools.length} tool(s), ${contextHints.length} hint(s)`,
+      `[prompt-cache] Rebuilt: ${deviceTools.length} tool(s), ${contextHints.length} hint(s)`,
     );
 
     // Write device tools to gateway workspace TOOLS.md so AI sees them via system context
@@ -407,10 +404,10 @@ export class DeviceManager {
 
       writeFileSync(WORKSPACE_TOOLS_PATH, updated, "utf-8");
       this.log.info(
-        `[workspace] Synced device tools to ${WORKSPACE_TOOLS_PATH}`,
+        `[workspace] Synced device tools`,
       );
     } catch (err: any) {
-      this.log.warn(`[workspace] Failed to sync tools: ${err.message}`);
+      this.log.warn("[workspace] Failed to sync tools:", failureKind(err));
     }
   }
 
@@ -424,7 +421,7 @@ export class DeviceManager {
         data.connected = false;
         this.persistedState = data;
         this.log.info(
-          `Loaded persisted device state: ${data.skills.length} skill(s), last seen ${data.lastSeen}`,
+          `Loaded persisted device state: ${data.skills.length} skill(s)`,
         );
       }
     } catch {}
@@ -450,11 +447,10 @@ export class DeviceManager {
     };
 
     try {
-      mkdirSync(join(homedir(), ".openclaw"), { recursive: true });
-      writeFileSync(this.statePath, JSON.stringify(state, null, 2), { mode: 0o600 });
+      writePrivateJson(this.statePath, state);
       this.persistedState = state;
     } catch (err: any) {
-      this.log.error("Failed to persist device state:", err.message);
+      this.log.error("Failed to persist device state:", failureKind(err));
     }
   }
 }

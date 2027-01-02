@@ -47,7 +47,9 @@
       "description": "Nexting hardware voice interface configuration.",
       "uiHints": {
         "authToken": { "sensitive": true },
-        "relay.token": { "sensitive": true }
+        "relay.token": { "sensitive": true },
+        "accounts.*.authToken": { "sensitive": true },
+        "accounts.*.relay.token": { "sensitive": true }
       }
     }
   },

@@ -1,3 +1,4 @@
+import { failureKind } from "../core/host-output.js";
 /**
  * Agent Manager — orchestrates detection, lifecycle, and routing for all ACP agents.
  *
@@ -55,21 +56,21 @@ export class AgentManager {
         try {
           await agent.start();
           this.log.info(
-            `[acp] Started ${config.name} (ACP, pid=${agent.info().pid})`,
+            "[acp] Started local agent",
           );
         } catch (err: unknown) {
-          const msg = err instanceof Error ? err.message : String(err);
+          const msg = failureKind(err);
           this.log.warn(
-            `[acp] Failed to start ${config.name} ACP, will retry on first use: ${msg}`,
+            `[acp] Could not start local agent, will retry on first use: ${msg}`,
           );
         }
       } else {
-        this.log.info(`[acp] Registered ${config.name} (${config.type})`);
+        this.log.info("[acp] Registered local agent");
       }
     }
 
     this.log.info(
-      `[acp] ${this.agents.size} agent(s) available: ${[...this.agents.keys()].join(", ")}`,
+      `[acp] ${this.agents.size} agent(s) available`,
     );
   }
 
@@ -123,14 +124,14 @@ export class AgentManager {
     }
 
     const agent = this.agents.get(name)!;
-    this.log.info(`[acp] ${name}: chat start (conversation=${conversationId})`);
+    this.log.info(`[acp] chat start`);
 
     try {
       yield* agent.chat(conversationId, message, signal);
-      this.log.info(`[acp] ${name}: chat complete`);
+      this.log.info(`[acp] chat complete`);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      this.log.error(`[acp] ${name}: chat error: ${msg}`);
+      const msg = failureKind(err);
+      this.log.error(`[acp] chat error: ${msg}`);
       throw err;
     }
   }
@@ -141,7 +142,7 @@ export class AgentManager {
     if (!name) return;
     this.agents.get(name)?.resetSession(conversationId);
     this.log.info(
-      `[acp] ${name}: session reset (conversation=${conversationId})`,
+      `[acp] session reset`,
     );
   }
 

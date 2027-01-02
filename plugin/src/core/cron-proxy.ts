@@ -1,3 +1,4 @@
+import { failureKind } from "./host-output.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Logger } from "./utils.js";
 import { readJsonBody } from "./utils.js";
@@ -21,7 +22,7 @@ export class CronProxy {
       });
       res.end(JSON.stringify(result ?? []));
     } catch (err: any) {
-      this.log.error("cron list failed:", err.message);
+      this.log.error("cron list failed:", failureKind(err));
       res.writeHead(500, {
         "Content-Type": "application/json",
         "Access-Control-Allow-Origin": "*",
@@ -101,7 +102,7 @@ export class CronProxy {
         bestEffortDeliver: !!bestEffortDeliver,
       });
       this.log.info(
-        `Cron job created: ${JSON.stringify(result).slice(0, 100)}`,
+        "Cron job created",
       );
       res.writeHead(201, {
         "Content-Type": "application/json",
@@ -109,7 +110,7 @@ export class CronProxy {
       });
       res.end(JSON.stringify(result ?? { ok: true }));
     } catch (err: any) {
-      this.log.error("cron add failed:", err.message);
+      this.log.error("cron add failed:", failureKind(err));
       res.writeHead(500, {
         "Content-Type": "application/json",
         "Access-Control-Allow-Origin": "*",
@@ -121,14 +122,14 @@ export class CronProxy {
   async handleDelete(jobId: string, res: ServerResponse): Promise<void> {
     try {
       await this.gatewayRpc.rpc("cron.remove", { id: jobId });
-      this.log.info(`Cron job deleted: ${jobId}`);
+      this.log.info(`Cron job deleted`);
       res.writeHead(200, {
         "Content-Type": "application/json",
         "Access-Control-Allow-Origin": "*",
       });
       res.end(JSON.stringify({ ok: true, id: jobId }));
     } catch (err: any) {
-      this.log.error(`cron rm ${jobId} failed:`, err.message);
+      this.log.error(`cron rm failed:`, failureKind(err));
       res.writeHead(500, {
         "Content-Type": "application/json",
         "Access-Control-Allow-Origin": "*",
@@ -154,14 +155,14 @@ export class CronProxy {
         id: jobId,
         patch: { enabled },
       });
-      this.log.info(`Cron job ${enabled ? "enabled" : "disabled"}: ${jobId}`);
+      this.log.info(`Cron job ${enabled ? "enabled" : "disabled"}`);
       res.writeHead(200, {
         "Content-Type": "application/json",
         "Access-Control-Allow-Origin": "*",
       });
       res.end(JSON.stringify({ ok: true, id: jobId, enabled }));
     } catch (err: any) {
-      this.log.error(`cron toggle ${jobId} failed:`, err.message);
+      this.log.error(`cron toggle failed:`, failureKind(err));
       res.writeHead(500, {
         "Content-Type": "application/json",
         "Access-Control-Allow-Origin": "*",

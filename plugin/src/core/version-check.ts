@@ -1,3 +1,4 @@
+import { failureKind } from "./host-output.js";
 import { WebSocket } from "ws";
 import type { Logger } from "./utils.js";
 import { sendWs } from "./utils.js";
@@ -76,39 +77,16 @@ export class VersionChecker {
       }
 
       if (pluginInfo.update_type === "required") {
-        const cmd =
-          pluginInfo.update_command ?? "openclaw plugins update pinclaw";
-        this.log.error("");
-        this.log.error(
-          "╔══════════════════════════════════════════════════════════╗",
-        );
-        this.log.error(
-          "║          CRITICAL: Plugin update required!              ║",
-        );
-        this.log.error(
-          "╠══════════════════════════════════════════════════════════╣",
-        );
-        this.log.error(`║  Current: v${PLUGIN_VERSION.padEnd(44)}║`);
-        this.log.error(
-          `║  Required: v${(pluginInfo.latest ?? "?").padEnd(43)}║`,
-        );
-        this.log.error(
-          "║                                                          ║",
-        );
-        this.log.error(`║  Run: ${cmd.padEnd(50)}║`);
-        this.log.error(
-          "╚══════════════════════════════════════════════════════════╝",
-        );
-        this.log.error("");
+        this.log.error("This channel requires an update. Check the installed package and update instructions.");
         return true;
       }
 
       this.log.info(
-        `Plugin update available: v${PLUGIN_VERSION} → v${pluginInfo.latest} (${pluginInfo.update_type})`,
+        "Plugin update available",
       );
       return false;
     } catch (err: any) {
-      this.log.warn("Version check failed:", err.message);
+      this.log.warn("Version check failed:", failureKind(err));
       return this.isUpdateRequired;
     }
   }

@@ -415,7 +415,7 @@ export function serverContract(load: () => Promise<new (opts: Options) => Server
       await assert.rejects(rpc.chatSend("main", "while offline"), /not connected/i);
     });
 
-    for (const value of [authToken, gatewayToken, "sample-private-text", "sample-private-argument", "direct-push", "direct-notify"]) {
+    for (const value of [authToken, gatewayToken, "sample-private-text", "sample-private-argument", "direct-push", "direct-notify", "device-1", "device-2", home]) {
       assert.ok(!logs.join("").includes(value), "Application logs must not include credentials or payloads");
     }
   });

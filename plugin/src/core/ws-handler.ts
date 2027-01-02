@@ -1,3 +1,4 @@
+import { failureKind } from "./host-output.js";
 import { WebSocket } from "ws";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -200,7 +201,7 @@ export function handleWsConnection(ws: WebSocket, deps: WsHandlerDeps): void {
         );
         sendWs(ws, { type: "interactive_response", content, requestId });
       } catch (err: any) {
-        log.error("[interactive] Error:", err.message);
+        log.error("[interactive] Error:", failureKind(err));
         sendWs(ws, {
           type: "interactive_error",
           message: err.message ?? "Unknown error",
@@ -337,7 +338,7 @@ export function handleWsConnection(ws: WebSocket, deps: WsHandlerDeps): void {
           }
           sendWs(ws, { type: "agent_done", agentId, conversationId });
         } catch (err: any) {
-          log.error(`[acp] agent_command error: ${err.message}`);
+          log.error(`[acp] agent_command error: ${failureKind(err)}`);
           sendWs(ws, { type: "agent_error", agentId, error: err.message });
         }
       })();
@@ -767,7 +768,7 @@ async function handleAgentGet(
       };
     }
   } catch (err: any) {
-    log.warn(`agents.list fallback failed: ${err.message}`);
+    log.warn(`agents.list fallback failed: ${failureKind(err)}`);
   }
 
   throw new Error(`Agent "${agentId}" not found`);

@@ -1,3 +1,4 @@
+import { failureKind } from "../core/host-output.js";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { homedir } from "node:os";
@@ -26,11 +27,11 @@ export class ToolRegistry {
   register(tool: ServerToolDef): void {
     if (this.tools.has(tool.name)) {
       this.log.warn(
-        `Server tool "${tool.name}" already registered, overwriting`,
+        `Server tool already registered, overwriting`,
       );
     }
     this.tools.set(tool.name, tool);
-    this.log.info(`Server tool registered: ${tool.name}`);
+    this.log.info(`Server tool registered`);
   }
 
   async discoverAndLoad(toolsDir: string): Promise<void> {
@@ -39,7 +40,7 @@ export class ToolRegistry {
       entries = readdirSync(toolsDir);
     } catch {
       this.log.info(
-        `Tools directory not found: ${toolsDir} — skipping auto-discovery`,
+        `Tools directory not found — skipping auto-discovery`,
       );
       return;
     }
@@ -58,11 +59,11 @@ export class ToolRegistry {
           this.register(tool);
         } else {
           this.log.warn(
-            `Tool file ${file} does not export a valid ServerToolDef (needs default or "tool" export with name + execute)`,
+            `Tool file does not export a valid ServerToolDef (needs default or "tool" export with name + execute)`,
           );
         }
       } catch (err: any) {
-        this.log.error(`Failed to load tool from ${file}: ${err.message}`);
+        this.log.error(`Failed to load tool: ${failureKind(err)}`);
       }
     }
 
@@ -146,10 +147,10 @@ Rules:
 
       writeFileSync(WORKSPACE_TOOLS_PATH, updated, "utf-8");
       this.log.info(
-        `[workspace] Synced server tools to ${WORKSPACE_TOOLS_PATH}`,
+        `[workspace] Synced server tools`,
       );
     } catch (err: any) {
-      this.log.warn(`[workspace] Failed to sync server tools: ${err.message}`);
+      this.log.warn(`[workspace] Failed to sync server tools: ${failureKind(err)}`);
     }
   }
 }

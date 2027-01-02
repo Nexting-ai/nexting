@@ -204,7 +204,7 @@ export async function callAgent(
         // Truncate hallucinated text after the tool-call tag
         currentContent = truncateAfterToolCall(currentContent);
         log.info(
-          `AI requested device tool: ${deviceCall.toolName} (round ${round + 1})`,
+          `AI requested a device tool (round ${round + 1})`,
         );
         deps.onToolEvent?.({
           tool: deviceCall.toolName,
@@ -254,7 +254,7 @@ export async function callAgent(
         // Truncate hallucinated text after the tool-call tag
         currentContent = truncateAfterToolCall(currentContent);
         log.info(
-          `AI requested server tool: ${serverCall.toolName} (round ${round + 1})`,
+          `AI requested a server tool (round ${round + 1})`,
         );
         deps.onToolEvent?.({
           tool: serverCall.toolName,

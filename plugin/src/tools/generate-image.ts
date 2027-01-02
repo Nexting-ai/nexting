@@ -106,7 +106,7 @@ const tool: ServerToolDef = {
     const isNativeGemini = useNativeGemini(model, baseUrl);
 
     context.log.info(
-      `[generate_image] model=${model}, mode=${isNativeGemini ? "gemini-native" : "openai"}`,
+      `[generate_image] mode=${isNativeGemini ? "gemini-native" : "openai"}`,
     );
 
     ensureDir();

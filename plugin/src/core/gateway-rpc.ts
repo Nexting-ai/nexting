@@ -1,3 +1,4 @@
+import { failureKind } from "./host-output.js";
 import { WebSocket } from "ws";
 import { randomUUID } from "node:crypto";
 import { minimumGatewayProtocol } from "../product.js";
@@ -147,17 +148,7 @@ export class GatewayRpc {
         if (!connectSent || msg.id !== handshakeId) return;
         if (msg.ok === true) {
           this.ready = true;
-          const authInfo = msg.payload?.auth;
           this.log.info("Gateway WebSocket authenticated — RPC ready");
-          this.log.info(
-            `Granted scopes: ${JSON.stringify(authInfo?.scopes ?? "none")}`,
-          );
-          this.log.info(`Role: ${authInfo?.role ?? "none"}`);
-          const methods = msg.payload?.features?.methods ?? [];
-          this.log.info(`Available methods: ${methods.join(", ")}`);
-          if (authInfo?.deviceToken) {
-            this.log.info("Received device token from Gateway (device paired)");
-          }
           this.onReady?.();
         } else {
           this.log.error("Gateway authentication failed");
@@ -218,7 +209,7 @@ export class GatewayRpc {
     });
 
     ws.on("error", (err) => {
-      this.log.error("Gateway WebSocket error:", err.message);
+      this.log.error("Gateway WebSocket error:", failureKind(err));
     });
   }
 
@@ -376,7 +367,7 @@ export class GatewayRpc {
       if (!res.ok) return null;
       return await res.json();
     } catch (err: any) {
-      this.log.warn(`Gateway HTTP GET ${path} failed: ${err.message}`);
+      this.log.warn(`Gateway HTTP GET failed: ${failureKind(err)}`);
       return null;
     }
   }
@@ -399,7 +390,7 @@ export class GatewayRpc {
       if (!res.ok) return null;
       return await res.json();
     } catch (err: any) {
-      this.log.warn(`Gateway HTTP PUT ${path} failed: ${err.message}`);
+      this.log.warn(`Gateway HTTP PUT failed: ${failureKind(err)}`);
       return null;
     }
   }

@@ -1,3 +1,4 @@
+import { failureKind } from "./host-output.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import {
   readFileSync,
@@ -61,7 +62,7 @@ export class SkillsCrud {
       });
       res.end(JSON.stringify(skills));
     } catch (err: any) {
-      this.log.error("skills list failed:", err.message);
+      this.log.error("skills list failed:", failureKind(err));
       res.writeHead(500, {
         "Content-Type": "application/json",
         "Access-Control-Allow-Origin": "*",
@@ -168,14 +169,14 @@ export class SkillsCrud {
       );
       writeFileSync(join(skillDir, "SKILL.md"), md, "utf-8");
 
-      this.log.info(`Skill created: ${name}`);
+      this.log.info("Skill created");
       res.writeHead(201, {
         "Content-Type": "application/json",
         "Access-Control-Allow-Origin": "*",
       });
       res.end(JSON.stringify({ ok: true, name }));
     } catch (err: any) {
-      this.log.error("skill create failed:", err.message);
+      this.log.error("skill create failed:", failureKind(err));
       res.writeHead(500, {
         "Content-Type": "application/json",
         "Access-Control-Allow-Origin": "*",
@@ -233,14 +234,14 @@ export class SkillsCrud {
       const md = buildSkillMd(name, newDescription, newUserInvocable, newBody);
       writeFileSync(mdPath, md, "utf-8");
 
-      this.log.info(`Skill updated: ${name}`);
+      this.log.info("Skill updated");
       res.writeHead(200, {
         "Content-Type": "application/json",
         "Access-Control-Allow-Origin": "*",
       });
       res.end(JSON.stringify({ ok: true, name }));
     } catch (err: any) {
-      this.log.error("skill update failed:", err.message);
+      this.log.error("skill update failed:", failureKind(err));
       res.writeHead(500, {
         "Content-Type": "application/json",
         "Access-Control-Allow-Origin": "*",
@@ -271,14 +272,14 @@ export class SkillsCrud {
 
     try {
       rmSync(skillDir, { recursive: true, force: true });
-      this.log.info(`Skill deleted: ${name}`);
+      this.log.info("Skill deleted");
       res.writeHead(200, {
         "Content-Type": "application/json",
         "Access-Control-Allow-Origin": "*",
       });
       res.end(JSON.stringify({ ok: true, name }));
     } catch (err: any) {
-      this.log.error("skill delete failed:", err.message);
+      this.log.error("skill delete failed:", failureKind(err));
       res.writeHead(500, {
         "Content-Type": "application/json",
         "Access-Control-Allow-Origin": "*",

@@ -1,6 +1,7 @@
 import { accountRelay, channelAccounts, DEFAULT_ACCOUNT_ID, runAccount } from "./account.js";
 import { getPinclawWsServer, setPinclawWsServer } from "./runtime.js";
 import { PinclawWsServer } from "./ws-server.js";
+import { channelLogger } from "./core/host-output.js";
 import { RelayClient } from "./relay-client.js";
 import { writeRelayConfig } from "./cli-auth.js";
 import { deviceOutbound } from "./outbound.js";
@@ -88,13 +89,7 @@ export const pinclawPlugin = {
         accountId: account.accountId,
         relayUrl: relay?.url,
         uploadMedia: mediaUploadFor(account.accountId, relay, env, defaultRelay),
-        log: ctx.log
-          ? {
-              info: (...args: any[]) => ctx.log.info("[pinclaw]", ...args),
-              warn: (...args: any[]) => ctx.log.warn("[pinclaw]", ...args),
-              error: (...args: any[]) => ctx.log.error("[pinclaw]", ...args),
-            }
-          : undefined,
+        log: channelLogger(ctx.log, "[pinclaw]"),
       });
 
       const client = relay && new RelayClient({
@@ -102,7 +97,7 @@ export const pinclawPlugin = {
         relayUrl: relay.url,
         localPluginPort: account.wsPort,
         localAuthToken: account.authToken,
-        log: ctx.log,
+        log: channelLogger(ctx.log, "[relay]"),
         onPairingClaimed: (data) => {
           if (ctx.abortSignal.aborted || getPinclawWsServer(account.accountId) !== server) return;
           try {
