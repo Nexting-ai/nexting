@@ -53,6 +53,7 @@ internal class CommunityModel(app: Application) : AndroidViewModel(app) {
     var board by mutableStateOf(Board())
         private set
     var dialogOpen by mutableStateOf(false)
+    var codexHost by mutableStateOf<String?>(null)
     var creating by mutableStateOf(false)
         private set
     var firstMessage by mutableStateOf("")
@@ -145,6 +146,7 @@ internal class CommunityModel(app: Application) : AndroidViewModel(app) {
         board = Board()
         sending = null
         creating = false
+        codexHost = null
         dialogOpen = false
         busy = true
         viewModelScope.launch {
@@ -178,6 +180,7 @@ internal class CommunityModel(app: Application) : AndroidViewModel(app) {
         taskText = ""
         taskFolder = ""
         creating = false
+        codexHost = null
         dialogOpen = false
         firstMessage = ""
         newFolder = ""
@@ -220,8 +223,13 @@ internal class CommunityModel(app: Application) : AndroidViewModel(app) {
 
     fun create() {
         if (creating || !conversation.canCreate || firstMessage.isBlank() || newFolder.isBlank()) return
+        val request = intent("engine" to conversation.engine, "cwd" to newFolder, "text" to firstMessage)
+        if (conversation.engine == "codex") {
+            if (codexHost != org.nexting.shared.CodexDraftDestination.BRIDGE) return
+            request.put("hostTarget", codexHost)
+        }
         creating = true
-        action("create", intent("engine" to conversation.engine, "cwd" to newFolder, "text" to firstMessage))
+        action("create", request)
     }
 
     private fun receive(name: String, value: Any?) {
@@ -234,6 +242,7 @@ internal class CommunityModel(app: Application) : AndroidViewModel(app) {
                 protocol = null
                 sending = null
                 creating = false
+                codexHost = null
                 dialogOpen = false
                 conversation = Conversation()
                 board = Board()
@@ -255,6 +264,7 @@ internal class CommunityModel(app: Application) : AndroidViewModel(app) {
                 val text = obj.text("text")
                 if (obj.optBoolean("keepDraft")) drafts[ThreadKey.from(obj)] = text
                 if (firstMessage == text) firstMessage = ""
+                codexHost = null
                 dialogOpen = false
                 creating = false
             }

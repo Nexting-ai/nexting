@@ -234,6 +234,7 @@ struct SessionScreen: Decodable {
   @Published var newSheet = false
   @Published var newFolder = ""
   @Published var firstMessage = ""
+  @Published var codexHost: CodexDraftDestination?
   @Published var createError = ""
   /// Counts confirmed creations, including one the computer confirmed after
   /// this phone had stopped waiting (Codex and Cursor cold starts).
@@ -332,6 +333,7 @@ struct SessionScreen: Decodable {
           }
           self.creating = false
           self.createError = ""
+          self.codexHost = nil
           self.newSheet = false
           self.firstMessage = ""
           self.newFolder = ""
@@ -412,9 +414,14 @@ struct SessionScreen: Decodable {
   }
   func create() {
     guard screen.canCreate, !creating else { return }
+    var request = ["engine": screen.engine, "cwd": newFolder, "text": firstMessage]
+    if screen.engine == "codex" {
+      guard codexHost == .bridge else { return }
+      request["hostTarget"] = CodexDraftDestination.bridge.rawValue
+    }
     creating = true
     createError = ""
-    act("create", ["engine": screen.engine, "cwd": newFolder, "text": firstMessage])
+    act("create", request)
   }
   func stop() {
     #if NEXTING_COMMUNITY
@@ -849,6 +856,7 @@ struct NativeSessions: View {
   private func startDraft(_ folder: String) {
     model.newFolder = folder.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !model.newFolder.isEmpty else { return }
+    if !composingNew { model.codexHost = nil }
     model.newSheet = false
     composingNew = true
   }
@@ -888,6 +896,17 @@ struct NativeSessions: View {
         } label: { Label(L10n.ui("返回会话"), systemImage: "chevron.left") }.disabled(model.creating)
         Spacer()
       }.font(.footnote).foregroundStyle(muted).padding(16)
+      if view.engine == "codex" {
+        VStack(alignment: .leading, spacing: 12) {
+          Text(L10n.isZh ? "托管位置" : "Host").font(.headline)
+          CodexHostPicker(selection: model.codexHost, terminalAvailable: false, zh: L10n.isZh) {
+            model.codexHost = $0
+          }.disabled(model.creating)
+          if model.codexHost == nil {
+            Text(CodexDraftDestination.hint(nil, zh: L10n.isZh)).font(.caption).foregroundStyle(.secondary)
+          }
+        }.padding(.horizontal, 16)
+      }
       Spacer()
       if !model.createError.isEmpty || issue != nil {
         Text(model.createError.isEmpty ? (issue ?? "") : model.createError)
@@ -898,6 +917,7 @@ struct NativeSessions: View {
         AgentComposerSessionCard(title: L10n.ui("新建会话"), folder: SessionRow.projectName(model.newFolder)) { model.newSheet = true }
           .disabled(model.creating)
         SessionComposer(text: $model.firstMessage, sendEnabled: view.canCreate && !model.creating &&
+          (view.engine != "codex" || model.codexHost == .bridge) &&
           !model.firstMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, send: model.create)
           .disabled(model.creating)
       }.padding(.horizontal, 14).padding(.bottom, 6)

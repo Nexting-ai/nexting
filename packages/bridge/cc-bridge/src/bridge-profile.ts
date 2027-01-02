@@ -118,3 +118,7 @@ export function profileControlFetch(transport: typeof fetch, env: NodeJS.Process
     return transport(request, { ...init, redirect: "error" });
   };
 }
+
+/** Only profiles with a dispatcher enforcing both Codex destinations may opt in.
+ * A native-only bridge must never be used as a managed terminal substitute. */
+export const supportsCodexHostSelection = false;

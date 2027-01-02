@@ -10,7 +10,7 @@ import { GrokProjection } from "../src/grok.js";
 import { CodexLiveProjection } from "../src/codex-live.js";
 import { CodexControl } from "../src/codex-control.js";
 import { NativeControlState } from "../src/native-control-state.js";
-import { sessionCapabilities } from "../src/session-capabilities.js";
+import { sessionCapabilities, supportsPhoneCreation } from "../src/session-capabilities.js";
 import { sessionRowIdentity } from "../src/session-identity.js";
 import { invoke } from "./crypto.js";
 import { CCLiveState, ccAppend, ccMessages } from "../src/cc-transcript.js";
@@ -1049,6 +1049,9 @@ async function act(name, args) {
   }
   if (name === "create") {
     if (!client?.canSend || restricted || creation || engine !== args.engine) throw Error("请先连接到电脑。");
+    // This transport only implements the native Codex bridge. Never reinterpret
+    // a missing choice or an unsupported managed-terminal request as that route.
+    if (!supportsPhoneCreation(engine, args.hostTarget)) throw Error("请选择 Codex 桥接。");
     const cwd = args.cwd.trim(), text = args.text;
     if (!cwd || !text.trim()) throw Error("请输入项目路径和首条消息。");
     const pending = { id: crypto.randomUUID(), source: client.machineId, cwd, text, engine };

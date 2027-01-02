@@ -27,6 +27,34 @@ import org.json.JSONObject
 @Composable
 internal fun Sessions(model: CommunityModel) {
     val chat = model.conversation
+    if (model.dialogOpen && chat.engine == "codex") {
+        val zh = tr("zh", "en") == "zh"
+        val back = { model.dialogOpen = false; model.codexHost = null }
+        androidx.activity.compose.BackHandler(enabled = !model.creating, onBack = back)
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            TextButton(onClick = back, enabled = !model.creating) { Text(tr("返回会话", "Sessions")) }
+            Text(tr("新建会话", "New session"), style = MaterialTheme.typography.headlineSmall)
+            OutlinedTextField(model.newFolder, { model.newFolder = it }, Modifier.fillMaxWidth(), singleLine = true,
+                enabled = !model.creating, label = { Text(tr("电脑上的项目路径", "Project folder on computer")) })
+            for (folder in chat.sessions.map { it.text("folder") }.filter(String::isNotBlank).distinct().take(3)) {
+                TextButton({ model.newFolder = folder }, enabled = !model.creating) { Text(folder, maxLines = 2) }
+            }
+            Text(tr("托管位置", "Host"))
+            org.nexting.shared.CodexHostPicker(model.codexHost, zh, terminalAvailable = false,
+                enabled = !model.creating) { model.codexHost = it }
+            if (model.codexHost == null) Note(org.nexting.shared.CodexDraftDestination.hint(null, zh))
+            OutlinedTextField(model.firstMessage, { model.firstMessage = it }, Modifier.fillMaxWidth(), minLines = 3,
+                maxLines = 6, enabled = !model.creating, label = { Text(tr("首条消息", "First message")) })
+            if (model.problem == Problem.ACTION) Note(tr("先检查会话列表再重试。", "Check the session list before retrying."), alert = true)
+            Button(model::create, enabled = chat.canCreate && !model.creating &&
+                model.codexHost == org.nexting.shared.CodexDraftDestination.BRIDGE &&
+                model.newFolder.isNotBlank() && model.firstMessage.isNotBlank()) {
+                Text(if (model.creating) tr("等待确认", "Waiting") else tr("创建并发送", "Create and send"))
+            }
+        }
+        return
+    }
     if (chat.selected.isEmpty()) Catalog(model, chat)
     else key(chat.key) { ThreadScreen(model, chat) }
     if (model.dialogOpen) {
@@ -82,7 +110,7 @@ private fun Catalog(model: CommunityModel, chat: Conversation) {
                 leadingIcon = { Icon(Icons.Outlined.Search, null) }, placeholder = { Text(tr("查找会话或项目", "Search sessions or folders")) },
                 shape = RoundedCornerShape(18.dp))
             Spacer(Modifier.width(8.dp))
-            FilledIconButton({ model.dialogOpen = true }, enabled = chat.canCreate && !model.creating) {
+            FilledIconButton({ model.codexHost = null; model.dialogOpen = true }, enabled = chat.canCreate && !model.creating) {
                 Icon(Icons.Outlined.Add, tr("新建会话", "New session"))
             }
         }

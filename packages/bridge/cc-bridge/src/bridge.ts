@@ -8,6 +8,7 @@ import { SEQUENCE_RECOVERY, isSequenceType } from "./selfhost/sequence-protocol.
 import { PUSH_REGISTRATION, isPushType } from "./selfhost/push-protocol.js";
 import { SelfHostedPushEndpoint } from "./selfhost/push-endpoint.js";
 import { createCodexObserverDelivery, isCodexObserverFrame } from "./codex-observer-delivery.js";
+import { supportsCodexHostSelection } from "./bridge-profile.js";
 import { createFrameStats } from "./frame-stats.js";
 import { startProcessHealthMonitor } from "./process-health.js";
 import { createTermControlResponder } from "./cc-term-control.js";
@@ -674,6 +675,7 @@ export function buildBridgeCapabilities(
     runtimes: options.isCodex ? ["managed", "desktop"] : ["managed"],
     ...(options.distribution ? { distribution: options.distribution } : {}),
     encryptedAtomicCreate: options.isCodex && options.e2eEnabled,
+    ...(options.isCodex && supportsCodexHostSelection ? { codexHostSelection: true as const } : {}),
     e2eVersions: options.e2eEnabled ? [1] : [],
     sessionRename: true,
     transcriptAck: true,

@@ -121,7 +121,7 @@ test('restore only a matching computer, paginate, correlate send and stop',async
 const channelEngines=['grok','opencode','kimi','hermes','openclaw','dsh','pi','antigravity'];
 for(const engine of ['cc','codex','cursor',...channelEngines])test(engine+' initial message follows native creation receipt',async()=>{
   const phone=app(engine);await phone.start();phone.snapshot([]);
-  await phone.act('create',{engine,cwd:'/project',text:'test'});assert.equal(phone.view().canCreate,false);
+  await phone.act('create',{engine,...(engine==='codex'?{hostTarget:'desktop_app'}:{}),cwd:'/project',text:'test'});assert.equal(phone.view().canCreate,false);
   const id=phone.pending();
   const frame=engine==='cc'?{type:'cc_term_hello',sessionId:'canonical',termId:'native-'+id}
     :channelEngines.includes(engine)?{type:'gb_event',kind:'send_receipt',payload:{requestId:id,sessionId:'canonical',ok:true}}
@@ -218,7 +218,7 @@ for(const [engine,listed] of [['codex',''],['grok','canonical']])test(engine+' s
   // Real run: a new Codex thread was listed as "未命名会话", a new Grok
   // session under its ID, until the agent named it.
   const phone=app(engine);await phone.start();phone.snapshot([]);
-  await phone.act('create',{engine,cwd:'/project',text:'Fix the login form\nand add a test'});const id=phone.pending();
+  await phone.act('create',{engine,...(engine==='codex'?{hostTarget:'desktop_app'}:{}),cwd:'/project',text:'Fix the login form\nand add a test'});const id=phone.pending();
   phone.frame(engine==='grok'?{type:'gb_event',kind:'send_receipt',sourceDeviceId:'m',payload:{requestId:id,sessionId:'canonical',ok:true}}
     :{type:'cc_event',kind:'create_turn_receipt',sourceDeviceId:'m',payload:{intentId:id,canonicalSessionId:'canonical',ok:true}});await flush();
   phone.snapshot([{...row,sessionId:'canonical',title:listed}]);await flush();
@@ -252,7 +252,7 @@ test('a created Claude Code session is followed live and the conversation left b
 for(const engine of ['codex','cursor'])test(engine+' opens a conversation the computer confirmed after the phone stopped waiting',async()=>{
   // Real run: a cold Codex runtime confirmed the first turn after about 60 s.
   const phone=app(engine);await phone.start();phone.snapshot([]);
-  await phone.act('create',{engine,cwd:'/project',text:'first'});const id=phone.pending();
+  await phone.act('create',{engine,...(engine==='codex'?{hostTarget:'desktop_app'}:{}),cwd:'/project',text:'first'});const id=phone.pending();
   phone.clocks.forEach(f=>f());
   assert.ok(phone.notices.some(([name])=>name==='creationFailed'));
   const receipt={type:engine==='cursor'?'cursor_event':'cc_event',kind:'create_turn_receipt',sourceDeviceId:'m'};
@@ -1040,4 +1040,16 @@ test('an ACP agent error is a readable row on the paper, not only a status', asy
   event('history_snapshot',{requestId:reads().at(-1).requestId,startIndex:0,outcome:'complete',turns:[{role:'user',text:'hello again',acp:{seq:0,kind:'user',text:'hello again'}},
     {role:'user',text:'third',acp:{seq:1,kind:'user',text:'third'}},{role:'assistant',text:'hi',acp:{seq:2,kind:'assistant',text:'hi'}}]});await flush();
   assert.deepEqual(Array.from(phone.view().messages,m=>m.role),['user','user','assistant']);
+});
+
+test('a Codex draft without a supported host stays editable and makes no create call', async () => {
+  const phone = app('codex');
+  await phone.start();
+  phone.snapshot([]);
+  for (const hostTarget of [undefined, 'managed_pty', 'other']) {
+    await phone.act('create', { engine: 'codex', cwd: '/project', text: 'first', hostTarget });
+    assert.equal(phone.pending(), undefined);
+    assert.equal(phone.view().canCreate, true);
+  }
+  assert.equal(phone.notices.filter(([name]) => name === 'creationFailed').length, 3);
 });

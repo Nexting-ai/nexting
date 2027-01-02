@@ -125,3 +125,8 @@ export function sessionCapabilities(input: SessionCapabilitiesInput): {
   }
   return { read, continue: continuation, approve, stop };
 }
+
+/** The phone transport on this connection can only start Codex through its native bridge. */
+export function supportsPhoneCreation(engine: Engine, host: unknown): boolean {
+  return engine !== 'codex' || host === 'desktop_app';
+}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { refusalMessage, sessionCapabilities } from '../src/session-capabilities.js';
+import { refusalMessage, sessionCapabilities, supportsPhoneCreation } from '../src/session-capabilities.js';
 import type { Engine } from '../src/client.js';
 
 for (const engine of ['cc', 'codex', 'cursor', 'grok', 'kimi'] as const) {
@@ -128,4 +128,13 @@ test('Grok missing details and always-only requests cannot be advertised as one-
     const value = sessionCapabilities({ ...input, approvals: [frame] }).approve;
     assert.equal(value.state, 'local'); assert.equal(value.blocksAction, false); assert.match(value.nextStep, /decline/);
   }
+});
+
+test('a native-only Codex connection never substitutes another host', () => {
+  for (const host of [undefined, null, '', 'managed_pty', 'unknown']) {
+    assert.equal(supportsPhoneCreation('codex', host), false);
+  }
+  assert.equal(supportsPhoneCreation('codex', 'desktop_app'), true);
+  assert.equal(supportsPhoneCreation('cc', undefined), true);
+  assert.equal(supportsPhoneCreation('cursor', undefined), true);
 });

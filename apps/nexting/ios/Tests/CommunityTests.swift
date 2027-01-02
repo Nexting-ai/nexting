@@ -2,6 +2,17 @@ import XCTest
 @testable import NextingCommunity
 
 final class CommunityTests: XCTestCase {
+  func testCodexNewSessionOptions() {
+    XCTAssertNil(CodexDraftDestination(rawValue: ""))
+    XCTAssertNil(CodexDraftDestination(rawValue: "invalid"))
+    XCTAssertEqual(CodexDraftDestination(rawValue: "desktop_app"), .bridge)
+    XCTAssertEqual(CodexDraftDestination(rawValue: "managed_pty"), .terminal)
+    XCTAssertEqual([-20, 15, 105, 195, 285, 400].map {
+      CodexEffortTrack.index(x: CGFloat($0), width: 300, count: 4)
+    }, [0, 0, 1, 2, 3, 3])
+    XCTAssertEqual(CodexEffortTrack.index(x: 100, width: 20, count: 1), 0)
+  }
+
   func testPaperRefreshHonorsAppLifecycleBeforeForce() {
     XCTAssertTrue(AgentTranscriptPaintPolicy.shouldFlushPaper(isOnScreen: true))
     XCTAssertFalse(AgentTranscriptPaintPolicy.shouldFlushPaper(isOnScreen: false, force: false))

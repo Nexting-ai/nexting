@@ -94,6 +94,8 @@ export type BridgeCapabilitiesV2 = {
   runtimes: Array<"managed" | "desktop">;
   distribution?: "nexting-mac-managed";
   encryptedAtomicCreate: boolean;
+  /** Explicit desktop_app and managed_pty on create must be honored or rejected. */
+  codexHostSelection?: true;
   e2eVersions: Array<1 | 2>;
   /** Native session-title mutation is supported for this bridge engine. */
   sessionRename?: boolean;
